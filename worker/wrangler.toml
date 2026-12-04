@@ -1,12 +1,17 @@
-name = "chess-multiplayer-worker"
+name = "cloudchess"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
 [durable_objects]
 bindings = [
-  { name = "CHESS_ROOM", class_name = "ChessRoom" }
+  { name = "CHESS_ROOM", class_name = "ChessRoom" },
+  { name = "LOBBY_HUB", class_name = "LobbyHub" }
 ]
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChessRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LobbyHub"]

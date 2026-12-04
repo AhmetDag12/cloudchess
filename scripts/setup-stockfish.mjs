@@ -12,7 +12,7 @@ async function findStockfishDir() {
       const entries = await fs.readdir(dir);
       if (entries.some((f) => f.endsWith('.wasm'))) return { dir, entries };
     } catch {
-      // devam et
+      // devam
     }
   }
   return null;
@@ -21,14 +21,15 @@ async function findStockfishDir() {
 async function main() {
   const found = await findStockfishDir();
   if (!found) {
-    console.error('Stockfish WASM dosyalari node_modules/stockfish icinde bulunamadi.');
+    console.error('Stockfish WASM dosyaları node_modules/stockfish içinde bulunamadı.');
     process.exit(1);
   }
 
   const { dir, entries } = found;
-  const jsFiles = entries.filter((f) => f.endsWith('.js') && !f.includes('worker') && !f.includes('cli'));
+  const jsFiles = entries.filter(
+    (f) => f.endsWith('.js') && !f.includes('worker') && !f.includes('cli')
+  );
 
-  // Oncelik sirasi: lite-single > single > lite > herhangi bir js
   const chosenJs =
     jsFiles.find((f) => f.includes('lite') && f.includes('single')) ||
     jsFiles.find((f) => f.includes('single')) ||
@@ -36,7 +37,7 @@ async function main() {
     jsFiles[0];
 
   if (!chosenJs) {
-    console.error('Uygun Stockfish JS dosyasi bulunamadi:', entries);
+    console.error('Uygun Stockfish JS dosyası bulunamadı:', entries);
     process.exit(1);
   }
 
@@ -45,7 +46,6 @@ async function main() {
     (f) => f === chosenJs || (f.startsWith(base) && f.endsWith('.wasm'))
   );
 
-  // Eger isim farkliysa tum .wasm dosyalarindan en kucugunu veya tekil olani ekle
   if (!matchingFiles.some((f) => f.endsWith('.wasm'))) {
     const wasmFallback =
       entries.find((f) => f.includes('lite') && f.includes('single') && f.endsWith('.wasm')) ||
@@ -66,7 +66,7 @@ async function main() {
     JSON.stringify({ script: `/stockfish/${chosenJs}` }, null, 2)
   );
 
-  console.log(`Stockfish hazir: /stockfish/${chosenJs} (${matchingFiles.length} dosya kopyalandi)`);
+  console.log(`Stockfish hazır: /stockfish/${chosenJs} (${matchingFiles.length} dosya kopyalandı)`);
 }
 
 main().catch((err) => {

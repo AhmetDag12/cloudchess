@@ -1,0 +1,149 @@
+import { Chess, type Square } from 'chess.js';
+import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
+import type { TerminationReason } from '../../../shared/protocol';
+import type { AnalyzedMove } from '../engine/analyzer';
+
+export const TERMINATION_TR: Record<TerminationReason, string> = {
+  checkmate: 'Şah Mat',
+  timeout: 'Süre Doldu',
+  resign: 'Terk',
+  stalemate: 'Pat (Berabere)',
+  repetition: 'Üçlü Tekrar',
+  insufficient: 'Yetersiz Materyal',
+  fifty_move: '50 Hamle Kuralı',
+  draw_agreement: 'Anlaşmalı Beraberlik',
+  abandonment: 'Bağlantı Koptu',
+  aborted: 'Oyun İptal Edildi',
+};
+
+export function isLegalPromotion(fen: string, from: string, to: string): boolean {
+  try {
+    const chess = new Chess(fen);
+    const piece = chess.get(from as Square);
+    if (!piece || piece.type !== 'p') return false;
+    if (!((piece.color === 'w' && to[1] === '8') || (piece.color === 'b' && to[1] === '1'))) {
+      return false;
+    }
+    return chess.moves({ square: from as Square, verbose: true }).some((m) => m.to === to);
+  } catch {
+    return false;
+  }
+}
+
+export function buildReplayPositions(
+  pgn: string,
+  explicitInitialFen?: string
+): {
+  fens: string[];
+  moves: string[];
+  lastMoves: Array<[Key, Key] | undefined>;
+  startTurn: 'w' | 'b';
+} {
+  let startFen = explicitInitialFen;
+  const source = new Chess();
+
+  if (pgn) {
+    try {
+      source.loadPgn(pgn);
+      const headerFen = source.getHeaders().FEN;
+      if (!startFen && headerFen) startFen = headerFen;
+    } catch {
+      const fallback = startFen ? new Chess(startFen) : new Chess();
+      return {
+        fens: [fallback.fen()],
+        moves: [],
+        lastMoves: [undefined],
+        startTurn: fallback.turn() as 'w' | 'b',
+      };
+    }
+  }
+
+  const start = startFen ? new Chess(startFen) : new Chess();
+  const startTurn = start.turn() as 'w' | 'b';
+  const fens = [start.fen()];
+  const moves: string[] = [];
+  const lastMoves: Array<[Key, Key] | undefined> = [undefined];
+
+  if (!pgn) return { fens, moves, lastMoves, startTurn };
+
+  try {
+    const hist = source.history({ verbose: true });
+    const replay = startFen ? new Chess(startFen) : new Chess();
+    for (const h of hist) {
+      replay.move(h);
+      fens.push(replay.fen());
+      moves.push(h.san);
+      lastMoves.push([h.from as Key, h.to as Key]);
+    }
+  } catch {
+    // ignore
+  }
+  return { fens, moves, lastMoves, startTurn };
+}
+
+export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
+  if (!selectedMove) return [];
+
+  const playedOrig = selectedMove.uci.slice(0, 2) as Key;
+  const playedDest = selectedMove.uci.slice(2, 4) as Key;
+  const bestOrig =
+    selectedMove.bestMoveUci.length >= 4 ? (selectedMove.bestMoveUci.slice(0, 2) as Key) : null;
+  const bestDest =
+    selectedMove.bestMoveUci.length >= 4 ? (selectedMove.bestMoveUci.slice(2, 4) as Key) : null;
+
+  // En iyi hamle oynandıysa çift ok üst üste binmesin, tek yeşil ok göster
+  if (bestOrig && bestDest && playedOrig === bestOrig && playedDest === bestDest) {
+    return [{ orig: playedOrig, dest: playedDest, brush: 'green' }];
+  }
+
+  const shapes: DrawShape[] = [
+    {
+      orig: playedOrig,
+      dest: playedDest,
+      brush:
+        selectedMove.classification === 'Blunder' || selectedMove.classification === 'Miss'
+          ? 'red'
+          : 'blue',
+    },
+  ];
+
+  if (bestOrig && bestDest) {
+    shapes.push({ orig: bestOrig, dest: bestDest, brush: 'green' });
+  }
+
+  return shapes;
+}
+
+export function formatTimeControl(initialMs: number, incrementMs: number): string {
+  const min = Math.round(initialMs / 60_000);
+  const inc = Math.round(incrementMs / 1000);
+  return `${min} + ${inc}`;
+}
+
+/** HTTPS olmayan yerel ağ (LAN) testlerinde de güvenli kopyalama sağlar. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // yedek yönteme geç
+  }
+  try {
+    if (typeof document === 'undefined') return false;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,250 @@
+import { useMemo, useState } from 'react';
+import { Chess } from 'chess.js';
+import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
+import { ArrowLeft, CheckCircle2, Eye, HelpCircle, RotateCcw, Sparkles } from 'lucide-react';
+import type { PromotionPiece } from '../../../shared/protocol';
+import { soundEngine } from '../audio/sounds';
+import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
+import type { BoardTheme } from '../storage/settings';
+import { isLegalPromotion } from '../utils/chessHelpers';
+import { Board } from './Board';
+import { PromotionModal } from './PromotionModal';
+
+interface MistakeTrainerProps {
+  analysis: GameAnalysis;
+  theme: BoardTheme;
+  onClose: () => void;
+}
+
+export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps) {
+  const puzzles = useMemo(
+    () =>
+      analysis.moves.filter(
+        (m) =>
+          (m.classification === 'Blunder' ||
+            m.classification === 'Mistake' ||
+            m.classification === 'Miss') &&
+          m.bestMoveUci.length >= 4
+      ),
+    [analysis]
+  );
+
+  const [index, setIndex] = useState(0);
+  const [status, setStatus] = useState<'solving' | 'wrong' | 'solved'>('solving');
+  const [showHint, setShowHint] = useState(false);
+  const [showSolution, setShowSolution] = useState(false);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [solvedFen, setSolvedFen] = useState<string | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+  const [solvedCount, setSolvedCount] = useState(0);
+
+  const current: AnalyzedMove | undefined = puzzles[index];
+
+  if (!current) {
+    return (
+      <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+        <p className="text-sm text-slate-300">Bu maçta çözülecek büyük hata bulunamadı!</p>
+        <button
+          onClick={onClose}
+          className="px-4 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-xs font-semibold text-white"
+        >
+          Analize Dön
+        </button>
+      </div>
+    );
+  }
+
+  const orientation = current.color === 'w' ? 'white' : 'black';
+  const bestOrig = current.bestMoveUci.slice(0, 2) as Key;
+  const bestDest = current.bestMoveUci.slice(2, 4) as Key;
+  const bestPromo = current.bestMoveUci[4] as PromotionPiece | undefined;
+
+  const arrows: DrawShape[] = [];
+  if (showSolution || status === 'solved') {
+    arrows.push({ orig: bestOrig, dest: bestDest, brush: 'green' });
+  } else if (showHint) {
+    arrows.push({ orig: bestOrig, brush: 'yellow' });
+  }
+
+  const commitMove = (from: string, to: string, promo?: PromotionPiece) => {
+    if (status === 'solved') return;
+    const probe = new Chess(current.fenBefore);
+    try {
+      probe.move({ from, to, ...(promo ? { promotion: promo } : {}) });
+    } catch {
+      setResetSig((n) => n + 1);
+      return;
+    }
+
+    const matchesBest =
+      from === bestOrig && to === bestDest && (!bestPromo || !promo || promo === bestPromo);
+    const isAltMate = probe.isCheckmate();
+
+    if (matchesBest || isAltMate) {
+      soundEngine.play('solved');
+      setSolvedFen(probe.fen());
+      setStatus('solved');
+      setSolvedCount((c) => c + 1);
+    } else {
+      soundEngine.play('wrong');
+      setStatus('wrong');
+      setResetSig((n) => n + 1);
+    }
+  };
+
+  const handleMove = (from: string, to: string) => {
+    if (status === 'solved') return;
+    if (isLegalPromotion(current.fenBefore, from, to)) {
+      setPendingPromo({ from, to });
+      return;
+    }
+    commitMove(from, to);
+  };
+
+  const nextPuzzle = () => {
+    if (index + 1 < puzzles.length) {
+      setIndex((i) => i + 1);
+      setStatus('solving');
+      setSolvedFen(null);
+      setPendingPromo(null);
+      setShowHint(false);
+      setShowSolution(false);
+      setResetSig((n) => n + 1);
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2 bg-[#12171e] border border-slate-800 rounded-xl px-3.5 py-2.5">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 text-slate-200"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <div className="text-xs font-bold text-[#e5a93c] flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" /> Hatalarımı Çöz ({index + 1} / {puzzles.length})
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Maçta oynanan:{' '}
+              <span className="font-mono text-rose-400">
+                {Math.ceil(current.ply / 2)}
+                {current.color === 'w' ? '.' : '...'} {current.san}
+              </span>{' '}
+              — Daha iyi hamleyi bul!
+            </div>
+          </div>
+        </div>
+        <span className="text-xs font-mono text-[#2ea06b] font-semibold">
+          {solvedCount} doğru
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,520px)_1fr] gap-4 items-start">
+        <div className="relative flex justify-center">
+          <Board
+            fen={status === 'solved' && solvedFen ? solvedFen : current.fenBefore}
+            orientation={orientation}
+            theme={theme}
+            movableColor={status === 'solved' ? undefined : orientation}
+            arrows={arrows}
+            resetSignal={resetSig}
+            onMove={handleMove}
+          />
+          {pendingPromo && (
+            <PromotionModal
+              color={current.color}
+              onSelect={(piece) => {
+                const p = pendingPromo;
+                setPendingPromo(null);
+                commitMove(p.from, p.to, piece);
+              }}
+              onCancel={() => {
+                setPendingPromo(null);
+                setResetSig((n) => n + 1);
+              }}
+            />
+          )}
+        </div>
+
+        <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+          <div className="text-sm font-semibold text-slate-100">
+            {current.color === 'w' ? 'Beyaz' : 'Siyah'} oynar ve en iyi hamleyi bulur
+          </div>
+
+          {status === 'wrong' && (
+            <div className="p-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300">
+              Bu en iyi hamle değil. Tekrar dene veya ipucu al!
+            </div>
+          )}
+
+          {status === 'solved' && (
+            <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-700/60 text-emerald-300 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold">
+                <CheckCircle2 className="w-4 h-4" /> Harika! Doğru hamle: {current.bestMoveSan}
+              </div>
+              {current.pvSan.length > 0 && (
+                <div className="font-mono text-[11px] text-emerald-200/80">
+                  Devam yolu: {current.pvSan.join(' ')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {showSolution && status !== 'solved' && (
+            <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-700/50 text-amber-200">
+              Çözüm: <strong className="font-mono">{current.bestMoveSan}</strong>
+              {current.pvSan.length > 1 && (
+                <div className="font-mono text-[11px] mt-1 text-amber-300/80">
+                  {current.pvSan.join(' ')}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              onClick={() => setShowHint(true)}
+              disabled={status === 'solved'}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-medium"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[#e5a93c]" /> İpucu
+            </button>
+            <button
+              onClick={() => setShowSolution(true)}
+              disabled={status === 'solved'}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-medium"
+            >
+              <Eye className="w-3.5 h-3.5 text-sky-400" /> Çözümü Göster
+            </button>
+          </div>
+
+          <div className="flex gap-2 pt-1">
+            {status === 'wrong' && (
+              <button
+                onClick={() => {
+                  setStatus('solving');
+                  setResetSig((n) => n + 1);
+                }}
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Tekrar Dene
+              </button>
+            )}
+            <button
+              onClick={nextPuzzle}
+              className="flex-1 py-2 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold"
+            >
+              {index + 1 < puzzles.length ? 'Sonraki Bulmaca' : 'Analize Dön'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

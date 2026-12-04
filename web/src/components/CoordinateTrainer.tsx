@@ -1,0 +1,395 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Crosshair,
+  Play,
+  RotateCcw,
+  Settings,
+  Timer,
+  Trophy,
+} from 'lucide-react';
+import { soundEngine } from '../audio/sounds';
+import { BOARD_THEMES, useSettings } from '../storage/settings';
+import {
+  loadCoordBest,
+  recordCoordScore,
+  type CoordinateBest,
+} from '../storage/training';
+
+interface CoordinateTrainerProps {
+  onBack: () => void;
+  onOpenSettings: () => void;
+}
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
+const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
+const ROUND_SECONDS = 30;
+
+function randomSquare(exclude?: string): string {
+  for (let i = 0; i < 10; i++) {
+    const f = FILES[Math.floor(Math.random() * 8)];
+    const r = RANKS[Math.floor(Math.random() * 8)];
+    const sq = `${f}${r}`;
+    if (sq !== exclude) return sq;
+  }
+  return 'e4';
+}
+
+export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerProps) {
+  const settings = useSettings();
+  const themeSwatch =
+    BOARD_THEMES.find((t) => t.id === settings.boardTheme)?.swatch ?? ['#f0d9b5', '#b58863'];
+
+  const [mode, setMode] = useState<keyof CoordinateBest>('white');
+  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const [showHelperCoords, setShowHelperCoords] = useState(false);
+
+  const [running, setRunning] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [timeLeftMs, setTimeLeftMs] = useState(ROUND_SECONDS * 1000);
+  const [target, setTarget] = useState<string>('e4');
+  const [nextTarget, setNextTarget] = useState<string>('d5');
+  const [hits, setHits] = useState(0);
+  const [misses, setMisses] = useState(0);
+  const [flash, setFlash] = useState<{ sq: string; ok: boolean } | null>(null);
+  const [best, setBest] = useState<CoordinateBest>(() => loadCoordBest());
+  const [isNewRecord, setIsNewRecord] = useState(false);
+
+  const hitsRef = useRef(0);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  const pickOrientation = useCallback((m: keyof CoordinateBest): 'white' | 'black' => {
+    if (m === 'random') return Math.random() < 0.5 ? 'white' : 'black';
+    return m;
+  }, []);
+
+  const startRound = useCallback(() => {
+    const ori = pickOrientation(mode);
+    setOrientation(ori);
+    const first = randomSquare();
+    const second = randomSquare(first);
+    setTarget(first);
+    setNextTarget(second);
+    setHits(0);
+    hitsRef.current = 0;
+    setMisses(0);
+    setFlash(null);
+    setIsNewRecord(false);
+    setFinished(false);
+    setTimeLeftMs(ROUND_SECONDS * 1000);
+    setRunning(true);
+    soundEngine.play('gameStart');
+  }, [mode, pickOrientation]);
+
+  useEffect(() => {
+    if (!running) return;
+    const endAt = performance.now() + ROUND_SECONDS * 1000;
+    let lastBeepSec = 6;
+
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, endAt - performance.now());
+      setTimeLeftMs(rem);
+      const sec = Math.ceil(rem / 1000);
+      if (sec <= 5 && sec > 0 && sec < lastBeepSec) {
+        lastBeepSec = sec;
+        soundEngine.play('tick');
+      }
+      if (rem <= 0) {
+        clearInterval(id);
+        setRunning(false);
+        setFinished(true);
+        const res = recordCoordScore(modeRef.current, hitsRef.current);
+        setBest(res.best);
+        setIsNewRecord(res.isNewRecord);
+        soundEngine.play(res.isNewRecord ? 'victory' : 'gameEnd');
+      }
+    }, 50);
+
+    return () => clearInterval(id);
+  }, [running]);
+
+  const handleSquareClick = (sq: string) => {
+    if (!running) return;
+    if (sq === target) {
+      hitsRef.current += 1;
+      setHits(hitsRef.current);
+      setFlash({ sq, ok: true });
+      soundEngine.play('correct');
+      setTarget(nextTarget);
+      setNextTarget(randomSquare(nextTarget));
+    } else {
+      setMisses((m) => m + 1);
+      setFlash({ sq, ok: false });
+      soundEngine.play('wrong');
+    }
+    window.setTimeout(() => {
+      setFlash((prev) => (prev?.sq === sq ? null : prev));
+    }, 240);
+  };
+
+  const displayRanks = orientation === 'white' ? RANKS : [...RANKS].reverse();
+  const displayFiles = orientation === 'white' ? FILES : [...FILES].reverse();
+  const totalClicks = hits + misses;
+  const accuracy = totalClicks > 0 ? Math.round((hits / totalClicks) * 100) : 100;
+  const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
+
+  return (
+    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
+      <header className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-[#12171e]">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onBack}
+            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            aria-label="Lobiye dön"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <Crosshair className="w-4 h-4 text-[#2ea06b]" />
+          <span className="text-sm font-bold">Koordinat Antrenörü</span>
+        </div>
+
+        <button
+          onClick={onOpenSettings}
+          className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+          title="Ayarlar"
+        >
+          <Settings className="w-4 h-4 text-slate-300" />
+        </button>
+      </header>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
+        {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
+        <div className="flex flex-col items-center gap-2.5">
+          {/* Süre çubuğu */}
+          <div className="w-full max-w-[520px] space-y-1.5">
+            <div className="flex items-center justify-between text-xs px-1">
+              <span className="text-slate-400">
+                Bakış açısı:{' '}
+                <strong className="text-slate-200">
+                  {orientation === 'white' ? 'Beyaz' : 'Siyah'}
+                </strong>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 font-mono font-bold ${
+                  running && timeLeftMs < 6000 ? 'text-rose-400' : 'text-[#e5a93c]'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-[#12171e] overflow-hidden border border-slate-800">
+              <div
+                className={`h-full transition-all duration-75 ${
+                  timeLeftMs < 6000 ? 'bg-rose-500' : 'bg-[#2ea06b]'
+                }`}
+                style={{ width: `${pctLeft}%` }}
+              />
+            </div>
+          </div>
+
+          {/* 8x8 Tahta */}
+          <div className="relative aspect-square w-full max-w-[520px] rounded-[10px] overflow-hidden select-none board-shell">
+            <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
+              {displayRanks.map((rank, rIdx) =>
+                displayFiles.map((file, fIdx) => {
+                  const sq = `${file}${rank}`;
+                  const isLight = (rIdx + fIdx) % 2 === 0;
+                  const isFlashed = flash?.sq === sq;
+                  return (
+                    <button
+                      key={sq}
+                      type="button"
+                      onClick={() => handleSquareClick(sq)}
+                      style={{ backgroundColor: isLight ? themeSwatch[0] : themeSwatch[1] }}
+                      className="relative w-full h-full flex items-center justify-center focus:outline-none active:brightness-95"
+                    >
+                      {isFlashed && (
+                        <span
+                          className={`absolute inset-0 ${
+                            flash.ok ? 'bg-emerald-500/65' : 'bg-rose-600/70'
+                          }`}
+                        />
+                      )}
+                      {showHelperCoords && fIdx === 0 && (
+                        <span
+                          className={`absolute top-0.5 left-1 text-[10px] font-bold pointer-events-none ${
+                            isLight ? 'text-slate-900/60' : 'text-white/70'
+                          }`}
+                        >
+                          {rank}
+                        </span>
+                      )}
+                      {showHelperCoords && rIdx === 7 && (
+                        <span
+                          className={`absolute bottom-0.5 right-1 text-[10px] font-bold pointer-events-none ${
+                            isLight ? 'text-slate-900/60' : 'text-white/70'
+                          }`}
+                        >
+                          {file}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Lichess tarzı tahta ortasında dev hedef kare göstergesi */}
+            {running && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <div className="px-5 py-2 rounded-2xl bg-[#0b0e11]/75 backdrop-blur-[2px] border border-white/15 shadow-2xl text-center">
+                  <div className="font-mono text-5xl sm:text-6xl font-extrabold tracking-tight text-white leading-none">
+                    {target}
+                  </div>
+                  <div className="font-mono text-xs text-slate-300/80 mt-1">
+                    Sonraki: {nextTarget}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Başlangıç / Bitiş katmanı */}
+            {!running && (
+              <div className="absolute inset-0 bg-[#0b0e11]/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+                <div className="w-full max-w-xs bg-[#12171e] border border-slate-700 rounded-2xl p-5 text-center space-y-3 shadow-2xl">
+                  {finished ? (
+                    <>
+                      <div className="text-xs uppercase tracking-wider text-slate-400">
+                        Süre Doldu
+                      </div>
+                      <div className="font-mono text-4xl font-extrabold text-[#e5a93c]">
+                        {hits} <span className="text-base font-normal text-slate-400">kare</span>
+                      </div>
+                      {isNewRecord && (
+                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2ea06b]/20 text-emerald-300 text-xs font-semibold">
+                          <Trophy className="w-3.5 h-3.5" /> Yeni Kişisel Rekor!
+                        </div>
+                      )}
+                      <div className="text-xs text-slate-400">
+                        Doğruluk: <strong className="text-slate-200">%{accuracy}</strong> ({misses}{' '}
+                        hata)
+                      </div>
+                      <button
+                        onClick={startRound}
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold text-sm"
+                      >
+                        <RotateCcw className="w-4 h-4" /> Tekrar Dene
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="w-8 h-8 text-[#2ea06b] mx-auto" />
+                      <h2 className="text-base font-bold text-slate-100">Tahta Görüşü Testi</h2>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu
+                        refleks haline getir!
+                      </p>
+                      <button
+                        onClick={startRound}
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 font-semibold text-sm"
+                      >
+                        <Play className="w-4 h-4" /> 30 Saniye Başlat
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sağ kolon: Ayarlar & Rekorlar */}
+        <div className="space-y-3">
+          {/* Canlı skor */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
+              <div className="text-[10px] text-slate-400">Skor</div>
+              <div className="font-mono text-2xl font-bold text-[#2ea06b] mt-0.5">{hits}</div>
+            </div>
+            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
+              <div className="text-[10px] text-slate-400">Doğruluk</div>
+              <div className="font-mono text-2xl font-bold text-slate-100 mt-0.5">%{accuracy}</div>
+            </div>
+            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
+              <div className="text-[10px] text-slate-400">Rekorun</div>
+              <div className="font-mono text-2xl font-bold text-[#e5a93c] mt-0.5">{best[mode]}</div>
+            </div>
+          </div>
+
+          {/* Bakış açısı seçimi */}
+          <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+            <div className="font-semibold text-slate-100">Tahta Yönü</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'white', label: 'Beyaz' },
+                  { id: 'random', label: 'Rastgele' },
+                  { id: 'black', label: 'Siyah' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  disabled={running}
+                  onClick={() => {
+                    setMode(opt.id);
+                    if (opt.id !== 'random') setOrientation(opt.id);
+                  }}
+                  className={`py-2 rounded-lg border font-medium disabled:opacity-50 transition-colors ${
+                    mode === opt.id
+                      ? 'bg-[#e5a93c]/15 border-[#e5a93c] text-[#e5a93c]'
+                      : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
+              <div>
+                <div className="font-medium text-slate-200">Kenar Koordinatlarını Göster</div>
+                <div className="text-[11px] text-slate-500">
+                  Başlangıç seviyesinde pratik için açılabilir
+                </div>
+              </div>
+              <button
+                onClick={() => setShowHelperCoords((v) => !v)}
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
+                  showHelperCoords ? 'bg-[#2ea06b]' : 'bg-slate-700'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                    showHelperCoords ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Kişisel rekorlar */}
+          <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-100">
+              <Trophy className="w-4 h-4 text-[#e5a93c]" /> Kişisel Rekorların (30 sn)
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
+                <div className="text-[10px] text-slate-500">Beyaz</div>
+                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.white}</div>
+              </div>
+              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
+                <div className="text-[10px] text-slate-500">Siyah</div>
+                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.black}</div>
+              </div>
+              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
+                <div className="text-[10px] text-slate-500">Rastgele</div>
+                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.random}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,129 @@
+export interface PuzzleStats {
+  rating: number;
+  streak: number;
+  bestStreak: number;
+  solved: number;
+  attempted: number;
+  dailySolvedDate: string | null;
+  solvedIds: string[];
+}
+
+export interface CoordinateBest {
+  white: number;
+  black: number;
+  random: number;
+}
+
+const PUZZLE_KEY = 'cloudchess_puzzle_stats_v1';
+const COORD_KEY = 'cloudchess_coord_best_v1';
+
+const DEFAULT_PUZZLE: PuzzleStats = {
+  rating: 1500,
+  streak: 0,
+  bestStreak: 0,
+  solved: 0,
+  attempted: 0,
+  dailySolvedDate: null,
+  solvedIds: [],
+};
+
+const DEFAULT_COORD: CoordinateBest = {
+  white: 0,
+  black: 0,
+  random: 0,
+};
+
+export function todayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function loadPuzzleStats(): PuzzleStats {
+  try {
+    const raw = localStorage.getItem(PUZZLE_KEY);
+    if (!raw) return DEFAULT_PUZZLE;
+    return { ...DEFAULT_PUZZLE, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_PUZZLE;
+  }
+}
+
+export function savePuzzleStats(next: PuzzleStats) {
+  try {
+    localStorage.setItem(PUZZLE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
+
+/** Elo benzeri bulmaca puan güncellemesi (daha önce çözülen bulmacada mükerrer puan vermez) */
+export function recordPuzzleOutcome(
+  puzzleId: string,
+  puzzleRating: number,
+  success: boolean,
+  isDaily: boolean
+): { stats: PuzzleStats; delta: number } {
+  const cur = loadPuzzleStats();
+  if (cur.solvedIds.includes(puzzleId)) {
+    const stats: PuzzleStats =
+      isDaily && success && cur.dailySolvedDate !== todayIsoDate()
+        ? { ...cur, dailySolvedDate: todayIsoDate() }
+        : cur;
+    if (stats !== cur) savePuzzleStats(stats);
+    return { stats, delta: 0 };
+  }
+
+  const expected = 1 / (1 + Math.pow(10, (puzzleRating - cur.rating) / 400));
+  const k = cur.attempted < 20 ? 36 : 24;
+  const rawDelta = Math.round(k * ((success ? 1 : 0) - expected));
+  const delta = success ? Math.max(4, rawDelta) : Math.min(-4, rawDelta);
+
+  const nextRating = Math.max(600, Math.min(3000, cur.rating + delta));
+  const nextStreak = success ? cur.streak + 1 : 0;
+  const nextIds =
+    success && !cur.solvedIds.includes(puzzleId)
+      ? [...cur.solvedIds.slice(-300), puzzleId]
+      : cur.solvedIds;
+
+  const stats: PuzzleStats = {
+    rating: nextRating,
+    streak: nextStreak,
+    bestStreak: Math.max(cur.bestStreak, nextStreak),
+    solved: cur.solved + (success ? 1 : 0),
+    attempted: cur.attempted + 1,
+    dailySolvedDate: isDaily && success ? todayIsoDate() : cur.dailySolvedDate,
+    solvedIds: nextIds,
+  };
+  savePuzzleStats(stats);
+  return { stats, delta };
+}
+
+export function loadCoordBest(): CoordinateBest {
+  try {
+    const raw = localStorage.getItem(COORD_KEY);
+    if (!raw) return DEFAULT_COORD;
+    return { ...DEFAULT_COORD, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_COORD;
+  }
+}
+
+export function recordCoordScore(
+  mode: keyof CoordinateBest,
+  score: number
+): { best: CoordinateBest; isNewRecord: boolean } {
+  const cur = loadCoordBest();
+  const isNewRecord = score > cur[mode];
+  const best: CoordinateBest = isNewRecord ? { ...cur, [mode]: score } : cur;
+  if (isNewRecord) {
+    try {
+      localStorage.setItem(COORD_KEY, JSON.stringify(best));
+    } catch {
+      // ignore
+    }
+  }
+  return { best, isNewRecord };
+}

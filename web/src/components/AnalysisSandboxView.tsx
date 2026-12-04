@@ -1,0 +1,665 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
+import type { Key } from '@lichess-org/chessground/types';
+import {
+  ArrowLeft,
+  ArrowUpDown,
+  BarChart3,
+  BookOpen,
+  Bot,
+  Copy,
+  FileText,
+  Play,
+  RotateCcw,
+  Settings,
+  Swords,
+} from 'lucide-react';
+import type { Color, PromotionPiece } from '../../../shared/protocol';
+import { soundEngine } from '../audio/sounds';
+import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
+import { StockfishClient, type EngineEval } from '../engine/stockfish';
+import { getWorkerApiUrl } from '../hooks/useChessRoom';
+import { useOpening } from '../hooks/useOpening';
+import { updateGameAccuracy, type SavedGame } from '../storage/history';
+import type { UserSettings } from '../storage/settings';
+import {
+  buildAnalysisArrows,
+  buildReplayPositions,
+  copyToClipboard,
+  isLegalPromotion,
+} from '../utils/chessHelpers';
+import { AnalysisPanel } from './AnalysisPanel';
+import { Board } from './Board';
+import { EvalBar } from './EvalBar';
+import { EvalGraph } from './EvalGraph';
+import { MistakeTrainer } from './MistakeTrainer';
+import { MoveList } from './MoveList';
+import { PlayerBar } from './PlayerBar';
+import { PromotionModal } from './PromotionModal';
+import { SummaryCard } from './SummaryCard';
+
+export interface ReviewContext {
+  id?: string;
+  isCloudGame?: boolean;
+  pgn: string;
+  initialFen?: string;
+  result?: string;
+  whiteName?: string;
+  blackName?: string;
+  openingLabel?: string;
+  autoAnalyze?: boolean;
+}
+
+interface ExplorerMove {
+  san: string;
+  uci: string;
+  white: number;
+  draws: number;
+  black: number;
+}
+
+interface AnalysisSandboxViewProps {
+  initial?: ReviewContext;
+  settings: UserSettings;
+  onBack: () => void;
+  onOpenSettings: () => void;
+  onHistoryUpdated?: () => void;
+  onCreateRoomFromFen: (fen: string) => void;
+  onPlayBotFromFen: (fen: string) => void;
+}
+
+export function AnalysisSandboxView({
+  initial,
+  settings,
+  onBack,
+  onOpenSettings,
+  onHistoryUpdated,
+  onCreateRoomFromFen,
+  onPlayBotFromFen,
+}: AnalysisSandboxViewProps) {
+  const [pgn, setPgn] = useState(initial?.pgn || '');
+  const [initialFen, setInitialFen] = useState<string | undefined>(initial?.initialFen);
+  const [importText, setImportText] = useState('');
+  const [importErr, setImportErr] = useState<string | null>(null);
+  const [showImport, setShowImport] = useState(!initial?.pgn && !initial?.initialFen);
+
+  const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
+  const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [selectedPly, setSelectedPly] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+
+  // Canlı tek-konum değerlendirmesi (serbest varyant gezerken)
+  const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
+  const [explorerMoves, setExplorerMoves] = useState<ExplorerMove[]>([]);
+  const [tablebaseText, setTablebaseText] = useState<string | null>(null);
+
+  const abortAnalysisRef = useRef<AbortController | null>(null);
+  const liveSfRef = useRef<StockfishClient | null>(null);
+  const liveAbortRef = useRef<AbortController | null>(null);
+
+  const opening = useOpening(pgn);
+  const replay = useMemo(() => buildReplayPositions(pgn, initialFen), [pgn, initialFen]);
+  const totalPlies = replay.moves.length;
+  const clampedPly = Math.min(selectedPly, totalPlies);
+
+  const selectedAnalyzedMove =
+    analysis && clampedPly > 0 ? analysis.moves[clampedPly - 1] : undefined;
+
+  const currentFen = analysis
+    ? selectedAnalyzedMove
+      ? selectedAnalyzedMove.fenAfter
+      : replay.fens[0]
+    : replay.fens[clampedPly] || replay.fens[0];
+
+  const currentLastMove: [Key, Key] | undefined = analysis
+    ? selectedAnalyzedMove
+      ? [selectedAnalyzedMove.uci.slice(0, 2) as Key, selectedAnalyzedMove.uci.slice(2, 4) as Key]
+      : undefined
+    : replay.lastMoves[clampedPly];
+
+  const runFullAnalysis = async (targetPgn: string, targetFen?: string) => {
+    if (!targetPgn) return;
+    abortAnalysisRef.current?.abort();
+    const controller = new AbortController();
+    abortAnalysisRef.current = controller;
+
+    setAnalysis(null);
+    setAnalysisError(null);
+    setAnalyzing({ cur: 0, total: 1 });
+
+    try {
+      const res = await analyzePgn(
+        targetPgn,
+        (cur, total) => setAnalyzing({ cur, total }),
+        settings.analysisDepth,
+        controller.signal,
+        targetFen
+      );
+      setAnalysis(res);
+      setSelectedPly(res.moves.length);
+      if (initial?.id) {
+        updateGameAccuracy(initial.id, res.whiteAccuracy, res.blackAccuracy);
+        onHistoryUpdated?.();
+        if (initial.isCloudGame) {
+          fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(initial.id)}/accuracy`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              whiteAccuracy: res.whiteAccuracy,
+              blackAccuracy: res.blackAccuracy,
+              opening: opening ? `${opening.eco} ${opening.name}` : initial.openingLabel,
+            }),
+          }).catch(() => {});
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setAnalysisError('Stockfish analizi başarısız oldu.');
+      }
+    } finally {
+      setAnalyzing(null);
+    }
+  };
+
+  // İlk açılışta autoAnalyze istenmişse başlat
+  useEffect(() => {
+    if (initial?.autoAnalyze && initial.pgn) {
+      runFullAnalysis(initial.pgn, initial.initialFen);
+    } else {
+      setSelectedPly(replay.moves.length);
+    }
+    return () => {
+      abortAnalysisRef.current?.abort();
+      liveAbortRef.current?.abort();
+      liveSfRef.current?.terminate();
+    };
+  }, [initial?.id, initial?.pgn, initial?.initialFen, settings.analysisDepth]);
+
+  // Analiz yoksa mevcut konum için canlı Stockfish değerlendirmesi çalıştır
+  useEffect(() => {
+    if (analysis || analyzing || mistakeTrainerOpen) return;
+    liveAbortRef.current?.abort();
+    const controller = new AbortController();
+    liveAbortRef.current = controller;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (!liveSfRef.current) liveSfRef.current = new StockfishClient();
+        const ev = await liveSfRef.current.evaluateFen(currentFen, 11, controller.signal);
+        if (!controller.signal.aborted) setLiveEval(ev);
+      } catch {
+        // ignore
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentFen, analysis, analyzing, mistakeTrainerOpen]);
+
+  // Lichess Açılış Kaşifi & Syzygy Oyunsonu (çevrimiçiyse, sessiz hata korumalı)
+  useEffect(() => {
+    if (mistakeTrainerOpen) return;
+    const controller = new AbortController();
+
+    const pieces = currentFen.split(' ')[0].replace(/[^pnbrqkPNBRQK]/g, '').length;
+    setExplorerMoves([]);
+    setTablebaseText(null);
+
+    if (pieces <= 7) {
+      fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(currentFen)}`, {
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { category?: string; dtm?: number; moves?: Array<{ san: string }> } | null) => {
+          if (!data?.category) return;
+          const map: Record<string, string> = {
+            win: 'Kazanıyor',
+            loss: 'Kaybediyor',
+            draw: 'Berabere',
+            'cursed-win': 'Teorik Galibiyet (50 hamle)',
+            'blessed-loss': 'Kurtarılabilir (50 hamle)',
+          };
+          const best = data.moves?.[0]?.san ? ` • En iyi: ${data.moves[0].san}` : '';
+          setTablebaseText(`Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`);
+        })
+        .catch(() => {});
+    } else if (clampedPly <= 24) {
+      fetch(
+        `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(currentFen)}&topGames=0&moves=5`,
+        { signal: controller.signal }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { moves?: ExplorerMove[] } | null) => {
+          if (data?.moves) setExplorerMoves(data.moves.slice(0, 5));
+        })
+        .catch(() => {});
+    }
+
+    return () => controller.abort();
+  }, [currentFen, clampedPly, mistakeTrainerOpen]);
+
+  // Klavye ok tuşları
+  useEffect(() => {
+    if (mistakeTrainerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') setSelectedPly((p) => Math.max(0, p - 1));
+      if (e.key === 'ArrowRight') setSelectedPly((p) => Math.min(totalPlies, p + 1));
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedPly(0);
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedPly(totalPlies);
+      }
+      if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [totalPlies, mistakeTrainerOpen]);
+
+  const applySandboxMove = (from: string, to: string, promotion?: PromotionPiece) => {
+    try {
+      const c = initialFen ? new Chess(initialFen) : new Chess();
+      if (pgn) {
+        const src = new Chess();
+        src.loadPgn(pgn);
+        const hist = src.history({ verbose: true }).slice(0, clampedPly);
+        for (const h of hist) c.move(h);
+      }
+      const played = c.move({ from, to, ...(promotion ? { promotion } : {}) });
+      soundEngine.playForMove(played, c.isCheck());
+      if (initialFen) {
+        c.setHeader('SetUp', '1');
+        c.setHeader('FEN', initialFen);
+      }
+      const nextPgn = c.pgn();
+      setAnalysis(null);
+      setPgn(nextPgn);
+      setSelectedPly(c.history().length);
+    } catch {
+      setResetSig((n) => n + 1);
+    }
+  };
+
+  const handleBoardMove = (from: string, to: string) => {
+    if (isLegalPromotion(currentFen, from, to)) {
+      setPendingPromo({ from, to });
+      return;
+    }
+    applySandboxMove(from, to);
+  };
+
+  const handleImport = () => {
+    const raw = importText.trim();
+    if (!raw) return;
+    setImportErr(null);
+
+    // Önce FEN dene
+    if (raw.split(' ').length >= 4 && raw.includes('/') && !raw.includes('1.')) {
+      try {
+        const c = new Chess(raw);
+        setAnalysis(null);
+        setInitialFen(c.fen());
+        setPgn('');
+        setSelectedPly(0);
+        setShowImport(false);
+        return;
+      } catch {
+        // PGN olarak dene
+      }
+    }
+
+    try {
+      const c = new Chess();
+      c.loadPgn(raw);
+      const headerFen = c.getHeaders().FEN;
+      setAnalysis(null);
+      setInitialFen(headerFen || undefined);
+      setPgn(c.pgn());
+      setSelectedPly(c.history().length);
+      setShowImport(false);
+    } catch {
+      setImportErr('Geçerli bir FEN pozisyonu veya PGN metni yapıştırın.');
+    }
+  };
+
+  const arrows = useMemo(() => {
+    if (selectedAnalyzedMove) return buildAnalysisArrows(selectedAnalyzedMove);
+    if (!analysis && liveEval?.bestMove && liveEval.bestMove.length >= 4) {
+      return [
+        {
+          orig: liveEval.bestMove.slice(0, 2) as Key,
+          dest: liveEval.bestMove.slice(2, 4) as Key,
+          brush: 'green' as const,
+        },
+      ];
+    }
+    return [];
+  }, [selectedAnalyzedMove, analysis, liveEval]);
+
+  const activeEval = analysis ? selectedAnalyzedMove?.evalAfter : liveEval;
+  const turnColor: Color = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const topColor: Color = flipped ? 'w' : 'b';
+  const bottomColor: Color = flipped ? 'b' : 'w';
+  const whiteName = initial?.whiteName || 'Beyaz';
+  const blackName = initial?.blackName || 'Siyah';
+
+  return (
+    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
+      <header className="flex items-center justify-between px-3 py-2.5 border-b border-slate-800/80 bg-[#12171e]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            onClick={onBack}
+            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            aria-label="Geri"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold truncate">
+              {initial?.result ? `Maç Analizi (${initial.result})` : 'Analiz Tahtası & FEN / PGN'}
+            </h2>
+            <p className="text-[11px] text-emerald-300 truncate">
+              {opening ? `${opening.eco} — ${opening.name}` : initial?.openingLabel || 'Serbest İnceleme'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowImport((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 font-medium"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#e5a93c]" /> FEN / PGN
+          </button>
+          <button
+            onClick={() => setFlipped((f) => !f)}
+            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            title="Tahtayı Çevir"
+          >
+            <ArrowUpDown className="w-4 h-4 text-slate-300" />
+          </button>
+          <button
+            onClick={onOpenSettings}
+            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            title="Ayarlar"
+          >
+            <Settings className="w-4 h-4 text-slate-300" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+        {showImport && (
+          <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-200">FEN veya PGN İçe Aktar</span>
+              <button
+                onClick={() => {
+                  setInitialFen(undefined);
+                  setPgn('');
+                  setAnalysis(null);
+                  setSelectedPly(0);
+                  setShowImport(false);
+                }}
+                className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
+              >
+                <RotateCcw className="w-3 h-3" /> Başlangıç Konumu
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="FEN satırı veya PGN hamlelerini buraya yapıştırın..."
+              className="w-full p-2.5 rounded-xl bg-[#0b0e11] border border-slate-800 font-mono text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+            />
+            {importErr && <p className="text-xs text-rose-400">{importErr}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={handleImport}
+                className="px-3.5 py-1.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 text-xs font-semibold"
+              >
+                Tahtaya Yükle
+              </button>
+              <button
+                onClick={() => copyToClipboard(currentFen)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-slate-200 text-xs"
+              >
+                <Copy className="w-3.5 h-3.5" /> Mevcut FEN Kopyala
+              </button>
+            </div>
+          </div>
+        )}
+
+        {mistakeTrainerOpen && analysis ? (
+          <MistakeTrainer
+            analysis={analysis}
+            theme={settings.boardTheme}
+            onClose={() => setMistakeTrainerOpen(false)}
+          />
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,552px)_1fr] gap-4 items-start">
+            {/* Sol kolon: Oyuncu barları + EvalBar + Tahta */}
+            <div className="flex flex-col items-center gap-2">
+              <PlayerBar
+                side={topColor}
+                name={topColor === 'w' ? whiteName : blackName}
+                connected={true}
+                baseMs={0}
+                hideClock={true}
+                active={turnColor === topColor}
+                clockRunning={false}
+                syncKey={clampedPly}
+                fen={currentFen}
+              />
+
+              <div className="relative w-full max-w-[552px] flex items-stretch justify-center gap-2">
+                <EvalBar evaluation={activeEval} flipped={flipped} />
+                <Board
+                  fen={currentFen}
+                  orientation={flipped ? 'black' : 'white'}
+                  theme={settings.boardTheme}
+                  movableColor="both"
+                  lastMove={currentLastMove}
+                  arrows={arrows}
+                  resetSignal={resetSig}
+                  onMove={handleBoardMove}
+                />
+                {pendingPromo && (
+                  <PromotionModal
+                    color={turnColor}
+                    onSelect={(piece) => {
+                      applySandboxMove(pendingPromo.from, pendingPromo.to, piece);
+                      setPendingPromo(null);
+                    }}
+                    onCancel={() => {
+                      setPendingPromo(null);
+                      setResetSig((n) => n + 1);
+                    }}
+                  />
+                )}
+              </div>
+
+              <PlayerBar
+                side={bottomColor}
+                name={bottomColor === 'w' ? whiteName : blackName}
+                connected={true}
+                baseMs={0}
+                hideClock={true}
+                active={turnColor === bottomColor}
+                clockRunning={false}
+                syncKey={clampedPly}
+                fen={currentFen}
+              />
+
+              {/* Bu konumdan doğrudan oyun başlat */}
+              <div className="w-full max-w-[520px] grid grid-cols-2 gap-2 pt-1">
+                <button
+                  onClick={() => onCreateRoomFromFen(currentFen)}
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:border-[#e5a93c]/60 text-xs font-medium text-slate-200 transition-colors"
+                >
+                  <Swords className="w-3.5 h-3.5 text-[#e5a93c]" /> Bu Konumdan Oda Kur
+                </button>
+                <button
+                  onClick={() => onPlayBotFromFen(currentFen)}
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:border-[#2ea06b]/60 text-xs font-medium text-slate-200 transition-colors"
+                >
+                  <Bot className="w-3.5 h-3.5 text-[#2ea06b]" /> Bu Konumu Botla Oyna
+                </button>
+              </div>
+            </div>
+
+            {/* Sağ kolon */}
+            <div className="space-y-3">
+              {/* Tam Maç Analiz Tetikleyici */}
+              {!analysis && (
+                <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
+                  <div className="text-xs text-slate-300">
+                    {analyzing
+                      ? `Stockfish maçı inceliyor (${analyzing.cur}/${analyzing.total})...`
+                      : totalPlies > 0
+                        ? `${totalPlies} yarı-hamlelik tam Stockfish raporu oluştur.`
+                        : 'Tahtada hamle yap veya PGN yükleyerek maç analizi başlat.'}
+                  </div>
+                  <button
+                    disabled={Boolean(analyzing) || totalPlies === 0}
+                    onClick={() => runFullAnalysis(pgn, initialFen)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] disabled:opacity-40 text-xs font-semibold text-white shrink-0"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" /> Tam Analiz
+                  </button>
+                </div>
+              )}
+
+              {analysisError && (
+                <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-800 text-xs text-rose-300">
+                  {analysisError}
+                </div>
+              )}
+
+              {/* Lichess Syzygy veya Açılış Kaşifi */}
+              {tablebaseText && (
+                <div className="p-3 rounded-xl bg-[#12171e] border border-[#2ea06b]/40 text-xs text-emerald-300 font-medium">
+                  {tablebaseText}
+                </div>
+              )}
+
+              {explorerMoves.length > 0 && (
+                <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                    <BookOpen className="w-3.5 h-3.5 text-[#e5a93c]" /> Lichess Usta Açılış Kaşifi
+                  </div>
+                  <div className="space-y-1">
+                    {explorerMoves.map((em) => {
+                      const total = em.white + em.draws + em.black;
+                      const wPct = total ? Math.round((em.white / total) * 100) : 0;
+                      const dPct = total ? Math.round((em.draws / total) * 100) : 0;
+                      const bPct = Math.max(0, 100 - wPct - dPct);
+                      return (
+                        <button
+                          key={em.uci}
+                          onClick={() =>
+                            applySandboxMove(
+                              em.uci.slice(0, 2),
+                              em.uci.slice(2, 4),
+                              em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
+                            )
+                          }
+                          className="w-full grid grid-cols-[54px_54px_1fr] items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#1b222c] text-left text-[11px] transition-colors"
+                        >
+                          <span className="font-mono font-bold text-slate-100 flex items-center gap-1">
+                            <Play className="w-2.5 h-2.5 text-[#e5a93c]" /> {em.san}
+                          </span>
+                          <span className="font-mono text-slate-400 text-[10px]">
+                            {total.toLocaleString('tr-TR')}
+                          </span>
+                          <div className="h-3 rounded overflow-hidden flex text-[9px] font-mono font-bold">
+                            <div
+                              style={{ width: `${wPct}%` }}
+                              className="bg-slate-200 text-slate-900 flex items-center justify-center"
+                            >
+                              {wPct >= 18 ? `${wPct}%` : ''}
+                            </div>
+                            <div
+                              style={{ width: `${dPct}%` }}
+                              className="bg-slate-500 text-white flex items-center justify-center"
+                            >
+                              {dPct >= 18 ? `${dPct}%` : ''}
+                            </div>
+                            <div
+                              style={{ width: `${bPct}%` }}
+                              className="bg-slate-800 text-slate-200 flex items-center justify-center"
+                            >
+                              {bPct >= 18 ? `${bPct}%` : ''}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {analysis ? (
+                <>
+                  <EvalGraph
+                    moves={analysis.moves}
+                    selectedPly={clampedPly}
+                    onSelectPly={setSelectedPly}
+                  />
+                  <SummaryCard
+                    analysis={analysis}
+                    opening={opening}
+                    result={initial?.result}
+                    whiteName={whiteName}
+                    blackName={blackName}
+                    onJumpToPly={setSelectedPly}
+                    onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                  />
+                  <AnalysisPanel
+                    analysis={analysis}
+                    selectedPly={clampedPly}
+                    pgn={pgn}
+                    onSelectPly={setSelectedPly}
+                  />
+                </>
+              ) : (
+                <MoveList
+                  moves={replay.moves}
+                  activePly={clampedPly}
+                  pgn={pgn}
+                  startTurn={replay.startTurn}
+                  onSelectPly={setSelectedPly}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export function savedGameToReviewContext(g: SavedGame): ReviewContext {
+  return {
+    id: g.id,
+    isCloudGame: false,
+    pgn: g.pgn,
+    initialFen: g.initialFen,
+    result: g.result,
+    whiteName: g.whiteName,
+    blackName: g.blackName,
+    openingLabel: g.opening,
+    autoAnalyze: true,
+  };
+}

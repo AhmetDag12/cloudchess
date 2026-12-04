@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { UserPlus, WifiOff } from 'lucide-react';
+import type { Color } from '../../../shared/protocol';
+import { PieceIcon } from './PieceIcon';
+
+interface PlayerBarProps {
+  side: Color;
+  name: string;
+  handle?: string;
+  connected?: boolean;
+  disconnectedAt?: number;
+  serverNow?: number;
+  baseMs: number;
+  hideClock?: boolean;
+  active: boolean;
+  clockRunning: boolean;
+  syncKey: number;
+  fen: string;
+  canAddFriend?: boolean;
+  onAddFriend?: () => void;
+  onLowTime?: () => void;
+}
+
+const PIECE_VALUE: Record<Capturable, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const ORDER = ['q', 'r', 'b', 'n', 'p'] as const;
+type Capturable = (typeof ORDER)[number];
+
+/**
+ * Lichess tarzı materyal farkı: yalnızca FEN'in tahta kısmını sayar (chess.js gerekmez).
+ * Bir taş türünden fazlası olan taraf, fazlalığı "alınmış taş" olarak gösterir.
+ */
+function materialDiff(fen: string, side: Color): { captured: Capturable[]; advantage: number } {
+  const counts = { w: { q: 0, r: 0, b: 0, n: 0, p: 0 }, b: { q: 0, r: 0, b: 0, n: 0, p: 0 } };
+  const board = fen.split(' ')[0] || '';
+  for (let i = 0; i < board.length; i++) {
+    const ch = board[i];
+    const lower = ch.toLowerCase() as Capturable;
+    if (lower in PIECE_VALUE) {
+      counts[ch === lower ? 'b' : 'w'][lower]++;
+    }
+  }
+  const mine = counts[side];
+  const theirs = counts[side === 'w' ? 'b' : 'w'];
+  const captured: Capturable[] = [];
+  let score = 0;
+  for (const t of ORDER) {
+    const d = mine[t] - theirs[t];
+    score += d * PIECE_VALUE[t];
+    for (let k = 0; k < d; k++) captured.push(t);
+  }
+  return { captured, advantage: score > 0 ? score : 0 };
+}
+
+function formatClock(ms: number): string {
+  const clamped = Math.max(0, ms);
+  const totalSec = Math.floor(clamped / 1000);
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (clamped < 20_000) {
+    const tenths = Math.floor((clamped % 1000) / 100);
+    return `${min}:${sec.toString().padStart(2, '0')}.${tenths}`;
+  }
+  return `${min}:${sec.toString().padStart(2, '0')}`;
+}
+
+export function PlayerBar({
+  side,
+  name,
+  handle,
+  connected = true,
+  disconnectedAt,
+  serverNow,
+  baseMs,
+  hideClock = false,
+  active,
+  clockRunning,
+  syncKey,
+  fen,
+  canAddFriend = false,
+  onAddFriend,
+  onLowTime,
+}: PlayerBarProps) {
+  const [displayMs, setDisplayMs] = useState(baseMs);
+  const [graceSec, setGraceSec] = useState<number | null>(null);
+  const lowTimeFiredRef = useRef(false);
+  const onLowTimeRef = useRef(onLowTime);
+  onLowTimeRef.current = onLowTime;
+
+  useEffect(() => {
+    setDisplayMs(baseMs);
+    if (baseMs > 10_000) lowTimeFiredRef.current = false;
+    if (!active || !clockRunning || hideClock) return;
+
+    const startPerf = performance.now();
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, baseMs - (performance.now() - startPerf));
+      setDisplayMs(rem);
+      if (rem <= 10_000 && rem > 0 && !lowTimeFiredRef.current) {
+        lowTimeFiredRef.current = true;
+        onLowTimeRef.current?.();
+      }
+    }, 100);
+
+    return () => clearInterval(id);
+  }, [baseMs, active, clockRunning, syncKey, hideClock]);
+
+  // Canlı 30 sn bağlantı kopma geri sayımı
+  useEffect(() => {
+    if (connected || !disconnectedAt) {
+      setGraceSec(null);
+      return;
+    }
+    const baseElapsed = Math.max(0, (serverNow ?? Date.now()) - disconnectedAt);
+    const startPerf = performance.now();
+    const update = () => {
+      const elapsed = baseElapsed + (performance.now() - startPerf);
+      const rem = Math.max(0, Math.ceil((30_000 - elapsed) / 1000));
+      setGraceSec(rem);
+    };
+    update();
+    const id = window.setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [connected, disconnectedAt, serverNow, syncKey]);
+
+  const { captured, advantage } = useMemo(() => materialDiff(fen, side), [fen, side]);
+
+  const lowTime = displayMs < 20_000;
+  const capturedColor: Color = side === 'w' ? 'b' : 'w';
+
+  return (
+    <div
+      className={`w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-colors ${
+        active && (clockRunning || hideClock)
+          ? 'bg-[#151b23] border-[#e5a93c]/45'
+          : 'bg-[#12171e] border-slate-800/90'
+      }`}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              connected ? 'bg-[#2ea06b]' : 'bg-rose-500 animate-pulse'
+            }`}
+          />
+          <span
+            className={`inline-block w-3 h-3 rounded-sm border shrink-0 ${
+              side === 'w'
+                ? 'bg-slate-100 border-slate-400'
+                : 'bg-slate-950 border-slate-500'
+            }`}
+            title={side === 'w' ? 'Beyaz' : 'Siyah'}
+          />
+          <span className="text-sm font-semibold text-slate-100 truncate">
+            {handle || name}
+          </span>
+          {canAddFriend && onAddFriend && (
+            <button
+              onClick={onAddFriend}
+              title="Arkadaş Ekle"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-[#e5a93c]/20 text-[10px] text-slate-300 hover:text-[#e5a93c] transition-colors shrink-0"
+            >
+              <UserPlus className="w-3 h-3" /> Ekle
+            </button>
+          )}
+          {!connected && graceSec !== null && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-400 shrink-0">
+              <WifiOff className="w-3 h-3" /> {graceSec}s
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 min-h-[18px]">
+          <div className="flex flex-wrap items-center -space-x-1">
+            {captured.map((piece, idx) => (
+              <PieceIcon
+                key={`${piece}-${idx}`}
+                type={piece}
+                color={capturedColor}
+                className="w-4 h-4"
+              />
+            ))}
+          </div>
+          {advantage > 0 && (
+            <span className="text-[11px] font-mono font-bold text-[#2ea06b] ml-1">
+              +{advantage}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {!hideClock && (
+        <div
+          className={`font-mono text-lg sm:text-xl font-bold px-3 py-1 rounded-lg tabular-nums shrink-0 ${
+            active && clockRunning
+              ? lowTime
+                ? 'bg-rose-600 text-white shadow-md shadow-rose-950/50'
+                : 'bg-slate-100 text-slate-950'
+              : 'bg-[#1b222c] text-slate-400'
+          }`}
+        >
+          {formatClock(displayMs)}
+        </div>
+      )}
+    </div>
+  );
+}

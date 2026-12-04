@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Key, MoveMetadata } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { Chess } from 'chess.js';
+import { ANIMATION_MS, useSettings, type BoardTheme } from '../storage/settings';
 
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
@@ -12,37 +13,59 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 interface BoardProps {
   fen: string;
   orientation: 'white' | 'black';
+  /** Verilmezse kullanıcının ayarlarındaki tema kullanılır */
+  theme?: BoardTheme;
   movableColor?: 'white' | 'black' | 'both' | undefined;
   premoveEnabled?: boolean;
   lastMove?: [Key, Key];
   arrows?: DrawShape[];
   resetSignal?: number;
+  /** Salt görüntüleme (TV, mini tahta) — sürükleme/çizim kapalı */
+  viewOnly?: boolean;
+  /** Koordinatları zorla gizle/göster (verilmezse ayar kullanılır) */
+  coordinates?: boolean;
+  className?: string;
   onMove?: (from: string, to: string, isPremove: boolean) => void;
   onPremoveSet?: () => void;
 }
 
-function getDests(fen: string): Map<Key, Key[]> {
+/** Tek bir chess.js örneğiyle sıra, şah durumu ve yasal hedefleri birlikte hesaplar. */
+function analyzeFen(fen: string): {
+  turnColor: 'white' | 'black';
+  inCheck: boolean;
+  dests: Map<Key, Key[]>;
+} {
   const dests = new Map<Key, Key[]>();
-  const chess = new Chess(fen);
-  for (const m of chess.moves({ verbose: true })) {
-    const list = dests.get(m.from as Key) ?? [];
-    list.push(m.to as Key);
-    dests.set(m.from as Key, list);
+  try {
+    const chess = new Chess(fen);
+    for (const m of chess.moves({ verbose: true })) {
+      const list = dests.get(m.from as Key);
+      if (list) list.push(m.to as Key);
+      else dests.set(m.from as Key, [m.to as Key]);
+    }
+    return { turnColor: chess.turn() === 'w' ? 'white' : 'black', inCheck: chess.isCheck(), dests };
+  } catch {
+    const turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+    return { turnColor: turn, inCheck: false, dests };
   }
-  return dests;
 }
 
-export function Board({
+function BoardImpl({
   fen,
   orientation,
+  theme,
   movableColor,
   premoveEnabled = false,
   lastMove,
   arrows,
   resetSignal = 0,
+  viewOnly = false,
+  coordinates,
+  className = '',
   onMove,
   onPremoveSet,
 }: BoardProps) {
+  const settings = useSettings();
   const containerRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<Api | null>(null);
 
@@ -51,16 +74,27 @@ export function Board({
   onMoveRef.current = onMove;
   onPremoveSetRef.current = onPremoveSet;
 
+  const showCoords = coordinates ?? settings.showCoordinates;
+  const animMs = ANIMATION_MS[settings.animation];
+
   useEffect(() => {
     if (!containerRef.current) return;
     apiRef.current = Chessground(containerRef.current, {
       fen,
       orientation,
-      animation: { enabled: true, duration: 160 },
+      viewOnly,
+      coordinates: showCoords,
+      animation: { enabled: animMs > 0, duration: animMs },
       highlight: { lastMove: true, check: true },
+      drawable: {
+        enabled: !viewOnly,
+        visible: true,
+        eraseOnMovablePieceClick: true,
+        autoShapes: arrows ?? [],
+      },
       movable: {
         free: false,
-        showDests: true,
+        showDests: settings.showLegalMoves,
         events: {
           after: (orig: Key, dest: Key, meta: MoveMetadata) => {
             onMoveRef.current?.(orig, dest, Boolean(meta?.premove));
@@ -69,7 +103,7 @@ export function Board({
       },
       premovable: {
         enabled: true,
-        showDests: true,
+        showDests: settings.showLegalMoves,
         castle: true,
         events: {
           set: () => onPremoveSetRef.current?.(),
@@ -77,7 +111,18 @@ export function Board({
       },
     });
     return () => apiRef.current?.destroy();
-  }, []);
+    // Koordinat değişimi DOM'u yeniden kurmayı gerektirir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCoords, viewOnly]);
+
+  // Görünüm tercihleri değişince (animasyon / hedef noktaları) yeniden kurmadan uygula
+  useEffect(() => {
+    apiRef.current?.set({
+      animation: { enabled: animMs > 0, duration: animMs },
+      movable: { showDests: settings.showLegalMoves },
+      premovable: { showDests: settings.showLegalMoves },
+    });
+  }, [animMs, settings.showLegalMoves]);
 
   const lastMoveKey = lastMove ? `${lastMove[0]}-${lastMove[1]}` : '';
 
@@ -85,18 +130,17 @@ export function Board({
     const api = apiRef.current;
     if (!api) return;
 
-    const chess = new Chess(fen);
-    const turnColor = chess.turn() === 'w' ? 'white' : 'black';
+    const { turnColor, inCheck, dests } = analyzeFen(fen);
 
     api.set({
       fen,
       orientation,
       turnColor,
-      check: chess.isCheck(),
+      check: inCheck,
       lastMove,
       movable: {
-        color: movableColor,
-        dests: movableColor ? getDests(fen) : new Map(),
+        color: viewOnly ? undefined : movableColor,
+        dests: movableColor && !viewOnly ? dests : new Map(),
       },
       premovable: {
         enabled: premoveEnabled && Boolean(movableColor),
@@ -114,15 +158,26 @@ export function Board({
       }, 0);
       return () => clearTimeout(id);
     }
-  }, [fen, orientation, movableColor, premoveEnabled, lastMoveKey, resetSignal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fen, orientation, movableColor, premoveEnabled, lastMoveKey, resetSignal, showCoords, viewOnly]);
 
   useEffect(() => {
     apiRef.current?.set({ drawable: { autoShapes: arrows ?? [] } });
   }, [arrows]);
 
+  const activeTheme = theme ?? settings.boardTheme;
+  const themeClass = activeTheme === 'brown' ? '' : `board-theme-${activeTheme}`;
+  const pieceClass = settings.pieceSet === 'cburnett' ? '' : `pieces-${settings.pieceSet}`;
+
   return (
-    <div className="aspect-square w-full max-w-[520px] touch-none select-none rounded-lg overflow-hidden shadow-xl">
+    <div
+      className={`board-shell ${themeClass} ${pieceClass} aspect-square w-full touch-none select-none rounded-[10px] overflow-hidden ${
+        className || 'max-w-[min(100%,520px,74vh)]'
+      }`}
+    >
       <div ref={containerRef} className="w-full h-full" />
     </div>
   );
 }
+
+export const Board = memo(BoardImpl);

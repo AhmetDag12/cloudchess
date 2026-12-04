@@ -15,7 +15,7 @@ async function main() {
   for (const file of FILES) {
     const url = `${BASE_URL}/${file}.tsv`;
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`Lichess acilis verisi indirilemedi: ${url} (${res.status})`);
+    if (!res.ok) throw new Error(`Lichess açılış verisi indirilemedi: ${url} (${res.status})`);
     const text = await res.text();
     const lines = text.trim().split('\n').slice(1);
 
@@ -29,7 +29,7 @@ async function main() {
         const key = normalizeFen(chess.fen());
         openings[key] = { eco: eco.trim(), name: name.trim() };
       } catch {
-        // Nadir gecersiz satirlari atla
+        // Nadir geçersiz satırları atla
       }
     }
   }
@@ -37,7 +37,7 @@ async function main() {
   const outPath = path.resolve('web/public/openings.json');
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   await fs.writeFile(outPath, JSON.stringify(openings));
-  console.log(`Toplam ${Object.keys(openings).length} Lichess acilis pozisyonu kaydedildi -> web/public/openings.json`);
+  console.log(`Toplam ${Object.keys(openings).length} Lichess açılış pozisyonu kaydedildi.`);
 }
 
 main().catch((err) => {

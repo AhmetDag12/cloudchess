@@ -1,63 +1,160 @@
-import type { GameAnalysis } from '../engine/analyzer';
+import { Sparkles } from 'lucide-react';
+import type { GameAnalysis, MoveClass } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 
 interface Props {
   analysis: GameAnalysis;
   opening: OpeningInfo | null;
   result?: string;
+  whiteName?: string;
+  blackName?: string;
   onJumpToPly: (ply: number) => void;
+  onStartMistakeTrainer?: () => void;
 }
 
-export function SummaryCard({ analysis, opening, result, onJumpToPly }: Props) {
+const CLASS_META: Array<{ key: MoveClass; label: string; symbol: string; color: string }> = [
+  { key: 'Brilliant', label: 'Parlak', symbol: '!!', color: 'text-cyan-300' },
+  { key: 'Great', label: 'Harika', symbol: '!', color: 'text-sky-300' },
+  { key: 'Best', label: 'En İyi', symbol: '★', color: 'text-emerald-300' },
+  { key: 'Book', label: 'Teori', symbol: '📖', color: 'text-amber-300' },
+  { key: 'Good', label: 'İyi', symbol: '✓', color: 'text-slate-300' },
+  { key: 'Miss', label: 'Kaçan', symbol: '⊘', color: 'text-orange-300' },
+  { key: 'Inaccuracy', label: 'Hatalı', symbol: '?!', color: 'text-amber-400' },
+  { key: 'Mistake', label: 'Hata', symbol: '?', color: 'text-orange-400' },
+  { key: 'Blunder', label: 'Büyük Hata', symbol: '??', color: 'text-rose-400' },
+];
+
+export function SummaryCard({
+  analysis,
+  opening,
+  result,
+  whiteName = 'Beyaz',
+  blackName = 'Siyah',
+  onJumpToPly,
+  onStartMistakeTrainer,
+}: Props) {
   const summaryText = (() => {
     const diff = analysis.whiteAccuracy - analysis.blackAccuracy;
-    if (Math.abs(diff) < 4) return 'Iki tarafin da oldukca dengeli oynadigi yakin bir mucadele oldu.';
+    if (Math.abs(diff) < 3.5) {
+      return 'İki tarafın da yakın doğrulukla oynadığı dengeli bir mücadele oldu.';
+    }
     return diff > 0
-      ? 'Beyaz oyun boyunca daha yuksek dogrulukla inisiyatifi elinde tuttu.'
-      : 'Siyah kritik anlarda daha isabetli tercihler yaparak ustunluk kurdu.';
+      ? `${whiteName} oyun boyunca daha tutarlı ve yüksek doğrulukla inisiyatifi elinde tuttu.`
+      : `${blackName} kritik anlarda daha isabetli tercihler yaparak üstünlük kurdu.`;
   })();
 
+  const trainableMistakes = analysis.moves.filter(
+    (m) =>
+      m.classification === 'Blunder' ||
+      m.classification === 'Mistake' ||
+      m.classification === 'Miss'
+  ).length;
+
   return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3 text-sm text-zinc-200">
-      <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-800 pb-2">
-        <span className="font-semibold text-base">Mac Ozeti ({result})</span>
+    <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3.5 space-y-3 text-sm text-slate-200">
+      <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
+        <span className="font-semibold text-sm text-slate-100">
+          Maç Raporu {result ? `(${result})` : ''}
+        </span>
         {opening && (
-          <span className="text-xs px-2 py-1 rounded bg-emerald-900/50 text-emerald-300">
+          <span className="text-[11px] px-2 py-0.5 rounded-lg bg-[#2ea06b]/15 border border-[#2ea06b]/40 text-emerald-300 truncate max-w-full">
             {opening.eco} • {opening.name}
           </span>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 text-center">
-        <div className="bg-zinc-800/70 rounded-lg p-2.5">
-          <div className="text-xs text-zinc-400">Beyaz Accuracy</div>
-          <div className="text-xl font-bold text-white">%{analysis.whiteAccuracy}</div>
+      {/* Doğruluk, ACPL ve Tahmini ELO */}
+      <div className="grid grid-cols-2 gap-2.5 text-center">
+        <div className="bg-[#0b0e11] border border-slate-800/80 rounded-xl p-2.5 space-y-0.5">
+          <div className="text-[11px] text-slate-400 truncate">{whiteName}</div>
+          <div className="text-xl font-bold font-mono text-white">%{analysis.whiteAccuracy}</div>
+          <div className="text-[10px] font-mono text-slate-400">
+            ~{analysis.whiteEstimatedElo} ELO • ACPL {analysis.whiteAcpl}
+          </div>
         </div>
-        <div className="bg-zinc-800/70 rounded-lg p-2.5">
-          <div className="text-xs text-zinc-400">Siyah Accuracy</div>
-          <div className="text-xl font-bold text-white">%{analysis.blackAccuracy}</div>
+        <div className="bg-[#0b0e11] border border-slate-800/80 rounded-xl p-2.5 space-y-0.5">
+          <div className="text-[11px] text-slate-400 truncate">{blackName}</div>
+          <div className="text-xl font-bold font-mono text-white">%{analysis.blackAccuracy}</div>
+          <div className="text-[10px] font-mono text-slate-400">
+            ~{analysis.blackEstimatedElo} ELO • ACPL {analysis.blackAcpl}
+          </div>
         </div>
       </div>
 
-      <p className="text-zinc-300 leading-relaxed">{summaryText}</p>
+      {/* Evre bazlı doğruluk */}
+      <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+        {[
+          { label: 'Açılış', data: analysis.phaseAccuracy.opening },
+          { label: 'Oyun Ortası', data: analysis.phaseAccuracy.middlegame },
+          { label: 'Oyun Sonu', data: analysis.phaseAccuracy.endgame },
+        ].map((phase) => (
+          <div
+            key={phase.label}
+            className="bg-[#0b0e11] border border-slate-800/70 rounded-lg py-1.5 px-1"
+          >
+            <div className="text-[10px] text-slate-500">{phase.label}</div>
+            <div className="font-mono font-semibold text-slate-200 mt-0.5">
+              {phase.data.w !== undefined ? `%${Math.round(phase.data.w)}` : '—'}{' '}
+              <span className="text-slate-600">/</span>{' '}
+              {phase.data.b !== undefined ? `%${Math.round(phase.data.b)}` : '—'}
+            </div>
+          </div>
+        ))}
+      </div>
 
-      <div className="flex flex-wrap gap-2 pt-1">
+      {/* Hamle sınıfı özet tablosu */}
+      <div className="bg-[#0b0e11] border border-slate-800/70 rounded-xl overflow-hidden text-[11px]">
+        <div className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 bg-[#151b23] text-slate-400 font-semibold border-b border-slate-800/70">
+          <span>Hamle Sınıfı</span>
+          <span className="text-center">Beyaz</span>
+          <span className="text-center">Siyah</span>
+        </div>
+        <div className="divide-y divide-slate-800/40">
+          {CLASS_META.filter(
+            (c) => analysis.classCounts.w[c.key] > 0 || analysis.classCounts.b[c.key] > 0
+          ).map((c) => (
+            <div key={c.key} className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1 items-center">
+              <span className={`font-medium flex items-center gap-1.5 ${c.color}`}>
+                <span className="font-mono w-5 text-center">{c.symbol}</span>
+                <span>{c.label}</span>
+              </span>
+              <span className="text-center font-mono font-semibold text-slate-200">
+                {analysis.classCounts.w[c.key]}
+              </span>
+              <span className="text-center font-mono font-semibold text-slate-200">
+                {analysis.classCounts.b[c.key]}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-xs text-slate-300 leading-relaxed">{summaryText}</p>
+
+      {/* Kritik anlara sıçrama & Hatalarımı Çöz */}
+      <div className="flex flex-wrap gap-2">
         {analysis.bestMove && (
           <button
             onClick={() => onJumpToPly(analysis.bestMove!.ply)}
-            className="px-3 py-1.5 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs"
+            className="px-2.5 py-1.5 rounded-lg bg-[#2ea06b]/15 border border-[#2ea06b]/40 text-emerald-300 text-xs font-medium hover:bg-[#2ea06b]/25 transition-colors"
           >
-            En Iyi Hamle: {Math.ceil(analysis.bestMove.ply / 2)}. {analysis.bestMove.san} (
-            {analysis.bestMove.classification})
+            En İyi: {Math.ceil(analysis.bestMove.ply / 2)}. {analysis.bestMove.san}
           </button>
         )}
         {analysis.biggestBlunder && (
           <button
             onClick={() => onJumpToPly(analysis.biggestBlunder!.ply)}
-            className="px-3 py-1.5 rounded bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs"
+            className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-medium hover:bg-rose-500/25 transition-colors"
           >
-            En Buyuk Blunder: {Math.ceil(analysis.biggestBlunder.ply / 2)}.{' '}
-            {analysis.biggestBlunder.san}
+            Kritik Hata: {Math.ceil(analysis.biggestBlunder.ply / 2)}. {analysis.biggestBlunder.san}
+          </button>
+        )}
+        {onStartMistakeTrainer && trainableMistakes > 0 && (
+          <button
+            onClick={onStartMistakeTrainer}
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 text-xs font-bold transition-colors mt-1"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Hatalarımı Çöz ({trainableMistakes} Bulmaca)
           </button>
         )}
       </div>

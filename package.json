@@ -4,12 +4,20 @@
   "workspaces": ["web", "worker"],
   "scripts": {
     "build:openings": "node scripts/build-openings.mjs",
+    "build:puzzles": "node scripts/build-puzzles.mjs",
     "setup:stockfish": "node scripts/setup-stockfish.mjs",
-    "dev:web": "npm --workspace=web run dev -- --host",
+    "setup:pieces": "node scripts/setup-pieces.mjs",
+    "generate:assets": "node scripts/generate-assets.mjs",
+    "prepare:web": "node scripts/setup-stockfish.mjs && node scripts/build-openings.mjs && node scripts/build-puzzles.mjs && node scripts/generate-assets.mjs",
+    "dev:web": "node scripts/ensure-web-assets.mjs && npm --workspace=web run dev -- --host",
+    "worker:dev": "npm --workspace=worker run dev",
     "build:web": "npm --workspace=web run build",
+    "build:all": "npm run prepare:web && npm run build:web",
     "deploy:worker": "npm --workspace=worker run deploy"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "chess.js": "^1.0.0",
     "stockfish": ">=16.0.0"
   }
 }
