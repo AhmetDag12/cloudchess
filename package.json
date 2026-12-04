@@ -1,0 +1,15 @@
+{
+  "name": "cloudchess-monorepo",
+  "private": true,
+  "workspaces": ["web", "worker"],
+  "scripts": {
+    "build:openings": "node scripts/build-openings.mjs",
+    "setup:stockfish": "node scripts/setup-stockfish.mjs",
+    "dev:web": "npm --workspace=web run dev -- --host",
+    "build:web": "npm --workspace=web run build",
+    "deploy:worker": "npm --workspace=worker run deploy"
+  },
+  "devDependencies": {
+    "stockfish": ">=16.0.0"
+  }
+}
