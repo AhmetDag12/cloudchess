@@ -35,7 +35,12 @@ function isOriginAllowed(origin: string, env: Env): boolean {
 
 function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get('Origin') || '';
-  const allowOrigin = isOriginAllowed(origin, env) ? origin : 'https://cloudchess-web.workers.dev';
+  const defaultOrigin =
+    (env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .find((s) => s && s !== '*') || 'https://cloudchess-web.dagahmett1221.workers.dev';
+  const allowOrigin = isOriginAllowed(origin, env) ? origin : defaultOrigin;
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -627,6 +632,15 @@ export default {
       }
 
       // --- WebSocket Bağlantıları ---
+
+      const wsOrigin = request.headers.get('Origin') || '';
+      if (
+        request.headers.get('Upgrade') === 'websocket' &&
+        wsOrigin &&
+        !isOriginAllowed(wsOrigin, env)
+      ) {
+        return new Response('Forbidden origin', { status: 403 });
+      }
 
       if (url.pathname === '/ws/hub' && request.headers.get('Upgrade') === 'websocket') {
         return getHubStub(env).fetch(request);

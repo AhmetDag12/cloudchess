@@ -35,3 +35,8 @@
 ## Licensing
 
 - Stockfish (`GPL-3.0`), Chessground (`GPL-3.0`), piece sets (per-set open licenses), Lichess puzzles (`CC0`), and `@fontsource` fonts (`OFL-1.1`) are documented in `THIRD_PARTY_LICENSES.md` and `web/src/components/AboutLicensesModal.tsx`.
+
+## Cloudflare Deployment
+
+- Backend Worker (`cloudchess`, `worker/wrangler.toml`): `https://cloudchess.dagahmett1221.workers.dev` (Durable Objects: `CHESS_ROOM`, `LOBBY_HUB`; `ALLOWED_ORIGINS` and `ADMIN_ACCOUNT_CODES` set via `[vars]`). Deploy with `npm run deploy:worker`.
+- Frontend Static Assets Worker (`cloudchess-web`): `https://cloudchess-web.dagahmett1221.workers.dev`, built with `VITE_WORKER_API_URL=https://cloudchess.dagahmett1221.workers.dev` and `VITE_WORKER_WS_URL=wss://cloudchess.dagahmett1221.workers.dev`.
