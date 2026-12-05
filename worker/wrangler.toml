@@ -17,5 +17,5 @@ tag = "v2"
 new_sqlite_classes = ["LobbyHub"]
 
 [vars]
-ALLOWED_ORIGINS = "https://cloudchess-web.dagahmett1221.workers.dev,http://localhost:5173,http://127.0.0.1:5173"
+ALLOWED_ORIGINS = "https://cloudchess.is-a.dev,https://cloudchess-pages.pages.dev,https://cloudchess-web.dagahmett1221.workers.dev,http://localhost:5173,http://127.0.0.1:5173"
 ADMIN_ACCOUNT_CODES = "CC-HF9Z-3FVW"
