@@ -16,8 +16,15 @@ import {
 import type { Color, PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
-import { BOT_LEVELS, StockfishClient, type BotDifficulty } from '../engine/stockfish';
-import { useOpening } from '../hooks/useOpening';
+import {
+  ensureMaiaLoaded,
+  getBotProfile,
+  getMaiaBotMove,
+  getMaiaLastError,
+  type BotPersonalityId,
+} from '../engine/maia';
+import { StockfishClient } from '../engine/stockfish';
+import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
@@ -30,9 +37,10 @@ import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PromotionModal } from './PromotionModal';
 import { SummaryCard } from './SummaryCard';
+import { TitleBadge } from './TitleBadge';
 
 export interface BotConfig {
-  difficulty: BotDifficulty;
+  botId: BotPersonalityId;
   playerColor: Color;
   initialFen?: string;
 }
@@ -40,6 +48,7 @@ export interface BotConfig {
 interface BotGameViewProps {
   config: BotConfig;
   playerName: string;
+  playerRating?: number;
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -49,16 +58,17 @@ interface BotGameViewProps {
 export function BotGameView({
   config,
   playerName,
+  playerRating = 1500,
   settings,
   onBack,
   onOpenSettings,
   onToggleZen,
 }: BotGameViewProps) {
-  const botMeta = BOT_LEVELS.find((b) => b.id === config.difficulty) ?? BOT_LEVELS[2];
+  const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
   const chessRef = useRef<Chess>(config.initialFen ? new Chess(config.initialFen) : new Chess());
-  const sfRef = useRef<StockfishClient | null>(null);
+  const sfFallbackRef = useRef<StockfishClient | null>(null);
   const botAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
   const savedIdRef = useRef<string | null>(null);
@@ -67,6 +77,10 @@ export function BotGameView({
   const [pgn, setPgn] = useState(() => chessRef.current.pgn());
   const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
   const [botThinking, setBotThinking] = useState(false);
+  const [maiaProgress, setMaiaProgress] = useState<number | null>(null);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const [maiaError, setMaiaError] = useState<string | null>(null);
+  const [botRemark, setBotRemark] = useState<string>(botMeta.remarks.start);
   const [status, setStatus] = useState<'playing' | 'finished'>('playing');
   const [result, setResult] = useState<'1-0' | '0-1' | '1/2-1/2' | undefined>(undefined);
   const [endReason, setEndReason] = useState<string>('');
@@ -78,7 +92,9 @@ export function BotGameView({
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
 
-  const opening = useOpening(pgn);
+  // Maç sırasında açılış ismini gizle; yalnızca maç bittiğinde analizde göster
+  const opening = useOpening(status === 'finished' ? pgn : '');
+
   const replay = useMemo(
     () => buildReplayPositions(pgn, config.initialFen),
     [pgn, config.initialFen]
@@ -87,30 +103,53 @@ export function BotGameView({
   const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
   const isViewingLive = !analysis && activePly === totalPlies;
 
-  const whiteName = config.playerColor === 'w' ? playerName : `Stockfish (${botMeta.label})`;
-  const blackName = config.playerColor === 'b' ? playerName : `Stockfish (${botMeta.label})`;
+  const botDisplayName = `Maia • ${botMeta.name}`;
+  const whiteName = config.playerColor === 'w' ? playerName : botDisplayName;
+  const blackName = config.playerColor === 'b' ? playerName : botDisplayName;
 
   useEffect(() => {
-    const client = new StockfishClient();
-    sfRef.current = client;
+    let active = true;
+    ensureMaiaLoaded((pct) => {
+      if (active) setMaiaProgress(pct < 100 ? pct : null);
+    }).then((ok) => {
+      if (active) {
+        setMaiaProgress(null);
+        setUsingFallback(!ok);
+        setMaiaError(ok ? null : getMaiaLastError());
+      }
+    });
+
     return () => {
+      active = false;
       botAbortRef.current?.abort();
       analysisAbortRef.current?.abort();
-      client.terminate();
+      sfFallbackRef.current?.terminate();
     };
   }, []);
 
   const syncFromChess = useCallback(
-    (played?: { from: string; to: string; san: string; captured?: string; promotion?: string }) => {
+    (
+      played?: { from: string; to: string; san: string; captured?: string; promotion?: string },
+      winProb?: number
+    ) => {
       const c = chessRef.current;
       const nextFen = c.fen();
       const nextPgn = c.pgn();
       setFen(nextFen);
       setPgn(nextPgn);
       setViewPly(null);
+
       if (played) {
         setLastMove([played.from as Key, played.to as Key]);
         soundEngine.playForMove(played, c.isCheck());
+
+        if (c.turn() !== botColor) {
+          if (c.isCheck()) setBotRemark(botMeta.remarks.check);
+          else if (played.captured) setBotRemark(botMeta.remarks.capture);
+          else if (winProb !== undefined && winProb > 0.68) setBotRemark(botMeta.remarks.advantage);
+          else if (winProb !== undefined && winProb < 0.32)
+            setBotRemark(botMeta.remarks.disadvantage);
+        }
       }
 
       if (c.isGameOver()) {
@@ -134,6 +173,14 @@ export function BotGameView({
         setStatus('finished');
         setResult(res);
         setEndReason(reason);
+
+        if (res === '1/2-1/2') {
+          setBotRemark(botMeta.remarks.draw);
+        } else {
+          const playerWon = (res === '1-0') === (config.playerColor === 'w');
+          setBotRemark(playerWon ? botMeta.remarks.lose : botMeta.remarks.win);
+        }
+
         window.setTimeout(() => {
           if (res === '1/2-1/2') soundEngine.play('draw');
           else soundEngine.play((res === '1-0') === (config.playerColor === 'w') ? 'victory' : 'defeat');
@@ -141,24 +188,32 @@ export function BotGameView({
 
         const id = `BOT_${Date.now()}`;
         savedIdRef.current = id;
-        saveGame({
-          id,
-          date: new Date().toISOString(),
-          roomCode: 'BOT',
-          whiteName,
-          blackName,
-          result: res,
-          termination: reason,
-          opening: '',
-          pgn: finalPgn,
-          initialFen: config.initialFen,
+        loadOpeningsDict().then((dict) => {
+          let openingLabel = '';
+          const hist = c.history({ verbose: true });
+          for (let i = 0; i < Math.min(hist.length, 40); i++) {
+            const match = dict[normFen(hist[i].after)];
+            if (match) openingLabel = `${match.eco} ${match.name}`;
+          }
+          saveGame({
+            id,
+            date: new Date().toISOString(),
+            roomCode: 'MAIA',
+            whiteName,
+            blackName,
+            result: res,
+            termination: reason,
+            opening: openingLabel,
+            pgn: finalPgn,
+            initialFen: config.initialFen,
+          });
         });
       }
     },
-    [whiteName, blackName, config.initialFen, config.playerColor]
+    [whiteName, blackName, config.initialFen, config.playerColor, botColor, botMeta.remarks]
   );
 
-  // Bot sırası gelince otomatik hamle üret
+  // Bot sırası gelince Maia-3 (veya yedek Stockfish) hamlesi üret
   useEffect(() => {
     if (status !== 'playing') return;
     if (chessRef.current.turn() !== botColor) return;
@@ -170,27 +225,52 @@ export function BotGameView({
 
     const delayId = window.setTimeout(async () => {
       try {
-        const sf = sfRef.current;
-        if (!sf || controller.signal.aborted) return;
-        const uci = await sf.getBotMove(chessRef.current.fen(), config.difficulty, controller.signal);
+        const currentFen = chessRef.current.fen();
+        const priorFens = replay.fens.slice(0, Math.max(0, replay.fens.length - 1));
+        let uci = '';
+        let winProb: number | undefined;
+
+        const maiaRes = await getMaiaBotMove({
+          fen: currentFen,
+          priorFens,
+          bot: botMeta,
+          playerElo: playerRating,
+        });
+
+        if (controller.signal.aborted) return;
+
+        if (maiaRes?.uci) {
+          uci = maiaRes.uci;
+          winProb = maiaRes.winProb;
+        } else {
+          setUsingFallback(true);
+          setMaiaError(getMaiaLastError());
+          if (!sfFallbackRef.current) sfFallbackRef.current = new StockfishClient();
+          uci = await sfFallbackRef.current.getBotMove(
+            currentFen,
+            botMeta.fallbackDifficulty,
+            controller.signal
+          );
+        }
+
         if (controller.signal.aborted || !uci || uci.length < 4) return;
         const from = uci.slice(0, 2);
         const to = uci.slice(2, 4);
         const promotion = uci.length > 4 ? (uci[4] as PromotionPiece) : undefined;
         const m = chessRef.current.move({ from, to, ...(promotion ? { promotion } : {}) });
-        syncFromChess(m);
+        syncFromChess(m, winProb);
       } catch {
         // aborted
       } finally {
         if (!controller.signal.aborted) setBotThinking(false);
       }
-    }, 220);
+    }, 260);
 
     return () => {
       clearTimeout(delayId);
       controller.abort();
     };
-  }, [fen, status, botColor, config.difficulty, syncFromChess]);
+  }, [fen, status, botColor, botMeta, playerRating, replay.fens, syncFromChess]);
 
   const handlePlayerMove = (from: string, to: string, isPremove: boolean) => {
     if (status !== 'playing' || chessRef.current.turn() !== config.playerColor) return;
@@ -250,6 +330,7 @@ export function BotGameView({
     setStatus('finished');
     setResult(res);
     setEndReason('Terk');
+    setBotRemark(botMeta.remarks.win);
     soundEngine.play('defeat');
   };
 
@@ -263,6 +344,7 @@ export function BotGameView({
     setStatus('playing');
     setResult(undefined);
     setEndReason('');
+    setBotRemark(botMeta.remarks.start);
     setAnalysis(null);
     setAnalyzing(null);
     setMistakeTrainerOpen(false);
@@ -327,7 +409,6 @@ export function BotGameView({
   const arrows = useMemo(() => buildAnalysisArrows(selectedAnalyzedMove), [selectedAnalyzedMove]);
   const zen = settings.zenMode;
 
-  // Klavye: ←/→ hamle gez, ↑/↓ başa/sona, F tahtayı çevir
   useEffect(() => {
     if (mistakeTrainerOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -351,21 +432,22 @@ export function BotGameView({
   }, [activePly, totalPlies, analysis, mistakeTrainerOpen]);
 
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-[#12171e]">
-        <div className="flex items-center gap-2">
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             aria-label="Lobiye dön"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="flex items-center gap-1.5">
-            <Bot className="w-4 h-4 text-[#e5a93c]" />
-            <span className="text-sm font-bold">
-              Stockfish • {botMeta.label}{' '}
-              <span className="font-mono text-xs text-slate-400">({botMeta.elo})</span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Bot className="w-4 h-4 text-ana shrink-0" />
+            <TitleBadge title={botMeta.title} size="xs" />
+            <span className="text-sm font-bold truncate">
+              Maia • {botMeta.name}{' '}
+              <span className="font-mono text-xs text-metin-soluk">({botMeta.elo})</span>
             </span>
           </div>
         </div>
@@ -373,24 +455,24 @@ export function BotGameView({
         <div className="flex items-center gap-1.5">
           <button
             onClick={onToggleZen}
-            className={`p-1.5 rounded-lg hover:bg-slate-700 ${zen ? 'bg-[#e5a93c] text-slate-950' : 'bg-[#1b222c] text-slate-300'}`}
+            className={`p-1.5 rounded-lg hover:bg-yuzey-2 ${zen ? 'bg-safran text-safran-ustu' : 'bg-yuzey-2 text-metin-soluk'}`}
             title="Zen Modu (Z)"
           >
             <Focus className="w-4 h-4" />
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Tahtayı Çevir (F)"
           >
-            <ArrowUpDown className="w-4 h-4 text-slate-300" />
+            <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenSettings}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Ayarlar"
           >
-            <Settings className="w-4 h-4 text-slate-300" />
+            <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
         </div>
       </header>
@@ -410,21 +492,27 @@ export function BotGameView({
           }`}
         >
           <div className="flex flex-col items-center gap-2">
-            <div className="w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#12171e] border border-slate-800 text-xs">
+            <div className="w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
               <div className="flex items-center gap-2 min-w-0">
-                <BookOpen className="w-3.5 h-3.5 text-[#2ea06b] shrink-0" />
-                <span className="truncate text-slate-200">
-                  {botThinking
-                    ? 'Stockfish düşünüyor...'
-                    : opening
-                      ? `${opening.eco} — ${opening.name}`
-                      : 'Bilgisayara Karşı Antrenman'}
+                <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                <span
+                  className="truncate text-metin"
+                  title={usingFallback && maiaError ? maiaError : undefined}
+                  data-maia-error={usingFallback ? (maiaError ?? '') : ''}
+                >
+                  {maiaProgress !== null
+                    ? `Maia-3 Sinir Ağı Yükleniyor (%${maiaProgress})...`
+                    : botThinking
+                      ? `${botMeta.name} düşünüyor...`
+                      : status === 'finished' && opening
+                        ? `${opening.eco} — ${opening.name}`
+                        : `${botMeta.styleLabel}${usingFallback ? ' (Yedek Motor)' : ' • Maia-3 İnsan Stili'}`}
                 </span>
               </div>
               {!isViewingLive && !analysis && (
                 <button
                   onClick={() => setViewPly(null)}
-                  className="text-[11px] px-2 py-0.5 rounded bg-[#e5a93c] text-slate-950 font-semibold shrink-0"
+                  className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
                 >
                   Canlıya Dön
                 </button>
@@ -434,6 +522,8 @@ export function BotGameView({
             <PlayerBar
               side={topColor}
               name={topColor === 'w' ? whiteName : blackName}
+              title={topColor === botColor ? botMeta.title : undefined}
+              rating={topColor === botColor ? botMeta.elo : playerRating}
               connected={true}
               baseMs={0}
               hideClock={true}
@@ -446,7 +536,11 @@ export function BotGameView({
             <div className="relative w-full max-w-[552px] flex items-stretch justify-center gap-2">
               {analysis && (
                 <EvalBar
-                  evaluation={selectedAnalyzedMove?.evalAfter}
+                  evaluation={
+                    selectedAnalyzedMove
+                      ? selectedAnalyzedMove.evalAfter
+                      : (analysis.initialEval ?? analysis.moves[0]?.evalBefore)
+                  }
                   flipped={orientation === 'black'}
                 />
               )}
@@ -482,6 +576,8 @@ export function BotGameView({
             <PlayerBar
               side={bottomColor}
               name={bottomColor === 'w' ? whiteName : blackName}
+              title={bottomColor === botColor ? botMeta.title : undefined}
+              rating={bottomColor === botColor ? botMeta.elo : playerRating}
               connected={true}
               baseMs={0}
               hideClock={true}
@@ -493,33 +589,53 @@ export function BotGameView({
           </div>
 
           <div className="space-y-3">
+            {/* Bot kişilik ve konuşma kartı */}
+            {!zen && (
+              <div className="bg-yuzey border border-cizgi rounded-xl p-3 flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono font-bold text-sm shrink-0 ${botMeta.avatarBg}`}
+                >
+                  {botMeta.avatarInitials}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <TitleBadge title={botMeta.title} size="xs" />
+                    <span className="font-bold text-metin">{botMeta.name}</span>
+                    <span className="font-mono text-ana">{botMeta.elo}</span>
+                    <span className="text-metin-soluk">• {botMeta.styleLabel}</span>
+                  </div>
+                  <p className="text-xs text-metin-soluk mt-0.5 leading-snug">&ldquo;{botRemark}&rdquo;</p>
+                </div>
+              </div>
+            )}
+
             {status === 'playing' ? (
               <div className="grid grid-cols-3 gap-2">
                 <button
                   disabled={botThinking || totalPlies === 0}
                   onClick={handleUndo}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:bg-[#1b222c] disabled:opacity-40 text-xs font-medium"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
                 >
                   <Undo2 className="w-3.5 h-3.5" /> Geri Al
                 </button>
                 <button
                   onClick={handleRestart}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:bg-[#1b222c] text-xs font-medium"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#e5a93c]" /> Yeniden
+                  <RotateCcw className="w-3.5 h-3.5 text-ana" /> Yeniden
                 </button>
                 <button
                   onClick={handleResign}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-rose-950/50 border border-rose-900/70 hover:bg-rose-900/60 text-xs font-medium text-rose-200"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
                 >
                   <Flag className="w-3.5 h-3.5" /> Terk Et
                 </button>
               </div>
             ) : (
-              <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-[#e5a93c]">Oyun Bitti ({result})</span>
-                  <span className="text-xs px-2 py-0.5 rounded-lg bg-[#1b222c] text-slate-300">
+                  <span className="font-bold text-ana">Oyun Bitti ({result})</span>
+                  <span className="text-xs px-2 py-0.5 rounded-lg bg-yuzey-2 text-metin-soluk">
                     {endReason}
                   </span>
                 </div>
@@ -527,7 +643,7 @@ export function BotGameView({
                   <button
                     disabled={Boolean(analyzing) || totalPlies === 0}
                     onClick={runAnalysis}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] disabled:opacity-50 text-xs font-semibold text-white"
+                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-xs font-semibold text-ana-ustu"
                   >
                     <BarChart3 className="w-4 h-4" />
                     {analyzing
@@ -536,7 +652,7 @@ export function BotGameView({
                   </button>
                   <button
                     onClick={handleRestart}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-xs font-semibold text-slate-950"
+                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
                   >
                     <RotateCcw className="w-4 h-4" /> Tekrar Oyna
                   </button>

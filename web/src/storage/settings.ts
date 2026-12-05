@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export type BoardTheme =
+  | 'nane'
   | 'brown'
   | 'green'
   | 'slate'
@@ -48,6 +49,7 @@ export const PIECE_SETS: Array<{ id: PieceSet; label: string }> = [
 ];
 
 export const BOARD_THEMES: Array<{ id: BoardTheme; label: string; swatch: [string, string] }> = [
+  { id: 'nane', label: 'Nane', swatch: ['#e9efe0', '#7fa88a'] },
   { id: 'brown', label: 'Ahşap', swatch: ['#f0d9b5', '#b58863'] },
   { id: 'walnut', label: 'Ceviz', swatch: ['#d7c3a8', '#7c5338'] },
   { id: 'green', label: 'Turnuva', swatch: ['#eeeed2', '#769656'] },
@@ -69,7 +71,7 @@ const KEY = 'cloudchess_settings_v1';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   autoQueenPremove: true,
-  boardTheme: 'brown',
+  boardTheme: 'nane',
   pieceSet: 'cburnett',
   analysisDepth: 12,
   confirmResign: true,

@@ -2,6 +2,7 @@ import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { TerminationReason } from '../../../shared/protocol';
+import { buildBoardBadgeSvg } from '../components/MoveBadge';
 import type { AnalyzedMove } from '../engine/analyzer';
 
 export const TERMINATION_TR: Record<TerminationReason, string> = {
@@ -83,7 +84,7 @@ export function buildReplayPositions(
 }
 
 export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
-  if (!selectedMove) return [];
+  if (!selectedMove || selectedMove.uci.length < 4) return [];
 
   const playedOrig = selectedMove.uci.slice(0, 2) as Key;
   const playedDest = selectedMove.uci.slice(2, 4) as Key;
@@ -92,9 +93,17 @@ export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
   const bestDest =
     selectedMove.bestMoveUci.length >= 4 ? (selectedMove.bestMoveUci.slice(2, 4) as Key) : null;
 
-  // En iyi hamle oynandıysa çift ok üst üste binmesin, tek yeşil ok göster
+  const badgeShape: DrawShape = {
+    orig: playedDest,
+    customSvg: {
+      html: buildBoardBadgeSvg(selectedMove.classification),
+      center: 'orig',
+    },
+  };
+
+  // En iyi hamle oynandıysa çift ok üst üste binmesin, tek yeşil ok + tahta rozeti göster
   if (bestOrig && bestDest && playedOrig === bestOrig && playedDest === bestDest) {
-    return [{ orig: playedOrig, dest: playedDest, brush: 'green' }];
+    return [{ orig: playedOrig, dest: playedDest, brush: 'green' }, badgeShape];
   }
 
   const shapes: DrawShape[] = [
@@ -112,6 +121,7 @@ export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
     shapes.push({ orig: bestOrig, dest: bestDest, brush: 'green' });
   }
 
+  shapes.push(badgeShape);
   return shapes;
 }
 

@@ -18,6 +18,31 @@ export function getWorkerWsUrl(): string {
   return getWorkerApiUrl().replace(/^http/, 'ws');
 }
 
+export async function fetchWsTicket(
+  apiUrl: string,
+  authToken: string
+): Promise<{ ok: boolean; status: number; ticket?: string; error?: string }> {
+  try {
+    const res = await fetch(`${apiUrl}/api/auth/ws-ticket`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      ticket?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok && data.ticket),
+      status: res.status,
+      ticket: data.ticket,
+      error: data.error,
+    };
+  } catch {
+    return { ok: false, status: 0, error: 'Sunucu bağlantı hatası.' };
+  }
+}
+
 export function useChessRoom(
   roomCode: string,
   name: string,
@@ -98,15 +123,27 @@ export function useChessRoom(
       return true;
     };
 
-    const connect = () => {
+    const connect = async () => {
       const storageKey = `chess_token_${roomCode}`;
       const savedToken = localStorage.getItem(storageKey) || '';
 
       const params = new URLSearchParams({ name });
       if (savedToken) params.set('token', savedToken);
       if (spectate) params.set('spectate', '1');
-      if (authToken) params.set('authToken', authToken);
 
+      if (authToken) {
+        const ticketRes = await fetchWsTicket(baseApi, authToken);
+        if (unmounted) return;
+        if (ticketRes.status === 403) {
+          setFatalError(ticketRes.error || 'Hesabınız askıya alındı.');
+          return;
+        }
+        if (ticketRes.ok && ticketRes.ticket) {
+          params.set('ticket', ticketRes.ticket);
+        }
+      }
+
+      if (unmounted) return;
       const ws = new WebSocket(`${baseWs}/ws/${roomCode}?${params.toString()}`);
       wsRef.current = ws;
 
@@ -146,10 +183,15 @@ export function useChessRoom(
         }
       };
 
-      ws.onclose = async () => {
+      ws.onclose = async (ev) => {
         clearInterval(pingTimer);
         setConnected(false);
         if (unmounted) return;
+
+        if (ev.code === 4003) {
+          setFatalError('Hesabınız askıya alındığı için odadan çıkarıldınız.');
+          return;
+        }
 
         if (!welcomedRef.current || retryRef.current >= 2) {
           const exists = await verifyRoomExists();

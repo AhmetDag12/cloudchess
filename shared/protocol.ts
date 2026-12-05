@@ -20,10 +20,25 @@ export interface TimeControl {
   incrementMs: number;
 }
 
+export type PlayerTitle = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'WGM';
+export type UserRole = 'user' | 'mod' | 'admin';
+
+export interface UserRating {
+  rating: number;
+  rd: number;
+  volatility: number;
+  ratedGames: number;
+}
+
+export type ReportCategory = 'cheating' | 'abuse' | 'stalling' | 'other';
+export type ReportStatus = 'open' | 'resolved' | 'dismissed';
+
 export interface ChatMessage {
   id: string;
   sender: string;
   role: Role;
+  userId?: string;
+  title?: PlayerTitle;
   text: string;
   ts: number;
 }
@@ -32,6 +47,10 @@ export interface RoomPlayerInfo {
   name: string;
   handle?: string;
   userId?: string;
+  title?: PlayerTitle;
+  rating?: number;
+  rd?: number;
+  role?: UserRole;
   connected: boolean;
 }
 
@@ -42,6 +61,8 @@ export interface RoomStatePayload {
   pgn: string;
   initialFen?: string;
   isPublic?: boolean;
+  rated?: boolean;
+  ratingDeltas?: { w?: number; b?: number };
   turn: Color;
   ply: number;
   status: 'waiting' | 'playing' | 'finished';
@@ -78,7 +99,10 @@ export type ClientMessage =
   | { type: 'give_time'; seconds?: number }
   | { type: 'rematch' }
   | { type: 'chat'; text: string }
-  | { type: 'ping'; clientTs: number };
+  | { type: 'ping'; clientTs: number }
+  | { type: 'admin_delete_chat'; messageId: string }
+  | { type: 'admin_abort_room'; reason?: string }
+  | { type: 'admin_force_result'; result: '1-0' | '0-1' | '1/2-1/2' | '*'; reason?: string };
 
 export type ServerMessage =
   | { type: 'welcome'; role: Role; token: string; state: RoomStatePayload }
@@ -87,7 +111,7 @@ export type ServerMessage =
   | { type: 'error'; message: string }
   | { type: 'pong'; clientTs: number; serverTime: number };
 
-// --- Hesap, Arkadaşlık, Eşleştirme & Bulut Geçmiş Tipleri ---
+// --- Hesap, Arkadaşlık, Reyting, Moderasyon, Eşleştirme & Bulut Geçmiş Tipleri ---
 
 export interface UserStats {
   wins: number;
@@ -101,6 +125,13 @@ export interface UserProfile {
   username: string;
   tag: string;
   handle: string;
+  title?: PlayerTitle;
+  role: UserRole;
+  rating: UserRating;
+  mutedUntil?: number;
+  banned?: boolean;
+  bannedUntil?: number;
+  banReason?: string;
   createdAt: number;
   stats: UserStats;
 }
@@ -110,6 +141,9 @@ export interface FriendSummary {
   username: string;
   tag: string;
   handle: string;
+  title?: PlayerTitle;
+  rating: number;
+  rd: number;
   online: boolean;
   activeRoomCode?: string;
   stats: UserStats;
@@ -136,6 +170,8 @@ export interface OpenRoomListing {
   roomCode: string;
   hostName: string;
   hostHandle?: string;
+  hostTitle?: PlayerTitle;
+  hostRating?: number;
   timeControl: TimeControl;
   colorPref: ColorPreference;
   status: 'waiting' | 'playing';
@@ -151,6 +187,9 @@ export interface CloudGamePlayer {
   userId?: string;
   name: string;
   handle?: string;
+  title?: PlayerTitle;
+  ratingBefore?: number;
+  ratingDelta?: number;
 }
 
 export interface CloudGameRecord {
@@ -169,6 +208,30 @@ export interface CloudGameRecord {
   blackAccuracy?: number;
 }
 
+export interface ModerationReport {
+  id: string;
+  reporterUserId: string;
+  reporterHandle: string;
+  targetUserId?: string;
+  targetHandle: string;
+  category: ReportCategory;
+  reason: string;
+  roomCode?: string;
+  gameId?: string;
+  pgn?: string;
+  chatSnippet?: ChatMessage[];
+  status: ReportStatus;
+  createdAt: number;
+  resolvedAt?: number;
+  resolvedBy?: string;
+  resolutionNote?: string;
+}
+
+export interface BlockedUserSummary {
+  userId: string;
+  handle: string;
+}
+
 export type HubClientMessage =
   | { type: 'presence_room'; roomCode?: string }
   | { type: 'send_invite'; toUserId: string; timeControl: TimeControl; colorPref?: ColorPreference }
@@ -183,15 +246,25 @@ export type HubServerMessage =
       profile: UserProfile;
       friends: FriendSummary[];
       incomingRequests: FriendRequestItem[];
+      blockedUsers?: BlockedUserSummary[];
+      activeSessions?: number;
       openRooms: OpenRoomListing[];
       queueCounts: Record<string, number>;
     }
-  | { type: 'friends_updated'; friends: FriendSummary[]; incomingRequests: FriendRequestItem[] }
+  | { type: 'profile_updated'; profile: UserProfile }
+  | {
+      type: 'friends_updated';
+      friends: FriendSummary[];
+      incomingRequests: FriendRequestItem[];
+      blockedUsers?: BlockedUserSummary[];
+    }
   | { type: 'open_rooms'; rooms: OpenRoomListing[] }
   | { type: 'queue_counts'; counts: Record<string, number>; activeKey?: string | null }
+  | { type: 'queue_status'; activeKey: string | null; searchRange?: number | null }
   | { type: 'match_found'; roomCode: string; timeControl: TimeControl }
   | { type: 'game_invite'; invite: GameInvite }
   | { type: 'invite_created'; invite: GameInvite }
   | { type: 'invite_declined'; inviteId: string; byHandle: string }
+  | { type: 'kicked'; reason: string; revoked?: boolean }
   | { type: 'error'; message: string }
   | { type: 'pong' };

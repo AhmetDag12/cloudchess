@@ -1,167 +1,517 @@
-import type { ColorPreference } from '../../shared/protocol';
+import type {
+  ColorPreference,
+  PlayerTitle,
+  ReportCategory,
+  ReportStatus,
+} from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
-import { generateCode, getHubStub, type Env } from './env';
+import { generateCode, getHubStub, normalizeAccountCode, sanitizeText, type Env } from './env';
 
 export { ChessRoom, LobbyHub };
 
-const CORS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
+const MAX_JSON_BYTES = 128 * 1024;
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return Response.json(data, { status, headers: CORS });
-}
-
-async function readJson<T>(request: Request): Promise<T | null> {
+function isOriginAllowed(origin: string, env: Env): boolean {
+  if (!origin) return false;
+  if (env.ALLOWED_ORIGINS) {
+    const allowed = env.ALLOWED_ORIGINS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (allowed.includes('*')) return true;
+    return allowed.includes(origin);
+  }
   try {
-    return (await request.json()) as T;
+    const u = new URL(origin);
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
+    if (u.protocol === 'https:' && (u.hostname.endsWith('.workers.dev') || u.hostname.endsWith('.pages.dev'))) {
+      return true;
+    }
+    return false;
   } catch {
-    return null;
+    return false;
   }
 }
 
-function extractAuthToken(request: Request, url: URL, bodyToken?: string): string {
+function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
+  const origin = request.headers.get('Origin') || '';
+  const allowOrigin = isOriginAllowed(origin, env) ? origin : 'https://cloudchess-web.workers.dev';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Expose-Headers': 'Retry-After',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(
+  request: Request,
+  env: Env,
+  data: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): Response {
+  return Response.json(data, {
+    status,
+    headers: { ...buildCorsHeaders(request, env), ...extraHeaders },
+  });
+}
+
+function rateLimitResponse(
+  request: Request,
+  env: Env,
+  error: string,
+  retryAfterSec: number
+): Response {
+  return jsonResponse(
+    request,
+    env,
+    { ok: false, error, retryAfterSec },
+    429,
+    { 'Retry-After': String(Math.max(1, retryAfterSec)) }
+  );
+}
+
+type JsonParseResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: 400 | 413; error: string };
+
+async function readJson<T>(request: Request): Promise<JsonParseResult<T>> {
+  const cl = Number(request.headers.get('Content-Length') || 0);
+  if (Number.isFinite(cl) && cl > MAX_JSON_BYTES) {
+    return { ok: false, status: 413, error: 'İstek gövdesi çok büyük.' };
+  }
+  try {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_JSON_BYTES) {
+      return { ok: false, status: 413, error: 'İstek gövdesi çok büyük.' };
+    }
+    if (!text.trim()) {
+      return { ok: false, status: 400, error: 'Geçersiz JSON gövdesi.' };
+    }
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch {
+    return { ok: false, status: 400, error: 'Geçersiz JSON gövdesi.' };
+  }
+}
+
+function extractAuthToken(request: Request, bodyToken?: string): string {
   const auth = request.headers.get('Authorization') || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return bodyToken || url.searchParams.get('authToken') || '';
+  return bodyToken || '';
+}
+
+function getClientIp(request: Request): string {
+  return (
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'local'
+  );
+}
+
+async function sha256Prefix(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(buf).slice(0, 12))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const cors = buildCorsHeaders(request, env);
+
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: CORS });
+      return new Response(null, { headers: cors });
     }
 
     const url = new URL(request.url);
+    const ip = getClientIp(request);
 
     try {
       if (request.method === 'GET' && url.pathname === '/') {
-        return new Response('CloudChess Worker OK', { status: 200, headers: CORS });
+        return new Response('CloudChess Worker OK', { status: 200, headers: cors });
       }
 
-      // --- Hesap (Şifresiz Kod Tabanlı) ---
+      // --- Hesap, Çoklu Oturum Yönetimi & WS Bileti ---
 
       if (request.method === 'POST' && url.pathname === '/api/auth/register') {
-        const body = await readJson<{ username?: string }>(request);
-        if (!body) return jsonResponse({ ok: false, error: 'Geçersiz JSON gövdesi.' }, 400);
-        const result = await getHubStub(env).registerUser(body.username || 'Oyuncu');
-        return jsonResponse(result, 200);
+        const rl = await getHubStub(env).checkPersistentRateLimit(`ip:reg:${ip}`, 5, 15 * 60_000);
+        if (!rl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok fazla kayıt denemesi. Lütfen biraz bekleyin.',
+            rl.retryAfterSec
+          );
+        }
+        const parsed = await readJson<{ username?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).registerUser(parsed.data.username || 'Oyuncu');
+        return jsonResponse(request, env, result, 200);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/login') {
-        const body = await readJson<{ accountCode?: string }>(request);
-        if (!body?.accountCode) {
-          return jsonResponse({ ok: false, error: 'Hesap kodu zorunludur.' }, 400);
+        const ipRl = await getHubStub(env).checkPersistentRateLimit(
+          `ip:login:${ip}`,
+          10,
+          15 * 60_000
+        );
+        if (!ipRl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok fazla giriş denemesi. 15 dakika sonra tekrar deneyin.',
+            ipRl.retryAfterSec
+          );
         }
-        const result = await getHubStub(env).loginWithCode(body.accountCode);
-        return jsonResponse(result, result.status);
+
+        const parsed = await readJson<{ accountCode?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.accountCode) {
+          return jsonResponse(request, env, { ok: false, error: 'Hesap kodu zorunludur.' }, 400);
+        }
+
+        const normalized = normalizeAccountCode(parsed.data.accountCode) || parsed.data.accountCode;
+        const codeHash = await sha256Prefix(normalized);
+        const codeRl = await getHubStub(env).checkPersistentRateLimit(
+          `code:login:${codeHash}`,
+          15,
+          15 * 60_000
+        );
+        if (!codeRl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Bu hesap kodu için çok fazla deneme yapıldı. Lütfen bekleyin.',
+            codeRl.retryAfterSec
+          );
+        }
+
+        const result = await getHubStub(env).loginWithCode(parsed.data.accountCode);
+        return jsonResponse(request, env, result, result.status);
       }
 
       if (request.method === 'GET' && url.pathname === '/api/auth/me') {
-        const authToken = extractAuthToken(request, url);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
         const result = await getHubStub(env).getMe(authToken);
-        return jsonResponse(result, result.status);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/refresh') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).refreshSession(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).logoutSession(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/logout-all') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        let keepCurrent = false;
+        const parsed = await readJson<{ keepCurrent?: boolean }>(request);
+        if (parsed.ok) {
+          keepCurrent = Boolean(parsed.data.keepCurrent);
+        } else if (parsed.status === 413) {
+          return jsonResponse(request, env, { ok: false, error: parsed.error }, 413);
+        }
+        const result = await getHubStub(env).logoutAllSessions(authToken, keepCurrent);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/ws-ticket') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).issueWsTicket(authToken);
+        return jsonResponse(request, env, result, result.status);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/profile') {
-        const body = await readJson<{ username?: string; authToken?: string }>(request);
-        if (!body) return jsonResponse({ ok: false, error: 'Geçersiz JSON gövdesi.' }, 400);
-        const authToken = extractAuthToken(request, url, body.authToken);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
-        const result = await getHubStub(env).updateUsername(authToken, body.username || '');
-        return jsonResponse(result, result.status);
+        const parsed = await readJson<{ username?: string; authToken?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const authToken = extractAuthToken(request, parsed.data.authToken);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).updateUsername(authToken, parsed.data.username || '');
+        return jsonResponse(request, env, result, result.status);
       }
 
-      // --- Arkadaşlar & Maç Geçmişi ---
+      // --- Arkadaşlar, Engelleme & Maç Geçmişi ---
 
       if (request.method === 'GET' && url.pathname === '/api/friends') {
-        const authToken = extractAuthToken(request, url);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
         const result = await getHubStub(env).getFriendsData(authToken);
-        return jsonResponse(result, result.status);
+        return jsonResponse(request, env, result, result.status);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/friends/request') {
-        const body = await readJson<{ target?: string; authToken?: string }>(request);
-        if (!body) return jsonResponse({ ok: false, error: 'Geçersiz JSON gövdesi.' }, 400);
-        const authToken = extractAuthToken(request, url, body.authToken);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
-        const result = await getHubStub(env).sendFriendRequest(authToken, body.target || '');
-        return jsonResponse(result, result.status);
+        const parsed = await readJson<{ target?: string; authToken?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const authToken = extractAuthToken(request, parsed.data.authToken);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).sendFriendRequest(authToken, parsed.data.target || '');
+        return jsonResponse(request, env, result, result.status);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/friends/respond') {
-        const body = await readJson<{ fromUserId?: string; accept?: boolean; authToken?: string }>(
+        const parsed = await readJson<{ fromUserId?: string; accept?: boolean; authToken?: string }>(
           request
         );
-        if (!body?.fromUserId) {
-          return jsonResponse({ ok: false, error: 'Kullanıcı kimliği eksik.' }, 400);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.fromUserId) {
+          return jsonResponse(request, env, { ok: false, error: 'Kullanıcı kimliği eksik.' }, 400);
         }
-        const authToken = extractAuthToken(request, url, body.authToken);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        const authToken = extractAuthToken(request, parsed.data.authToken);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
         const result = await getHubStub(env).respondFriendRequest(
           authToken,
-          body.fromUserId,
-          Boolean(body.accept)
+          parsed.data.fromUserId,
+          Boolean(parsed.data.accept)
         );
-        return jsonResponse(result, result.status);
+        return jsonResponse(request, env, result, result.status);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/friends/remove') {
-        const body = await readJson<{ friendUserId?: string; authToken?: string }>(request);
-        if (!body?.friendUserId) {
-          return jsonResponse({ ok: false, error: 'Arkadaş kimliği eksik.' }, 400);
+        const parsed = await readJson<{ friendUserId?: string; authToken?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.friendUserId) {
+          return jsonResponse(request, env, { ok: false, error: 'Arkadaş kimliği eksik.' }, 400);
         }
-        const authToken = extractAuthToken(request, url, body.authToken);
-        if (!authToken) return jsonResponse({ ok: false, error: 'Yetkilendirme eksik.' }, 401);
-        const result = await getHubStub(env).removeFriend(authToken, body.friendUserId);
-        return jsonResponse(result, result.status);
+        const authToken = extractAuthToken(request, parsed.data.authToken);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).removeFriend(authToken, parsed.data.friendUserId);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/users/block') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ targetUserId?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.targetUserId) {
+          return jsonResponse(request, env, { ok: false, error: 'Hedef kullanıcı eksik.' }, 400);
+        }
+        const result = await getHubStub(env).blockUser(authToken, parsed.data.targetUserId);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/users/unblock') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ targetUserId?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.targetUserId) {
+          return jsonResponse(request, env, { ok: false, error: 'Hedef kullanıcı eksik.' }, 400);
+        }
+        const result = await getHubStub(env).unblockUser(authToken, parsed.data.targetUserId);
+        return jsonResponse(request, env, result, result.status);
       }
 
       const userGamesMatch = url.pathname.match(/^\/api\/users\/([^/]+)\/games$/);
       if (request.method === 'GET' && userGamesMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekli.' }, 401);
+        }
         const userId = decodeURIComponent(userGamesMatch[1]);
-        const result = await getHubStub(env).getUserProfileAndGames(userId);
-        return jsonResponse(result, result.status);
+        const result = await getHubStub(env).getUserProfileAndGames(authToken, userId);
+        return jsonResponse(request, env, result, result.status);
       }
 
       const gameAccMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/accuracy$/);
       if (request.method === 'POST' && gameAccMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekli.' }, 401);
+        }
         const gameId = decodeURIComponent(gameAccMatch[1]);
-        const body = await readJson<{
+        const parsed = await readJson<{
           whiteAccuracy?: number;
           blackAccuracy?: number;
           opening?: string;
         }>(request);
-        if (
-          !body ||
-          !Number.isFinite(body.whiteAccuracy) ||
-          !Number.isFinite(body.blackAccuracy)
-        ) {
-          return jsonResponse({ ok: false, error: 'Geçersiz doğruluk verisi.' }, 400);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!Number.isFinite(parsed.data.whiteAccuracy) || !Number.isFinite(parsed.data.blackAccuracy)) {
+          return jsonResponse(request, env, { ok: false, error: 'Geçersiz doğruluk verisi.' }, 400);
         }
-        const updated = await getHubStub(env).updateGameAccuracy(
+        const result = await getHubStub(env).updateGameAccuracy(
+          authToken,
           gameId,
-          Number(body.whiteAccuracy),
-          Number(body.blackAccuracy),
-          typeof body.opening === 'string' ? body.opening : undefined
+          Number(parsed.data.whiteAccuracy),
+          Number(parsed.data.blackAccuracy),
+          typeof parsed.data.opening === 'string' ? parsed.data.opening : undefined
         );
-        return jsonResponse({ ok: updated }, updated ? 200 : 404);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      // --- Şikayetler & Admin Moderasyon ---
+
+      if (request.method === 'POST' && url.pathname === '/api/reports') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          targetUserId?: string;
+          targetHandle?: string;
+          category?: ReportCategory;
+          reason?: string;
+          roomCode?: string;
+          gameId?: string;
+          pgn?: string;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).createReport(authToken, {
+          targetUserId: parsed.data.targetUserId,
+          targetHandle: parsed.data.targetHandle,
+          category: parsed.data.category || 'other',
+          reason: parsed.data.reason || '',
+          roomCode: parsed.data.roomCode,
+          gameId: parsed.data.gameId,
+          pgn: parsed.data.pgn,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/admin/reports') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const statusParam = (url.searchParams.get('status') || 'all') as ReportStatus | 'all';
+        const result = await getHubStub(env).adminListReports(authToken, statusParam);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const adminReportMatch = url.pathname.match(/^\/api\/admin\/reports\/([^/]+)$/);
+      if (request.method === 'POST' && adminReportMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ status?: ReportStatus; resolutionNote?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.status) {
+          return jsonResponse(request, env, { ok: false, error: 'Durum zorunludur.' }, 400);
+        }
+        const reportId = decodeURIComponent(adminReportMatch[1]);
+        const result = await getHubStub(env).adminUpdateReport(
+          authToken,
+          reportId,
+          parsed.data.status,
+          parsed.data.resolutionNote
+        );
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/admin/users') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const q = url.searchParams.get('q') || '';
+        const result = await getHubStub(env).adminSearchUsers(authToken, q);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/admin/moderate') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          targetUserId?: string;
+          action?: 'mute' | 'unmute' | 'ban' | 'unban' | 'set_title';
+          durationMinutes?: number;
+          reason?: string;
+          title?: PlayerTitle | null;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.targetUserId || !parsed.data.action) {
+          return jsonResponse(request, env, { ok: false, error: 'Eksik moderasyon parametresi.' }, 400);
+        }
+        const result = await getHubStub(env).adminModerateUser(authToken, {
+          targetUserId: parsed.data.targetUserId,
+          action: parsed.data.action,
+          durationMinutes: parsed.data.durationMinutes,
+          reason: parsed.data.reason,
+          title: parsed.data.title,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/admin/rooms') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).adminGetLiveRooms(authToken);
+        return jsonResponse(request, env, result, result.status);
       }
 
       // --- Odalar ---
 
       if (request.method === 'GET' && url.pathname === '/api/rooms/open') {
         const rooms = await getHubStub(env).getOpenRooms();
-        return jsonResponse({ ok: true, rooms }, 200);
+        return jsonResponse(request, env, { ok: true, rooms }, 200);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
-        const body = await readJson<{
+        const hub = getHubStub(env);
+
+        const ipRl5 = await hub.checkPersistentRateLimit(`ip:room5:${ip}`, 6, 5 * 60_000);
+        if (!ipRl5.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok hızlı oda oluşturuyorsunuz. Lütfen biraz bekleyin.',
+            ipRl5.retryAfterSec
+          );
+        }
+
+        const ipRl60 = await hub.checkPersistentRateLimit(`ip:room60:${ip}`, 20, 60 * 60_000);
+        if (!ipRl60.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Saatlik oda oluşturma sınırına ulaştınız.',
+            ipRl60.retryAfterSec
+          );
+        }
+
+        const parsed = await readJson<{
           initialMs?: number;
           incrementMs?: number;
           colorPref?: ColorPreference;
@@ -170,15 +520,13 @@ export default {
           hostName?: string;
           authToken?: string;
         }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { error: parsed.error }, parsed.status);
 
-        if (!body) {
-          return jsonResponse({ error: 'Geçersiz JSON isteği.' }, 400);
-        }
-
+        const body = parsed.data;
         const rawInitial = Number(body.initialMs ?? 300_000);
         const rawIncrement = Number(body.incrementMs ?? 3_000);
         if (!Number.isFinite(rawInitial) || !Number.isFinite(rawIncrement)) {
-          return jsonResponse({ error: 'Geçersiz süre değerleri.' }, 400);
+          return jsonResponse(request, env, { error: 'Geçersiz süre değerleri.' }, 400);
         }
 
         const initialMs = Math.max(30_000, Math.min(7_200_000, Math.round(rawInitial)));
@@ -186,19 +534,58 @@ export default {
         const colorPref: ColorPreference =
           body.colorPref === 'w' || body.colorPref === 'b' ? body.colorPref : 'random';
 
-        let hostName = (body.hostName || 'Oyuncu').trim().slice(0, 20) || 'Oyuncu';
+        let hostName = sanitizeText(body.hostName || 'Oyuncu', 20) || 'Oyuncu';
         let hostHandle: string | undefined;
-        const authToken = extractAuthToken(request, url, body.authToken);
+        let hostTitle: PlayerTitle | undefined;
+        let hostRating: number | undefined;
+        let ownerKey = `ip:${ip}`;
+
+        const authToken = extractAuthToken(request, body.authToken);
         if (authToken) {
-          const me = await getHubStub(env).getMe(authToken);
+          const me = await hub.getMe(authToken);
+          if (me.banned) {
+            return jsonResponse(
+              request,
+              env,
+              { error: me.error || 'Hesabınız askıya alındı.' },
+              403
+            );
+          }
           if (me.ok && me.profile) {
             hostName = me.profile.username;
             hostHandle = me.profile.handle;
+            hostTitle = me.profile.title;
+            hostRating = me.profile.rating.rating;
+            ownerKey = `u:${me.profile.userId}`;
+
+            const userRl = await hub.checkPersistentRateLimit(
+              `u:room5:${me.profile.userId}`,
+              5,
+              5 * 60_000
+            );
+            if (!userRl.allowed) {
+              return rateLimitResponse(
+                request,
+                env,
+                'Çok hızlı oda oluşturuyorsunuz. Lütfen biraz bekleyin.',
+                userRl.retryAfterSec
+              );
+            }
           }
         }
 
         for (let attempt = 0; attempt < 5; attempt++) {
           const roomCode = generateCode(6);
+          const reserved = await hub.reserveRoomCreation(ownerKey, roomCode);
+          if (!reserved.ok) {
+            return rateLimitResponse(
+              request,
+              env,
+              reserved.error || 'Çok fazla bekleyen odanız var.',
+              reserved.retryAfterSec ?? 60
+            );
+          }
+
           const id = env.CHESS_ROOM.idFromName(roomCode);
           const stub = env.CHESS_ROOM.get(id);
 
@@ -210,18 +597,21 @@ export default {
             isPublic: Boolean(body.isPublic),
             hostName,
             hostHandle,
+            hostTitle,
+            hostRating,
           });
 
           if (created.ok) {
-            return jsonResponse({ roomCode }, 200);
+            return jsonResponse(request, env, { roomCode }, 200);
           }
 
+          await hub.releaseRoomCreation(roomCode).catch(() => {});
           if (created.error && created.error !== 'Oda kodu çakıştı.') {
-            return jsonResponse({ error: created.error }, 400);
+            return jsonResponse(request, env, { error: created.error }, 400);
           }
         }
 
-        return jsonResponse({ error: 'Oda kodu üretilemedi, tekrar deneyin.' }, 503);
+        return jsonResponse(request, env, { error: 'Oda kodu üretilemedi, tekrar deneyin.' }, 503);
       }
 
       const checkMatch = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{5,6})\/check$/i);
@@ -233,7 +623,7 @@ export default {
           token: url.searchParams.get('token') || '',
           spectate: url.searchParams.get('spectate') === '1',
         });
-        return jsonResponse(result, result.status);
+        return jsonResponse(request, env, result, result.status);
       }
 
       // --- WebSocket Bağlantıları ---
@@ -250,10 +640,10 @@ export default {
         return stub.fetch(request);
       }
 
-      return new Response('Not Found', { status: 404, headers: CORS });
+      return new Response('Not Found', { status: 404, headers: cors });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sunucu hatası';
-      return jsonResponse({ ok: false, error: msg }, 500);
+      return jsonResponse(request, env, { ok: false, error: msg }, 500);
     }
   },
 };

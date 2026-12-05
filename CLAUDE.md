@@ -1,21 +1,37 @@
-# CloudChess v3 — Proje Rehberi
+# CLAUDE.md — CloudChess Architecture & Conventions
 
-Bu proje Cloudflare Workers (Durable Objects: `ChessRoom` + `LobbyHub`) + Statik Web (Vite + React + TypeScript + Tailwind v4 + PWA) mimarisiyle çalışan gerçek zamanlı çok oyunculu satranç ve analiz uygulamasıdır.
+## Workspace Overview
 
-## Klasör Yapısı
-- `shared/protocol.ts`: Client <-> Worker WebSocket (`ChessRoom` ve `LobbyHub`) ile HTTP protokol tipleri.
-- `worker/src/index.ts`: Oda, şifresiz hesap/giriş kodu, arkadaşlık, bulut maç geçmişi ve açık oda HTTP uç noktaları ile WebSocket yönlendirme (`/ws/hub`, `/ws/:code`).
-- `worker/src/LobbyHub.ts`: Merkezi Durable Object — şifresiz kod tabanlı hesaplar (`CC-XXXX-XXXX`), `Ad#Etiket` arkadaşlık sistemi, çevrimiçi durum, doğrudan maça davet, hızlı eşleştirme kuyruğu, açık odalar ve bulut maç geçmişi.
-- `worker/src/ChessRoom.ts`: Maç odası Durable Object — Bronstein tarzı lag telafisi, renk seçimi, özel FEN başlangıcı, tam PGN başlıkları, Takeback, `+15s` süre ekleme, yetersiz materyalde bayrak düşmesi koruması ve otomatik TTL temizliği.
-- `web/src/engine/stockfish.ts` & `analyzer.ts`: Tarayıcı Web Worker içi Stockfish WASM, 5 seviyeli Bot modu, Lichess volatilite ağırlıklı + harmonik ortalama doğruluk, ACPL, ELO tahmini, PV devam yolları ve kitap/kaçan fırsat sınıflandırması.
-- `web/src/components/`: Modüler bileşenler (`Lobby`, `RoomView`, `BotGameView`, `AnalysisSandboxView`, `EvalGraph`, `SummaryCard`, `AnalysisPanel`, `MistakeTrainer`, `AccountFriendsDrawer`, `FriendProfileModal`, `InviteToast`, `InstallPwaModal`, `Board`, `PlayerBar`, `EvalBar`, `HistoryDrawer`, `SettingsModal`).
-- `scripts/`:
-  - `generate-assets.mjs`: Kodla `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` ve `apple-touch-icon.png` üretir.
-  - `build-openings.mjs`: Lichess CC0 (`lichess-org/chess-openings`) TSV dosyalarından `web/public/openings.json` üretir.
-  - `setup-stockfish.mjs`: `node_modules/stockfish` içinden uygun single-thread lite `.js`/`.wasm` dosyalarını `web/public/stockfish/` altına kopyalar.
+- `web/` (`chess-web`): React 18 + Vite 6 + Tailwind CSS v4 (`@tailwindcss/vite`) + `vite-plugin-pwa`.
+- `worker/` (`chess-worker`): Cloudflare Worker + Durable Objects (`LobbyHub.ts`, `ChessRoom.ts`), Glicko-2 rating engine (`glicko2.ts`).
+- `shared/`: Shared TypeScript protocol definitions (`protocol.ts`).
+- `scripts/`: Asset builders (`setup-pieces.mjs`, `build-puzzles.mjs`, `ensure-web-assets.mjs`).
 
-## Cloudflare Dağıtım Komutları
-- **Worker (`cloudchess`)**: Root `worker`, Deploy: `bunx wrangler deploy` (ilk dağıtımda `v2` `LobbyHub` SQLite migration'ını otomatik uygular).
-- **Web (`cloudchess-web`)**: Root boş,
-  - Build: `export VITE_WORKER_API_URL=https://cloudchess.dagahmett1221.workers.dev VITE_WORKER_WS_URL=wss://cloudchess.dagahmett1221.workers.dev && npm run build:all`
-  - Deploy: `bunx wrangler deploy --assets=web/dist --name cloudchess-web --compatibility-date 2025-01-01`
+## Key Commands
+
+- Worker typecheck: `npm --workspace=worker run typecheck`
+- Web build (`tsc --noEmit && vite build`): `npm --workspace=web run build`
+- Worker local dev: `npm --workspace=worker run dev`
+- Web local dev / preview: `npm --workspace=web run dev` / `npm --workspace=web run preview`
+
+## UI & Theming ("Nane" Design System)
+
+- Theme runtime helper: `web/src/storage/tema.ts` (supports light Porselen `#f5f6f0`/`#ffffff`, dark Orman `#0f1411`/`#161d18`, and system preference).
+- CSS tokens in `web/src/index.css`: `--zemin`, `--yuzey`, `--yuzey-2`, `--cizgi`, `--metin`, `--metin-soluk`, `--ana`, `--safran`, `--tehlike`, plus `.saat` tabular numeric display.
+- Always prefer semantic tokens (`bg-zemin`, `bg-yuzey`, `bg-yuzey-2`, `border-cizgi`, `text-metin`, `text-metin-soluk`, `text-ana`, `text-safran`, `text-tehlike`) over raw slate/zinc/white classes so both light and dark modes maintain accessible contrast.
+- Fonts (`@fontsource-variable/bricolage-grotesque`, `@fontsource-variable/figtree`, `@fontsource/martian-mono`, `OFL-1.1`) are bundled locally via `web/src/main.tsx`.
+- Board & pieces: 9 board themes (`DEFAULT_SETTINGS.boardTheme = 'nane'` in `web/src/storage/settings.ts`) and 9 SVG piece sets under `web/public/pieces/`, precached cleanly by Workbox in `web/vite.config.ts`.
+- Move evaluations: `web/src/components/MoveBadge.tsx` renders crisp SVG badges (`!!`, `!`, `!?`, `?!`, `?`, `??`, book) with light/dark compatible pill & text contrast.
+- Engine & training: Maia-3 (`web/src/engine/maia.ts`), Stockfish WASM (`web/src/engine/stockfish.ts`, `analyzer.ts`), Lichess puzzles (`PuzzleView.tsx`), openings shown only in analysis (`AnalysisSandboxView.tsx` / `AnalysisPanel.tsx`), not leaked during live matches.
+
+## Backend Security & Privacy Architecture
+
+- Multi-session auth tokens with 7-day automatic rotation and 30-day TTL; users can revoke other sessions or trigger full `logout-all`.
+- WebSocket authentication uses subprotocol / first-message auth rather than leaking tokens in query strings.
+- Persistent Durable Object rate limiting protects login, room creation, chat, and WebSocket message bursts.
+- Privacy on `/api/users/:id/games` redacts sensitive private room codes and enforces authenticated visibility / user blocking rules.
+- GM admin moderation, user blocking, and abuse reporting are integrated across `LobbyHub.ts`, `ChessRoom.ts`, `AdminPanelModal.tsx`, `AccountFriendsDrawer.tsx`, and `ReportModal.tsx`.
+
+## Licensing
+
+- Stockfish (`GPL-3.0`), Chessground (`GPL-3.0`), piece sets (per-set open licenses), Lichess puzzles (`CC0`), and `@fontsource` fonts (`OFL-1.1`) are documented in `THIRD_PARTY_LICENSES.md` and `web/src/components/AboutLicensesModal.tsx`.

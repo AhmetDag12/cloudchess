@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import {
+  Ban,
   Check,
   Copy,
   Eye,
   History,
   KeyRound,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
   Swords,
   Trash2,
   UserPlus,
@@ -12,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  BlockedUserSummary,
   ColorPreference,
   FriendRequestItem,
   FriendSummary,
@@ -19,6 +24,7 @@ import type {
   UserProfile,
 } from '../../../shared/protocol';
 import { copyToClipboard } from '../utils/chessHelpers';
+import { TitleBadge } from './TitleBadge';
 
 interface AccountFriendsDrawerProps {
   open: boolean;
@@ -27,9 +33,14 @@ interface AccountFriendsDrawerProps {
   hubConnected: boolean;
   friends: FriendSummary[];
   incomingRequests: FriendRequestItem[];
+  blockedUsers: BlockedUserSummary[];
+  activeSessions: number;
   onClose: () => void;
   onUpdateUsername: (name: string) => Promise<{ ok: boolean; error?: string }>;
   onLoginWithCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  onLogoutAllDevices: (keepCurrent: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onCreateFreshAccount: () => Promise<{ ok: boolean; error?: string }>;
+  onUnblockUser: (targetUserId: string) => Promise<{ ok: boolean; error?: string }>;
   onSendFriendRequest: (target: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onRespondRequest: (fromUserId: string, accept: boolean) => void;
   onRemoveFriend: (friendUserId: string) => void;
@@ -52,9 +63,14 @@ export function AccountFriendsDrawer({
   hubConnected,
   friends,
   incomingRequests,
+  blockedUsers,
+  activeSessions,
   onClose,
   onUpdateUsername,
   onLoginWithCode,
+  onLogoutAllDevices,
+  onCreateFreshAccount,
+  onUnblockUser,
   onSendFriendRequest,
   onRespondRequest,
   onRemoveFriend,
@@ -70,6 +86,8 @@ export function AccountFriendsDrawer({
   const [accountMsg, setAccountMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [challengeTargetId, setChallengeTargetId] = useState<string | null>(null);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
+  const [sessionBusy, setSessionBusy] = useState(false);
 
   if (!open) return null;
 
@@ -107,49 +125,95 @@ export function AccountFriendsDrawer({
       ok: res.ok,
       text: res.ok ? 'Hesaba başarıyla geçildi!' : res.error || 'Geçersiz hesap kodu.',
     });
-    if (res.ok) setLoginCodeInput('');
+    if (res.ok) {
+      setLoginCodeInput('');
+      setConfirmLogoutAll(false);
+    }
+  };
+
+  const handleCloseOtherSessions = async () => {
+    setSessionBusy(true);
+    const res = await onLogoutAllDevices(true);
+    setSessionBusy(false);
+    setAccountMsg({
+      ok: res.ok,
+      text: res.ok
+        ? 'Diğer tüm cihazların oturumları kapatıldı ve anahtar yenilendi.'
+        : res.error || 'İşlem başarısız oldu.',
+    });
+  };
+
+  const handleLogoutAllDevices = async () => {
+    setSessionBusy(true);
+    const res = await onLogoutAllDevices(false);
+    setSessionBusy(false);
+    setConfirmLogoutAll(false);
+    setAccountMsg({
+      ok: res.ok,
+      text: res.ok
+        ? 'Tüm cihazlardan çıkış yapıldı. İstediğiniz hesap koduyla yeniden girebilirsiniz.'
+        : res.error || 'Çıkış yapılamadı.',
+    });
+  };
+
+  const handleCreateFresh = async () => {
+    setSessionBusy(true);
+    const res = await onCreateFreshAccount();
+    setSessionBusy(false);
+    setAccountMsg({
+      ok: res.ok,
+      text: res.ok ? 'Yeni hesap oluşturuldu!' : res.error || 'Hesap oluşturulamadı.',
+    });
   };
 
   return (
     <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex justify-end">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#0b0e11] border-l border-slate-800 h-full flex flex-col"
+        className="w-full max-w-md bg-zemin border-l border-cizgi h-full flex flex-col"
       >
         {/* Başlık */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-800 bg-[#12171e]">
-          <div className="flex items-center gap-2 font-semibold text-slate-100">
-            <Users className="w-4 h-4 text-[#e5a93c]" />
+        <div className="flex items-center justify-between px-4 py-3.5 border-b border-cizgi bg-yuzey">
+          <div className="flex items-center gap-2 font-semibold text-metin">
+            <Users className="w-4 h-4 text-ana" />
             <span>Arkadaşlar & Hesabım</span>
             <span
-              className={`w-2 h-2 rounded-full ${hubConnected ? 'bg-[#2ea06b]' : 'bg-slate-600'}`}
+              className={`w-2 h-2 rounded-full ${hubConnected ? 'bg-ana' : 'bg-cizgi'}`}
               title={hubConnected ? 'Çevrimiçi' : 'Bağlanıyor'}
             />
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white">
+          <button
+            onClick={onClose}
+            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Profil Özeti */}
         {profile && (
-          <div className="px-4 py-3 border-b border-slate-800/80 bg-[#12171e]/60 flex items-center justify-between gap-2">
+          <div className="px-4 py-3 border-b border-cizgi bg-yuzey/60 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm text-slate-100 truncate">{profile.handle}</span>
+                <TitleBadge title={profile.title} size="xs" />
+                <span className="font-bold text-sm text-metin truncate">{profile.handle}</span>
+                <span className="font-mono text-xs text-ana font-semibold">
+                  {profile.rating.rating}
+                  {profile.rating.rd > 110 ? '?' : ''}
+                </span>
                 <button
                   onClick={() => copyText('handle', profile.handle)}
-                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  className="p-1 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
                   title="Etiketini kopyala"
                 >
                   {copiedKey === 'handle' ? (
-                    <Check className="w-3 h-3 text-[#2ea06b]" />
+                    <Check className="w-3 h-3 text-ana" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
                 </button>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
+              <div className="text-[11px] text-metin-soluk mt-0.5 font-mono">
                 {profile.stats.wins}G • {profile.stats.draws}B • {profile.stats.losses}M (
                 {profile.stats.gamesPlayed} maç)
               </div>
@@ -159,24 +223,24 @@ export function AccountFriendsDrawer({
                 onOpenUserProfile(profile.userId);
                 onClose();
               }}
-              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 text-slate-200 font-medium shrink-0"
+              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium shrink-0 transition-colors"
             >
-              <History className="w-3.5 h-3.5 text-[#e5a93c]" /> Maçlarım
+              <History className="w-3.5 h-3.5 text-ana" /> Maçlarım
             </button>
           </div>
         )}
 
         {/* Sekmeler */}
-        <div className="grid grid-cols-2 gap-1 p-2 border-b border-slate-800 bg-[#12171e]/40 text-xs font-medium">
+        <div className="grid grid-cols-2 gap-1 p-2 border-b border-cizgi bg-yuzey/40 text-xs font-medium">
           <button
             onClick={() => setTab('friends')}
             className={`py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              tab === 'friends' ? 'bg-[#1b222c] text-white' : 'text-slate-400 hover:text-slate-200'
+              tab === 'friends' ? 'bg-yuzey-2 text-metin font-semibold' : 'text-metin-soluk hover:text-metin'
             }`}
           >
             <Users className="w-3.5 h-3.5" /> Arkadaşlar ({friends.length})
             {incomingRequests.length > 0 && (
-              <span className="px-1.5 rounded-full bg-[#e5a93c] text-slate-950 text-[10px] font-bold">
+              <span className="px-1.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold">
                 {incomingRequests.length}
               </span>
             )}
@@ -184,10 +248,10 @@ export function AccountFriendsDrawer({
           <button
             onClick={() => setTab('account')}
             className={`py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              tab === 'account' ? 'bg-[#1b222c] text-white' : 'text-slate-400 hover:text-slate-200'
+              tab === 'account' ? 'bg-yuzey-2 text-metin font-semibold' : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <KeyRound className="w-3.5 h-3.5" /> Hesap Kodu & Profil
+            <KeyRound className="w-3.5 h-3.5" /> Hesap Kodu & Güvenlik
           </button>
         </div>
 
@@ -197,7 +261,7 @@ export function AccountFriendsDrawer({
             <>
               {/* Arkadaş Ekle */}
               <form onSubmit={handleAddFriend} className="space-y-2">
-                <label className="text-[11px] font-medium text-slate-400">
+                <label className="text-[11px] font-medium text-metin-soluk">
                   Arkadaş Ekle (Örn: Ahmet#4821)
                 </label>
                 <div className="flex gap-2">
@@ -205,14 +269,14 @@ export function AccountFriendsDrawer({
                     value={friendInput}
                     onChange={(e) => setFriendInput(e.target.value)}
                     placeholder="KullanıcıAdı#1234"
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#12171e] border border-slate-800 text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+                    className="flex-1 px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-safran"
                   />
-                  <button className="px-3.5 py-2 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 text-xs font-semibold flex items-center gap-1">
+                  <button className="px-3.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold flex items-center gap-1">
                     <UserPlus className="w-3.5 h-3.5" /> Ekle
                   </button>
                 </div>
                 {friendMsg && (
-                  <p className={`text-[11px] ${friendMsg.ok ? 'text-[#2ea06b]' : 'text-rose-400'}`}>
+                  <p className={`text-[11px] ${friendMsg.ok ? 'text-ana' : 'text-tehlike'}`}>
                     {friendMsg.text}
                   </p>
                 )}
@@ -221,27 +285,27 @@ export function AccountFriendsDrawer({
               {/* Gelen İstekler */}
               {incomingRequests.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#e5a93c]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ana">
                     Gelen İstekler ({incomingRequests.length})
                   </div>
                   {incomingRequests.map((req) => (
                     <div
                       key={req.fromUserId}
-                      className="p-2.5 rounded-xl bg-[#151b23] border border-[#e5a93c]/30 flex items-center justify-between gap-2"
+                      className="p-2.5 rounded-xl bg-yuzey border border-safran/30 flex items-center justify-between gap-2"
                     >
-                      <span className="text-xs font-semibold text-slate-100 truncate">
+                      <span className="text-xs font-semibold text-metin truncate">
                         {req.fromHandle}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           onClick={() => onRespondRequest(req.fromUserId, true)}
-                          className="px-2.5 py-1 rounded-lg bg-[#2ea06b] hover:bg-[#35b378] text-white text-[11px] font-semibold"
+                          className="px-2.5 py-1 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu text-[11px] font-semibold"
                         >
                           Kabul
                         </button>
                         <button
                           onClick={() => onRespondRequest(req.fromUserId, false)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                          className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin text-[11px]"
                         >
                           Red
                         </button>
@@ -253,33 +317,38 @@ export function AccountFriendsDrawer({
 
               {/* Arkadaş Listesi */}
               <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
                   Arkadaşların
                 </div>
                 {friends.length === 0 ? (
-                  <div className="p-6 rounded-xl bg-[#12171e] border border-slate-800/80 text-center text-xs text-slate-400">
+                  <div className="p-6 rounded-xl bg-yuzey border border-cizgi text-center text-xs text-metin-soluk">
                     Henüz arkadaşın yok. Yukarıdan arkadaşının{' '}
-                    <span className="font-mono text-slate-200">Ad#Etiket</span> kodunu girerek ekle.
+                    <span className="font-mono text-metin">Ad#Etiket</span> kodunu girerek ekle.
                   </div>
                 ) : (
                   friends.map((f) => (
                     <div
                       key={f.userId}
-                      className="p-3 rounded-xl bg-[#12171e] border border-slate-800 space-y-2"
+                      className="p-3 rounded-xl bg-yuzey border border-cizgi space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                f.online ? 'bg-[#2ea06b]' : 'bg-slate-600'
+                                f.online ? 'bg-ana' : 'bg-cizgi'
                               }`}
                             />
-                            <span className="text-sm font-semibold text-slate-100 truncate">
+                            <TitleBadge title={f.title} size="xs" />
+                            <span className="text-sm font-semibold text-metin truncate">
                               {f.handle}
                             </span>
+                            <span className="font-mono text-[11px] text-ana">
+                              {f.rating}
+                              {f.rd > 110 ? '?' : ''}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5 pl-4">
+                          <div className="text-[11px] text-metin-soluk mt-0.5 pl-4">
                             {f.activeRoomCode
                               ? `Oyunda (${f.activeRoomCode})`
                               : f.online
@@ -291,7 +360,7 @@ export function AccountFriendsDrawer({
 
                         <button
                           onClick={() => onRemoveFriend(f.userId)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/30"
+                          className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike hover:bg-tehlike/15"
                           title="Arkadaşlıktan çıkar"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -303,7 +372,7 @@ export function AccountFriendsDrawer({
                           onClick={() =>
                             setChallengeTargetId((prev) => (prev === f.userId ? null : f.userId))
                           }
-                          className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#e5a93c]/15 hover:bg-[#e5a93c]/25 text-[#e5a93c] text-xs font-semibold transition-colors"
+                          className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-safran/15 hover:bg-safran/25 text-ana text-xs font-semibold transition-colors"
                         >
                           <Swords className="w-3.5 h-3.5" /> Maça Davet Et
                         </button>
@@ -314,9 +383,9 @@ export function AccountFriendsDrawer({
                               onSpectateRoom(f.activeRoomCode!);
                               onClose();
                             }}
-                            className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs font-medium"
+                            className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-metin text-xs font-medium"
                           >
-                            <Eye className="w-3.5 h-3.5" /> İzle
+                            <Eye className="w-3.5 h-3.5 text-sky-600" /> İzle
                           </button>
                         )}
 
@@ -325,15 +394,15 @@ export function AccountFriendsDrawer({
                             onOpenUserProfile(f.userId);
                             onClose();
                           }}
-                          className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 text-slate-200 text-xs font-medium"
+                          className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs font-medium"
                         >
                           <History className="w-3.5 h-3.5" /> Geçmiş
                         </button>
                       </div>
 
                       {challengeTargetId === f.userId && (
-                        <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                          <div className="text-[11px] text-slate-400">Davet süresini seç:</div>
+                        <div className="pt-2 border-t border-cizgi space-y-1.5">
+                          <div className="text-[11px] text-metin-soluk">Davet süresini seç:</div>
                           <div className="grid grid-cols-4 gap-1.5">
                             {QUICK_CHALLENGE_TC.map((opt) => (
                               <button
@@ -343,7 +412,7 @@ export function AccountFriendsDrawer({
                                   setChallengeTargetId(null);
                                   onClose();
                                 }}
-                                className="py-1.5 rounded-lg bg-[#0b0e11] hover:bg-[#2ea06b] hover:text-white border border-slate-700 text-xs font-mono font-semibold text-slate-200 transition-colors"
+                                className="py-1.5 rounded-lg bg-zemin hover:bg-ana hover:text-ana-ustu border border-cizgi text-xs font-mono font-semibold text-metin transition-colors"
                               >
                                 {opt.label}
                               </button>
@@ -358,61 +427,142 @@ export function AccountFriendsDrawer({
             </>
           ) : (
             <div className="space-y-4">
-              {/* Şifresiz Hesap Kodu */}
-              <div className="p-3.5 rounded-xl bg-[#12171e] border border-slate-800 space-y-2">
-                <div className="text-xs font-semibold text-slate-100">
-                  Şifresiz Hesap Giriş Kodun
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  CloudChess şifre istemez. Başka bir telefon veya bilgisayarda arkadaşlarına ve
-                  maç geçmişine ulaşmak için bu kodu sakla.
-                </p>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 px-3 py-2 rounded-lg bg-[#0b0e11] border border-slate-800 font-mono text-sm font-bold text-[#e5a93c] tracking-wider text-center">
-                    {accountCode || 'Oluşturuluyor...'}
-                  </div>
-                  {accountCode && (
-                    <button
-                      onClick={() => copyText('code', accountCode)}
-                      className="px-3 py-2 rounded-lg bg-[#1b222c] hover:bg-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1"
-                    >
-                      {copiedKey === 'code' ? (
-                        <Check className="w-3.5 h-3.5 text-[#2ea06b]" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      Kopyala
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* İsim değiştir */}
-              <form
-                onSubmit={handleSaveName}
-                className="p-3.5 rounded-xl bg-[#12171e] border border-slate-800 space-y-2"
-              >
-                <div className="text-xs font-semibold text-slate-100">Görünen Adı Değiştir</div>
-                <div className="flex gap-2">
-                  <input
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    maxLength={20}
-                    placeholder={profile?.username || 'Yeni adın'}
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#0b0e11] border border-slate-800 text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
-                  />
-                  <button className="px-3.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-xs font-semibold text-slate-100">
-                    Kaydet
+              {!profile ? (
+                <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
+                  <div className="text-xs font-semibold text-metin">Oturum Aktif Değil</div>
+                  <p className="text-[11px] text-metin-soluk leading-relaxed">
+                    Aktif bir oturumun yok. Mevcut hesap kodunla giriş yapabilir veya yeni bir
+                    anonim hesap oluşturabilirsin.
+                  </p>
+                  <button
+                    disabled={sessionBusy}
+                    onClick={handleCreateFresh}
+                    className="w-full py-2 rounded-xl bg-safran hover:opacity-95 disabled:opacity-50 text-safran-ustu text-xs font-bold transition-colors"
+                  >
+                    Yeni Hesap Oluştur
                   </button>
                 </div>
-              </form>
+              ) : (
+                <>
+                  {/* Şifresiz Hesap Kodu */}
+                  <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2">
+                    <div className="text-xs font-semibold text-metin">
+                      Şifresiz Hesap Giriş Kodun
+                    </div>
+                    <p className="text-[11px] text-metin-soluk leading-relaxed">
+                      CloudChess şifre istemez. Başka bir cihazda giriş yapmak veya oturum kapandıktan
+                      sonra geri dönmek için bu kodu sakla.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 px-3 py-2 rounded-lg bg-zemin border border-cizgi font-mono text-sm font-bold text-ana tracking-wider text-center">
+                        {accountCode || 'Oluşturuluyor...'}
+                      </div>
+                      {accountCode && (
+                        <button
+                          onClick={() => copyText('code', accountCode)}
+                          className="px-3 py-2 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-medium text-metin flex items-center gap-1"
+                        >
+                          {copiedKey === 'code' ? (
+                            <Check className="w-3.5 h-3.5 text-ana" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          Kopyala
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* İsim değiştir */}
+                  <form
+                    onSubmit={handleSaveName}
+                    className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2"
+                  >
+                    <div className="text-xs font-semibold text-metin">Görünen Adı Değiştir</div>
+                    <div className="flex gap-2">
+                      <input
+                        value={nameInput}
+                        onChange={(e) => setNameInput(e.target.value)}
+                        maxLength={20}
+                        placeholder={profile?.username || 'Yeni adın'}
+                        className="flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-safran"
+                      />
+                      <button className="px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin">
+                        Kaydet
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Oturum Güvenliği */}
+                  <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                        <ShieldCheck className="w-4 h-4 text-ana" /> Oturum Güvenliği
+                      </span>
+                      <span className="text-[11px] font-mono text-metin-soluk">
+                        Aktif oturum: <strong className="text-metin">{activeSessions}</strong> cihaz
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-metin-soluk leading-relaxed">
+                      Oturum anahtarları 7 günde bir otomatik yenilenir ve 30 gün sonra sona erer.
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={sessionBusy}
+                        onClick={handleCloseOtherSessions}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-50 text-xs font-medium text-metin transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-ana" />
+                        Diğer Cihazları Kapat & Token Yenile
+                      </button>
+
+                      {!confirmLogoutAll ? (
+                        <button
+                          type="button"
+                          disabled={sessionBusy}
+                          onClick={() => setConfirmLogoutAll(true)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-tehlike/15 hover:bg-tehlike/25 border border-tehlike/40 disabled:opacity-50 text-xs font-medium text-tehlike transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          Tüm Cihazlardan Çık
+                        </button>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 space-y-2">
+                          <p className="text-[11px] text-tehlike leading-relaxed">
+                            Çıkış yapmadan önce hesap kodunu ({accountCode}) kaydettiğinden emin ol.
+                            Bu cihaz dahil tüm oturumlar sonlandırılacak.
+                          </p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={sessionBusy}
+                              onClick={handleLogoutAllDevices}
+                              className="flex-1 py-1.5 rounded-lg bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu text-xs font-semibold"
+                            >
+                              Evet, Çıkış Yap
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLogoutAll(false)}
+                              className="px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin text-xs"
+                            >
+                              Vazgeç
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Başka Hesap Koduyla Giriş */}
               <form
                 onSubmit={handleCodeLogin}
-                className="p-3.5 rounded-xl bg-[#12171e] border border-slate-800 space-y-2"
+                className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2"
               >
-                <div className="text-xs font-semibold text-slate-100">
+                <div className="text-xs font-semibold text-metin">
                   Mevcut Hesaba Kodla Giriş Yap
                 </div>
                 <div className="flex gap-2">
@@ -420,20 +570,53 @@ export function AccountFriendsDrawer({
                     value={loginCodeInput}
                     onChange={(e) => setLoginCodeInput(e.target.value.toUpperCase())}
                     placeholder="CC-XXXX-XXXX"
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#0b0e11] border border-slate-800 font-mono text-xs uppercase text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+                    className="flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-metin focus:outline-none focus:border-safran"
                   />
-                  <button className="px-3.5 py-2 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-xs font-semibold text-white">
+                  <button className="px-3.5 py-2 rounded-xl bg-ana hover:bg-ana-hover text-xs font-semibold text-ana-ustu">
                     Giriş Yap
                   </button>
                 </div>
               </form>
 
+              {/* Engellenen Kullanıcılar */}
+              {profile && (
+                <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-metin">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Ban className="w-3.5 h-3.5 text-tehlike" /> Engellenen Kullanıcılar (
+                      {blockedUsers.length})
+                    </span>
+                  </div>
+                  {blockedUsers.length === 0 ? (
+                    <p className="text-[11px] text-metin-soluk">Engellediğin kullanıcı yok.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {blockedUsers.map((u) => (
+                        <div
+                          key={u.userId}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zemin border border-cizgi text-xs"
+                        >
+                          <span className="text-metin font-medium truncate">{u.handle}</span>
+                          <button
+                            type="button"
+                            onClick={() => onUnblockUser(u.userId)}
+                            className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-ana text-[11px] font-medium shrink-0"
+                          >
+                            Engeli Kaldır
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {accountMsg && (
                 <div
                   className={`p-2.5 rounded-xl text-xs text-center border ${
                     accountMsg.ok
-                      ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
-                      : 'bg-rose-950/40 border-rose-800/60 text-rose-300'
+                      ? 'bg-ana/15 border-ana/40 text-ana'
+                      : 'bg-tehlike/15 border-tehlike/40 text-tehlike'
                   }`}
                 >
                   {accountMsg.text}

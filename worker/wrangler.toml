@@ -15,3 +15,8 @@ new_sqlite_classes = ["ChessRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["LobbyHub"]
+
+# İsteğe bağlı ortam değişkenleri:
+# [vars]
+# ALLOWED_ORIGINS = "https://cloudchess-web.workers.dev,http://localhost:5173"
+# ADMIN_ACCOUNT_CODES = "CC-HF9Z-3FVW"

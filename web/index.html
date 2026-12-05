@@ -1,28 +1,31 @@
 <!doctype html>
-<html lang="tr" class="dark">
+<html lang="tr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="CloudChess — Gerçek zamanlı satranç, arkadaş davetleri, hızlı eşleştirme, Stockfish WASM maç analizi ve bot modu." />
-    <meta name="color-scheme" content="dark" />
-    <meta name="supported-color-schemes" content="dark" />
-    <meta name="theme-color" content="#0b0e11" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <meta name="theme-color" content="#0f1411" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CloudChess" />
+    <script>
+      try {
+        var t = localStorage.getItem('cloudchess_tema_v1');
+        if (t === 'acik' || t === 'koyu') document.documentElement.setAttribute('data-tema', t);
+        var dark = t === 'koyu' || (t !== 'acik' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#0f1411' : '#f5f6f0');
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <title>CloudChess — Gerçek Zamanlı Satranç & Analiz</title>
   </head>
-  <body class="bg-[#0b0e11] text-slate-100 antialiased">
+  <body class="bg-zemin text-metin antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

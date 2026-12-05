@@ -54,6 +54,7 @@ export interface PhaseAccuracy {
 
 export interface GameAnalysis {
   initialFen?: string;
+  initialEval?: EngineEval;
   moves: AnalyzedMove[];
   whiteAccuracy: number;
   blackAccuracy: number;
@@ -436,6 +437,7 @@ export async function analyzePgn(
 
     return {
       initialFen,
+      initialEval: evals[0],
       moves,
       whiteAccuracy,
       blackAccuracy,

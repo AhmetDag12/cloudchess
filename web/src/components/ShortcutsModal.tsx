@@ -25,14 +25,14 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-[#12171e] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl"
+        className="w-full max-w-sm bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <Keyboard className="w-4 h-4 text-[#e5a93c]" />
+        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
+          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+            <Keyboard className="w-4 h-4 text-ana" />
             Klavye Kısayolları
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white">
+          <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -41,14 +41,14 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           {SHORTCUTS.map((s) => (
             <div
               key={s.label}
-              className="flex items-center justify-between gap-3 py-1 border-b border-slate-800/60 last:border-0"
+              className="flex items-center justify-between gap-3 py-1 border-b border-cizgi last:border-0"
             >
-              <span className="text-slate-300">{s.label}</span>
+              <span className="text-metin-soluk">{s.label}</span>
               <div className="flex items-center gap-1 shrink-0">
                 {s.keys.map((k) => (
                   <kbd
                     key={k}
-                    className="px-2 py-0.5 rounded-md bg-[#0b0e11] border border-slate-700 font-mono text-[11px] font-semibold text-[#e5a93c]"
+                    className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi font-mono text-[11px] font-semibold text-ana"
                   >
                     {k}
                   </kbd>

@@ -5,14 +5,16 @@ import type {
   ClientMessage,
   Color,
   ColorPreference,
+  PlayerTitle,
   PromotionPiece,
   Role,
   RoomStatePayload,
   ServerMessage,
   TerminationReason,
   TimeControl,
+  UserRole,
 } from '../../shared/protocol';
-import { getHubStub, type Env } from './env';
+import { getHubStub, sanitizeText, type Env } from './env';
 
 interface SessionMeta {
   token: string;
@@ -20,6 +22,8 @@ interface SessionMeta {
   name: string;
   userId?: string;
   handle?: string;
+  title?: PlayerTitle;
+  userRole?: UserRole;
 }
 
 interface PlayerTokenRecord {
@@ -27,6 +31,10 @@ interface PlayerTokenRecord {
   name: string;
   userId?: string;
   handle?: string;
+  title?: PlayerTitle;
+  rating?: number;
+  rd?: number;
+  role?: UserRole;
 }
 
 interface StoredRoom {
@@ -38,6 +46,8 @@ interface StoredRoom {
   isPublic: boolean;
   hostName: string;
   hostHandle?: string;
+  hostTitle?: PlayerTitle;
+  hostRating?: number;
   initialFen?: string;
   createdAt: number;
   finishedAt?: number;
@@ -45,6 +55,7 @@ interface StoredRoom {
   status: 'waiting' | 'playing' | 'finished';
   result?: RoomStatePayload['result'];
   termination?: TerminationReason;
+  ratingDeltas?: { w?: number; b?: number };
   clocks: { w: number; b: number };
   turnStartedAt: number;
   turnStartClockMs: number;
@@ -62,11 +73,16 @@ interface StoredRoom {
 
 const GRACE_PERIOD_MS = 30_000;
 const FIRST_MOVE_ABORT_MS = 30_000;
-const MAX_LAG_COMP_MS = 750;
+const MAX_LAG_COMP_MS = 450;
 const ALARM_LAG_BUFFER_MS = 600;
-const WAITING_TTL_MS = 2 * 60 * 60 * 1000;
+const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
+const WAITING_TTL_MS = 30 * 60 * 1000;
 const FINISHED_TTL_MS = 24 * 60 * 60 * 1000;
 const VALID_PROMOTIONS = new Set<PromotionPiece>(['q', 'r', 'b', 'n']);
+
+function cleanHeaderValue(raw: string): string {
+  return raw.replace(/["\r\n\x00-\x1F\x7F]/g, ' ').trim().slice(0, 64) || '?';
+}
 
 function setPgnHeader(chess: Chess, key: string, value: string) {
   const c = chess as unknown as {
@@ -85,8 +101,16 @@ function applyPgnHeaders(chess: Chess, room: StoredRoom, resultOverride?: string
   setPgnHeader(chess, 'Event', 'CloudChess Match');
   setPgnHeader(chess, 'Site', 'CloudChess');
   setPgnHeader(chess, 'Date', dateStr);
-  setPgnHeader(chess, 'White', room.tokens.w?.handle || room.tokens.w?.name || 'Beyaz');
-  setPgnHeader(chess, 'Black', room.tokens.b?.handle || room.tokens.b?.name || 'Siyah');
+  setPgnHeader(
+    chess,
+    'White',
+    cleanHeaderValue(room.tokens.w?.handle || room.tokens.w?.name || 'Beyaz')
+  );
+  setPgnHeader(
+    chess,
+    'Black',
+    cleanHeaderValue(room.tokens.b?.handle || room.tokens.b?.name || 'Siyah')
+  );
   setPgnHeader(chess, 'TimeControl', tcStr);
   setPgnHeader(chess, 'Result', resultOverride ?? room.result ?? '*');
   if (room.initialFen) {
@@ -124,6 +148,26 @@ function hasMatingMaterial(chess: Chess, color: Color): boolean {
 export class ChessRoom extends DurableObject<Env> {
   private room: StoredRoom | null = null;
   private chess = new Chess();
+  private chatRateMap = new WeakMap<WebSocket, number[]>();
+  private wsMsgRateMap = new WeakMap<WebSocket, number[]>();
+  private wsActionRateMap = new WeakMap<WebSocket, Map<string, number[]>>();
+
+  private recordWsAction(ws: WebSocket, action: string, max: number, windowMs: number): boolean {
+    const now = Date.now();
+    let byAction = this.wsActionRateMap.get(ws);
+    if (!byAction) {
+      byAction = new Map<string, number[]>();
+      this.wsActionRateMap.set(ws, byAction);
+    }
+    const recent = (byAction.get(action) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= max) {
+      byAction.set(action, recent);
+      return false;
+    }
+    recent.push(now);
+    byAction.set(action, recent);
+    return true;
+  }
 
   private createFreshChess(initialFen?: string): Chess {
     return initialFen ? new Chess(initialFen) : new Chess();
@@ -141,7 +185,7 @@ export class ChessRoom extends DurableObject<Env> {
           isPublic: saved.isPublic ?? false,
           hostName: saved.hostName ?? 'Oyuncu',
           createdAt: saved.createdAt ?? Date.now(),
-          playerLagMs: saved.playerLagMs ?? { w: 150, b: 150 },
+          playerLagMs: saved.playerLagMs ?? { w: 100, b: 100 },
           turnAckedPly: saved.turnAckedPly ?? -1,
         };
         this.chess = this.createFreshChess(this.room.initialFen);
@@ -169,6 +213,8 @@ export class ChessRoom extends DurableObject<Env> {
     isPublic?: boolean;
     hostName?: string;
     hostHandle?: string;
+    hostTitle?: PlayerTitle;
+    hostRating?: number;
   }): Promise<{ ok: boolean; error?: string }> {
     const existing = await this.load();
     if (existing) return { ok: false, error: 'Oda kodu çakıştı.' };
@@ -205,8 +251,10 @@ export class ChessRoom extends DurableObject<Env> {
       colorPref,
       hostColor,
       isPublic: Boolean(opts.isPublic),
-      hostName: (opts.hostName || 'Oyuncu').slice(0, 20),
+      hostName: sanitizeText(opts.hostName || 'Oyuncu', 20) || 'Oyuncu',
       hostHandle: opts.hostHandle,
+      hostTitle: opts.hostTitle,
+      hostRating: opts.hostRating,
       initialFen: cleanFen,
       createdAt: now,
       pgn: '',
@@ -214,7 +262,7 @@ export class ChessRoom extends DurableObject<Env> {
       clocks: { w: opts.timeControl.initialMs, b: opts.timeControl.initialMs },
       turnStartedAt: now,
       turnStartClockMs: opts.timeControl.initialMs,
-      playerLagMs: { w: 150, b: 150 },
+      playerLagMs: { w: 100, b: 100 },
       turnAckedPly: -1,
       tokens: {},
       disconnectedAt: {},
@@ -259,6 +307,63 @@ export class ChessRoom extends DurableObject<Env> {
     };
   }
 
+  async getModerationSnapshot(): Promise<{ pgn: string; chat: ChatMessage[] } | null> {
+    const room = await this.load();
+    if (!room) return null;
+    return { pgn: room.pgn, chat: room.chat };
+  }
+
+  async getRoomSummary(): Promise<{
+    roomCode: string;
+    status: 'waiting' | 'playing' | 'finished';
+    isPublic: boolean;
+    whiteName?: string;
+    blackName?: string;
+    spectatorCount: number;
+    ply: number;
+  } | null> {
+    const room = await this.load();
+    if (!room) return null;
+    return {
+      roomCode: room.roomCode,
+      status: room.status,
+      isPublic: room.isPublic,
+      whiteName: room.tokens.w?.handle || room.tokens.w?.name,
+      blackName: room.tokens.b?.handle || room.tokens.b?.name,
+      spectatorCount: this.getSpectatorCount(),
+      ply: this.chess.history().length,
+    };
+  }
+
+  async kickUser(userId: string, reason: string): Promise<void> {
+    const room = await this.load();
+    if (!room) return;
+    let kickedAny = false;
+    for (const sock of this.ctx.getWebSockets()) {
+      try {
+        const meta = sock.deserializeAttachment() as SessionMeta;
+        if (meta.userId === userId) {
+          kickedAny = true;
+          try {
+            sock.send(JSON.stringify({ type: 'error', message: reason } satisfies ServerMessage));
+          } catch {
+            // ignore
+          }
+          try {
+            sock.close(4003, 'Banned');
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (kickedAny) {
+      this.broadcastState();
+    }
+  }
+
   private getLiveRemaining(now: number): {
     remainingMs: number;
     serverElapsed: number;
@@ -287,23 +392,34 @@ export class ChessRoom extends DurableObject<Env> {
 
     const url = new URL(request.url);
     const tokenParam = url.searchParams.get('token') || '';
-    const authToken = url.searchParams.get('authToken') || '';
+    const ticket = url.searchParams.get('ticket') || '';
     const wantSpectate = url.searchParams.get('spectate') === '1';
 
-    let name = (url.searchParams.get('name') || 'Oyuncu').trim().slice(0, 20) || 'Oyuncu';
+    let name = sanitizeText(url.searchParams.get('name') || 'Oyuncu', 20) || 'Oyuncu';
     let userId: string | undefined;
     let handle: string | undefined;
+    let title: PlayerTitle | undefined;
+    let userRole: UserRole = 'user';
+    let rating: number | undefined;
+    let rd: number | undefined;
 
-    if (authToken) {
+    if (ticket) {
       try {
-        const me = await getHubStub(this.env).getMe(authToken);
-        if (me.ok && me.profile) {
-          userId = me.profile.userId;
-          handle = me.profile.handle;
-          name = me.profile.username;
+        const verified = await getHubStub(this.env).consumeWsTicket(ticket);
+        if (!verified.ok) {
+          return new Response(verified.error || 'Yetkisiz bağlantı', { status: verified.status });
+        }
+        if (verified.profile) {
+          userId = verified.profile.userId;
+          handle = verified.profile.handle;
+          name = verified.profile.username;
+          title = verified.profile.title;
+          userRole = verified.profile.role;
+          rating = verified.profile.rating.rating;
+          rd = verified.profile.rating.rd;
         }
       } catch {
-        // Hub erişilemezse query parametresindeki isimle devam et
+        return new Response('Kimlik doğrulama servisi hatası', { status: 503 });
       }
     }
 
@@ -322,6 +438,10 @@ export class ChessRoom extends DurableObject<Env> {
           name,
           userId: userId ?? room.tokens.w.userId,
           handle: handle ?? room.tokens.w.handle,
+          title: title ?? room.tokens.w.title,
+          rating: rating ?? room.tokens.w.rating,
+          rd: rd ?? room.tokens.w.rd,
+          role: userRole ?? room.tokens.w.role,
         };
         delete room.disconnectedAt.w;
       } else if (
@@ -335,22 +455,29 @@ export class ChessRoom extends DurableObject<Env> {
           name,
           userId: userId ?? room.tokens.b.userId,
           handle: handle ?? room.tokens.b.handle,
+          title: title ?? room.tokens.b.title,
+          rating: rating ?? room.tokens.b.rating,
+          rd: rd ?? room.tokens.b.rd,
+          role: userRole ?? room.tokens.b.role,
         };
         delete room.disconnectedAt.b;
       } else if (!room.tokens.w && !room.tokens.b) {
         role = room.hostColor;
-        room.tokens[role] = { token, name, userId, handle };
+        room.tokens[role] = { token, name, userId, handle, title, rating, rd, role: userRole };
         room.hostName = name;
         if (handle) room.hostHandle = handle;
+        if (title) room.hostTitle = title;
+        if (rating !== undefined) room.hostRating = rating;
       } else if (!room.tokens.w || !room.tokens.b) {
         role = !room.tokens.w ? 'w' : 'b';
-        room.tokens[role] = { token, name, userId, handle };
+        room.tokens[role] = { token, name, userId, handle, title, rating, rd, role: userRole };
         if (room.status === 'waiting') {
           room.status = 'playing';
           room.turnStartedAt = Date.now();
           const firstTurn = this.chess.turn() as Color;
           room.turnStartClockMs = room.clocks[firstTurn];
           room.turnAckedPly = -1;
+          getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {});
         }
       }
 
@@ -364,7 +491,15 @@ export class ChessRoom extends DurableObject<Env> {
     const [client, server] = Object.values(pair);
 
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ token, role, name, userId, handle } satisfies SessionMeta);
+    server.serializeAttachment({
+      token,
+      role,
+      name,
+      userId,
+      handle,
+      title,
+      userRole,
+    } satisfies SessionMeta);
 
     await this.save();
     await this.scheduleNextAlarm();
@@ -390,6 +525,42 @@ export class ChessRoom extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const room = await this.load();
     if (!room || typeof raw !== 'string') return;
+    if (raw.length > 8192) {
+      try {
+        ws.close(1009, 'Message too large');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const msgNow = Date.now();
+    const stamps = (this.wsMsgRateMap.get(ws) ?? []).filter((t) => msgNow - t < 10_000);
+    stamps.push(msgNow);
+    this.wsMsgRateMap.set(ws, stamps);
+    if (stamps.length > 60) {
+      try {
+        ws.close(4029, 'Rate limit exceeded');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (stamps.length > 30) {
+      if (stamps.length === 31 || stamps.length % 10 === 0) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: 'Çok fazla WebSocket mesajı gönderiyorsunuz.',
+            } satisfies ServerMessage)
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
 
     const meta = ws.deserializeAttachment() as SessionMeta;
     let msg: ClientMessage;
@@ -423,9 +594,9 @@ export class ChessRoom extends DurableObject<Env> {
         room.turnAckedPly !== currentPly
       ) {
         const measured = Date.now() - room.turnStartedAt;
-        // Yeniden bağlanma sonrası düşünme süresini RTT sanmamak için 1500ms sınırı uygula
-        if (measured >= 0 && measured <= 1500) {
-          room.playerLagMs[meta.role] = Math.round(room.playerLagMs[meta.role] * 0.65 + measured * 0.35);
+        if (measured >= 0 && measured <= 600) {
+          const nextLag = Math.round(room.playerLagMs[meta.role] * 0.7 + measured * 0.3);
+          room.playerLagMs[meta.role] = Math.max(50, Math.min(MAX_LAG_COMP_MS, nextLag));
         }
         room.turnAckedPly = currentPly;
         await this.save();
@@ -434,18 +605,158 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (msg.type === 'chat') {
-      const text = msg.text.trim().slice(0, 240);
+      const now = Date.now();
+      const recent = (this.chatRateMap.get(ws) ?? []).filter((t) => now - t < 10_000);
+      if (recent.length >= 5) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: 'Çok hızlı mesaj gönderiyorsunuz. Kısa süre bekleyin.',
+            } satisfies ServerMessage)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      recent.push(now);
+      this.chatRateMap.set(ws, recent);
+
+      if (meta.userId) {
+        try {
+          const mod = await getHubStub(this.env).getModerationState(meta.userId);
+          if (mod.banned) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  message: mod.banReason || 'Hesabınız askıya alındı.',
+                } satisfies ServerMessage)
+              );
+              ws.close(4003, 'Banned');
+            } catch {
+              // ignore
+            }
+            return;
+          }
+          if (mod.muted) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  message: 'Sohbetten susturulduğunuz için mesaj gönderemezsiniz.',
+                } satisfies ServerMessage)
+              );
+            } catch {
+              // ignore
+            }
+            return;
+          }
+          meta.title = mod.title;
+          meta.userRole = mod.role;
+          ws.serializeAttachment(meta);
+        } catch {
+          // Hub erişilemezse devam et
+        }
+      }
+
+      const text = sanitizeText(msg.text, 240);
       if (!text) return;
       const chatMsg: ChatMessage = {
         id: crypto.randomUUID(),
-        sender: meta.name,
+        sender: meta.handle || meta.name,
         role: meta.role,
+        userId: meta.userId,
+        title: meta.title,
         text,
-        ts: Date.now(),
+        ts: now,
       };
       room.chat = [...room.chat.slice(-49), chatMsg];
       await this.save();
       this.broadcast({ type: 'chat', message: chatMsg });
+      return;
+    }
+
+    // --- Admin Oyun İçi Moderasyon Aksiyonları (İzleyici dahil) ---
+    if (
+      msg.type === 'admin_delete_chat' ||
+      msg.type === 'admin_abort_room' ||
+      msg.type === 'admin_force_result'
+    ) {
+      if (!meta.userId) return;
+      let isAdmin = false;
+      try {
+        const mod = await getHubStub(this.env).getModerationState(meta.userId);
+        isAdmin = mod.role === 'admin' && !mod.banned;
+      } catch {
+        isAdmin = false;
+      }
+      if (!isAdmin) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: 'Bu işlem için yönetici yetkisi gerekir.',
+            } satisfies ServerMessage)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      if (msg.type === 'admin_delete_chat') {
+        const nextChat = room.chat.filter((c) => c.id !== msg.messageId);
+        if (nextChat.length !== room.chat.length) {
+          room.chat = nextChat;
+          await this.save();
+          this.broadcastState();
+        }
+        return;
+      }
+
+      if (msg.type === 'admin_abort_room' && room.status !== 'finished') {
+        await this.finishGame('*', 'aborted');
+        const reason = msg.reason ? ` (${sanitizeText(msg.reason, 120)})` : '';
+        const notice: ChatMessage = {
+          id: crypto.randomUUID(),
+          sender: `${meta.handle || meta.name}`,
+          role: 'spectator',
+          title: 'GM',
+          text: `Maç yönetici tarafından iptal edildi${reason}.`,
+          ts: Date.now(),
+        };
+        room.chat = [...room.chat.slice(-49), notice];
+        await this.save();
+        await this.scheduleNextAlarm();
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'admin_force_result' && room.status !== 'finished') {
+        const term: TerminationReason =
+          msg.result === '*'
+            ? 'aborted'
+            : msg.result === '1/2-1/2'
+              ? 'draw_agreement'
+              : 'resign';
+        await this.finishGame(msg.result, term);
+        const reason = msg.reason ? ` (${sanitizeText(msg.reason, 120)})` : '';
+        const notice: ChatMessage = {
+          id: crypto.randomUUID(),
+          sender: `${meta.handle || meta.name}`,
+          role: 'spectator',
+          title: 'GM',
+          text: `Yönetici kararıyla sonuçlandırıldı: ${msg.result}${reason}`,
+          ts: Date.now(),
+        };
+        room.chat = [...room.chat.slice(-49), notice];
+        await this.save();
+        await this.scheduleNextAlarm();
+        this.broadcastState();
+        return;
+      }
       return;
     }
 
@@ -456,17 +767,19 @@ export class ChessRoom extends DurableObject<Env> {
       const turn = this.chess.turn() as Color;
       if (meta.role !== turn) return;
 
+      const currentPly = this.chess.history().length;
       const live = this.getLiveRemaining(now);
 
       let effectiveElapsed = live.serverElapsed;
       if (live.clockRunning) {
-        const lagBudget = Math.min(MAX_LAG_COMP_MS, Math.max(120, room.playerLagMs[turn] + 150));
-        let claimedLag = Math.min(room.playerLagMs[turn], lagBudget);
+        const lagBudget = Math.min(MAX_LAG_COMP_MS, Math.max(80, room.playerLagMs[turn] + 50));
+        const maxAllowedRefund = room.turnAckedPly === currentPly ? lagBudget : 120;
+        let claimedLag = Math.min(room.playerLagMs[turn], maxAllowedRefund);
         if (typeof msg.thinkMs === 'number' && Number.isFinite(msg.thinkMs) && msg.thinkMs >= 0) {
           const clientThink = Math.min(live.serverElapsed, msg.thinkMs);
           claimedLag = Math.max(0, live.serverElapsed - clientThink);
         }
-        const refund = Math.min(claimedLag, lagBudget, live.serverElapsed);
+        const refund = Math.min(claimedLag, maxAllowedRefund, live.serverElapsed);
         effectiveElapsed = Math.max(0, live.serverElapsed - refund);
       }
 
@@ -552,6 +865,7 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (msg.type === 'offer_draw' && room.status === 'playing') {
+      if (!this.recordWsAction(ws, 'offer_draw', 4, 10_000)) return;
       const currentPly = this.chess.history().length;
       if (room.drawOfferedBy === meta.role) {
         room.drawOfferedBy = undefined;
@@ -596,6 +910,7 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (msg.type === 'offer_takeback' && room.status === 'playing') {
+      if (!this.recordWsAction(ws, 'offer_takeback', 4, 10_000)) return;
       const currentPly = this.chess.history().length;
       if (currentPly === 0) return;
       if (room.takebackOfferedBy === meta.role) {
@@ -655,6 +970,7 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (msg.type === 'give_time' && room.status === 'playing') {
+      if (!this.recordWsAction(ws, 'give_time', 4, 10_000)) return;
       const rawSec = Number(msg.seconds ?? 15);
       const safeSec = Number.isFinite(rawSec) ? rawSec : 15;
       const addMs = Math.max(5_000, Math.min(60_000, Math.round(safeSec * 1000)));
@@ -676,6 +992,7 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (msg.type === 'rematch' && room.status === 'finished') {
+      if (!this.recordWsAction(ws, 'rematch', 4, 10_000)) return;
       const oppColor: Color = meta.role === 'w' ? 'b' : 'w';
       if (room.rematchOfferedBy && room.rematchOfferedBy !== meta.role) {
         if (!this.isPlayerConnected(oppColor)) {
@@ -715,6 +1032,7 @@ export class ChessRoom extends DurableObject<Env> {
         room.status = 'playing';
         room.result = undefined;
         room.termination = undefined;
+        room.ratingDeltas = undefined;
         room.lastMove = undefined;
         room.drawOfferedBy = undefined;
         room.drawDeclinedAtPly = undefined;
@@ -794,9 +1112,10 @@ export class ChessRoom extends DurableObject<Env> {
     if (!room) return;
 
     const now = Date.now();
+    const emptyRoom = !room.tokens.w && !room.tokens.b;
+    const waitingTtl = emptyRoom ? EMPTY_ROOM_TTL_MS : WAITING_TTL_MS;
 
-    // TTL temizliği (bekleyen boş veya bitmiş eski odalar)
-    if (room.status === 'waiting' && now - room.createdAt >= WAITING_TTL_MS) {
+    if (room.status === 'waiting' && now - room.createdAt >= waitingTtl) {
       if (room.isPublic) {
         try {
           await getHubStub(this.env).removeRoomListing(room.roomCode);
@@ -804,6 +1123,7 @@ export class ChessRoom extends DurableObject<Env> {
           // ignore
         }
       }
+      await getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {});
       await this.ctx.storage.deleteAll();
       this.room = null;
       return;
@@ -881,6 +1201,8 @@ export class ChessRoom extends DurableObject<Env> {
     applyPgnHeaders(this.chess, room, result);
     room.pgn = this.chess.pgn();
 
+    getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {});
+
     if (room.isPublic) {
       try {
         await getHubStub(this.env).removeRoomListing(room.roomCode);
@@ -891,7 +1213,7 @@ export class ChessRoom extends DurableObject<Env> {
 
     if (termination !== 'aborted') {
       try {
-        await getHubStub(this.env).recordFinishedGame({
+        const ratingRes = await getHubStub(this.env).recordFinishedGame({
           id: room.gameId,
           roomCode: room.roomCode,
           date: new Date().toISOString(),
@@ -899,11 +1221,13 @@ export class ChessRoom extends DurableObject<Env> {
             userId: room.tokens.w?.userId,
             name: room.tokens.w?.name || 'Beyaz',
             handle: room.tokens.w?.handle,
+            title: room.tokens.w?.title,
           },
           black: {
             userId: room.tokens.b?.userId,
             name: room.tokens.b?.name || 'Siyah',
             handle: room.tokens.b?.handle,
+            title: room.tokens.b?.title,
           },
           result,
           termination,
@@ -912,6 +1236,16 @@ export class ChessRoom extends DurableObject<Env> {
           pgn: room.pgn,
           initialFen: room.initialFen,
         });
+
+        if (ratingRes.whiteDelta !== undefined || ratingRes.blackDelta !== undefined) {
+          room.ratingDeltas = { w: ratingRes.whiteDelta, b: ratingRes.blackDelta };
+        }
+        if (ratingRes.whiteRating !== undefined && room.tokens.w) {
+          room.tokens.w.rating = ratingRes.whiteRating;
+        }
+        if (ratingRes.blackRating !== undefined && room.tokens.b) {
+          room.tokens.b.rating = ratingRes.blackRating;
+        }
       } catch {
         // Hub kaydı başarısız olursa oyun bitişini etkileme
       }
@@ -935,6 +1269,8 @@ export class ChessRoom extends DurableObject<Env> {
         roomCode: room.roomCode,
         hostName: room.hostName,
         hostHandle: room.hostHandle,
+        hostTitle: room.hostTitle,
+        hostRating: room.hostRating,
         timeControl: room.timeControl,
         colorPref: room.colorPref,
         status: room.status,
@@ -955,7 +1291,10 @@ export class ChessRoom extends DurableObject<Env> {
     if (!room) return;
 
     if (room.status === 'waiting') {
-      await this.ctx.storage.setAlarm(room.createdAt + WAITING_TTL_MS);
+      const emptyRoom = !room.tokens.w && !room.tokens.b;
+      await this.ctx.storage.setAlarm(
+        room.createdAt + (emptyRoom ? EMPTY_ROOM_TTL_MS : WAITING_TTL_MS)
+      );
       return;
     }
 
@@ -1010,6 +1349,10 @@ export class ChessRoom extends DurableObject<Env> {
     const clocks = { ...room.clocks };
     if (live.clockRunning) clocks[turn] = live.remainingMs;
 
+    const rated =
+      !room.initialFen &&
+      Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
+
     return {
       roomCode: room.roomCode,
       gameId: room.gameId,
@@ -1017,6 +1360,8 @@ export class ChessRoom extends DurableObject<Env> {
       pgn: room.pgn,
       initialFen: room.initialFen,
       isPublic: room.isPublic,
+      rated,
+      ratingDeltas: room.ratingDeltas,
       turn,
       ply: this.chess.history().length,
       status: room.status,
@@ -1035,6 +1380,10 @@ export class ChessRoom extends DurableObject<Env> {
               name: room.tokens.w.name,
               handle: room.tokens.w.handle,
               userId: room.tokens.w.userId,
+              title: room.tokens.w.title,
+              rating: room.tokens.w.rating,
+              rd: room.tokens.w.rd,
+              role: room.tokens.w.role,
               connected: this.isPlayerConnected('w', exclude),
             }
           : undefined,
@@ -1043,6 +1392,10 @@ export class ChessRoom extends DurableObject<Env> {
               name: room.tokens.b.name,
               handle: room.tokens.b.handle,
               userId: room.tokens.b.userId,
+              title: room.tokens.b.title,
+              rating: room.tokens.b.rating,
+              rd: room.tokens.b.rd,
+              role: room.tokens.b.role,
               connected: this.isPlayerConnected('b', exclude),
             }
           : undefined,

@@ -1,28 +1,37 @@
-# CloudChess v3
+# CloudChess
 
-Cloudflare Workers (Durable Objects) + React + Lichess Chessground + Stockfish WASM ile geliştirilmiş, kurulabilir (PWA) çok oyunculu satranç, taktik bulmaca ve analiz platformu.
+Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-3 ONNX tabanlı modern, tam özellikli çevrimiçi ve çevrimdışı satranç platformu.
 
 ## Öne Çıkan Özellikler
-- **Şifresiz Kod Tabanlı Hesap & Sosyal Sistem:** Tek tıkla otomatik profil (`Ad#1234`), cihazlar arası senkronizasyon için şifresiz hesap kodu (`CC-XXXX-XXXX`), arkadaş ekleme, canlı çevrimiçi durumu, arkadaşa doğrudan maça davet, canlı maç izleme ve arkadaşın maç geçmişini görüntüleyip Stockfish ile analiz etme
-- **Çok Oyunculu Modlar:** 6 karakterlik özel oda kodu (şifresiz), oda kurarken taş rengi seçimi (`Beyaz / Rastgele / Siyah`), **Hızlı Eşleştirme (Matchmaking)** kuyruğu, **Açık Odalar & Canlı Maçlar** vitrini, izleyici modu ve oyun içi sohbet
-- **Gelişmiş Oyun Kontrolleri:** Arka planda Bronstein tarzı gecikme telafisi, premove, piyon terfi seçici, çift onaylı terk etme, geri çekilebilir beraberlik teklifi, karşılıklı onaylı **Hamle Geri Alma (Takeback)**, rakibe **+15 sn süre ekleme**, ilk hamle & bağlantı kopma canlı geri sayımları, **Zen Modu (`Z`)** ve tam klavye kısayolları (`←/→/↑/↓`, `F`, `Z`, `M`, `?`)
-- **Lichess Açık Kaynak Entegrasyonları:**
-  - **Taktik Bulmacalar & Günün Bulmacası:** Canlı Lichess `/api/puzzle/daily` ve temalı `/api/puzzle/next` entegrasyonu, **çevrimdışı 25 doğrulanmış taktik bulmaca yedeği** (`puzzles.json`), yerel Bulmaca ELO puanı & seri takibi, kademeli ipucu ve tek tıkla Stockfish'te analiz
-  - **Koordinat Antrenörü:** 30 saniyelik tahta görüşü hız testi (`Beyaz / Siyah / Rastgele` kişisel rekorları)
-  - **Lichess Canlı TV:** GM & IM ustaların maçlarını canlı NDJSON akışıyla (Bullet, Blitz, Rapid, Klasik, UltraBullet, Chess960) izleme ve tek tıkla konumu Stockfish'te analiz etme
-  - **9 Açık Kaynak Taş Seti & 8 Tahta Teması:** `cburnett`, `merida`, `chessnut`, `fantasy`, `celtic`, `spatial`, `kiwen-suwi`, `rhosgfx`, `shapes` (Workbox CacheFirst ile talep üzerine çevrimdışı önbellekleme)
-- **Bilgisayara Karşı (Stockfish Bot):** 5 zorluk seviyesi (`~800` – `~2400` ELO), çevrimdışı çalışabilir tarayıcı içi Stockfish WASM
-- **Lichess Kalitesinde Analiz:**
-  - Lichess volatilite ağırlıklı + harmonik ortalama doğruluk hesabı, ACPL, tahmini ELO, Açılış/Oyun Ortası/Oyun Sonu doğrulukları
-  - Tıklanabilir **Değerlendirme Grafiği (Eval Graph)** ve Beyaz/Siyah hamle sınıfı tablosu (`!!`, `!`, `★`, `📖`, `✓`, `⊘`, `?!`, `?`, `??`)
-  - **Hatalarımı Çöz** interaktif bulmaca modu, **Lichess Usta Açılış Kaşifi** ve **Syzygy 7-Taş Oyunsonu Veritabanı**
-- **Gerçekçi Katmanlı Ses Motoru:** Web Audio ile prosedürel sentezlenen 3 ses paketi (**Klasik Ahşap**, **Turnuva**, **Sakin**), ses seviyesi ayarı ve hamle/taş alma/rok/şah/terfi/galibiyet/yenilgi/beraberlik/bulmaca sesleri
-- **PWA ("Ana Ekrana Ekle"):** Özel vektör/PNG uygulama ikonları, iOS ve Android kurulum rehberi ve kod bölmeli (code-split) hızlı yükleme
 
-## Kurulum & Geliştirme
+- **Nane Açık / Koyu / Sistem Teması:** `web/src/storage/tema.ts` ve CSS değişkenleri ile Porselen Açık (`#f5f6f0` / `#ffffff`) ve Orman Koyu (`#0f1411` / `#161d18`) görünümleri, varsayılan **`nane`** tahtası dahil **9 tahta teması** ve **9 SVG taş seti**.
+- **Gelişmiş Tipografi ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/bricolage-grotesque`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), `.saat` tabular saat rakamları ve yüksek kontrastlı SVG hamle rozetleri (`MoveBadge.tsx`: `!!`, `!`, `!?`, `?!`, `?`, `??`, kitap).
+- **Gerçek Zamanlı Çok Oyunculu & Sosyal:** Cloudflare Durable Objects (`LobbyHub`, `ChessRoom`) üzerinde WebSocket ile anlık oyun, Glicko-2 tek reyting (`worker/src/glicko2.ts`) ile eşleştirme, izleyici modu, canlı sohbet, arkadaşlık, kullanıcı engelleme, şikayet sistemi ve GM moderasyon paneli.
+- **Güvenlik ve Oturum Yönetimi:** Çoklu oturum tokenları (7 gün rotasyon, 30 gün yaşam süresi), diğer cihazları kapatma / **"Tüm Cihazlardan Çık"** (`logout-all`), kalıcı Durable Object tabanlı hız sınırları, WS kimlik doğrulaması (`sec-websocket-protocol` / ilk auth mesajı) ve gizli oda kodu sızdırmayan `/api/users/:id/games` gizlilik politikası.
+- **Botlar, Analiz ve Antrenman:** Tarayıcıda çalışan **Maia-3** (`maia3-js` + `onnxruntime-web`) insan-benzeri bot kişilikleri, **Stockfish WASM** motor analizi, doğruluk/CP değerlendirme grafiği, Lichess açık bulmaca veritabanı, Hata Antrenörü, Koordinat Hızı ve Lichess Canlı TV.
+- **PWA & Tek Tıkla Davet:** `vite-plugin-pwa` önbellekleme, çevrimdışı bot/analiz ve tek tıkla kopyalanabilir veya WhatsApp üzerinden paylaşılabilir davet bağlantıları.
+
+## Proje Yapısı
+
+- `web/` — React 18, TypeScript, Tailwind CSS v4, Chessground ve PWA ön yüzü.
+- `worker/` — Cloudflare Workers API ve Durable Objects (`LobbyHub`, `ChessRoom`).
+- `shared/` — İstemci ve sunucu arasında paylaşılan WebSocket/API protokol tipleri (`shared/protocol.ts`).
+- `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`) ve asset doğrulama (`ensure-web-assets.mjs`) betikleri.
+
+## Geliştirme ve Doğrulama
+
 ```bash
-npm install
-npm run prepare:web      # Stockfish WASM, açılış kitabı, çevrimdışı bulmacalar ve ikonlar
-npm run worker:dev       # Terminal 1: Cloudflare Worker (http://127.0.0.1:8787)
-npm run dev:web          # Terminal 2: Vite Web Arayüzü
+# Worker TypeScript kontrolü
+npm --workspace=worker run typecheck
+
+# Web TypeScript kontrolü ve üretim derlemesi (PWA dahil)
+npm --workspace=web run build
+
+# Yerel geliştirme
+npm --workspace=worker run dev
+npm --workspace=web run dev
 ```
+
+## Lisanslar
+
+Üçüncü taraf bileşen, motor, taş seti, bulmaca verisi ve yazı tipi lisansları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasında ve uygulama içi **Hakkında & Lisanslar** penceresinde (`AboutLicensesModal.tsx`) belgelenmiştir.

@@ -38,10 +38,10 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
   const hoveredMove = hoverIdx !== null && hoverIdx > 0 ? moves[hoverIdx - 1] : undefined;
 
   return (
-    <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 space-y-1.5">
+    <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-1.5">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="font-semibold text-slate-300">Değerlendirme Grafiği</span>
-        <span className="font-mono text-slate-400">
+        <span className="font-semibold text-metin">Değerlendirme Grafiği</span>
+        <span className="font-mono text-metin-soluk">
           {hoveredMove
             ? `${Math.ceil(hoveredMove.ply / 2)}${hoveredMove.color === 'w' ? '.' : '...'} ${
                 hoveredMove.san
@@ -56,7 +56,7 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
 
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-24 rounded-lg overflow-hidden bg-[#1a2029] cursor-pointer select-none border border-slate-800"
+        className="w-full h-24 rounded-lg overflow-hidden bg-[#1a2029] cursor-pointer select-none border border-cizgi"
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));

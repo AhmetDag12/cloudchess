@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { UserPlus, WifiOff } from 'lucide-react';
-import type { Color } from '../../../shared/protocol';
+import type { Color, PlayerTitle } from '../../../shared/protocol';
 import { PieceIcon } from './PieceIcon';
+import { TitleBadge } from './TitleBadge';
 
 interface PlayerBarProps {
   side: Color;
   name: string;
   handle?: string;
+  title?: PlayerTitle;
+  rating?: number;
+  rd?: number;
+  ratingDelta?: number;
   connected?: boolean;
   disconnectedAt?: number;
   serverNow?: number;
@@ -67,6 +72,10 @@ export function PlayerBar({
   side,
   name,
   handle,
+  title,
+  rating,
+  rd,
+  ratingDelta,
   connected = true,
   disconnectedAt,
   serverNow,
@@ -104,7 +113,6 @@ export function PlayerBar({
     return () => clearInterval(id);
   }, [baseMs, active, clockRunning, syncKey, hideClock]);
 
-  // Canlı 30 sn bağlantı kopma geri sayımı
   useEffect(() => {
     if (connected || !disconnectedAt) {
       setGraceSec(null);
@@ -131,15 +139,15 @@ export function PlayerBar({
     <div
       className={`w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-colors ${
         active && (clockRunning || hideClock)
-          ? 'bg-[#151b23] border-[#e5a93c]/45'
-          : 'bg-[#12171e] border-slate-800/90'
+          ? 'bg-yuzey border-safran/45'
+          : 'bg-yuzey border-cizgi'
       }`}
     >
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
-              connected ? 'bg-[#2ea06b]' : 'bg-rose-500 animate-pulse'
+              connected ? 'bg-ana' : 'bg-tehlike animate-pulse'
             }`}
           />
           <span
@@ -150,20 +158,40 @@ export function PlayerBar({
             }`}
             title={side === 'w' ? 'Beyaz' : 'Siyah'}
           />
-          <span className="text-sm font-semibold text-slate-100 truncate">
+          <TitleBadge title={title} size="xs" />
+          <span className="text-sm font-semibold text-metin truncate">
             {handle || name}
           </span>
+          {rating !== undefined && (
+            <span className="font-mono text-[11px] text-metin-soluk shrink-0">
+              ({rating}
+              {rd && rd > 110 ? '?' : ''})
+            </span>
+          )}
+          {ratingDelta !== undefined && (
+            <span
+              className={`font-mono text-[11px] font-bold shrink-0 ${
+                ratingDelta > 0
+                  ? 'text-ana'
+                  : ratingDelta < 0
+                    ? 'text-tehlike'
+                    : 'text-metin-soluk'
+              }`}
+            >
+              {ratingDelta > 0 ? `+${ratingDelta}` : ratingDelta}
+            </span>
+          )}
           {canAddFriend && onAddFriend && (
             <button
               onClick={onAddFriend}
               title="Arkadaş Ekle"
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-[#e5a93c]/20 text-[10px] text-slate-300 hover:text-[#e5a93c] transition-colors shrink-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-yuzey-2 hover:bg-safran/20 text-[10px] text-metin-soluk hover:text-ana transition-colors shrink-0"
             >
               <UserPlus className="w-3 h-3" /> Ekle
             </button>
           )}
           {!connected && graceSec !== null && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-400 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-tehlike shrink-0">
               <WifiOff className="w-3 h-3" /> {graceSec}s
             </span>
           )}
@@ -181,7 +209,7 @@ export function PlayerBar({
             ))}
           </div>
           {advantage > 0 && (
-            <span className="text-[11px] font-mono font-bold text-[#2ea06b] ml-1">
+            <span className="text-[11px] font-mono font-bold text-ana ml-1">
               +{advantage}
             </span>
           )}
@@ -190,12 +218,12 @@ export function PlayerBar({
 
       {!hideClock && (
         <div
-          className={`font-mono text-lg sm:text-xl font-bold px-3 py-1 rounded-lg tabular-nums shrink-0 ${
+          className={`saat text-lg sm:text-xl font-bold px-3 py-1 rounded-lg tabular-nums shrink-0 ${
             active && clockRunning
               ? lowTime
-                ? 'bg-rose-600 text-white shadow-md shadow-rose-950/50'
-                : 'bg-slate-100 text-slate-950'
-              : 'bg-[#1b222c] text-slate-400'
+                ? 'bg-tehlike text-tehlike-ustu shadow-md'
+                : 'bg-metin text-zemin'
+              : 'bg-yuzey-2 text-metin-soluk'
           }`}
         >
           {formatClock(displayMs)}

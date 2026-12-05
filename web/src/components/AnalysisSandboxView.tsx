@@ -60,6 +60,7 @@ interface ExplorerMove {
 
 interface AnalysisSandboxViewProps {
   initial?: ReviewContext;
+  authToken?: string;
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -70,6 +71,7 @@ interface AnalysisSandboxViewProps {
 
 export function AnalysisSandboxView({
   initial,
+  authToken,
   settings,
   onBack,
   onOpenSettings,
@@ -144,10 +146,13 @@ export function AnalysisSandboxView({
       if (initial?.id) {
         updateGameAccuracy(initial.id, res.whiteAccuracy, res.blackAccuracy);
         onHistoryUpdated?.();
-        if (initial.isCloudGame) {
+        if (initial.isCloudGame && authToken) {
           fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(initial.id)}/accuracy`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
             body: JSON.stringify({
               whiteAccuracy: res.whiteAccuracy,
               blackAccuracy: res.blackAccuracy,
@@ -346,7 +351,11 @@ export function AnalysisSandboxView({
     return [];
   }, [selectedAnalyzedMove, analysis, liveEval]);
 
-  const activeEval = analysis ? selectedAnalyzedMove?.evalAfter : liveEval;
+  const activeEval = analysis
+    ? selectedAnalyzedMove
+      ? selectedAnalyzedMove.evalAfter
+      : (analysis.initialEval ?? analysis.moves[0]?.evalBefore)
+    : liveEval;
   const turnColor: Color = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
@@ -354,12 +363,12 @@ export function AnalysisSandboxView({
   const blackName = initial?.blackName || 'Siyah';
 
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2.5 border-b border-slate-800/80 bg-[#12171e]">
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={onBack}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             aria-label="Geri"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -368,7 +377,7 @@ export function AnalysisSandboxView({
             <h2 className="text-sm font-bold truncate">
               {initial?.result ? `Maç Analizi (${initial.result})` : 'Analiz Tahtası & FEN / PGN'}
             </h2>
-            <p className="text-[11px] text-emerald-300 truncate">
+            <p className="text-[11px] text-ana truncate">
               {opening ? `${opening.eco} — ${opening.name}` : initial?.openingLabel || 'Serbest İnceleme'}
             </p>
           </div>
@@ -377,32 +386,32 @@ export function AnalysisSandboxView({
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setShowImport((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 font-medium"
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
           >
-            <FileText className="w-3.5 h-3.5 text-[#e5a93c]" /> FEN / PGN
+            <FileText className="w-3.5 h-3.5 text-ana" /> FEN / PGN
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
             title="Tahtayı Çevir"
           >
-            <ArrowUpDown className="w-4 h-4 text-slate-300" />
+            <ArrowUpDown className="w-4 h-4" />
           </button>
           <button
             onClick={onOpenSettings}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
             title="Ayarlar"
           >
-            <Settings className="w-4 h-4 text-slate-300" />
+            <Settings className="w-4 h-4" />
           </button>
         </div>
       </header>
 
       <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
         {showImport && (
-          <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <div className="bg-yuzey border border-cizgi rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-200">FEN veya PGN İçe Aktar</span>
+              <span className="font-semibold text-metin">FEN veya PGN İçe Aktar</span>
               <button
                 onClick={() => {
                   setInitialFen(undefined);
@@ -411,7 +420,7 @@ export function AnalysisSandboxView({
                   setSelectedPly(0);
                   setShowImport(false);
                 }}
-                className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-200"
+                className="inline-flex items-center gap-1 text-metin-soluk hover:text-metin"
               >
                 <RotateCcw className="w-3 h-3" /> Başlangıç Konumu
               </button>
@@ -421,19 +430,19 @@ export function AnalysisSandboxView({
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               placeholder="FEN satırı veya PGN hamlelerini buraya yapıştırın..."
-              className="w-full p-2.5 rounded-xl bg-[#0b0e11] border border-slate-800 font-mono text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+              className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-safran"
             />
-            {importErr && <p className="text-xs text-rose-400">{importErr}</p>}
+            {importErr && <p className="text-xs text-tehlike">{importErr}</p>}
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={handleImport}
-                className="px-3.5 py-1.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 text-xs font-semibold"
+                className="px-3.5 py-1.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
               >
                 Tahtaya Yükle
               </button>
               <button
                 onClick={() => copyToClipboard(currentFen)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-slate-200 text-xs"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs transition-colors"
               >
                 <Copy className="w-3.5 h-3.5" /> Mevcut FEN Kopyala
               </button>
@@ -506,15 +515,15 @@ export function AnalysisSandboxView({
               <div className="w-full max-w-[520px] grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={() => onCreateRoomFromFen(currentFen)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:border-[#e5a93c]/60 text-xs font-medium text-slate-200 transition-colors"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
                 >
-                  <Swords className="w-3.5 h-3.5 text-[#e5a93c]" /> Bu Konumdan Oda Kur
+                  <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
                 </button>
                 <button
                   onClick={() => onPlayBotFromFen(currentFen)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#12171e] border border-slate-800 hover:border-[#2ea06b]/60 text-xs font-medium text-slate-200 transition-colors"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
                 >
-                  <Bot className="w-3.5 h-3.5 text-[#2ea06b]" /> Bu Konumu Botla Oyna
+                  <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
                 </button>
               </div>
             </div>
@@ -523,8 +532,8 @@ export function AnalysisSandboxView({
             <div className="space-y-3">
               {/* Tam Maç Analiz Tetikleyici */}
               {!analysis && (
-                <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3">
-                  <div className="text-xs text-slate-300">
+                <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 flex items-center justify-between gap-3">
+                  <div className="text-xs text-metin-soluk">
                     {analyzing
                       ? `Stockfish maçı inceliyor (${analyzing.cur}/${analyzing.total})...`
                       : totalPlies > 0
@@ -534,7 +543,7 @@ export function AnalysisSandboxView({
                   <button
                     disabled={Boolean(analyzing) || totalPlies === 0}
                     onClick={() => runFullAnalysis(pgn, initialFen)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] disabled:opacity-40 text-xs font-semibold text-white shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
                   >
                     <BarChart3 className="w-3.5 h-3.5" /> Tam Analiz
                   </button>
@@ -542,22 +551,22 @@ export function AnalysisSandboxView({
               )}
 
               {analysisError && (
-                <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-800 text-xs text-rose-300">
+                <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
                   {analysisError}
                 </div>
               )}
 
               {/* Lichess Syzygy veya Açılış Kaşifi */}
               {tablebaseText && (
-                <div className="p-3 rounded-xl bg-[#12171e] border border-[#2ea06b]/40 text-xs text-emerald-300 font-medium">
+                <div className="p-3 rounded-xl bg-yuzey border border-ana/40 text-xs text-ana font-medium">
                   {tablebaseText}
                 </div>
               )}
 
               {explorerMoves.length > 0 && (
-                <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                    <BookOpen className="w-3.5 h-3.5 text-[#e5a93c]" /> Lichess Usta Açılış Kaşifi
+                <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin-soluk">
+                    <BookOpen className="w-3.5 h-3.5 text-ana" /> Lichess Usta Açılış Kaşifi
                   </div>
                   <div className="space-y-1">
                     {explorerMoves.map((em) => {
@@ -575,30 +584,30 @@ export function AnalysisSandboxView({
                               em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
                             )
                           }
-                          className="w-full grid grid-cols-[54px_54px_1fr] items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#1b222c] text-left text-[11px] transition-colors"
+                          className="w-full grid grid-cols-[54px_54px_1fr] items-center gap-2 px-2 py-1 rounded-lg hover:bg-yuzey-2 text-left text-[11px] transition-colors"
                         >
-                          <span className="font-mono font-bold text-slate-100 flex items-center gap-1">
-                            <Play className="w-2.5 h-2.5 text-[#e5a93c]" /> {em.san}
+                          <span className="font-mono font-bold text-metin flex items-center gap-1">
+                            <Play className="w-2.5 h-2.5 text-ana" /> {em.san}
                           </span>
-                          <span className="font-mono text-slate-400 text-[10px]">
+                          <span className="font-mono text-metin-soluk text-[10px]">
                             {total.toLocaleString('tr-TR')}
                           </span>
-                          <div className="h-3 rounded overflow-hidden flex text-[9px] font-mono font-bold">
+                          <div className="h-3 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold">
                             <div
                               style={{ width: `${wPct}%` }}
-                              className="bg-slate-200 text-slate-900 flex items-center justify-center"
+                              className="bg-[#eef3ec] text-[#16201a] flex items-center justify-center"
                             >
                               {wPct >= 18 ? `${wPct}%` : ''}
                             </div>
                             <div
                               style={{ width: `${dPct}%` }}
-                              className="bg-slate-500 text-white flex items-center justify-center"
+                              className="bg-[#68776e] text-white flex items-center justify-center"
                             >
                               {dPct >= 18 ? `${dPct}%` : ''}
                             </div>
                             <div
                               style={{ width: `${bPct}%` }}
-                              className="bg-slate-800 text-slate-200 flex items-center justify-center"
+                              className="bg-[#1e2822] text-[#eef3ec] flex items-center justify-center"
                             >
                               {bPct >= 18 ? `${bPct}%` : ''}
                             </div>

@@ -1,26 +1,65 @@
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  resolve: {
+    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
+    alias: {
+      'onnxruntime-web': 'onnxruntime-web/wasm',
+    },
+  },
+  optimizeDeps: {
+    exclude: ['onnxruntime-web'],
+  },
   plugins: [
+    {
+      name: 'onnx-mime',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
+            res.setHeader('Content-Type', 'application/octet-stream');
+          }
+          next();
+        });
+      },
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
+            res.setHeader('Content-Type', 'application/octet-stream');
+          }
+          next();
+        });
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'],
+      includeManifestIcons: false,
       workbox: {
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,json}'],
-        globIgnores: ['pieces/**'],
+        globIgnores: ['models/**', 'ort/**', 'puzzles/**'],
+        navigateFallbackDenylist: [/^\/(models|ort|stockfish|puzzles|pieces)\//],
         runtimeCaching: [
           {
-            urlPattern: /\/pieces\/.*\.svg$/i,
+            urlPattern: /\/(models|ort)\/.*\.(onnx|wasm|mjs)$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'chess-pieces-v1',
-              expiration: { maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheName: 'chess-maia-ort-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            urlPattern: /\/puzzles\/.*\.json$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-puzzles-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
         ],
@@ -28,11 +67,11 @@ export default defineConfig({
       manifest: {
         name: 'CloudChess — Satranç & Analiz',
         short_name: 'CloudChess',
-        description: 'Gerçek zamanlı çok oyunculu satranç, Stockfish analizi, bot maçları ve arkadaş davetleri.',
+        description: 'Gerçek zamanlı çok oyunculu satranç, Stockfish analizi, Maia botları ve arkadaş davetleri.',
         start_url: '/',
         scope: '/',
-        theme_color: '#0b0e11',
-        background_color: '#0b0e11',
+        theme_color: '#0f1411',
+        background_color: '#0f1411',
         display: 'standalone',
         orientation: 'any',
         icons: [

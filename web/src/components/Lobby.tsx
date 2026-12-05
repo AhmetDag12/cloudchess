@@ -11,11 +11,16 @@ import {
   Globe,
   History,
   Keyboard,
+  Monitor,
+  Moon,
   Plus,
   Puzzle,
   RefreshCw,
+  Scale,
   Settings,
+  Shield,
   Smartphone,
+  Sun,
   Swords,
   Trophy,
   Tv,
@@ -29,28 +34,32 @@ import type {
   TimeControl,
   UserProfile,
 } from '../../../shared/protocol';
-import { BOT_LEVELS, type BotDifficulty } from '../engine/stockfish';
+import { MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import {
   loadCoordBest,
   loadPuzzleStats,
   todayIsoDate,
 } from '../storage/training';
+import type { Tema } from '../storage/tema';
 import { formatTimeControl } from '../utils/chessHelpers';
-import { fetchDailyPuzzle } from '../utils/lichessApi';
+import { fetchDailyPuzzle, loadPuzzleIndex } from '../utils/lichessApi';
+import { TitleBadge } from './TitleBadge';
 
 interface LobbyProps {
   profile: UserProfile | null;
   authToken: string;
+  tema: Tema;
   onlineFriendsCount: number;
   pendingRequestsCount: number;
   openRooms: OpenRoomListing[];
   queueCounts: Record<string, number>;
   activeQueueKey: string | null;
+  queueSearchRange: number | null;
   showInstallBtn: boolean;
   initialError?: string | null;
   onEnterRoom: (opts: { roomCode: string; name: string; spectate: boolean }) => void;
-  onStartBot: (opts: { difficulty: BotDifficulty; playerColor: Color }) => void;
+  onStartBot: (opts: { botId: BotPersonalityId; playerColor: Color }) => void;
   onOpenSandbox: (opts?: { initialFen?: string; pgn?: string }) => void;
   onOpenPuzzles: (mode?: 'daily' | 'training') => void;
   onOpenCoordinates: () => void;
@@ -61,8 +70,11 @@ interface LobbyProps {
   onOpenFriends: () => void;
   onOpenHistory: () => void;
   onOpenSettings: () => void;
+  onCycleTema: () => void;
   onOpenShortcuts: () => void;
   onOpenInstall: () => void;
+  onOpenAdmin?: () => void;
+  onOpenLicenses: () => void;
 }
 
 const TIME_PRESETS = [
@@ -79,11 +91,13 @@ const TIME_PRESETS = [
 export function Lobby({
   profile,
   authToken,
+  tema,
   onlineFriendsCount,
   pendingRequestsCount,
   openRooms,
   queueCounts,
   activeQueueKey,
+  queueSearchRange,
   showInstallBtn,
   initialError,
   onEnterRoom,
@@ -98,8 +112,11 @@ export function Lobby({
   onOpenFriends,
   onOpenHistory,
   onOpenSettings,
+  onCycleTema,
   onOpenShortcuts,
   onOpenInstall,
+  onOpenAdmin,
+  onOpenLicenses,
 }: LobbyProps) {
   const [section, setSection] = useState<'play' | 'open' | 'bot' | 'analyze'>('play');
   const [presetIdx, setPresetIdx] = useState(4); // 5+3
@@ -113,15 +130,16 @@ export function Lobby({
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(initialError || null);
 
-  // Bot ayarları
-  const [botDiff, setBotDiff] = useState<BotDifficulty>('medium');
+  // Maia Bot ayarları
+  const [botId, setBotId] = useState<BotPersonalityId>('mert');
   const [botColorPref, setBotColorPref] = useState<ColorPreference>('w');
 
   // Hızlı FEN/PGN analiz kutusu
   const [quickImport, setQuickImport] = useState('');
 
-  // Lichess Günün Bulmacası önizleme & yerel antrenman istatistikleri
+  // Lichess Günün Bulmacası önizleme & veritabanı sayısı & yerel antrenman istatistikleri
   const [dailyRating, setDailyRating] = useState<number | null>(null);
+  const [puzzleDbCount, setPuzzleDbCount] = useState<number>(12000);
   const puzzleStats = useMemo(() => loadPuzzleStats(), []);
   const coordBest = useMemo(() => loadCoordBest(), []);
   const bestCoordOverall = Math.max(coordBest.white, coordBest.black, coordBest.random);
@@ -136,6 +154,11 @@ export function Lobby({
     fetchDailyPuzzle(controller.signal)
       .then((item) => {
         if (item) setDailyRating(item.rating);
+      })
+      .catch(() => {});
+    loadPuzzleIndex()
+      .then((idx) => {
+        if (idx?.totalCount) setPuzzleDbCount(idx.totalCount);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -240,47 +263,77 @@ export function Lobby({
 
   const selectedTime = getSelectedTimeControl();
   const waitingRoomsCount = openRooms.filter((r) => r.status === 'waiting').length;
+  const isAdmin = profile?.role === 'admin';
+
+  const TemaIcon = tema === 'acik' ? Sun : tema === 'koyu' ? Moon : Monitor;
+  const temaTitle =
+    tema === 'acik'
+      ? 'Tema: Açık (Porselen) — Değiştir'
+      : tema === 'koyu'
+        ? 'Tema: Koyu (Gece) — Değiştir'
+        : 'Tema: Sistem — Değiştir';
 
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
       {/* Üst navigasyon */}
-      <header className="w-full border-b border-slate-800/80 bg-[#12171e]/90 backdrop-blur sticky top-0 z-20">
+      <header className="w-full border-b border-cizgi bg-yuzey/90 backdrop-blur sticky top-0 z-20">
         <div className="max-w-3xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon.svg" alt="CloudChess" className="w-9 h-9 rounded-xl shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-base font-bold tracking-tight leading-none text-slate-100">
+              <h1 className="logo text-base font-extrabold tracking-tight leading-none text-metin">
                 CloudChess
               </h1>
-              <p className="text-[11px] text-slate-400 mt-0.5 truncate font-mono">
-                {profile ? profile.handle : displayName}
-              </p>
+              <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                <TitleBadge title={profile?.title} size="xs" />
+                <span className="text-[11px] text-metin-soluk truncate font-mono">
+                  {profile ? profile.handle : displayName}
+                </span>
+                {profile && (
+                  <span className="text-[11px] font-mono font-semibold text-ana shrink-0">
+                    • {profile.rating.rating}
+                    {profile.rating.rd > 110 ? '?' : ''}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
+            {isAdmin && onOpenAdmin && (
+              <button
+                id="btn-admin-panel"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran hover:opacity-90 text-safran-ustu font-bold"
+                title="GM Yönetim & Şikayet Paneli"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Yönetim</span>
+              </button>
+            )}
+
             {showInstallBtn && (
               <button
                 onClick={onOpenInstall}
-                className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-[#e5a93c]/15 border border-[#e5a93c]/40 text-[#e5a93c] hover:bg-[#e5a93c]/25 font-semibold"
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran/20 border border-safran/50 text-metin hover:bg-safran/30 font-semibold"
                 title="Ana Ekrana Ekle"
               >
-                <Smartphone className="w-3.5 h-3.5" />
+                <Smartphone className="w-3.5 h-3.5 text-ana" />
                 <span className="hidden sm:inline">Yükle</span>
               </button>
             )}
 
             <button
               onClick={onOpenFriends}
-              className="relative inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl bg-[#1b222c] border border-slate-700/80 hover:bg-slate-700 text-slate-100 font-medium"
+              className="relative inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
             >
-              <Users className="w-3.5 h-3.5 text-[#2ea06b]" />
+              <Users className="w-3.5 h-3.5 text-ana" />
               <span className="hidden sm:inline">Arkadaşlar</span>
               {onlineFriendsCount > 0 && (
-                <span className="font-mono text-[10px] text-emerald-400">{onlineFriendsCount}</span>
+                <span className="font-mono text-[10px] text-ana">{onlineFriendsCount}</span>
               )}
               {pendingRequestsCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#e5a93c] text-slate-950 text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[10px] font-bold flex items-center justify-center">
                   {pendingRequestsCount}
                 </span>
               )}
@@ -288,26 +341,36 @@ export function Lobby({
 
             <button
               onClick={onOpenHistory}
-              className="p-2 rounded-xl bg-[#1b222c] border border-slate-800 hover:bg-slate-700"
+              className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
               title="Oyun Geçmişi"
             >
-              <History className="w-4 h-4 text-[#e5a93c]" />
+              <History className="w-4 h-4 text-ana" />
+            </button>
+
+            <button
+              id="btn-tema-degistir"
+              onClick={onCycleTema}
+              className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+              title={temaTitle}
+              aria-label={temaTitle}
+            >
+              <TemaIcon className="w-4 h-4 text-ana" />
             </button>
 
             <button
               onClick={onOpenShortcuts}
-              className="hidden sm:inline-flex p-2 rounded-xl bg-[#1b222c] border border-slate-800 hover:bg-slate-700"
+              className="hidden sm:inline-flex p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
               title="Klavye Kısayolları (?)"
             >
-              <Keyboard className="w-4 h-4 text-slate-300" />
+              <Keyboard className="w-4 h-4" />
             </button>
 
             <button
               onClick={onOpenSettings}
-              className="p-2 rounded-xl bg-[#1b222c] border border-slate-800 hover:bg-slate-700"
+              className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
               title="Ayarlar"
             >
-              <Settings className="w-4 h-4 text-slate-300" />
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -315,13 +378,13 @@ export function Lobby({
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-3.5 py-5 space-y-4">
         {/* Mod sekmeleri */}
-        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#12171e] border border-slate-800 text-xs font-semibold">
+        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
             onClick={() => setSection('play')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors ${
               section === 'play'
-                ? 'bg-[#e5a93c] text-slate-950'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
             }`}
           >
             <Swords className="w-3.5 h-3.5" /> Oyna
@@ -333,8 +396,8 @@ export function Lobby({
             }}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors ${
               section === 'open'
-                ? 'bg-[#e5a93c] text-slate-950'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -343,8 +406,8 @@ export function Lobby({
               <span
                 className={`px-1.5 rounded-full text-[10px] font-mono ${
                   section === 'open'
-                    ? 'bg-slate-950/20 text-slate-950'
-                    : 'bg-[#2ea06b]/25 text-emerald-300'
+                    ? 'bg-ana-ustu/20 text-ana-ustu'
+                    : 'bg-ana/20 text-ana'
                 }`}
               >
                 {waitingRoomsCount}
@@ -355,18 +418,18 @@ export function Lobby({
             onClick={() => setSection('bot')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors ${
               section === 'bot'
-                ? 'bg-[#e5a93c] text-slate-950'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Bot className="w-3.5 h-3.5" /> Bot
+            <Bot className="w-3.5 h-3.5" /> Maia Bot
           </button>
           <button
             onClick={() => setSection('analyze')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors ${
               section === 'analyze'
-                ? 'bg-[#e5a93c] text-slate-950'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
             }`}
           >
             <Compass className="w-3.5 h-3.5" /> Analiz
@@ -376,12 +439,12 @@ export function Lobby({
         {/* 1. OYNA: Hızlı Eşleştirme + Oda Kur + Oda Koduyla Katıl */}
         {section === 'play' && (
           <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4 items-start">
-            <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-4 space-y-4">
+            <div className="kart p-4 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-100">Süre & Oda Ayarları</h2>
+                <h2 className="text-sm font-semibold text-metin">Süre & Oda Ayarları</h2>
                 <button
                   onClick={() => setCustomMode((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#e5a93c] hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] text-ana font-medium hover:underline"
                 >
                   <Clock className="w-3.5 h-3.5" />
                   {customMode ? 'Hazır Süreler' : 'Özel Süre'}
@@ -399,20 +462,20 @@ export function Lobby({
                         onClick={() => setPresetIdx(idx)}
                         className={`relative py-2.5 px-1.5 rounded-xl border text-center transition-colors ${
                           active
-                            ? 'bg-[#e5a93c] text-slate-950 border-[#e5a93c] font-bold'
-                            : 'bg-[#0b0e11] text-slate-200 border-slate-800 hover:border-slate-600'
+                            ? 'bg-safran text-safran-ustu border-safran font-bold'
+                            : 'bg-zemin text-metin border-cizgi hover:border-ana/60'
                         }`}
                       >
                         <div className="text-xs font-mono font-bold leading-none">{p.label}</div>
                         <div
                           className={`text-[10px] mt-1 ${
-                            active ? 'text-slate-900/80' : 'text-slate-500'
+                            active ? 'text-safran-ustu/80' : 'text-metin-soluk'
                           }`}
                         >
                           {p.tag}
                         </div>
                         {qCount > 0 && (
-                          <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.2 rounded-full bg-[#2ea06b] text-white text-[9px] font-mono font-bold">
+                          <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.2 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
                             {qCount}
                           </span>
                         )}
@@ -421,27 +484,27 @@ export function Lobby({
                   })}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5 bg-[#0b0e11] p-3 rounded-xl border border-slate-800">
+                <div className="grid grid-cols-2 gap-2.5 bg-zemin p-3 rounded-xl border border-cizgi">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-slate-400">Dakika</label>
+                    <label className="text-[11px] text-metin-soluk">Dakika</label>
                     <input
                       type="number"
                       min={1}
                       max={120}
                       value={customMin}
                       onChange={(e) => setCustomMin(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#12171e] border border-slate-700 text-sm font-mono"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-slate-400">Artış (saniye)</label>
+                    <label className="text-[11px] text-metin-soluk">Artış (saniye)</label>
                     <input
                       type="number"
                       min={0}
                       max={60}
                       value={customInc}
                       onChange={(e) => setCustomInc(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#12171e] border border-slate-700 text-sm font-mono"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
                     />
                   </div>
                 </div>
@@ -450,7 +513,7 @@ export function Lobby({
               {/* Renk seçimi + Açık Lobi anahtarı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] text-slate-400">Taş Rengi (Oda Kurarken)</label>
+                  <label className="text-[11px] text-metin-soluk">Taş Rengi (Oda Kurarken)</label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
@@ -464,8 +527,8 @@ export function Lobby({
                         onClick={() => setColorPref(opt.id)}
                         className={`py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                           colorPref === opt.id
-                            ? 'bg-[#1b222c] border-[#e5a93c] text-white'
-                            : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:text-slate-200'
+                            ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                            : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
                         }`}
                       >
                         {opt.label}
@@ -474,19 +537,19 @@ export function Lobby({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0b0e11] border border-slate-800">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zemin border border-cizgi">
                   <div>
-                    <div className="text-xs font-medium text-slate-200">Açık Odalarda Göster</div>
-                    <div className="text-[10px] text-slate-500">Herkes lobiden katılabilir</div>
+                    <div className="text-xs font-medium text-metin">Açık Odalarda Göster</div>
+                    <div className="text-[10px] text-metin-soluk">Herkes lobiden katılabilir</div>
                   </div>
                   <button
                     onClick={() => setIsPublic((v) => !v)}
                     className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
-                      isPublic ? 'bg-[#2ea06b]' : 'bg-slate-700'
+                      isPublic ? 'bg-ana' : 'bg-cizgi'
                     }`}
                   >
                     <div
-                      className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                      className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
                         isPublic ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -496,14 +559,14 @@ export function Lobby({
 
               {/* İsteğe bağlı özel başlangıç FEN */}
               <details className="text-xs">
-                <summary className="cursor-pointer text-slate-400 hover:text-slate-200 select-none">
-                  Özel başlangıç pozisyonu (FEN) ekle — isteğe bağlı
+                <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none">
+                  Özel başlangıç pozisyonu (FEN) ekle — puansız dostluk maçı
                 </summary>
                 <input
                   value={customFen}
                   onChange={(e) => setCustomFen(e.target.value)}
-                  placeholder="Boş bırakırsanız standart satranç başlar..."
-                  className="mt-2 w-full px-3 py-2 rounded-xl bg-[#0b0e11] border border-slate-800 font-mono text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+                  placeholder="Boş bırakırsanız standart satranç (Glicko-2 puanlı) başlar..."
+                  className="mt-2 w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
                 />
               </details>
 
@@ -513,20 +576,20 @@ export function Lobby({
                   onClick={handleQuickQueue}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-sm transition-colors ${
                     activeQueueKey === selectedTime.key
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                      : 'bg-[#e5a93c] hover:bg-[#eab653] text-slate-950'
+                      ? 'bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu'
+                      : 'bg-safran hover:opacity-95 text-safran-ustu'
                   }`}
                 >
                   <Zap className="w-4 h-4" />
                   {activeQueueKey === selectedTime.key
-                    ? `Rakip Aranıyor (${selectedTime.key}) — İptal`
-                    : `Hızlı Eşleştir (${selectedTime.key})`}
+                    ? `Aranıyor (${queueSearchRange ? `±${queueSearchRange}` : 'Açık'}) — İptal`
+                    : `Reytingli Eşleştir (${selectedTime.key})`}
                 </button>
 
                 <button
                   disabled={loading}
                   onClick={handleCreateRoom}
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] disabled:opacity-50 font-semibold text-sm text-white transition-colors"
+                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 font-semibold text-sm text-ana-ustu transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   {loading ? 'Hazırlanıyor...' : 'Oda Oluştur'}
@@ -534,11 +597,11 @@ export function Lobby({
               </div>
             </div>
 
-            {/* Sağ kutu: Kod ile Odaya Katıl (Şifresiz!) */}
-            <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-4 space-y-3">
+            {/* Sağ kutu: Kod ile Odaya Katıl */}
+            <div className="kart p-4 space-y-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-100">Oda Koduyla Katıl</h2>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <h2 className="text-sm font-semibold text-metin">Oda Koduyla Katıl</h2>
+                <p className="text-[11px] text-metin-soluk mt-0.5">
                   6 karakterli oda kodunu gir, şifresiz anında bağlan.
                 </p>
               </div>
@@ -548,21 +611,21 @@ export function Lobby({
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 maxLength={6}
                 placeholder="ÖRN: K7M2P9"
-                className="w-full px-3 py-2.5 rounded-xl bg-[#0b0e11] border border-slate-800 text-sm uppercase tracking-widest font-mono text-center text-[#e5a93c] focus:outline-none focus:border-[#e5a93c]"
+                className="w-full px-3 py-2.5 rounded-xl bg-zemin border border-cizgi text-sm uppercase tracking-widest font-mono text-center text-metin focus:outline-none focus:border-ana"
               />
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   disabled={loading}
                   onClick={() => handleJoinCode(false)}
-                  className="py-2 rounded-xl bg-slate-100 hover:bg-white disabled:opacity-50 text-slate-950 font-semibold text-xs transition-colors"
+                  className="py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-ana-ustu font-semibold text-xs transition-colors"
                 >
                   Oyuncu Gir
                 </button>
                 <button
                   disabled={loading}
                   onClick={() => handleJoinCode(true)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 disabled:opacity-50 text-slate-100 font-medium text-xs transition-colors"
+                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-50 text-metin font-medium text-xs transition-colors"
                 >
                   <Eye className="w-3.5 h-3.5" /> İzle
                 </button>
@@ -573,28 +636,28 @@ export function Lobby({
 
         {/* 2. AÇIK ODALAR & CANLI MAÇLAR */}
         {section === 'open' && (
-          <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="kart p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-slate-100">Açık Odalar & Canlı Maçlar</h2>
-                <p className="text-[11px] text-slate-400">
+                <h2 className="text-sm font-semibold text-metin">Açık Odalar & Canlı Maçlar</h2>
+                <p className="text-[11px] text-metin-soluk">
                   Bekleyen odalara tek tıkla katıl veya devam eden maçları canlı izle.
                 </p>
               </div>
               <button
                 onClick={onRefreshOpenRooms}
-                className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-slate-200"
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Yenile
               </button>
             </div>
 
             {openRooms.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">
+              <div className="py-10 text-center text-xs text-metin-soluk">
                 Şu anda açık oda yok. &quot;Oyna&quot; sekmesinden herkese açık bir oda oluşturabilirsin!
               </div>
             ) : (
-              <div className="divide-y divide-slate-800/70">
+              <div className="divide-y divide-cizgi">
                 {openRooms.map((r) => (
                   <div
                     key={r.roomCode}
@@ -602,34 +665,44 @@ export function Lobby({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[#e5a93c]">{r.roomCode}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#0b0e11] border border-slate-800 font-mono text-[10px] text-slate-300">
+                        <span className="font-mono font-bold text-ana">{r.roomCode}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk">
                           {formatTimeControl(r.timeControl.initialMs, r.timeControl.incrementMs)}
                         </span>
                         {r.customFen && (
-                          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-safran/25 text-metin text-[10px] font-medium">
                             FEN
                           </span>
                         )}
                       </div>
-                      <div className="text-slate-300 mt-0.5 truncate">
-                        {r.status === 'waiting'
-                          ? `${r.hostHandle || r.hostName} rakip bekliyor`
-                          : `${r.whiteName || 'Beyaz'} vs ${r.blackName || 'Siyah'}`}
+                      <div className="text-metin mt-0.5 flex items-center gap-1.5 truncate">
+                        {r.status === 'waiting' ? (
+                          <>
+                            <TitleBadge title={r.hostTitle} size="xs" />
+                            <span>
+                              {r.hostHandle || r.hostName}
+                              {r.hostRating ? ` (${r.hostRating})` : ''} rakip bekliyor
+                            </span>
+                          </>
+                        ) : (
+                          <span>
+                            {r.whiteName || 'Beyaz'} vs {r.blackName || 'Siyah'}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     {r.status === 'waiting' ? (
                       <button
                         onClick={() => handleJoinCode(false, r.roomCode)}
-                        className="px-3 py-1.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold shrink-0"
+                        className="px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold shrink-0"
                       >
                         Katıl
                       </button>
                     ) : (
                       <button
                         onClick={() => handleJoinCode(true, r.roomCode)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-slate-200 font-medium shrink-0"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5" /> İzle ({r.spectatorCount})
                       </button>
@@ -641,39 +714,55 @@ export function Lobby({
           </div>
         )}
 
-        {/* 3. BİLGİSAYARA KARŞI (STOCKFISH BOT) */}
+        {/* 3. MAİA-3 KİŞİLİKLİ BOTLAR */}
         {section === 'bot' && (
-          <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-4 space-y-4">
+          <div className="kart p-4 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
-                Bilgisayara Karşı Oyna (Stockfish WASM)
+              <h2 className="text-sm font-semibold text-metin">
+                Maia-3 İnsan-Benzeri Kişilikli Botlar
               </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Tarayıcında çevrimdışı da çalışır; oyun bitince tek tıkla analiz edebilirsin.
+              <p className="text-[11px] text-metin-soluk mt-0.5">
+                Milyonlarca insan maçından eğitilen Maia sinir ağı tarayıcında çalışır; maç bitince
+                Stockfish ile tam analiz yapabilirsin.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-              {BOT_LEVELS.map((b) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {MAIA_BOTS.map((b) => (
                 <button
                   key={b.id}
-                  onClick={() => setBotDiff(b.id)}
-                  className={`p-2.5 rounded-xl border text-left transition-colors ${
-                    botDiff === b.id
-                      ? 'bg-[#e5a93c]/15 border-[#e5a93c] text-white'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-300 hover:border-slate-700'
+                  onClick={() => setBotId(b.id)}
+                  className={`p-2.5 rounded-xl border text-left transition-colors flex flex-col gap-1.5 ${
+                    botId === b.id
+                      ? 'bg-yuzey-2 border-ana text-metin'
+                      : 'bg-zemin border-cizgi text-metin hover:border-ana/40'
                   }`}
                 >
-                  <div className="text-xs font-bold">{b.label}</div>
-                  <div className="font-mono text-[11px] text-[#e5a93c]">{b.elo}</div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">{b.desc}</div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 ${b.avatarBg}`}
+                    >
+                      {b.avatarInitials}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1">
+                        <TitleBadge title={b.title} size="xs" />
+                        <span className="text-xs font-bold truncate">{b.name}</span>
+                      </div>
+                      <div className="font-mono text-[11px] text-metin-soluk">{b.elo} ELO</div>
+                    </div>
+                  </div>
+                  <div className="text-[11px] font-semibold text-ana leading-none">
+                    {b.styleLabel}
+                  </div>
+                  <div className="text-[10px] text-metin-soluk leading-snug">{b.shortBio}</div>
                 </button>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs text-slate-400 mr-1">Rengin:</span>
+                <span className="text-xs text-metin-soluk mr-1">Rengin:</span>
                 {(
                   [
                     { id: 'w', label: 'Beyaz' },
@@ -686,8 +775,8 @@ export function Lobby({
                     onClick={() => setBotColorPref(opt.id)}
                     className={`px-3 py-1.5 rounded-lg border text-xs font-medium ${
                       botColorPref === opt.id
-                        ? 'bg-[#1b222c] border-[#e5a93c] text-white'
-                        : 'bg-[#0b0e11] border-slate-800 text-slate-400'
+                        ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                        : 'bg-zemin border-cizgi text-metin-soluk'
                     }`}
                   >
                     {opt.label}
@@ -703,11 +792,11 @@ export function Lobby({
                         ? 'w'
                         : 'b'
                       : botColorPref;
-                  onStartBot({ difficulty: botDiff, playerColor: chosen });
+                  onStartBot({ botId, playerColor: chosen });
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold text-sm"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
               >
-                <Bot className="w-4 h-4" /> Bot Maçını Başlat
+                <Bot className="w-4 h-4" /> Maia ile Maçı Başlat
               </button>
             </div>
           </div>
@@ -715,12 +804,12 @@ export function Lobby({
 
         {/* 4. ANALİZ TAHTASI & FEN / PGN YÜKLE */}
         {section === 'analyze' && (
-          <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="kart p-4 space-y-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-sm font-semibold text-metin">
                 Analiz Tahtası, Lichess Kaşif & FEN/PGN İçe Aktar
               </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-metin-soluk mt-0.5">
                 Herhangi bir maçın PGN&apos;ini veya özel FEN konumunu yapıştırıp Stockfish +
                 Lichess Usta Kaşifi ile incele.
               </p>
@@ -731,7 +820,7 @@ export function Lobby({
               value={quickImport}
               onChange={(e) => setQuickImport(e.target.value)}
               placeholder="İsteğe bağlı: PGN veya FEN yapıştır..."
-              className="w-full p-3 rounded-xl bg-[#0b0e11] border border-slate-800 font-mono text-xs text-slate-100 focus:outline-none focus:border-[#e5a93c]"
+              className="w-full p-3 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
             />
 
             <div className="flex flex-wrap gap-2">
@@ -746,7 +835,7 @@ export function Lobby({
                     onOpenSandbox({ pgn: raw });
                   }
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 font-semibold text-xs"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-xs"
               >
                 <Compass className="w-4 h-4" />
                 {quickImport.trim() ? 'Yapıştırılanı Analiz Et' : 'Boş Analiz Tahtasını Aç'}
@@ -758,42 +847,43 @@ export function Lobby({
         {/* Lichess Açık Kaynak: Bulmacalar, Koordinat & Canlı GM TV */}
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
               Antrenman & Canlı Yayın
             </h2>
-            <span className="text-[11px] text-slate-500">Lichess Açık Kaynak</span>
+            <span className="text-[11px] text-metin-soluk">Lichess Açık Kaynak</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {/* Günün Bulmacası & Taktik */}
             <button
               onClick={() => onOpenPuzzles('daily')}
-              className="group text-left p-3.5 rounded-2xl bg-[#12171e] border border-slate-800 hover:border-[#e5a93c]/60 transition-colors space-y-2"
+              className="group text-left p-3.5 kart hover:border-safran transition-colors space-y-2"
             >
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                  <Puzzle className="w-4 h-4 text-[#e5a93c]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Puzzle className="w-4 h-4 text-ana" />
                   Taktik Bulmaca
                 </span>
                 {dailyDoneToday ? (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-400">
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-ana">
                     <CheckCircle2 className="w-3.5 h-3.5" /> Günlük OK
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#e5a93c]">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-safran/25 text-metin font-semibold">
                     <Calendar className="w-3 h-3" />
                     {dailyRating ? `ELO ${dailyRating}` : 'Günlük'}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400 leading-snug">
-                Günün bulmacası ve temalı taktik antrenmanı (çevrimdışı yedekli).
+              <p className="text-[11px] text-metin-soluk leading-snug">
+                {puzzleDbCount.toLocaleString('tr-TR')} doğrulanmış Lichess bulmacası & günün
+                bulmacası.
               </p>
-              <div className="flex items-center gap-3 text-[11px] font-mono text-slate-300 pt-0.5">
-                <span className="inline-flex items-center gap-1 text-[#e5a93c]">
-                  <Trophy className="w-3 h-3" /> {puzzleStats.rating}
+              <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5">
+                <span className="inline-flex items-center gap-1">
+                  <Trophy className="w-3 h-3 text-ana" /> {puzzleStats.rating}
                 </span>
-                <span className="inline-flex items-center gap-1 text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-ana">
                   <Flame className="w-3 h-3" /> Seri {puzzleStats.streak}
                 </span>
               </div>
@@ -802,23 +892,23 @@ export function Lobby({
             {/* Koordinat Antrenörü */}
             <button
               onClick={onOpenCoordinates}
-              className="group text-left p-3.5 rounded-2xl bg-[#12171e] border border-slate-800 hover:border-[#2ea06b]/60 transition-colors space-y-2"
+              className="group text-left p-3.5 kart hover:border-ana transition-colors space-y-2"
             >
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                  <Crosshair className="w-4 h-4 text-[#2ea06b]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Crosshair className="w-4 h-4 text-ana" />
                   Koordinat Hızı
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">30 sn</span>
+                <span className="text-[10px] font-mono text-metin-soluk">30 sn</span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-snug">
+              <p className="text-[11px] text-metin-soluk leading-snug">
                 Tahta karelerini refleks hızında bularak notasyon ve tahta görüşünü geliştir.
               </p>
-              <div className="text-[11px] font-mono text-slate-300 pt-0.5">
+              <div className="text-[11px] font-mono text-metin pt-0.5">
                 {bestCoordOverall > 0 ? (
-                  <span className="text-emerald-400">Rekorun: {bestCoordOverall} kare</span>
+                  <span className="text-ana">Rekorun: {bestCoordOverall} kare</span>
                 ) : (
-                  <span className="text-slate-500">İlk rekorunu kır</span>
+                  <span className="text-metin-soluk">İlk rekorunu kır</span>
                 )}
               </div>
             </button>
@@ -826,21 +916,21 @@ export function Lobby({
             {/* Lichess Canlı TV */}
             <button
               onClick={onOpenTv}
-              className="group text-left p-3.5 rounded-2xl bg-[#12171e] border border-slate-800 hover:border-slate-600 transition-colors space-y-2"
+              className="group text-left p-3.5 kart hover:border-ana transition-colors space-y-2"
             >
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                  <Tv className="w-4 h-4 text-rose-400" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Tv className="w-4 h-4 text-tehlike" />
                   Lichess Canlı TV
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" /> CANLI
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-tehlike">
+                  <span className="w-1.5 h-1.5 rounded-full bg-tehlike animate-pulse" /> CANLI
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-snug">
+              <p className="text-[11px] text-metin-soluk leading-snug">
                 GM & IM ustaların oynadığı maçları canlı izle, istediğin an Stockfish ile analiz et.
               </p>
-              <div className="text-[11px] text-slate-400 pt-0.5">
+              <div className="text-[11px] text-metin-soluk pt-0.5">
                 Bullet • Blitz • Rapid • Chess960
               </div>
             </button>
@@ -848,11 +938,23 @@ export function Lobby({
         </section>
 
         {err && (
-          <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-center text-xs text-rose-300">
+          <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-center text-xs text-tehlike">
             {err}
           </div>
         )}
       </main>
+
+      <footer className="border-t border-cizgi py-3 px-4">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
+          <span>CloudChess v3 • GNU GPL-3.0 Açık Kaynak</span>
+          <button
+            onClick={onOpenLicenses}
+            className="inline-flex items-center gap-1.5 text-metin-soluk hover:text-ana transition-colors"
+          >
+            <Scale className="w-3.5 h-3.5" /> Lisanslar & Atıflar
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

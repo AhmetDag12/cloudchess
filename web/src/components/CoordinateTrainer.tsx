@@ -135,26 +135,26 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
 
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-[#12171e]">
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2">
           <button
             onClick={onBack}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             aria-label="Lobiye dön"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <Crosshair className="w-4 h-4 text-[#2ea06b]" />
+          <Crosshair className="w-4 h-4 text-ana" />
           <span className="text-sm font-bold">Koordinat Antrenörü</span>
         </div>
 
         <button
           onClick={onOpenSettings}
-          className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+          className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
           title="Ayarlar"
         >
-          <Settings className="w-4 h-4 text-slate-300" />
+          <Settings className="w-4 h-4" />
         </button>
       </header>
 
@@ -164,24 +164,24 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           {/* Süre çubuğu */}
           <div className="w-full max-w-[520px] space-y-1.5">
             <div className="flex items-center justify-between text-xs px-1">
-              <span className="text-slate-400">
+              <span className="text-metin-soluk">
                 Bakış açısı:{' '}
-                <strong className="text-slate-200">
+                <strong className="text-metin">
                   {orientation === 'white' ? 'Beyaz' : 'Siyah'}
                 </strong>
               </span>
               <span
                 className={`inline-flex items-center gap-1 font-mono font-bold ${
-                  running && timeLeftMs < 6000 ? 'text-rose-400' : 'text-[#e5a93c]'
+                  running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
                 }`}
               >
                 <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-[#12171e] overflow-hidden border border-slate-800">
+            <div className="w-full h-1.5 rounded-full bg-yuzey overflow-hidden border border-cizgi">
               <div
                 className={`h-full transition-all duration-75 ${
-                  timeLeftMs < 6000 ? 'bg-rose-500' : 'bg-[#2ea06b]'
+                  timeLeftMs < 6000 ? 'bg-tehlike' : 'bg-ana'
                 }`}
                 style={{ width: `${pctLeft}%` }}
               />
@@ -207,7 +207,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       {isFlashed && (
                         <span
                           className={`absolute inset-0 ${
-                            flash.ok ? 'bg-emerald-500/65' : 'bg-rose-600/70'
+                            flash.ok ? 'bg-ana/15' : 'bg-tehlike/70'
                           }`}
                         />
                       )}
@@ -238,11 +238,11 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             {/* Lichess tarzı tahta ortasında dev hedef kare göstergesi */}
             {running && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <div className="px-5 py-2 rounded-2xl bg-[#0b0e11]/75 backdrop-blur-[2px] border border-white/15 shadow-2xl text-center">
-                  <div className="font-mono text-5xl sm:text-6xl font-extrabold tracking-tight text-white leading-none">
+                <div className="px-5 py-2 rounded-2xl bg-yuzey/90 backdrop-blur-[2px] border border-cizgi shadow-2xl text-center">
+                  <div className="font-mono text-5xl sm:text-6xl font-extrabold tracking-tight text-metin leading-none">
                     {target}
                   </div>
-                  <div className="font-mono text-xs text-slate-300/80 mt-1">
+                  <div className="font-mono text-xs text-metin-soluk mt-1">
                     Sonraki: {nextTarget}
                   </div>
                 </div>
@@ -251,43 +251,43 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
             {/* Başlangıç / Bitiş katmanı */}
             {!running && (
-              <div className="absolute inset-0 bg-[#0b0e11]/70 backdrop-blur-[2px] flex items-center justify-center p-4">
-                <div className="w-full max-w-xs bg-[#12171e] border border-slate-700 rounded-2xl p-5 text-center space-y-3 shadow-2xl">
+              <div className="absolute inset-0 bg-zemin/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+                <div className="w-full max-w-xs bg-yuzey border border-cizgi rounded-2xl p-5 text-center space-y-3 shadow-2xl">
                   {finished ? (
                     <>
-                      <div className="text-xs uppercase tracking-wider text-slate-400">
+                      <div className="text-xs uppercase tracking-wider text-metin-soluk">
                         Süre Doldu
                       </div>
-                      <div className="font-mono text-4xl font-extrabold text-[#e5a93c]">
-                        {hits} <span className="text-base font-normal text-slate-400">kare</span>
+                      <div className="font-mono text-4xl font-extrabold text-ana">
+                        {hits} <span className="text-base font-normal text-metin-soluk">kare</span>
                       </div>
                       {isNewRecord && (
-                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2ea06b]/20 text-emerald-300 text-xs font-semibold">
+                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/20 text-ana text-xs font-semibold">
                           <Trophy className="w-3.5 h-3.5" /> Yeni Kişisel Rekor!
                         </div>
                       )}
-                      <div className="text-xs text-slate-400">
-                        Doğruluk: <strong className="text-slate-200">%{accuracy}</strong> ({misses}{' '}
+                      <div className="text-xs text-metin-soluk">
+                        Doğruluk: <strong className="text-metin">%{accuracy}</strong> ({misses}{' '}
                         hata)
                       </div>
                       <button
                         onClick={startRound}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold text-sm"
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
                       >
                         <RotateCcw className="w-4 h-4" /> Tekrar Dene
                       </button>
                     </>
                   ) : (
                     <>
-                      <Crosshair className="w-8 h-8 text-[#2ea06b] mx-auto" />
-                      <h2 className="text-base font-bold text-slate-100">Tahta Görüşü Testi</h2>
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <Crosshair className="w-8 h-8 text-ana mx-auto" />
+                      <h2 className="text-base font-bold text-metin">Tahta Görüşü Testi</h2>
+                      <p className="text-xs text-metin-soluk leading-relaxed">
                         30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu
                         refleks haline getir!
                       </p>
                       <button
                         onClick={startRound}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-slate-950 font-semibold text-sm"
+                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
                       >
                         <Play className="w-4 h-4" /> 30 Saniye Başlat
                       </button>
@@ -303,23 +303,23 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         <div className="space-y-3">
           {/* Canlı skor */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
-              <div className="text-[10px] text-slate-400">Skor</div>
-              <div className="font-mono text-2xl font-bold text-[#2ea06b] mt-0.5">{hits}</div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
+              <div className="text-[10px] text-metin-soluk">Skor</div>
+              <div className="font-mono text-2xl font-bold text-ana mt-0.5">{hits}</div>
             </div>
-            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
-              <div className="text-[10px] text-slate-400">Doğruluk</div>
-              <div className="font-mono text-2xl font-bold text-slate-100 mt-0.5">%{accuracy}</div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
+              <div className="text-[10px] text-metin-soluk">Doğruluk</div>
+              <div className="font-mono text-2xl font-bold text-metin mt-0.5">%{accuracy}</div>
             </div>
-            <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3 text-center">
-              <div className="text-[10px] text-slate-400">Rekorun</div>
-              <div className="font-mono text-2xl font-bold text-[#e5a93c] mt-0.5">{best[mode]}</div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
+              <div className="text-[10px] text-metin-soluk">Rekorun</div>
+              <div className="font-mono text-2xl font-bold text-ana mt-0.5">{best[mode]}</div>
             </div>
           </div>
 
           {/* Bakış açısı seçimi */}
-          <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
-            <div className="font-semibold text-slate-100">Tahta Yönü</div>
+          <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
+            <div className="font-semibold text-metin">Tahta Yönü</div>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
@@ -337,8 +337,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   }}
                   className={`py-2 rounded-lg border font-medium disabled:opacity-50 transition-colors ${
                     mode === opt.id
-                      ? 'bg-[#e5a93c]/15 border-[#e5a93c] text-[#e5a93c]'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-safran/15 border-safran text-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
                   }`}
                 >
                   {opt.label}
@@ -346,17 +346,17 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
+            <div className="flex items-center justify-between pt-2 border-t border-cizgi">
               <div>
-                <div className="font-medium text-slate-200">Kenar Koordinatlarını Göster</div>
-                <div className="text-[11px] text-slate-500">
+                <div className="font-medium text-metin">Kenar Koordinatlarını Göster</div>
+                <div className="text-[11px] text-metin-soluk">
                   Başlangıç seviyesinde pratik için açılabilir
                 </div>
               </div>
               <button
                 onClick={() => setShowHelperCoords((v) => !v)}
                 className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
-                  showHelperCoords ? 'bg-[#2ea06b]' : 'bg-slate-700'
+                  showHelperCoords ? 'bg-ana' : 'bg-cizgi'
                 }`}
               >
                 <div
@@ -369,22 +369,22 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           </div>
 
           {/* Kişisel rekorlar */}
-          <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-100">
-              <Trophy className="w-4 h-4 text-[#e5a93c]" /> Kişisel Rekorların (30 sn)
+          <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-metin">
+              <Trophy className="w-4 h-4 text-ana" /> Kişisel Rekorların (30 sn)
             </div>
             <div className="grid grid-cols-3 gap-2 pt-1">
-              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-500">Beyaz</div>
-                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.white}</div>
+              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
+                <div className="text-[10px] text-metin-soluk">Beyaz</div>
+                <div className="font-mono font-bold text-metin mt-0.5">{best.white}</div>
               </div>
-              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-500">Siyah</div>
-                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.black}</div>
+              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
+                <div className="text-[10px] text-metin-soluk">Siyah</div>
+                <div className="font-mono font-bold text-metin mt-0.5">{best.black}</div>
               </div>
-              <div className="p-2 rounded-lg bg-[#0b0e11] border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-500">Rastgele</div>
-                <div className="font-mono font-bold text-slate-100 mt-0.5">{best.random}</div>
+              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
+                <div className="text-[10px] text-metin-soluk">Rastgele</div>
+                <div className="font-mono font-bold text-metin mt-0.5">{best.random}</div>
               </div>
             </div>
           </div>

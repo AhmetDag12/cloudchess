@@ -195,6 +195,7 @@ export class StockfishClient {
       const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
       const sign = turn === 'w' ? 1 : -1;
       const latest: EngineEval = { bestMove: '', pvUci: [], depth: 0, cp: 0 };
+      let hasExactScore = false;
       let aborted = false;
 
       const cleanup = () => {
@@ -208,6 +209,9 @@ export class StockfishClient {
         if (typeof line !== 'string') return;
 
         if (!aborted && line.startsWith('info depth')) {
+          const mpvMatch = line.match(/\bmultipv (\d+)/);
+          if (mpvMatch && mpvMatch[1] !== '1') return;
+
           const isBound = line.includes('upperbound') || line.includes('lowerbound');
           const depthMatch = line.match(/\bdepth (\d+)/);
           const cpMatch = line.match(/\bscore cp (-?\d+)/);
@@ -217,11 +221,12 @@ export class StockfishClient {
           );
 
           if (depthMatch) latest.depth = Number(depthMatch[1]);
-          if (!isBound) {
+          if (!isBound || !hasExactScore) {
             if (cpMatch) {
               latest.cp = Number(cpMatch[1]) * sign;
               latest.mate = undefined;
               latest.mated = undefined;
+              if (!isBound) hasExactScore = true;
             } else if (mateMatch) {
               const mateVal = Number(mateMatch[1]);
               if (mateVal === 0) {
@@ -232,6 +237,7 @@ export class StockfishClient {
                 latest.mated = undefined;
               }
               latest.cp = undefined;
+              if (!isBound) hasExactScore = true;
             }
             if (pvMatch) {
               latest.pvUci = pvMatch[1].trim().split(/\s+/).slice(0, 6);

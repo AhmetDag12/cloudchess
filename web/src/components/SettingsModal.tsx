@@ -2,8 +2,12 @@ import { useState } from 'react';
 import {
   Focus,
   Keyboard,
+  Monitor,
+  Moon,
+  Scale,
   Settings,
   ShieldCheck,
+  Sun,
   Volume2,
   VolumeX,
   X,
@@ -16,16 +20,26 @@ import {
   type PieceSet,
   type UserSettings,
 } from '../storage/settings';
+import type { Tema } from '../storage/tema';
 
 interface SettingsModalProps {
   open: boolean;
   settings: UserSettings;
+  tema: Tema;
   muted: boolean;
   onClose: () => void;
   onChange: (next: UserSettings) => void;
+  onChangeTema: (next: Tema) => void;
   onToggleMute: () => void;
   onOpenShortcuts?: () => void;
+  onOpenLicenses?: () => void;
 }
+
+const TEMA_OPTIONS: Array<{ id: Tema; label: string; desc: string; icon: typeof Monitor }> = [
+  { id: 'sistem', label: 'Sistem', desc: 'Cihaz ayarı', icon: Monitor },
+  { id: 'acik', label: 'Açık', desc: 'Porselen', icon: Sun },
+  { id: 'koyu', label: 'Koyu', desc: 'Gece', icon: Moon },
+];
 
 const ANIM_OPTIONS: Array<{ id: AnimationSpeed; label: string }> = [
   { id: 'off', label: 'Kapalı' },
@@ -36,10 +50,8 @@ const ANIM_OPTIONS: Array<{ id: AnimationSpeed; label: string }> = [
 
 function PiecePreview({ set }: { set: PieceSet }) {
   if (set === 'cburnett') {
-    // cburnett chessground CSS üzerinden gelir; ufak bir cg-wrap önizlemesi yerine
-    // merida/cburnett ayrımını temiz bir ikonla gösteriyoruz
     return (
-      <div className="w-7 h-7 flex items-center justify-center text-xl leading-none text-slate-100 select-none">
+      <div className="w-7 h-7 flex items-center justify-center text-xl leading-none text-metin select-none">
         ♞
       </div>
     );
@@ -48,8 +60,8 @@ function PiecePreview({ set }: { set: PieceSet }) {
     <img
       src={`/pieces/${set}/wN.svg`}
       alt={set}
-      className="w-7 h-7 object-contain"
-      loading="lazy"
+      className="w-7 h-7 object-contain shrink-0"
+      decoding="async"
     />
   );
 }
@@ -63,17 +75,17 @@ function Switch({
   onClick: () => void;
   accent?: 'gold' | 'green';
 }) {
-  const onColor = accent === 'green' ? 'bg-[#2ea06b]' : 'bg-[#e5a93c]';
+  const onColor = accent === 'green' ? 'bg-ana' : 'bg-safran';
   return (
     <button
       type="button"
       onClick={onClick}
       className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-        checked ? onColor : 'bg-slate-700'
+        checked ? onColor : 'bg-cizgi'
       }`}
     >
       <div
-        className={`w-5 h-5 rounded-full bg-white transition-transform ${
+        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
@@ -84,11 +96,14 @@ function Switch({
 export function SettingsModal({
   open,
   settings,
+  tema,
   muted,
   onClose,
   onChange,
+  onChangeTema,
   onToggleMute,
   onOpenShortcuts,
+  onOpenLicenses,
 }: SettingsModalProps) {
   const [soundTheme, setSoundTheme] = useState<SoundTheme>(() => soundEngine.getTheme());
   const [volume, setVolume] = useState<number>(() => Math.round(soundEngine.getVolume() * 100));
@@ -109,15 +124,15 @@ export function SettingsModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90vh] flex flex-col bg-[#12171e] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl"
+        className="w-full max-w-md max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <Settings className="w-4 h-4 text-[#e5a93c]" />
+        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
+          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+            <Settings className="w-4 h-4 text-ana" />
             Görünüm, Ses & Oyun Ayarları
           </div>
           <div className="flex items-center gap-1">
@@ -127,31 +142,66 @@ export function SettingsModal({
                   onClose();
                   onOpenShortcuts();
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#1b222c]"
+                className="p-1.5 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
                 title="Klavye Kısayolları (?)"
               >
                 <Keyboard className="w-4 h-4" />
               </button>
             )}
-            <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white">
+            <button
+              onClick={onClose}
+              className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         <div className="p-4 space-y-5 text-sm overflow-y-auto">
+          {/* Tema (Açık / Koyu / Sistem) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-metin">Tema (Nane)</span>
+              <span className="text-[11px] text-metin-soluk">Porselen & Gece</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {TEMA_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = tema === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeTema(opt.id)}
+                    className={`p-2 rounded-xl border text-left transition-colors ${
+                      active
+                        ? 'bg-yuzey-2 border-ana text-metin'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:border-metin-soluk/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                      <Icon className={`w-3.5 h-3.5 ${active ? 'text-ana' : ''}`} />
+                      {opt.label}
+                    </div>
+                    <div className="text-[10px] text-metin-soluk mt-0.5">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Ses efektleri & Ses paketi */}
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 {muted ? (
-                  <VolumeX className="w-4 h-4 text-slate-400" />
+                  <VolumeX className="w-4 h-4 text-metin-soluk" />
                 ) : (
-                  <Volume2 className="w-4 h-4 text-[#2ea06b]" />
+                  <Volume2 className="w-4 h-4 text-ana" />
                 )}
                 <div>
-                  <div className="font-medium text-slate-100">Ses Efektleri</div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="font-medium text-metin">Ses Efektleri</div>
+                  <div className="text-[11px] text-metin-soluk">
                     Gerçekçi tahta, taş alma, şah ve galibiyet sesleri
                   </div>
                 </div>
@@ -168,12 +218,12 @@ export function SettingsModal({
                       onClick={() => handleSelectSoundTheme(st.id)}
                       className={`p-2 rounded-xl border text-left transition-colors ${
                         soundTheme === st.id
-                          ? 'bg-[#1b222c] border-[#2ea06b] text-white'
-                          : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:border-slate-700'
+                          ? 'bg-yuzey-2 border-ana text-metin'
+                          : 'bg-zemin border-cizgi text-metin-soluk hover:border-metin-soluk/50'
                       }`}
                     >
                       <div className="text-[11px] font-semibold leading-tight">{st.label}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                      <div className="text-[10px] text-metin-soluk mt-0.5 leading-tight">
                         {st.desc}
                       </div>
                     </button>
@@ -181,7 +231,7 @@ export function SettingsModal({
                 </div>
 
                 <div className="flex items-center gap-2.5 px-1">
-                  <span className="text-[11px] text-slate-400 shrink-0">Ses Seviyesi</span>
+                  <span className="text-[11px] text-metin-soluk shrink-0">Ses Seviyesi</span>
                   <input
                     type="range"
                     min={10}
@@ -191,9 +241,9 @@ export function SettingsModal({
                     onChange={(e) => handleVolumeChange(Number(e.target.value))}
                     onMouseUp={() => soundEngine.play('capture')}
                     onTouchEnd={() => soundEngine.play('capture')}
-                    className="w-full accent-[#2ea06b] cursor-pointer"
+                    className="w-full accent-ana cursor-pointer"
                   />
-                  <span className="font-mono text-[11px] text-slate-300 w-8 text-right">
+                  <span className="font-mono text-[11px] text-metin w-8 text-right">
                     %{volume}
                   </span>
                 </div>
@@ -202,10 +252,10 @@ export function SettingsModal({
           </div>
 
           {/* Taş Seti (Lichess Açık Kaynak) */}
-          <div className="space-y-2 pt-1 border-t border-slate-800/80">
+          <div className="space-y-2 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-100">Taş Seti</span>
-              <span className="text-[10px] text-slate-500">Lichess Açık Kaynak</span>
+              <span className="font-medium text-metin">Taş Seti</span>
+              <span className="text-[10px] text-metin-soluk">Lichess Açık Kaynak</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {PIECE_SETS.map((p) => (
@@ -214,8 +264,8 @@ export function SettingsModal({
                   onClick={() => onChange({ ...settings, pieceSet: p.id })}
                   className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-colors ${
                     settings.pieceSet === p.id
-                      ? 'bg-[#1b222c] border-[#e5a93c] text-white'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-yuzey-2 border-safran text-metin'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:border-metin-soluk/50'
                   }`}
                 >
                   <PiecePreview set={p.id} />
@@ -226,20 +276,20 @@ export function SettingsModal({
           </div>
 
           {/* Tahta teması */}
-          <div className="space-y-2 pt-1 border-t border-slate-800/80">
-            <div className="font-medium text-slate-100">Tahta Teması</div>
-            <div className="grid grid-cols-4 gap-1.5">
+          <div className="space-y-2 pt-1 border-t border-cizgi">
+            <div className="font-medium text-metin">Tahta Teması</div>
+            <div className="grid grid-cols-3 gap-1.5">
               {BOARD_THEMES.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => onChange({ ...settings, boardTheme: t.id })}
                   className={`flex flex-col items-center gap-1 p-2 rounded-xl border text-[11px] font-medium transition-colors ${
                     settings.boardTheme === t.id
-                      ? 'bg-[#1b222c] border-[#e5a93c] text-white'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-yuzey-2 border-safran text-metin'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:border-metin-soluk/50'
                   }`}
                 >
-                  <div className="w-7 h-7 rounded overflow-hidden grid grid-cols-2 grid-rows-2 border border-slate-700">
+                  <div className="w-7 h-7 rounded overflow-hidden grid grid-cols-2 grid-rows-2 border border-cizgi">
                     <span style={{ background: t.swatch[0] }} />
                     <span style={{ background: t.swatch[1] }} />
                     <span style={{ background: t.swatch[1] }} />
@@ -252,8 +302,8 @@ export function SettingsModal({
           </div>
 
           {/* Animasyon Hızı */}
-          <div className="space-y-2 pt-1 border-t border-slate-800/80">
-            <div className="font-medium text-slate-100">Taş Animasyon Hızı</div>
+          <div className="space-y-2 pt-1 border-t border-cizgi">
+            <div className="font-medium text-metin">Taş Animasyon Hızı</div>
             <div className="grid grid-cols-4 gap-1.5">
               {ANIM_OPTIONS.map((opt) => (
                 <button
@@ -261,8 +311,8 @@ export function SettingsModal({
                   onClick={() => onChange({ ...settings, animation: opt.id })}
                   className={`py-1.5 rounded-lg text-xs font-medium border ${
                     settings.animation === opt.id
-                      ? 'bg-[#1b222c] border-[#e5a93c] text-white'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-400'
+                      ? 'bg-yuzey-2 border-safran text-metin'
+                      : 'bg-zemin border-cizgi text-metin-soluk'
                   }`}
                 >
                   {opt.label}
@@ -272,11 +322,11 @@ export function SettingsModal({
           </div>
 
           {/* Oyun & Tahta Tercihleri */}
-          <div className="space-y-3 pt-1 border-t border-slate-800/80">
+          <div className="space-y-3 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-slate-100">Tahta Koordinatları</div>
-                <div className="text-[11px] text-slate-400">Kenarlarda a–h ve 1–8 işaretleri</div>
+                <div className="font-medium text-metin">Tahta Koordinatları</div>
+                <div className="text-[11px] text-metin-soluk">Kenarlarda a–h ve 1–8 işaretleri</div>
               </div>
               <Switch
                 checked={settings.showCoordinates}
@@ -288,8 +338,8 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-slate-100">Yasal Hamle İpuçları</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="font-medium text-metin">Yasal Hamle İpuçları</div>
+                <div className="text-[11px] text-metin-soluk">
                   Taş seçince gidilebilecek kareleri göster
                 </div>
               </div>
@@ -303,10 +353,10 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Focus className="w-4 h-4 text-[#e5a93c] shrink-0" />
+                <Focus className="w-4 h-4 text-ana shrink-0" />
                 <div>
-                  <div className="font-medium text-slate-100">Zen Modu (Z)</div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="font-medium text-metin">Zen Modu (Z)</div>
+                  <div className="text-[11px] text-metin-soluk">
                     Maç sırasında sohbet ve yan panelleri gizle
                   </div>
                 </div>
@@ -319,8 +369,8 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-slate-100">Premove Oto-Vezir</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="font-medium text-metin">Premove Oto-Vezir</div>
+                <div className="text-[11px] text-metin-soluk">
                   Premove terfisinde sormadan Vezir çıkar
                 </div>
               </div>
@@ -334,10 +384,10 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#e5a93c] shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-ana shrink-0" />
                 <div>
-                  <div className="font-medium text-slate-100">Terk Etme Onayı</div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="font-medium text-metin">Terk Etme Onayı</div>
+                  <div className="text-[11px] text-metin-soluk">
                     Yanlışlıkla basmayı önlemek için çift onay
                   </div>
                 </div>
@@ -350,10 +400,10 @@ export function SettingsModal({
           </div>
 
           {/* Analiz derinliği */}
-          <div className="space-y-2 pt-1 border-t border-slate-800/80">
+          <div className="space-y-2 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-100">Stockfish Analiz Derinliği</span>
-              <span className="text-xs text-[#e5a93c] font-mono">
+              <span className="font-medium text-metin">Stockfish Analiz Derinliği</span>
+              <span className="text-xs text-ana font-mono">
                 Depth {settings.analysisDepth}
               </span>
             </div>
@@ -368,8 +418,8 @@ export function SettingsModal({
                   onClick={() => onChange({ ...settings, analysisDepth: opt.depth })}
                   className={`py-1.5 rounded-lg text-xs font-medium border ${
                     settings.analysisDepth === opt.depth
-                      ? 'bg-[#2ea06b]/20 border-[#2ea06b] text-emerald-300'
-                      : 'bg-[#0b0e11] border-slate-800 text-slate-400'
+                      ? 'bg-ana/15 border-ana text-ana font-semibold'
+                      : 'bg-zemin border-cizgi text-metin-soluk'
                   }`}
                 >
                   {opt.label}
@@ -377,6 +427,27 @@ export function SettingsModal({
               ))}
             </div>
           </div>
+
+          {onOpenLicenses && (
+            <div className="pt-2 border-t border-cizgi">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenLicenses();
+                }}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana text-xs font-medium text-metin transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Scale className="w-4 h-4 text-ana" />
+                  Hakkında & Açık Kaynak Lisansları
+                </span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-safran text-safran-ustu font-bold">
+                  GPL-3.0
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

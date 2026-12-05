@@ -1,16 +1,136 @@
 @import "tailwindcss";
 @import "./pieces.generated.css";
 
-:root,
-html {
-  color-scheme: dark only;
-  background-color: #0b0e11;
-  color: #e6edf3;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+/* ---------- Açık mod (Porselen) ---------- */
+:root {
+  --zemin: #f5f6f0;
+  --yuzey: #ffffff;
+  --yuzey-2: #ecefe4;
+  --cizgi: #d8dccb;
+  --metin: #16201a;
+  --metin-soluk: #5a675e;
+
+  --ana: #1f7f46;
+  --ana-hover: #186a3a;
+  --ana-ustu: #ffffff;
+  --tehlike: #c93a2e;
+  --tehlike-hover: #b03025;
+  --tehlike-ustu: #ffffff;
+  --safran: #f2b01e;
+  --safran-ustu: #2b1d00;
+
+  --tahta-acik: #e9efe0;
+  --tahta-koyu: #7fa88a;
+  color-scheme: light;
 }
 
-.font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* ---------- Koyu mod (Gece) ---------- */
+[data-tema='koyu'] {
+  --zemin: #0f1411;
+  --yuzey: #161d18;
+  --yuzey-2: #1e2822;
+  --cizgi: #2c3a32;
+  --metin: #eef3ec;
+  --metin-soluk: #98a89d;
+
+  --ana: #4ccb7e;
+  --ana-hover: #6ad997;
+  --ana-ustu: #06210f;
+  --tehlike: #ff6b5c;
+  --tehlike-hover: #ff8576;
+  --tehlike-ustu: #2a0a07;
+  color-scheme: dark;
+}
+
+/* "Sistem" seçiliyse cihazın ayarını izle */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='acik']) {
+    --zemin: #0f1411;
+    --yuzey: #161d18;
+    --yuzey-2: #1e2822;
+    --cizgi: #2c3a32;
+    --metin: #eef3ec;
+    --metin-soluk: #98a89d;
+    --ana: #4ccb7e;
+    --ana-hover: #6ad997;
+    --ana-ustu: #06210f;
+    --tehlike: #ff6b5c;
+    --tehlike-hover: #ff8576;
+    --tehlike-ustu: #2a0a07;
+    color-scheme: dark;
+  }
+}
+
+/* Tailwind sınıflarına bağla */
+@theme inline {
+  --color-zemin: var(--zemin);
+  --color-yuzey: var(--yuzey);
+  --color-yuzey-2: var(--yuzey-2);
+  --color-cizgi: var(--cizgi);
+  --color-metin: var(--metin);
+  --color-metin-soluk: var(--metin-soluk);
+  --color-ana: var(--ana);
+  --color-ana-hover: var(--ana-hover);
+  --color-ana-ustu: var(--ana-ustu);
+  --color-tehlike: var(--tehlike);
+  --color-tehlike-hover: var(--tehlike-hover);
+  --color-tehlike-ustu: var(--tehlike-ustu);
+  --color-safran: var(--safran);
+  --color-safran-ustu: var(--safran-ustu);
+  --color-tahta-acik: var(--tahta-acik);
+  --color-tahta-koyu: var(--tahta-koyu);
+
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --font-mono: 'Martian Mono', ui-monospace, monospace;
+
+  --radius-kontrol: 10px;
+  --radius-kart: 14px;
+}
+
+html {
+  background: var(--zemin);
+  color: var(--metin);
+  font-family: var(--font-sans);
+}
+
+h1, h2, h3, .logo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.font-mono,
+.saat {
+  font-family: var(--font-mono);
+}
+
+/* Butonlar: düz dolgu, gölge ve gradyan yok; iki modda da aynı kod */
+.btn {
+  font: 600 15px/1 var(--font-sans);
+  padding: 11px 18px;
+  border-radius: var(--radius-kontrol);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, transform 80ms ease-out;
+}
+.btn:active { transform: scale(0.98); }
+.btn:focus-visible { outline: 2px solid var(--safran); outline-offset: 2px; }
+
+.btn-ana     { background: var(--ana); color: var(--ana-ustu); }
+.btn-ana:hover { background: var(--ana-hover); }
+.btn-ikincil { background: var(--yuzey); color: var(--metin); border-color: var(--cizgi); }
+.btn-ikincil:hover { background: var(--yuzey-2); }
+.btn-hayalet { background: transparent; color: var(--metin-soluk); }
+.btn-hayalet:hover { background: var(--yuzey-2); color: var(--metin); }
+.btn-tehlike { background: var(--tehlike); color: var(--tehlike-ustu); }
+.btn-tehlike:hover { background: var(--tehlike-hover); }
+
+.kart { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--radius-kart); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
 }
 
 html,
@@ -19,7 +139,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* İnce koyu kaydırma çubukları */
+/* İnce kaydırma çubukları */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -28,18 +148,18 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #26303d;
+  background: var(--cizgi);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #364354;
+  background: var(--metin-soluk);
 }
 
 /* Tahta dış çerçeve derinliği — zarif turnuva çerçevesi */
 .board-shell {
   box-shadow:
-    0 20px 44px -14px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(148, 163, 184, 0.14);
+    0 16px 36px -14px rgba(15, 20, 17, 0.28),
+    0 0 0 1px var(--cizgi);
 }
 
 /* Android tarayıcıların (Via / Chrome Force Dark / Samsung Internet)
@@ -50,9 +170,13 @@ body {
 .board-shell piece,
 .board-shell svg {
   forced-color-adjust: none !important;
-  color-scheme: only dark !important;
   filter: none !important;
   -webkit-filter: none !important;
+}
+
+.board-theme-nane cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23e9efe0'/%3E%3Cpath fill='%237fa88a' d='M1 0h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 1h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 2h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 3h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 4h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 5h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 6h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 7h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6z'/%3E%3C/svg%3E") !important;
+  background-size: 100% 100% !important;
 }
 
 /* Tahta Temaları (8x8 SVG kare deseni) */

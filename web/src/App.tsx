@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CloudGameRecord, GameInvite } from '../../shared/protocol';
+import type { CloudGameRecord, GameInvite, UserProfile } from '../../shared/protocol';
 import { soundEngine } from './audio/sounds';
+import { AboutLicensesModal } from './components/AboutLicensesModal';
 import { AccountFriendsDrawer } from './components/AccountFriendsDrawer';
+import { AdminPanelModal } from './components/AdminPanelModal';
 import type { ReviewContext } from './components/AnalysisSandboxView';
 import type { BotConfig } from './components/BotGameView';
 import { FriendProfileModal } from './components/FriendProfileModal';
@@ -9,6 +11,7 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { InstallPwaModal } from './components/InstallPwaModal';
 import { InviteToast } from './components/InviteToast';
 import { Lobby } from './components/Lobby';
+import { ReportModal } from './components/ReportModal';
 import { RoomView, type SessionConfig } from './components/RoomView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -27,8 +30,8 @@ import {
   SettingsContext,
   type UserSettings,
 } from './storage/settings';
+import { temayiOku, temayiUygula, type Tema } from './storage/tema';
 
-// Büyük ikincil ekranları kod bölme (code-splitting) ile yalnızca açıldığında yükle
 const BotGameView = lazy(() =>
   import('./components/BotGameView').then((m) => ({ default: m.BotGameView }))
 );
@@ -69,7 +72,7 @@ type ActiveScreen =
 
 function ScreenFallback() {
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-400 flex items-center justify-center text-xs font-medium">
+    <div className="min-h-screen bg-zemin text-metin-soluk flex items-center justify-center text-xs font-medium">
       Tahta hazırlanıyor...
     </div>
   );
@@ -86,10 +89,14 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<UserProfile | null>(null);
 
   const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
+  const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
 
   const playerName =
@@ -99,6 +106,28 @@ export default function App() {
     setSettings(next);
     saveSettings(next);
   }, []);
+
+  const updateTema = useCallback((next: Tema) => {
+    setTema(next);
+    temayiUygula(next);
+  }, []);
+
+  const cycleTema = useCallback(() => {
+    setTema((prev) => {
+      const next: Tema = prev === 'sistem' ? 'acik' : prev === 'acik' ? 'koyu' : 'sistem';
+      temayiUygula(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    temayiUygula(tema);
+    if (tema !== 'sistem' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => temayiUygula('sistem');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [tema]);
 
   const toggleZenMode = useCallback(() => {
     setSettings((prev) => {
@@ -112,7 +141,6 @@ export default function App() {
     setMuted(soundEngine.toggleMute());
   }, []);
 
-  // Global klavye kısayolları: Z (Zen), M (Ses), ? (Kısayollar), Esc (Pencereleri kapat)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -121,7 +149,10 @@ export default function App() {
         setHistoryOpen(false);
         setFriendsOpen(false);
         setInstallOpen(false);
+        setAdminOpen(false);
+        setLicensesOpen(false);
         setInspectUserId(null);
+        setReportTarget(null);
         return;
       }
       if (
@@ -162,7 +193,6 @@ export default function App() {
     setScreen({ kind: 'lobby' });
   }, []);
 
-  // Davet linkiyle (?room=KOD) gelindiğinde önce odayı doğrula (sonsuz döngüyü önler)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawCode = params.get('room');
@@ -210,7 +240,6 @@ export default function App() {
     };
   }, []);
 
-  // Hızlı eşleştirme veya gönderilen davet odası hazır olduğunda otomatik gir
   useEffect(() => {
     if (!social.matchFound) return;
     enterRoom({
@@ -290,6 +319,11 @@ export default function App() {
     () => new Set(social.friends.map((f) => f.userId)),
     [social.friends]
   );
+
+  const blockedUserIds = useMemo(
+    () => new Set(social.blockedUsers.map((u) => u.userId)),
+    [social.blockedUsers]
+  );
   const onlineFriendsCount = useMemo(
     () => social.friends.filter((f) => f.online).length,
     [social.friends]
@@ -297,8 +331,20 @@ export default function App() {
 
   return (
     <SettingsContext.Provider value={settings}>
+      {social.bannedNotice && (
+        <div className="bg-tehlike/15 border-b border-tehlike/40 px-4 py-2 text-center text-xs text-tehlike flex flex-wrap items-center justify-center gap-3">
+          <span>{social.bannedNotice}</span>
+          <button
+            onClick={() => setFriendsOpen(true)}
+            className="px-2.5 py-1 rounded-lg bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu font-semibold"
+          >
+            Başka Hesap Koduyla Gir
+          </button>
+        </div>
+      )}
+
       {social.socialNotice && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#151b23] border border-[#e5a93c]/50 text-xs font-medium text-slate-100 shadow-2xl">
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-yuzey border border-safran/60 text-xs font-medium text-metin shadow-xl">
           {social.socialNotice}
         </div>
       )}
@@ -313,11 +359,13 @@ export default function App() {
         <Lobby
           profile={social.profile}
           authToken={social.authToken}
+          tema={tema}
           onlineFriendsCount={onlineFriendsCount}
           pendingRequestsCount={social.incomingRequests.length}
           openRooms={social.openRooms}
           queueCounts={social.queueCounts}
           activeQueueKey={social.activeQueueKey}
+          queueSearchRange={social.queueSearchRange}
           showInstallBtn={!pwa.isInstalled}
           initialError={lobbyNotice}
           onEnterRoom={enterRoom}
@@ -346,8 +394,11 @@ export default function App() {
             setHistoryOpen(true);
           }}
           onOpenSettings={() => setSettingsOpen(true)}
+          onCycleTema={cycleTema}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenInstall={() => setInstallOpen(true)}
+          onOpenAdmin={social.profile?.role === 'admin' ? () => setAdminOpen(true) : undefined}
+          onOpenLicenses={() => setLicensesOpen(true)}
         />
       )}
 
@@ -356,7 +407,9 @@ export default function App() {
           session={screen.session}
           authToken={social.authToken}
           myUserId={social.profile?.userId}
+          myRole={social.profile?.role}
           friendIds={friendIds}
+          blockedUserIds={blockedUserIds}
           settings={settings}
           onLeave={leaveToLobby}
           onOpenHistory={() => {
@@ -368,6 +421,11 @@ export default function App() {
           onOpenFriends={() => setFriendsOpen(true)}
           onAddFriendByHandle={social.sendFriendRequest}
           onPresenceChange={social.setPresenceRoom}
+          onBlockUser={social.blockUser}
+          onSubmitReport={social.submitReport}
+          onAdminModerateUser={
+            social.profile?.role === 'admin' ? social.adminModerateUser : undefined
+          }
         />
       )}
 
@@ -376,6 +434,7 @@ export default function App() {
           <BotGameView
             config={screen.config}
             playerName={playerName}
+            playerRating={social.profile?.rating.rating}
             settings={settings}
             onBack={() => setScreen({ kind: 'lobby' })}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -386,6 +445,7 @@ export default function App() {
         {screen.kind === 'analysis' && (
           <AnalysisSandboxView
             initial={screen.ctx}
+            authToken={social.authToken}
             settings={settings}
             onBack={() => setScreen({ kind: 'lobby' })}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -394,7 +454,7 @@ export default function App() {
             onPlayBotFromFen={(fen) =>
               setScreen({
                 kind: 'bot',
-                config: { difficulty: 'medium', playerColor: 'w', initialFen: fen },
+                config: { botId: 'mert', playerColor: 'w', initialFen: fen },
               })
             }
           />
@@ -432,9 +492,14 @@ export default function App() {
         hubConnected={social.hubConnected}
         friends={social.friends}
         incomingRequests={social.incomingRequests}
+        blockedUsers={social.blockedUsers}
+        activeSessions={social.activeSessions}
         onClose={() => setFriendsOpen(false)}
         onUpdateUsername={social.updateUsername}
         onLoginWithCode={social.loginWithCode}
+        onLogoutAllDevices={social.logoutAllDevices}
+        onCreateFreshAccount={social.createFreshAccount}
+        onUnblockUser={social.unblockUser}
         onSendFriendRequest={social.sendFriendRequest}
         onRespondRequest={social.respondFriendRequest}
         onRemoveFriend={social.removeFriend}
@@ -446,12 +511,44 @@ export default function App() {
       <FriendProfileModal
         userId={inspectUserId}
         myUserId={social.profile?.userId}
+        isBlocked={inspectUserId ? blockedUserIds.has(inspectUserId) : false}
         fetchUserGames={social.fetchUserGames}
         onClose={() => setInspectUserId(null)}
         onAnalyzeCloudGame={handleAnalyzeCloudGame}
         onChallenge={(toUid, tc) => social.sendGameInvite(toUid, tc, 'random')}
         onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+        onReportUser={(target) => setReportTarget(target)}
+        onBlockUser={social.blockUser}
+        onUnblockUser={social.unblockUser}
       />
+
+      <ReportModal
+        open={Boolean(reportTarget)}
+        targetName={reportTarget?.username || 'Oyuncu'}
+        targetUserId={reportTarget?.userId}
+        targetHandle={reportTarget?.handle}
+        onClose={() => setReportTarget(null)}
+        onSubmit={social.submitReport}
+      />
+
+      {social.profile?.role === 'admin' && (
+        <AdminPanelModal
+          open={adminOpen}
+          onClose={() => setAdminOpen(false)}
+          fetchReports={social.adminListReports}
+          updateReport={social.adminUpdateReport}
+          searchUsers={social.adminSearchUsers}
+          moderateUser={social.adminModerateUser}
+          fetchLiveRooms={social.adminGetLiveRooms}
+          onInspectPgn={(pgn, openingLabel) =>
+            setScreen({
+              kind: 'analysis',
+              ctx: { pgn, openingLabel, autoAnalyze: true },
+            })
+          }
+          onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+        />
+      )}
 
       <HistoryDrawer
         open={historyOpen}
@@ -467,14 +564,18 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         settings={settings}
+        tema={tema}
         muted={muted}
         onClose={() => setSettingsOpen(false)}
         onChange={updateSettings}
+        onChangeTema={updateTema}
         onToggleMute={toggleMute}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenLicenses={() => setLicensesOpen(true)}
       />
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <AboutLicensesModal open={licensesOpen} onClose={() => setLicensesOpen(false)} />
 
       <InstallPwaModal
         open={installOpen}

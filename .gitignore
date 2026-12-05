@@ -6,3 +6,7 @@ node_modules/
 .env.local
 .DS_Store
 *.log
+web/public/models/
+web/public/ort/
+web/public/stockfish/
+web/public/openings.json

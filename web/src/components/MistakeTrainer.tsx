@@ -9,6 +9,7 @@ import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
 import type { BoardTheme } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
+import { MoveBadge } from './MoveBadge';
 import { PromotionModal } from './PromotionModal';
 
 interface MistakeTrainerProps {
@@ -43,11 +44,11 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
   if (!current) {
     return (
-      <div className="bg-[#12171e] border border-slate-800 rounded-2xl p-6 text-center space-y-3">
-        <p className="text-sm text-slate-300">Bu maçta çözülecek büyük hata bulunamadı!</p>
+      <div className="bg-yuzey border border-cizgi rounded-2xl p-6 text-center space-y-3">
+        <p className="text-sm text-metin-soluk">Bu maçta çözülecek büyük hata bulunamadı!</p>
         <button
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 text-xs font-semibold text-white"
+          className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
         >
           Analize Dön
         </button>
@@ -118,29 +119,30 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 bg-[#12171e] border border-slate-800 rounded-xl px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 bg-yuzey border border-cizgi rounded-xl px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 text-slate-200"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <div className="text-xs font-bold text-[#e5a93c] flex items-center gap-1">
+            <div className="text-xs font-bold text-ana flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5" /> Hatalarımı Çöz ({index + 1} / {puzzles.length})
             </div>
-            <div className="text-[11px] text-slate-400">
-              Maçta oynanan:{' '}
-              <span className="font-mono text-rose-400">
+            <div className="text-[11px] text-metin-soluk flex items-center gap-1.5 flex-wrap">
+              <span>Maçta oynanan:</span>
+              <span className="font-mono text-tehlike inline-flex items-center gap-1">
                 {Math.ceil(current.ply / 2)}
                 {current.color === 'w' ? '.' : '...'} {current.san}
-              </span>{' '}
-              — Daha iyi hamleyi bul!
+                <MoveBadge classification={current.classification} size="xs" />
+              </span>
+              <span>— Daha iyi hamleyi bul!</span>
             </div>
           </div>
         </div>
-        <span className="text-xs font-mono text-[#2ea06b] font-semibold">
+        <span className="text-xs font-mono text-ana font-semibold">
           {solvedCount} doğru
         </span>
       </div>
@@ -172,24 +174,24 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           )}
         </div>
 
-        <div className="bg-[#12171e] border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
-          <div className="text-sm font-semibold text-slate-100">
+        <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
+          <div className="text-sm font-semibold text-metin">
             {current.color === 'w' ? 'Beyaz' : 'Siyah'} oynar ve en iyi hamleyi bulur
           </div>
 
           {status === 'wrong' && (
-            <div className="p-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300">
+            <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike">
               Bu en iyi hamle değil. Tekrar dene veya ipucu al!
             </div>
           )}
 
           {status === 'solved' && (
-            <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-700/60 text-emerald-300 space-y-1">
+            <div className="p-3 rounded-xl bg-ana/15 border border-ana/40 text-ana space-y-1">
               <div className="flex items-center gap-1.5 font-bold">
                 <CheckCircle2 className="w-4 h-4" /> Harika! Doğru hamle: {current.bestMoveSan}
               </div>
               {current.pvSan.length > 0 && (
-                <div className="font-mono text-[11px] text-emerald-200/80">
+                <div className="font-mono text-[11px] text-metin-soluk">
                   Devam yolu: {current.pvSan.join(' ')}
                 </div>
               )}
@@ -197,10 +199,10 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           )}
 
           {showSolution && status !== 'solved' && (
-            <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-700/50 text-amber-200">
+            <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/45 text-metin">
               Çözüm: <strong className="font-mono">{current.bestMoveSan}</strong>
               {current.pvSan.length > 1 && (
-                <div className="font-mono text-[11px] mt-1 text-amber-300/80">
+                <div className="font-mono text-[11px] mt-1 text-metin-soluk">
                   {current.pvSan.join(' ')}
                 </div>
               )}
@@ -211,16 +213,16 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
             <button
               onClick={() => setShowHint(true)}
               disabled={status === 'solved'}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-medium"
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-[#e5a93c]" /> İpucu
+              <HelpCircle className="w-3.5 h-3.5 text-ana" /> İpucu
             </button>
             <button
               onClick={() => setShowSolution(true)}
               disabled={status === 'solved'}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1b222c] hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-medium"
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
             >
-              <Eye className="w-3.5 h-3.5 text-sky-400" /> Çözümü Göster
+              <Eye className="w-3.5 h-3.5 text-ana" /> Çözümü Göster
             </button>
           </div>
 
@@ -231,14 +233,14 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
                   setStatus('solving');
                   setResetSig((n) => n + 1);
                 }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Tekrar Dene
               </button>
             )}
             <button
               onClick={nextPuzzle}
-              className="flex-1 py-2 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] text-white font-semibold"
+              className="flex-1 py-2 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
             >
               {index + 1 < puzzles.length ? 'Sonraki Bulmaca' : 'Analize Dön'}
             </button>

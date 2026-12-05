@@ -12,7 +12,7 @@ export interface PuzzleItem {
   gameId?: string;
   pgn?: string;
   isDaily?: boolean;
-  source: 'lichess-live' | 'offline-pack';
+  source: 'lichess-live' | 'lichess-db';
 }
 
 export interface LichessPuzzleResponse {
@@ -32,6 +32,24 @@ export interface LichessPuzzleResponse {
     initialPly: number;
   };
 }
+
+export interface PuzzleBucketMeta {
+  id: string;
+  min: number;
+  max: number;
+  count: number;
+  themeCounts: Record<string, number>;
+}
+
+export interface PuzzleDbIndex {
+  source: string;
+  generatedAt: string;
+  totalCount: number;
+  themes: string[];
+  buckets: PuzzleBucketMeta[];
+}
+
+type RawPuzzleTuple = [string, number, string, string, number[], number];
 
 export const PUZZLE_THEME_LABELS: Record<string, string> = {
   mix: 'Karışık Taktikler',
@@ -114,7 +132,6 @@ export function parseLichessPuzzle(
     if (!last) return null;
     const fen = replay.fen();
 
-    // Çözümün ilk hamlesi geçerli mi kontrol et
     const verify = new Chess(fen);
     const first = raw.puzzle.solution[0];
     if (!first || first.length < 4) return null;
@@ -143,21 +160,69 @@ export function parseLichessPuzzle(
   }
 }
 
-let offlineCache: PuzzleItem[] | null = null;
+let indexPromise: Promise<PuzzleDbIndex | null> | null = null;
+const bucketCache = new Map<string, RawPuzzleTuple[]>();
 let dailyCache: { dateKey: string; item: PuzzleItem } | null = null;
 
-export async function loadOfflinePuzzles(): Promise<PuzzleItem[]> {
-  if (offlineCache) return offlineCache;
+export async function loadPuzzleIndex(): Promise<PuzzleDbIndex | null> {
+  if (!indexPromise) {
+    indexPromise = fetch('/puzzles/index.json')
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as PuzzleDbIndex;
+      })
+      .catch(() => null);
+  }
+  return indexPromise;
+}
+
+async function loadPuzzleBucket(bucketId: string): Promise<RawPuzzleTuple[]> {
+  const cached = bucketCache.get(bucketId);
+  if (cached) return cached;
   try {
-    const res = await fetch('/puzzles.json');
+    const res = await fetch(`/puzzles/${bucketId}.json`);
     if (!res.ok) return [];
-    const data = (await res.json()) as {
-      puzzles?: Array<Omit<PuzzleItem, 'source'>>;
-    };
-    offlineCache = (data.puzzles ?? []).map((p) => ({ ...p, source: 'offline-pack' }));
-    return offlineCache;
+    const data = (await res.json()) as RawPuzzleTuple[];
+    bucketCache.set(bucketId, data);
+    return data;
   } catch {
     return [];
+  }
+}
+
+function decodeTuple(
+  tuple: RawPuzzleTuple,
+  allThemes: string[],
+  isDaily = false
+): PuzzleItem | null {
+  try {
+    const [id, rating, prevFen, movesStr, themeIdxArr, plays] = tuple;
+    const moves = movesStr.split(/\s+/).filter(Boolean);
+    if (moves.length < 2) return null;
+    const setupUci = moves[0];
+    const solution = moves.slice(1);
+
+    const c = new Chess(prevFen);
+    c.move({
+      from: setupUci.slice(0, 2),
+      to: setupUci.slice(2, 4),
+      ...(setupUci[4] ? { promotion: setupUci[4] } : {}),
+    });
+
+    return {
+      id,
+      rating,
+      plays,
+      themes: themeIdxArr.map((idx) => allThemes[idx]).filter(Boolean),
+      prevFen,
+      fen: c.fen(),
+      lastMove: setupUci,
+      solution,
+      isDaily,
+      source: 'lichess-db',
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -179,21 +244,74 @@ export async function fetchDailyPuzzle(signal?: AbortSignal): Promise<PuzzleItem
       }
     }
   } catch {
-    // Çevrimdışıysa paketten günün indeksine göre seç
+    // Çevrimdışıysa yerel 12.000+ Lichess veritabanından günün indeksine göre seç
   }
 
-  const pack = await loadOfflinePuzzles();
-  if (pack.length === 0) return null;
-  const daySeed = Math.floor(Date.now() / 86_400_000) % pack.length;
-  return { ...pack[daySeed], isDaily: true };
+  const index = await loadPuzzleIndex();
+  if (!index || index.buckets.length === 0) return null;
+  const targetBucket = index.buckets.find((b) => b.id === 'b2') || index.buckets[0];
+  const rows = await loadPuzzleBucket(targetBucket.id);
+  if (rows.length === 0) return null;
+  const daySeed = Math.floor(Date.now() / 86_400_000) % rows.length;
+  return decodeTuple(rows[daySeed], index.themes, true);
 }
 
 export async function fetchNextPuzzle(
   theme: string,
   difficulty: PuzzleDifficulty,
   excludeIds: Set<string>,
+  playerRating = 1500,
   signal?: AbortSignal
 ): Promise<PuzzleItem | null> {
+  const index = await loadPuzzleIndex();
+
+  if (index && index.buckets.length > 0) {
+    const targetRating = Math.max(
+      700,
+      Math.min(
+        2600,
+        difficulty === 'easier'
+          ? playerRating - 250
+          : difficulty === 'harder'
+            ? playerRating + 250
+            : playerRating
+      )
+    );
+
+    const themeIdx = theme && theme !== 'mix' ? index.themes.indexOf(theme) : -1;
+
+    const sortedBuckets = [...index.buckets].sort((a, b) => {
+      const aHas = theme === 'mix' || (a.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
+      const bHas = theme === 'mix' || (b.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      const midA = (a.min + a.max) / 2;
+      const midB = (b.min + b.max) / 2;
+      return Math.abs(midA - targetRating) - Math.abs(midB - targetRating);
+    });
+
+    for (const bucket of sortedBuckets) {
+      if (signal?.aborted) return null;
+      const rows = await loadPuzzleBucket(bucket.id);
+      if (rows.length === 0) continue;
+
+      let pool =
+        themeIdx >= 0 ? rows.filter((r) => r[4].includes(themeIdx)) : rows;
+      if (pool.length === 0) continue;
+
+      const fresh = pool.filter((r) => !excludeIds.has(r[0]));
+      if (fresh.length > 0) pool = fresh;
+
+      const tight = pool.filter((r) => Math.abs(r[1] - targetRating) <= 200);
+      const pickPool = tight.length >= 10 ? tight : pool;
+      const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
+      if (chosen) {
+        const decoded = decodeTuple(chosen, index.themes, false);
+        if (decoded) return decoded;
+      }
+    }
+  }
+
+  // Yerel indeks yüklenemezse Lichess canlı API yedeği
   try {
     const params = new URLSearchParams();
     if (theme && theme !== 'mix') params.set('angle', theme);
@@ -205,28 +323,11 @@ export async function fetchNextPuzzle(
     if (res.ok) {
       const raw = (await res.json()) as LichessPuzzleResponse;
       const parsed = parseLichessPuzzle(raw, false);
-      if (parsed && !excludeIds.has(parsed.id)) return parsed;
       if (parsed) return parsed;
     }
   } catch {
-    // Çevrimdışı yedek
+    // ignore
   }
 
-  const pack = await loadOfflinePuzzles();
-  if (pack.length === 0) return null;
-
-  let pool =
-    theme && theme !== 'mix' ? pack.filter((p) => p.themes.includes(theme)) : [...pack];
-  if (pool.length === 0) pool = [...pack];
-
-  // Zorluk aralığına göre daralt
-  const sorted = [...pool].sort((a, b) => a.rating - b.rating);
-  const third = Math.max(1, Math.floor(sorted.length / 3));
-  let bucket = sorted;
-  if (difficulty === 'easier') bucket = sorted.slice(0, third * 2);
-  else if (difficulty === 'harder') bucket = sorted.slice(Math.max(0, sorted.length - third * 2));
-
-  const fresh = bucket.filter((p) => !excludeIds.has(p.id));
-  const pickFrom = fresh.length > 0 ? fresh : bucket;
-  return pickFrom[Math.floor(Math.random() * pickFrom.length)] ?? null;
+  return null;
 }

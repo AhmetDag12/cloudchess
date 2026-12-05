@@ -4,10 +4,10 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
   ArrowUpDown,
+  Ban,
   BarChart3,
   BookOpen,
   Clock,
-  Copy,
   Eye,
   Flag,
   Focus,
@@ -15,13 +15,16 @@ import {
   History,
   List,
   MessageSquare,
+  MessageSquareOff,
   PlusCircle,
   RotateCcw,
   Settings,
+  Shield,
+  ShieldAlert,
   Undo2,
   Users,
 } from 'lucide-react';
-import type { PromotionPiece } from '../../../shared/protocol';
+import type { PromotionPiece, ReportCategory, UserRole } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
@@ -44,6 +47,8 @@ import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PromotionModal } from './PromotionModal';
+import { ReportModal } from './ReportModal';
+import { ShareInviteActions } from './ShareInviteActions';
 import { SummaryCard } from './SummaryCard';
 
 export interface SessionConfig {
@@ -56,7 +61,9 @@ interface RoomViewProps {
   session: SessionConfig;
   authToken?: string;
   myUserId?: string;
+  myRole?: UserRole;
   friendIds: Set<string>;
+  blockedUserIds?: Set<string>;
   settings: UserSettings;
   onLeave: (errorNotice?: string) => void;
   onOpenHistory: () => void;
@@ -65,13 +72,31 @@ interface RoomViewProps {
   onOpenFriends: () => void;
   onAddFriendByHandle: (handle: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onPresenceChange: (roomCode?: string) => void;
+  onBlockUser?: (targetUserId: string) => Promise<{ ok: boolean; error?: string }>;
+  onSubmitReport: (payload: {
+    targetUserId?: string;
+    targetHandle?: string;
+    category: ReportCategory;
+    reason: string;
+    roomCode?: string;
+    gameId?: string;
+    pgn?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  onAdminModerateUser?: (opts: {
+    targetUserId: string;
+    action: 'mute' | 'unmute' | 'ban' | 'unban';
+    durationMinutes?: number;
+    reason?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export function RoomView({
   session,
   authToken,
   myUserId,
+  myRole = 'user',
   friendIds,
+  blockedUserIds,
   settings,
   onLeave,
   onOpenHistory,
@@ -80,6 +105,9 @@ export function RoomView({
   onOpenFriends,
   onAddFriendByHandle,
   onPresenceChange,
+  onBlockUser,
+  onSubmitReport,
+  onAdminModerateUser,
 }: RoomViewProps) {
   const { state, role, connected, error, fatalError, pingMs, send, getLocalThinkMs } = useChessRoom(
     session.roomCode,
@@ -88,12 +116,19 @@ export function RoomView({
     authToken
   );
 
-  const opening = useOpening(state?.pgn || '');
+  // Maç devam ederken açılış adını gizle; yalnızca maç bittikten sonra göster
+  const opening = useOpening(state?.status === 'finished' ? state.pgn : '');
 
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportTargetOverride, setReportTargetOverride] = useState<{
+    name: string;
+    userId?: string;
+    handle?: string;
+  } | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'moves' | 'chat' | 'analysis'>('moves');
   const [unreadChat, setUnreadChat] = useState(0);
@@ -111,13 +146,13 @@ export function RoomView({
   const prevChatCountRef = useRef(0);
   const abortAnalysisRef = useRef<AbortController | null>(null);
 
-  // Presence bildir
+  const isAdmin = myRole === 'admin';
+
   useEffect(() => {
     onPresenceChange(session.roomCode);
     return () => onPresenceChange(undefined);
   }, [session.roomCode, onPresenceChange]);
 
-  // 404 / geçersiz oda hatasında lobiye dön
   useEffect(() => {
     if (fatalError) {
       onLeave(fatalError);
@@ -136,7 +171,6 @@ export function RoomView({
     return () => abortAnalysisRef.current?.abort();
   }, []);
 
-  // İlk 2 yarı-hamle için canlı 30 sn iptal geri sayımı
   useEffect(() => {
     if (state?.status !== 'playing' || state.ply >= 2) {
       setAbortCountdown(null);
@@ -153,7 +187,6 @@ export function RoomView({
     return () => clearInterval(id);
   }, [state?.status, state?.ply, state?.serverNow, state?.turnStartedAt]);
 
-  // Okunmamış sohbet sayacı
   useEffect(() => {
     const count = state?.chat.length ?? 0;
     if (count > prevChatCountRef.current && activeTab !== 'chat') {
@@ -162,9 +195,8 @@ export function RoomView({
     prevChatCountRef.current = count;
   }, [state?.chat.length, activeTab]);
 
-  // Klavye ok tuşları
   useEffect(() => {
-    if (mistakeTrainerOpen) return;
+    if (mistakeTrainerOpen || reportOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -185,9 +217,8 @@ export function RoomView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePly, totalPlies, analysis, mistakeTrainerOpen]);
+  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, reportOpen]);
 
-  // Rematch ile yeni oyun başlayınca sıfırla
   useEffect(() => {
     if (state?.status === 'playing' && state.ply === 0) {
       abortAnalysisRef.current?.abort();
@@ -203,7 +234,6 @@ export function RoomView({
     }
   }, [state?.status, state?.ply]);
 
-  // Yeni hamle gelince ses çal ve canlıya dön
   useEffect(() => {
     if (!state) return;
     setClockSyncKey((k) => k + 1);
@@ -225,7 +255,6 @@ export function RoomView({
       soundEngine.play('gameStart');
     } else if (state.ply > prevPlyRef.current && state.pgn) {
       setViewPly(null);
-      // replay zaten useMemo ile hesaplandı; PGN'yi yeniden çözümlemeye gerek yok
       const lastSan = replay.moves[replay.moves.length - 1];
       if (lastSan) soundEngine.playForMove({ san: lastSan });
       else soundEngine.play('move');
@@ -236,7 +265,6 @@ export function RoomView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  // Oyun bitince PGN'yi mükerrer olmayacak deterministik ID ile kaydet
   useEffect(() => {
     if (state?.status === 'finished' && state.pgn && state.termination !== 'aborted') {
       const detId = `${state.roomCode}_${state.ply}_${state.result || 'end'}`;
@@ -269,10 +297,10 @@ export function RoomView({
     opening,
   ]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setCopiedNotice(msg);
     window.setTimeout(() => setCopiedNotice((prev) => (prev === msg ? null : prev)), 2400);
-  };
+  }, []);
 
   const runAnalysis = async () => {
     if (!state?.pgn || analyzing) return;
@@ -296,10 +324,13 @@ export function RoomView({
       if (savedGameIdRef.current) {
         updateGameAccuracy(savedGameIdRef.current, res.whiteAccuracy, res.blackAccuracy);
       }
-      if (state.gameId) {
+      if (state.gameId && authToken) {
         fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(state.gameId)}/accuracy`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
           body: JSON.stringify({
             whiteAccuracy: res.whiteAccuracy,
             blackAccuracy: res.blackAccuracy,
@@ -314,12 +345,6 @@ export function RoomView({
     } finally {
       setAnalyzing(null);
     }
-  };
-
-  const copyLink = async (spectate: boolean) => {
-    const url = `${window.location.origin}/?room=${session.roomCode}${spectate ? '&spectate=1' : ''}`;
-    await copyToClipboard(url);
-    showToast(spectate ? 'İzleyici linki kopyalandı' : 'Oda davet linki kopyalandı');
   };
 
   const handleBoardMove = useCallback(
@@ -384,6 +409,26 @@ export function RoomView({
     showToast(res.message || res.error || 'İşlem tamamlandı');
   };
 
+  const handleAdminUserMod = async (
+    targetUserId: string,
+    action: 'mute' | 'ban'
+  ) => {
+    if (!onAdminModerateUser) return;
+    const res = await onAdminModerateUser({
+      targetUserId,
+      action,
+      durationMinutes: action === 'mute' ? 60 : undefined,
+      reason: action === 'ban' ? `Oda ${session.roomCode} GM müdahalesi` : undefined,
+    });
+    showToast(
+      res.ok
+        ? action === 'mute'
+          ? 'Kullanıcı 1 saat susturuldu.'
+          : 'Kullanıcı banlandı ve odadan çıkarıldı.'
+        : res.error || 'İşlem başarısız.'
+    );
+  };
+
   const baseOrientation = role === 'b' ? 'black' : 'white';
   const orientation = flipped
     ? baseOrientation === 'white'
@@ -431,6 +476,17 @@ export function RoomView({
   const topPlayer = state?.players[topColor];
   const bottomPlayer = state?.players[bottomColor];
 
+  const opponentInfo =
+    role === 'w'
+      ? state?.players.b
+      : role === 'b'
+        ? state?.players.w
+        : state?.players.w || state?.players.b;
+
+  const canReportOpponent = Boolean(
+    authToken && opponentInfo && opponentInfo.userId !== myUserId
+  );
+
   const canAddTopFriend = Boolean(
     topPlayer?.userId &&
       topPlayer.handle &&
@@ -445,89 +501,104 @@ export function RoomView({
   );
 
   return (
-    <div className="min-h-screen bg-[#0b0e11] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
       {/* Üst bar */}
-      <header className="flex items-center justify-between px-3 py-2 border-b border-slate-800/80 bg-[#12171e]/90 backdrop-blur">
+      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey/90 backdrop-blur">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => onLeave()}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             aria-label="Lobiye dön"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <span className="font-mono font-bold text-[#e5a93c] tracking-wider text-sm">
+          <span className="font-mono font-bold text-ana tracking-wider text-sm">
             {session.roomCode}
           </span>
           {!connected ? (
-            <span className="text-[11px] text-rose-400">Bağlanıyor...</span>
+            <span className="text-[11px] text-tehlike">Bağlanıyor...</span>
           ) : pingMs !== null ? (
-            <span className="text-[10px] font-mono text-slate-500 hidden sm:inline">
+            <span className="text-[10px] font-mono text-metin-soluk hidden sm:inline">
               {pingMs}ms
             </span>
           ) : null}
         </div>
 
         <div className="flex items-center gap-1.5">
+          <ShareInviteActions
+            roomCode={session.roomCode}
+            timeControl={state?.timeControl}
+            compact
+            onNotice={showToast}
+          />
           <button
-            onClick={() => copyLink(false)}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700 font-medium"
-          >
-            <Copy className="w-3.5 h-3.5 text-[#e5a93c]" /> Davet
-          </button>
-          <button
-            onClick={() => copyLink(true)}
-            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            type="button"
+            onClick={async () => {
+              const url = `${window.location.origin}/?room=${session.roomCode}&spectate=1`;
+              if (await copyToClipboard(url)) {
+                showToast('İzleyici linki kopyalandı');
+              }
+            }}
+            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
             title="İzleyici linkini kopyala"
           >
             <Eye className="w-3.5 h-3.5" />
             <span className="font-mono text-[11px]">{state?.spectatorCount ?? 0}</span>
           </button>
+          {canReportOpponent && (
+            <button
+              onClick={() => setReportOpen(true)}
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:bg-tehlike/15 text-metin-soluk hover:text-tehlike"
+              title="Oyuncuyu Şikayet Et"
+            >
+              <ShieldAlert className="w-4 h-4" />
+            </button>
+          )}
           <button
             onClick={onToggleZen}
-            className={`p-1.5 rounded-lg hover:bg-slate-700 ${zen ? 'bg-[#e5a93c] text-slate-950' : 'bg-[#1b222c] text-slate-300'}`}
+            className={`p-1.5 rounded-lg border ${zen ? 'bg-safran border-safran text-safran-ustu' : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk'}`}
             title="Zen Modu (Z) — yalnızca tahta ve saatler"
           >
             <Focus className="w-4 h-4" />
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Tahtayı Çevir (F)"
           >
-            <ArrowUpDown className="w-4 h-4 text-slate-300" />
+            <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenFriends}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Arkadaşlar"
           >
-            <Users className="w-4 h-4 text-slate-300" />
+            <Users className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenSettings}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Ayarlar"
           >
-            <Settings className="w-4 h-4 text-slate-300" />
+            <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenHistory}
-            className="p-1.5 rounded-lg bg-[#1b222c] hover:bg-slate-700"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title="Oyun Geçmişi"
           >
-            <History className="w-4 h-4 text-[#e5a93c]" />
+            <History className="w-4 h-4 text-ana" />
           </button>
         </div>
       </header>
 
       {copiedNotice && (
-        <div className="bg-[#2ea06b] text-white text-center text-xs py-1 font-medium">
+        <div className="bg-ana text-ana-ustu text-center text-xs py-1 font-medium">
           {copiedNotice}
         </div>
       )}
       {error && (
-        <div className="bg-rose-600 text-white text-center text-xs py-1 font-medium">{error}</div>
+        <div className="bg-tehlike text-tehlike-ustu text-center text-xs py-1 font-medium">{error}</div>
       )}
 
       {mistakeTrainerOpen && analysis ? (
@@ -546,35 +617,37 @@ export function RoomView({
         >
           {/* Sol kolon */}
           <div className="flex flex-col items-center gap-2">
-            {/* Açılış ve ilk hamle geri sayım çubuğu */}
+            {/* Durum / maç sonu açılış çubuğu (canlı maçta açılış gizlidir) */}
             <div
               className={`${
                 zen && abortCountdown === null && isViewingLive ? 'hidden' : 'flex'
-              } w-full max-w-[520px] items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#12171e] border border-slate-800 text-xs`}
+              } w-full max-w-[520px] items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <BookOpen className="w-3.5 h-3.5 text-[#2ea06b] shrink-0" />
-                <span className="truncate text-slate-200">
-                  {opening
+                <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                <span className="truncate text-metin">
+                  {state?.status === 'finished' && opening
                     ? `${opening.eco} — ${opening.name}`
                     : state?.status === 'waiting'
-                      ? 'Rakip bekleniyor — Oda kodunu veya davet linkini paylaş'
+                      ? 'Rakip bekleniyor — Davet bağlantısını paylaş'
                       : state?.status === 'playing' && (state?.ply ?? 0) < 2
                         ? 'İlk hamle bekleniyor (saat 2. hamlede başlar)'
                         : state?.initialFen
-                          ? 'Özel FEN Pozisyonu'
-                          : 'Açılış bekleniyor...'}
+                          ? 'Özel FEN Pozisyonu (Puansız)'
+                          : state?.status === 'playing'
+                            ? 'Maç devam ediyor'
+                            : 'Maç tamamlandı'}
                 </span>
               </div>
               {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#e5a93c] shrink-0">
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ana shrink-0">
                   <Clock className="w-3 h-3" /> {abortCountdown}s
                 </span>
               )}
               {!isViewingLive && !analysis && (
                 <button
                   onClick={() => setViewPly(null)}
-                  className="text-[11px] px-2 py-0.5 rounded bg-[#e5a93c] text-slate-950 font-semibold shrink-0"
+                  className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
                 >
                   Canlıya Dön
                 </button>
@@ -585,6 +658,10 @@ export function RoomView({
               side={topColor}
               name={topPlayer?.name || 'Rakip bekleniyor...'}
               handle={topPlayer?.handle}
+              title={topPlayer?.title}
+              rating={topPlayer?.rating}
+              rd={topPlayer?.rd}
+              ratingDelta={state?.ratingDeltas?.[topColor]}
               connected={topPlayer?.connected ?? false}
               disconnectedAt={state?.disconnectedAt[topColor]}
               serverNow={state?.serverNow}
@@ -600,7 +677,11 @@ export function RoomView({
             <div className="relative w-full max-w-[552px] flex items-stretch justify-center gap-2">
               {analysis && (
                 <EvalBar
-                  evaluation={selectedAnalyzedMove?.evalAfter}
+                  evaluation={
+                    selectedAnalyzedMove
+                      ? selectedAnalyzedMove.evalAfter
+                      : (analysis.initialEval ?? analysis.moves[0]?.evalBefore)
+                  }
                   flipped={orientation === 'black'}
                 />
               )}
@@ -631,6 +712,10 @@ export function RoomView({
               side={bottomColor}
               name={bottomPlayer?.name || session.name}
               handle={bottomPlayer?.handle}
+              title={bottomPlayer?.title}
+              rating={bottomPlayer?.rating}
+              rd={bottomPlayer?.rd}
+              ratingDelta={state?.ratingDeltas?.[bottomColor]}
               connected={bottomPlayer?.connected ?? connected}
               disconnectedAt={state?.disconnectedAt[bottomColor]}
               serverNow={state?.serverNow}
@@ -647,23 +732,32 @@ export function RoomView({
 
           {/* Sağ kolon */}
           <div className="space-y-3">
+            {/* Bekleme ekranında tek tıkla davet ve WhatsApp paylaşımı */}
+            {state?.status === 'waiting' && (
+              <ShareInviteActions
+                roomCode={session.roomCode}
+                timeControl={state.timeControl}
+                onNotice={showToast}
+              />
+            )}
+
             {/* Gelen beraberlik teklifi */}
             {state?.drawOfferedBy &&
               state.drawOfferedBy !== role &&
               role !== 'spectator' &&
               state.status === 'playing' && (
-                <div className="p-3 rounded-xl bg-[#e5a93c]/15 border border-[#e5a93c]/40 flex items-center justify-between text-xs">
-                  <span className="font-medium text-amber-200">Rakip beraberlik teklif etti.</span>
+                <div className="p-3 rounded-xl bg-safran/15 border border-safran/45 flex items-center justify-between text-xs">
+                  <span className="font-medium text-metin">Rakip beraberlik teklif etti.</span>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => send({ type: 'accept_draw' })}
-                      className="px-2.5 py-1 rounded-lg bg-[#2ea06b] text-white font-semibold"
+                      className="px-2.5 py-1 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
                     >
                       Kabul Et
                     </button>
                     <button
                       onClick={() => send({ type: 'decline_draw' })}
-                      className="px-2.5 py-1 rounded-lg bg-[#1b222c] text-slate-200"
+                      className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
                     >
                       Reddet
                     </button>
@@ -676,18 +770,18 @@ export function RoomView({
               state.takebackOfferedBy !== role &&
               role !== 'spectator' &&
               state.status === 'playing' && (
-                <div className="p-3 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-between text-xs">
-                  <span className="font-medium text-sky-200">Rakip hamle geri almak istiyor.</span>
+                <div className="p-3 rounded-xl bg-sky-500/15 border border-sky-500/45 flex items-center justify-between text-xs">
+                  <span className="font-medium text-metin">Rakip hamle geri almak istiyor.</span>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => send({ type: 'accept_takeback' })}
-                      className="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-semibold"
+                      className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold"
                     >
                       Onayla
                     </button>
                     <button
                       onClick={() => send({ type: 'decline_takeback' })}
-                      className="px-2.5 py-1 rounded-lg bg-[#1b222c] text-slate-200"
+                      className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
                     >
                       Reddet
                     </button>
@@ -695,7 +789,7 @@ export function RoomView({
                 </div>
               )}
 
-            {/* Oyun içi aksiyonlar */}
+            {/* Oyun içi aksiyonlar (Tüm maçlarda açık) */}
             {state?.status === 'playing' && role !== 'spectator' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
@@ -703,8 +797,8 @@ export function RoomView({
                   onClick={() => send({ type: 'offer_takeback' })}
                   className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium disabled:opacity-40 transition-colors ${
                     state.takebackOfferedBy === role
-                      ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
-                      : 'bg-[#12171e] border-slate-800 hover:bg-[#1b222c] text-slate-200'
+                      ? 'bg-sky-500/20 border-sky-500/50 text-metin font-semibold'
+                      : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
                   }`}
                   title="Son hamleyi geri almayı teklif et"
                 >
@@ -714,18 +808,18 @@ export function RoomView({
 
                 <button
                   onClick={() => send({ type: 'give_time', seconds: 15 })}
-                  className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-[#12171e] border border-slate-800 hover:bg-[#1b222c] text-xs font-medium text-slate-200"
+                  className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium text-metin"
                   title="Rakibe +15 saniye süre ekle"
                 >
-                  <PlusCircle className="w-3.5 h-3.5 text-[#2ea06b]" /> +15s
+                  <PlusCircle className="w-3.5 h-3.5 text-ana" /> +15s
                 </button>
 
                 <button
                   onClick={() => send({ type: 'offer_draw' })}
                   className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium transition-colors ${
                     state.drawOfferedBy === role
-                      ? 'bg-[#e5a93c]/20 border-[#e5a93c]/50 text-amber-200'
-                      : 'bg-[#12171e] border-slate-800 hover:bg-[#1b222c] text-slate-200'
+                      ? 'bg-safran/25 border-safran/55 text-metin font-semibold'
+                      : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
                   }`}
                 >
                   <Handshake className="w-3.5 h-3.5" />
@@ -736,8 +830,8 @@ export function RoomView({
                   onClick={handleResignClick}
                   className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-semibold transition-colors ${
                     resignConfirm
-                      ? 'bg-rose-600 border-rose-500 text-white'
-                      : 'bg-rose-950/50 border-rose-900/70 hover:bg-rose-900/60 text-rose-200'
+                      ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                      : 'bg-tehlike/15 border-tehlike/40 hover:bg-tehlike/25 text-tehlike'
                   }`}
                 >
                   <Flag className="w-3.5 h-3.5" />
@@ -746,12 +840,82 @@ export function RoomView({
               </div>
             )}
 
+            {/* GM / Admin Oda İçi Moderasyon Çubuğu */}
+            {isAdmin && state && (
+              <div className="p-3 rounded-xl bg-yuzey border border-safran/45 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ana">
+                    <Shield className="w-3.5 h-3.5" /> GM Oda Yetkisi
+                  </span>
+                  {state.status !== 'finished' && (
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        onClick={() => send({ type: 'admin_abort_room', reason: 'GM kararı' })}
+                        className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+                      >
+                        İptal Et
+                      </button>
+                      <button
+                        onClick={() =>
+                          send({ type: 'admin_force_result', result: '1-0', reason: 'Hükmen' })
+                        }
+                        className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+                      >
+                        1-0
+                      </button>
+                      <button
+                        onClick={() =>
+                          send({ type: 'admin_force_result', result: '0-1', reason: 'Hükmen' })
+                        }
+                        className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+                      >
+                        0-1
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {onAdminModerateUser && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['w', 'b'] as const).map((side) => {
+                      const p = state.players[side];
+                      if (!p?.userId || p.userId === myUserId) return null;
+                      return (
+                        <div
+                          key={side}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi"
+                        >
+                          <span className="text-metin-soluk font-medium truncate max-w-[100px]">
+                            {side === 'w' ? 'B:' : 'S:'} {p.name}
+                          </span>
+                          <button
+                            onClick={() => handleAdminUserMod(p.userId!, 'mute')}
+                            className="p-1 rounded hover:bg-safran/25 text-metin-soluk hover:text-metin"
+                            title="1 saat sustur"
+                          >
+                            <MessageSquareOff className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => handleAdminUserMod(p.userId!, 'ban')}
+                            className="p-1 rounded hover:bg-tehlike/20 text-tehlike"
+                            title="Hesabı banla"
+                          >
+                            <Ban className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Oyun bitti kartı */}
             {state?.status === 'finished' && (
-              <div className="bg-[#12171e] border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-[#e5a93c]">Oyun Bitti ({state.result})</span>
-                  <span className="text-xs px-2 py-0.5 rounded-lg bg-[#1b222c] text-slate-300">
+                  <span className="font-bold text-ana">Oyun Bitti ({state.result})</span>
+                  <span className="text-xs px-2 py-0.5 rounded-lg bg-yuzey-2 text-metin-soluk">
                     {terminationLabel}
                   </span>
                 </div>
@@ -760,7 +924,7 @@ export function RoomView({
                   <button
                     disabled={Boolean(analyzing) || totalPlies === 0}
                     onClick={runAnalysis}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#2ea06b] hover:bg-[#35b378] disabled:opacity-50 text-xs font-semibold text-white"
+                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-xs font-semibold text-ana-ustu"
                   >
                     <BarChart3 className="w-4 h-4" />
                     {analyzing
@@ -773,7 +937,7 @@ export function RoomView({
                   {role !== 'spectator' && (
                     <button
                       onClick={() => send({ type: 'rematch' })}
-                      className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#e5a93c] hover:bg-[#eab653] text-xs font-semibold text-slate-950"
+                      className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
                     >
                       <RotateCcw className="w-4 h-4" />
                       {state.rematchOfferedBy && state.rematchOfferedBy !== role
@@ -785,99 +949,137 @@ export function RoomView({
                   )}
                 </div>
 
-                {analysisError && <p className="text-xs text-rose-400">{analysisError}</p>}
+                {analysisError && <p className="text-xs text-tehlike">{analysisError}</p>}
               </div>
             )}
 
             {/* Sekmeler (Zen modunda gizli) */}
-            {!zen && (<>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#12171e] border border-slate-800 text-xs font-medium">
-              <button
-                onClick={() => setActiveTab('moves')}
-                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors ${
-                  activeTab === 'moves'
-                    ? 'bg-[#1b222c] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" /> Hamleler
-              </button>
-              <button
-                onClick={() => {
-                  setActiveTab('chat');
-                  setUnreadChat(0);
-                }}
-                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors ${
-                  activeTab === 'chat'
-                    ? 'bg-[#1b222c] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5" /> Sohbet
-                {unreadChat > 0 && (
-                  <span className="px-1.5 rounded-full bg-[#e5a93c] text-slate-950 text-[10px] font-bold">
-                    {unreadChat}
-                  </span>
+            {!zen && (
+              <>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-medium">
+                  <button
+                    onClick={() => setActiveTab('moves')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors ${
+                      activeTab === 'moves'
+                        ? 'bg-yuzey-2 text-metin font-semibold'
+                        : 'text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" /> Hamleler
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveTab('chat');
+                      setUnreadChat(0);
+                    }}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors ${
+                      activeTab === 'chat'
+                        ? 'bg-yuzey-2 text-metin font-semibold'
+                        : 'text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" /> Sohbet
+                    {unreadChat > 0 && (
+                      <span className="px-1.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold">
+                        {unreadChat}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    disabled={!analysis}
+                    onClick={() => setActiveTab('analysis')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors disabled:opacity-40 ${
+                      activeTab === 'analysis'
+                        ? 'bg-ana/25 text-ana'
+                        : 'text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" /> Analiz
+                  </button>
+                </div>
+
+                {activeTab === 'moves' && (
+                  <MoveList
+                    moves={replay.moves}
+                    activePly={activePly}
+                    pgn={state?.pgn || ''}
+                    startTurn={replay.startTurn}
+                    onSelectPly={(ply) => setViewPly(ply === totalPlies && !analysis ? null : ply)}
+                  />
                 )}
-              </button>
-              <button
-                disabled={!analysis}
-                onClick={() => setActiveTab('analysis')}
-                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-colors disabled:opacity-40 ${
-                  activeTab === 'analysis'
-                    ? 'bg-[#2ea06b]/25 text-emerald-300'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" /> Analiz
-              </button>
-            </div>
 
-            {activeTab === 'moves' && (
-              <MoveList
-                moves={replay.moves}
-                activePly={activePly}
-                pgn={state?.pgn || ''}
-                startTurn={replay.startTurn}
-                onSelectPly={(ply) => setViewPly(ply === totalPlies && !analysis ? null : ply)}
-              />
-            )}
+                {activeTab === 'chat' && (
+                  <ChatBox
+                    messages={state?.chat || []}
+                    myUserId={myUserId}
+                    blockedUserIds={blockedUserIds}
+                    isAdmin={isAdmin}
+                    onDeleteMessage={(messageId) =>
+                      send({ type: 'admin_delete_chat', messageId })
+                    }
+                    onBlockUser={
+                      onBlockUser
+                        ? (userId) => {
+                            void onBlockUser(userId);
+                          }
+                        : undefined
+                    }
+                    onReportMessage={(userId, senderHandle) => {
+                      setReportTargetOverride({
+                        name: senderHandle,
+                        userId,
+                        handle: senderHandle,
+                      });
+                      setReportOpen(true);
+                    }}
+                    onSend={(text) => send({ type: 'chat', text })}
+                  />
+                )}
 
-            {activeTab === 'chat' && (
-              <ChatBox
-                messages={state?.chat || []}
-                onSend={(text) => send({ type: 'chat', text })}
-              />
+                {activeTab === 'analysis' && analysis && state && (
+                  <div className="space-y-3">
+                    <EvalGraph
+                      moves={analysis.moves}
+                      selectedPly={activePly}
+                      onSelectPly={(ply) => setViewPly(ply)}
+                    />
+                    <SummaryCard
+                      analysis={analysis}
+                      opening={opening}
+                      result={state.result}
+                      whiteName={state.players.w?.handle || state.players.w?.name}
+                      blackName={state.players.b?.handle || state.players.b?.name}
+                      onJumpToPly={(ply) => setViewPly(ply)}
+                      onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                    />
+                    <AnalysisPanel
+                      analysis={analysis}
+                      selectedPly={activePly}
+                      pgn={state.pgn}
+                      onSelectPly={(ply) => setViewPly(ply)}
+                    />
+                  </div>
+                )}
+              </>
             )}
-
-            {activeTab === 'analysis' && analysis && state && (
-              <div className="space-y-3">
-                <EvalGraph
-                  moves={analysis.moves}
-                  selectedPly={activePly}
-                  onSelectPly={(ply) => setViewPly(ply)}
-                />
-                <SummaryCard
-                  analysis={analysis}
-                  opening={opening}
-                  result={state.result}
-                  whiteName={state.players.w?.handle || state.players.w?.name}
-                  blackName={state.players.b?.handle || state.players.b?.name}
-                  onJumpToPly={(ply) => setViewPly(ply)}
-                  onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
-                />
-                <AnalysisPanel
-                  analysis={analysis}
-                  selectedPly={activePly}
-                  pgn={state.pgn}
-                  onSelectPly={(ply) => setViewPly(ply)}
-                />
-              </div>
-            )}
-            </>)}
           </div>
         </main>
       )}
+
+      <ReportModal
+        open={reportOpen}
+        targetName={reportTargetOverride?.name || opponentInfo?.name || 'Oyuncu'}
+        targetUserId={reportTargetOverride ? reportTargetOverride.userId : opponentInfo?.userId}
+        targetHandle={reportTargetOverride ? reportTargetOverride.handle : opponentInfo?.handle}
+        roomCode={session.roomCode}
+        gameId={state?.gameId}
+        pgn={state?.pgn}
+        onClose={() => {
+          setReportOpen(false);
+          setReportTargetOverride(null);
+        }}
+        onSubmit={onSubmitReport}
+      />
     </div>
   );
 }
