@@ -20,6 +20,25 @@ export interface TimeControl {
   incrementMs: number;
 }
 
+export function normalizeTimeControl(raw?: Partial<TimeControl>): {
+  timeControl: TimeControl;
+  timeKey: string;
+} {
+  const rawInit = Number(raw?.initialMs ?? 300_000);
+  const rawInc = Number(raw?.incrementMs ?? 3_000);
+  const initSec = Math.max(
+    30,
+    Math.min(7_200, Math.round((Number.isFinite(rawInit) ? rawInit : 300_000) / 1000))
+  );
+  const incSec = Math.max(
+    0,
+    Math.min(120, Math.round((Number.isFinite(rawInc) ? rawInc : 3_000) / 1000))
+  );
+  const timeControl: TimeControl = { initialMs: initSec * 1000, incrementMs: incSec * 1000 };
+  const timeKey = initSec % 60 === 0 ? `${initSec / 60}+${incSec}` : `${initSec}s+${incSec}`;
+  return { timeControl, timeKey };
+}
+
 export type PlayerTitle = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'WGM';
 export type UserRole = 'user' | 'mod' | 'admin';
 
@@ -38,6 +57,7 @@ export interface ChatMessage {
   sender: string;
   role: Role;
   userId?: string;
+  isGuest?: boolean;
   title?: PlayerTitle;
   text: string;
   ts: number;
@@ -47,6 +67,7 @@ export interface RoomPlayerInfo {
   name: string;
   handle?: string;
   userId?: string;
+  isGuest?: boolean;
   title?: PlayerTitle;
   rating?: number;
   rd?: number;
@@ -87,7 +108,8 @@ export interface RoomStatePayload {
 }
 
 export type ClientMessage =
-  | { type: 'move'; from: string; to: string; promotion?: PromotionPiece; thinkMs?: number }
+  | { type: 'auth'; token?: string; ticket?: string; name?: string; spectate?: boolean }
+  | { type: 'move'; from: string; to: string; promotion?: PromotionPiece }
   | { type: 'turn_ack'; ply: number }
   | { type: 'resign' }
   | { type: 'offer_draw' }
@@ -233,10 +255,11 @@ export interface BlockedUserSummary {
 }
 
 export type HubClientMessage =
+  | { type: 'auth'; ticket?: string; authToken?: string }
   | { type: 'presence_room'; roomCode?: string }
   | { type: 'send_invite'; toUserId: string; timeControl: TimeControl; colorPref?: ColorPreference }
   | { type: 'decline_invite'; inviteId: string }
-  | { type: 'queue_join'; timeKey: string; timeControl: TimeControl }
+  | { type: 'queue_join'; timeControl: TimeControl; timeKey?: string }
   | { type: 'queue_leave' }
   | { type: 'ping' };
 

@@ -9,7 +9,37 @@ export interface Env {
 }
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const DEFAULT_ADMIN_CODES = ['CC-HF9Z-3FVW'];
+const RL_SHARDS = 32;
+
+const RESERVED_NAMES = new Set([
+  'gm',
+  'im',
+  'fm',
+  'nm',
+  'cm',
+  'wgm',
+  'wim',
+  'wfm',
+  'wcm',
+  'admin',
+  'administrator',
+  'yonetici',
+  'yönetici',
+  'mod',
+  'moderator',
+  'moderatör',
+  'system',
+  'sistem',
+  'cloudchess',
+  'official',
+  'resmi',
+  'support',
+  'destek',
+  'bot',
+  'stockfish',
+  'maia',
+  'misafir',
+]);
 
 export function generateCode(len = 6): string {
   const bytes = crypto.getRandomValues(new Uint8Array(len));
@@ -21,6 +51,16 @@ export function getHubStub(env: Env) {
   return env.LOBBY_HUB.get(id);
 }
 
+export function getRateLimitStub(env: Env, key: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const shard = (hash >>> 0) % RL_SHARDS;
+  return env.LOBBY_HUB.get(env.LOBBY_HUB.idFromName(`rl-shard-${shard}`));
+}
+
 export function normalizeAccountCode(raw: string): string {
   const alnum = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (alnum.length === 10 && alnum.startsWith('CC')) {
@@ -29,14 +69,30 @@ export function normalizeAccountCode(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+}
+
 export function isAdminAccountCode(code: string, env?: Env): boolean {
+  if (!env?.ADMIN_ACCOUNT_CODES) return false;
   const normalized = normalizeAccountCode(code);
   if (!normalized) return false;
-  const extra = (env?.ADMIN_ACCOUNT_CODES || '')
-    .split(',')
+  const configured = env.ADMIN_ACCOUNT_CODES.split(',')
     .map((c) => normalizeAccountCode(c))
     .filter(Boolean);
-  return DEFAULT_ADMIN_CODES.includes(normalized) || extra.includes(normalized);
+  let matched = false;
+  for (const secret of configured) {
+    if (timingSafeEqualStr(normalized, secret)) matched = true;
+  }
+  return matched;
 }
 
 export function sanitizeText(raw: string, maxLen: number): string {
@@ -44,4 +100,42 @@ export function sanitizeText(raw: string, maxLen: number): string {
     .replace(/[\x00-\x1F\x7F]/g, '')
     .trim()
     .slice(0, maxLen);
+}
+
+export function isReservedName(raw: string): boolean {
+  const normalized = raw.toLocaleLowerCase('en-US').replace(/[\u0300-\u036f]/g, '');
+  const compact = normalized.replace(/[^a-z0-9çğıöşü]/gi, '');
+  if (!compact || RESERVED_NAMES.has(compact)) return Boolean(compact);
+  const tokens = normalized.split(/[^a-z0-9çğıöşü]+/i).filter(Boolean);
+  return tokens.some((t) => {
+    if (RESERVED_NAMES.has(t)) return true;
+    const base = t.replace(/\d+$/, '');
+    return base.length > 0 && RESERVED_NAMES.has(base);
+  });
+}
+
+export function sanitizeRegisteredUsername(
+  raw: string,
+  opts?: { allowReserved?: boolean }
+): string {
+  const cleaned = raw
+    .replace(/[\x00-\x1F\x7F#@[\]()<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+  if (cleaned.length < 2) return 'Oyuncu';
+  if (!opts?.allowReserved && (isReservedName(raw) || isReservedName(cleaned))) return 'Oyuncu';
+  return cleaned;
+}
+
+export function sanitizeGuestName(raw: string): string {
+  const cleaned = raw
+    .replace(/[\x00-\x1F\x7F#@[\]()<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 16);
+  if (cleaned.length < 2) return 'Misafir';
+  const lower = cleaned.toLocaleLowerCase('en-US').replace(/[\u0300-\u036f]/g, '');
+  if (isReservedName(raw) || isReservedName(cleaned) || lower === 'oyuncu') return 'Misafir';
+  return cleaned;
 }

@@ -1,28 +1,30 @@
 import { DurableObject } from 'cloudflare:workers';
-import type {
-  BlockedUserSummary,
-  CloudGameRecord,
-  ColorPreference,
-  FriendRequestItem,
-  FriendSummary,
-  GameInvite,
-  HubClientMessage,
-  HubServerMessage,
-  ModerationReport,
-  OpenRoomListing,
-  PlayerTitle,
-  ReportCategory,
-  ReportStatus,
-  TimeControl,
-  UserProfile,
-  UserRating,
-  UserRole,
-  UserStats,
+import {
+  normalizeTimeControl,
+  type BlockedUserSummary,
+  type CloudGameRecord,
+  type ColorPreference,
+  type FriendRequestItem,
+  type FriendSummary,
+  type GameInvite,
+  type HubClientMessage,
+  type HubServerMessage,
+  type ModerationReport,
+  type OpenRoomListing,
+  type PlayerTitle,
+  type ReportCategory,
+  type ReportStatus,
+  type TimeControl,
+  type UserProfile,
+  type UserRating,
+  type UserRole,
+  type UserStats,
 } from '../../shared/protocol';
 import {
   generateCode,
   isAdminAccountCode,
   normalizeAccountCode,
+  sanitizeRegisteredUsername,
   sanitizeText,
   type Env,
 } from './env';
@@ -61,6 +63,8 @@ interface SessionRecord {
 }
 
 interface HubSessionMeta {
+  authenticated: boolean;
+  connectedAt: number;
   userId: string;
   sessionId?: string;
   activeRoomCode?: string;
@@ -97,11 +101,8 @@ const QUEUE_ALARM_INTERVAL_MS = 5_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_ROTATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_SESSIONS_PER_USER = 10;
-
-function sanitizeUsername(raw: string): string {
-  const cleaned = sanitizeText(raw.replace(/#/g, ''), 20);
-  return cleaned.length >= 2 ? cleaned : 'Oyuncu';
-}
+const MAX_USER_CACHE = 1000;
+const WS_AUTH_TIMEOUT_MS = 5_000;
 
 function generateSessionToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -151,6 +152,18 @@ export class LobbyHub extends DurableObject<Env> {
   private wsMsgRateMap = new WeakMap<WebSocket, number[]>();
   private wsActionRateMap = new WeakMap<WebSocket, Map<string, number[]>>();
   private rlPruneCounter = 0;
+  private userCache = new Map<string, StoredUser>();
+  private openRoomsCache: Record<string, OpenRoomListing> | null = null;
+
+  private setUserCache(user: StoredUser): void {
+    if (this.userCache.has(user.userId)) {
+      this.userCache.delete(user.userId);
+    } else if (this.userCache.size >= MAX_USER_CACHE) {
+      const oldest = this.userCache.keys().next().value;
+      if (oldest !== undefined) this.userCache.delete(oldest);
+    }
+    this.userCache.set(user.userId, user);
+  }
 
   private normalizeUser(raw: StoredUser): { user: StoredUser; changed: boolean } {
     let changed = false;
@@ -216,14 +229,23 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   private async getUser(userId: string): Promise<StoredUser | null> {
+    const cached = this.userCache.get(userId);
+    if (cached) {
+      const { user, changed } = this.normalizeUser(cached);
+      this.setUserCache(user);
+      if (changed) await this.saveUser(user);
+      return user;
+    }
     const raw = await this.ctx.storage.get<StoredUser>(`u:${userId}`);
     if (!raw) return null;
     const { user, changed } = this.normalizeUser(raw);
+    this.setUserCache(user);
     if (changed) await this.saveUser(user);
     return user;
   }
 
   private async saveUser(user: StoredUser): Promise<void> {
+    this.setUserCache(user);
     await this.ctx.storage.put(`u:${user.userId}`, user);
   }
 
@@ -307,6 +329,12 @@ export class LobbyHub extends DurableObject<Env> {
       }
       const user = await this.getUser(rec.userId);
       if (!user) return null;
+      if (user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env)) {
+        await this.ctx.storage.delete(`sess:${tokenHash}`);
+        user.sessionHashes = user.sessionHashes.filter((h) => h !== tokenHash);
+        await this.saveUser(user);
+        return null;
+      }
       if (now - rec.lastSeenAt > 5 * 60_000) {
         rec.lastSeenAt = now;
         await this.ctx.storage.put(`sess:${tokenHash}`, rec);
@@ -319,12 +347,48 @@ export class LobbyHub extends DurableObject<Env> {
     if (!legacyId) return null;
     const legacyUser = await this.getUser(legacyId);
     if (!legacyUser) return null;
+    if (legacyUser.role === 'admin' && !isAdminAccountCode(legacyUser.accountCode, this.env)) {
+      await this.ctx.storage.delete(`idx:token:${authToken}`);
+      return null;
+    }
     return { user: legacyUser, session: null, tokenHash: null, legacy: true };
   }
 
-  private async getUserByToken(authToken: string): Promise<StoredUser | null> {
+  private async requireUser(
+    authToken: string,
+    opts?: { requireRole?: 'admin' | 'mod'; allowBanned?: boolean }
+  ): Promise<
+    | {
+        ok: true;
+        user: StoredUser;
+        session: SessionRecord | null;
+        tokenHash: string | null;
+        legacy: boolean;
+      }
+    | { ok: false; status: number; banned?: boolean; error: string }
+  > {
     const resolved = await this.resolveSession(authToken);
-    return resolved?.user ?? null;
+    if (!resolved) {
+      return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    }
+    const { user } = resolved;
+    if (!opts?.allowBanned && this.isUserBanned(user)) {
+      return {
+        ok: false,
+        status: 403,
+        banned: true,
+        error: user.banReason
+          ? `Hesabınız askıya alındı: ${user.banReason}`
+          : 'Hesabınız askıya alındı.',
+      };
+    }
+    if (opts?.requireRole === 'admin' && user.role !== 'admin') {
+      return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    }
+    if (opts?.requireRole === 'mod' && user.role !== 'admin' && user.role !== 'mod') {
+      return { ok: false, status: 403, error: 'Bu işlem için moderatör yetkisi gerekir.' };
+    }
+    return { ok: true, ...resolved };
   }
 
   private async generateUniqueTag(username: string): Promise<string> {
@@ -460,6 +524,7 @@ export class LobbyHub extends DurableObject<Env> {
     exclude?: WebSocket
   ): Map<string, { sockets: WebSocket[]; activeRoomCode?: string }> {
     const map = new Map<string, { sockets: WebSocket[]; activeRoomCode?: string }>();
+    const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       let meta: HubSessionMeta | undefined;
@@ -468,7 +533,16 @@ export class LobbyHub extends DurableObject<Env> {
       } catch {
         continue;
       }
-      if (!meta?.userId) continue;
+      if (!meta?.authenticated || !meta.userId) {
+        if (meta && !meta.authenticated && now - meta.connectedAt > WS_AUTH_TIMEOUT_MS) {
+          try {
+            ws.close(4001, 'Auth timeout');
+          } catch {
+            // ignore
+          }
+        }
+        continue;
+      }
       const entry = map.get(meta.userId) ?? { sockets: [], activeRoomCode: undefined };
       entry.sockets.push(ws);
       if (meta.activeRoomCode) entry.activeRoomCode = meta.activeRoomCode;
@@ -509,6 +583,13 @@ export class LobbyHub extends DurableObject<Env> {
     const payload = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
+      let meta: HubSessionMeta | undefined;
+      try {
+        meta = ws.deserializeAttachment() as HubSessionMeta;
+      } catch {
+        continue;
+      }
+      if (!meta?.authenticated || !meta.userId) continue;
       try {
         ws.send(payload);
       } catch {
@@ -527,7 +608,11 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   private async getOpenRoomsMap(): Promise<Record<string, OpenRoomListing>> {
-    const map = (await this.ctx.storage.get<Record<string, OpenRoomListing>>('open_rooms')) ?? {};
+    let map = this.openRoomsCache;
+    if (!map) {
+      map = (await this.ctx.storage.get<Record<string, OpenRoomListing>>('open_rooms')) ?? {};
+      this.openRoomsCache = map;
+    }
     const now = Date.now();
     let changed = false;
     for (const [code, item] of Object.entries(map)) {
@@ -536,7 +621,10 @@ export class LobbyHub extends DurableObject<Env> {
         changed = true;
       }
     }
-    if (changed) await this.ctx.storage.put('open_rooms', map);
+    if (changed) {
+      this.openRoomsCache = map;
+      await this.ctx.storage.put('open_rooms', map);
+    }
     return map;
   }
 
@@ -663,7 +751,14 @@ export class LobbyHub extends DurableObject<Env> {
 
       for (let j = i + 1; j < queue.length; j++) {
         const b = queue[j];
-        if (matchedIds.has(b.userId) || b.timeKey !== a.timeKey) continue;
+        if (
+          matchedIds.has(b.userId) ||
+          b.timeKey !== a.timeKey ||
+          b.timeControl.initialMs !== a.timeControl.initialMs ||
+          b.timeControl.incrementMs !== a.timeControl.incrementMs
+        ) {
+          continue;
+        }
         const bBlocked = blockedByUser.get(b.userId);
         if (aBlocked?.has(b.userId) || bBlocked?.has(a.userId)) continue;
         const winB = getQueueWindow(now - b.joinedAt);
@@ -758,7 +853,9 @@ export class LobbyHub extends DurableObject<Env> {
     role: UserRole;
     title?: PlayerTitle;
   }): Promise<StoredUser> {
-    const username = sanitizeUsername(opts.username);
+    const username = sanitizeRegisteredUsername(opts.username, {
+      allowReserved: opts.role === 'admin',
+    });
     const tag = await this.generateUniqueTag(username);
     const handle = `${username}#${tag}`;
     const userId = crypto.randomUUID();
@@ -781,6 +878,7 @@ export class LobbyHub extends DurableObject<Env> {
       outgoingRequestUserIds: [],
     };
 
+    this.setUserCache(user);
     await this.ctx.storage.put(`u:${userId}`, user);
     await this.ctx.storage.put(`idx:code:${opts.accountCode}`, userId);
     await this.ctx.storage.put(`idx:handle:${handle.toLowerCase()}`, userId);
@@ -830,7 +928,92 @@ export class LobbyHub extends DurableObject<Env> {
     const isAdminCode = isAdminAccountCode(normalized, this.env);
     let userId = await this.ctx.storage.get<string>(`idx:code:${normalized}`);
 
+    if (userId) {
+      const existingByCode = await this.getUser(userId);
+      if (existingByCode && existingByCode.role === 'admin' && !isAdminCode) {
+        await this.ctx.storage.delete(`idx:code:${normalized}`);
+        for (const h of existingByCode.sessionHashes) {
+          await this.ctx.storage.delete(`sess:${h}`);
+        }
+        if (existingByCode.authToken) {
+          await this.ctx.storage.delete(`idx:token:${existingByCode.authToken}`);
+          existingByCode.authToken = undefined;
+        }
+        existingByCode.sessionHashes = [];
+        await this.saveUser(existingByCode);
+        for (const ws of this.ctx.getWebSockets()) {
+          try {
+            const meta = ws.deserializeAttachment() as HubSessionMeta;
+            if (meta?.authenticated && meta.userId === existingByCode.userId) {
+              this.sendWs(ws, {
+                type: 'kicked',
+                reason: 'Yönetici anahtarı yenilendi.',
+                revoked: true,
+              });
+              ws.close(4001, 'Admin code rotated');
+            }
+          } catch {
+            // ignore
+          }
+        }
+        return { ok: false, status: 401, error: 'Bu yönetici kodu geçersiz kılındı.' };
+      }
+    }
+
     if (!userId && isAdminCode) {
+      const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
+      let rotatedAdmin: StoredUser | null = null;
+      for (const raw of entries.values()) {
+        if (raw.role === 'admin' && !isAdminAccountCode(raw.accountCode, this.env)) {
+          rotatedAdmin = this.normalizeUser(raw).user;
+          break;
+        }
+      }
+      if (rotatedAdmin) {
+        await this.ctx.storage.delete(`idx:code:${rotatedAdmin.accountCode}`);
+        for (const h of rotatedAdmin.sessionHashes) {
+          await this.ctx.storage.delete(`sess:${h}`);
+        }
+        if (rotatedAdmin.authToken) {
+          await this.ctx.storage.delete(`idx:token:${rotatedAdmin.authToken}`);
+          rotatedAdmin.authToken = undefined;
+        }
+        for (const ws of this.ctx.getWebSockets()) {
+          try {
+            const meta = ws.deserializeAttachment() as HubSessionMeta;
+            if (meta?.authenticated && meta.userId === rotatedAdmin.userId) {
+              this.sendWs(ws, {
+                type: 'kicked',
+                reason: 'Yönetici anahtarı yenilendi.',
+                revoked: true,
+              });
+              ws.close(4001, 'Admin code rotated');
+            }
+          } catch {
+            // ignore
+          }
+        }
+        rotatedAdmin.accountCode = normalized;
+        rotatedAdmin.role = 'admin';
+        rotatedAdmin.title = 'GM';
+        rotatedAdmin.banned = false;
+        rotatedAdmin.bannedUntil = undefined;
+        rotatedAdmin.banReason = undefined;
+        rotatedAdmin.mutedUntil = undefined;
+        rotatedAdmin.sessionHashes = [];
+        await this.ctx.storage.put(`idx:code:${normalized}`, rotatedAdmin.userId);
+        await this.saveUser(rotatedAdmin);
+        const { token } = await this.createSession(rotatedAdmin);
+        return {
+          ok: true,
+          status: 200,
+          authToken: token,
+          accountCode: rotatedAdmin.accountCode,
+          profile: toProfile(rotatedAdmin),
+          activeSessions: rotatedAdmin.sessionHashes.length,
+        };
+      }
+
       const adminUser = await this.createUserRecord({
         username: 'Ahmet',
         accountCode: normalized,
@@ -891,20 +1074,9 @@ export class LobbyHub extends DurableObject<Env> {
     blockedUsers?: BlockedUserSummary[];
     error?: string;
   }> {
-    const resolved = await this.resolveSession(authToken);
-    if (!resolved) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    const { user, session, tokenHash, legacy } = resolved;
-
-    if (this.isUserBanned(user)) {
-      return {
-        ok: false,
-        status: 403,
-        banned: true,
-        error: user.banReason
-          ? `Hesabınız askıya alındı: ${user.banReason}`
-          : 'Hesabınız askıya alındı.',
-      };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user, session, tokenHash, legacy } = auth;
 
     let rotatedToken: string | undefined;
     const now = Date.now();
@@ -946,12 +1118,9 @@ export class LobbyHub extends DurableObject<Env> {
     activeSessions?: number;
     error?: string;
   }> {
-    const resolved = await this.resolveSession(authToken);
-    if (!resolved) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    const { user, session, tokenHash, legacy } = resolved;
-    if (this.isUserBanned(user)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alındı.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user, session, tokenHash, legacy } = auth;
 
     const oldSessionId = session?.sessionId;
     if (tokenHash) {
@@ -968,7 +1137,7 @@ export class LobbyHub extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets()) {
         try {
           const meta = ws.deserializeAttachment() as HubSessionMeta;
-          if (meta.userId === user.userId && meta.sessionId === oldSessionId) {
+          if (meta?.authenticated && meta.userId === user.userId && meta.sessionId === oldSessionId) {
             meta.sessionId = next.session.sessionId;
             ws.serializeAttachment(meta);
           }
@@ -987,9 +1156,9 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   async logoutSession(authToken: string): Promise<{ ok: boolean; status: number; error?: string }> {
-    const resolved = await this.resolveSession(authToken);
-    if (!resolved) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    const { user, session, tokenHash, legacy } = resolved;
+    const auth = await this.requireUser(authToken, { allowBanned: true });
+    if (!auth.ok) return auth;
+    const { user, session, tokenHash, legacy } = auth;
 
     if (tokenHash) {
       await this.ctx.storage.delete(`sess:${tokenHash}`);
@@ -1005,7 +1174,7 @@ export class LobbyHub extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets()) {
         try {
           const meta = ws.deserializeAttachment() as HubSessionMeta;
-          if (meta.userId === user.userId && meta.sessionId === session.sessionId) {
+          if (meta?.authenticated && meta.userId === user.userId && meta.sessionId === session.sessionId) {
             this.sendWs(ws, { type: 'kicked', reason: 'Oturumdan çıkış yapıldı.', revoked: true });
             ws.close(4001, 'Logged out');
           }
@@ -1028,12 +1197,9 @@ export class LobbyHub extends DurableObject<Env> {
     activeSessions?: number;
     error?: string;
   }> {
-    const resolved = await this.resolveSession(authToken);
-    if (!resolved) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    const { user, session, tokenHash } = resolved;
-    if (this.isUserBanned(user)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alındı.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user, session, tokenHash } = auth;
 
     const hashesToDelete = new Set<string>(user.sessionHashes);
     if (tokenHash) hashesToDelete.add(tokenHash);
@@ -1055,7 +1221,7 @@ export class LobbyHub extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets()) {
         try {
           const meta = ws.deserializeAttachment() as HubSessionMeta;
-          if (meta.userId !== user.userId) continue;
+          if (!meta?.authenticated || meta.userId !== user.userId) continue;
           if (oldSessionId && meta.sessionId === oldSessionId) {
             meta.sessionId = next.session.sessionId;
             ws.serializeAttachment(meta);
@@ -1083,7 +1249,7 @@ export class LobbyHub extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         const meta = ws.deserializeAttachment() as HubSessionMeta;
-        if (meta.userId === user.userId) {
+        if (meta?.authenticated && meta.userId === user.userId) {
           this.sendWs(ws, {
             type: 'kicked',
             reason: 'Tüm cihazlardan çıkış yapıldı.',
@@ -1105,19 +1271,10 @@ export class LobbyHub extends DurableObject<Env> {
     ticket?: string;
     error?: string;
   }> {
-    const resolved = await this.resolveSession(authToken);
-    if (!resolved) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    const { user, session } = resolved;
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user, session } = auth;
 
-    if (this.isUserBanned(user)) {
-      return {
-        ok: false,
-        status: 403,
-        error: user.banReason
-          ? `Hesabınız askıya alındı: ${user.banReason}`
-          : 'Hesabınız askıya alındı.',
-      };
-    }
     const ticket = crypto.randomUUID();
     const record: WsTicketRecord = {
       userId: user.userId,
@@ -1148,6 +1305,9 @@ export class LobbyHub extends DurableObject<Env> {
 
     const user = await this.getUser(record.userId);
     if (!user) return { ok: false, status: 401, error: 'Kullanıcı bulunamadı.' };
+    if (user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env)) {
+      return { ok: false, status: 401, error: 'Yönetici oturumu geçersiz.' };
+    }
     if (this.isUserBanned(user)) {
       return {
         ok: false,
@@ -1181,9 +1341,11 @@ export class LobbyHub extends DurableObject<Env> {
     if (!user) {
       return { exists: false, role: 'user', banned: false, muted: false };
     }
+    const effectiveRole: UserRole =
+      user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env) ? 'user' : user.role;
     return {
       exists: true,
-      role: user.role,
+      role: effectiveRole,
       title: user.title,
       banned: this.isUserBanned(user),
       banReason: user.banReason,
@@ -1196,13 +1358,13 @@ export class LobbyHub extends DurableObject<Env> {
     authToken: string,
     usernameRaw: string
   ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
-    const user = await this.getUserByToken(authToken);
-    if (!user) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (this.isUserBanned(user)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alındığı için ad değiştirilemez.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
 
-    const username = sanitizeUsername(usernameRaw);
+    const username = sanitizeRegisteredUsername(usernameRaw, {
+      allowReserved: user.role === 'admin',
+    });
     if (username === user.username) {
       return { ok: true, status: 200, profile: toProfile(user) };
     }
@@ -1237,8 +1399,9 @@ export class LobbyHub extends DurableObject<Env> {
     incomingRequests?: FriendRequestItem[];
     error?: string;
   }> {
-    const user = await this.getUserByToken(authToken);
-    if (!user) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
     const friends = await this.buildFriendsSummary(user);
     return {
       ok: true,
@@ -1252,11 +1415,9 @@ export class LobbyHub extends DurableObject<Env> {
     authToken: string,
     targetQueryRaw: string
   ): Promise<{ ok: boolean; status: number; message?: string; error?: string }> {
-    const me = await this.getUserByToken(authToken);
-    if (!me) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (this.isUserBanned(me)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alınmış durumda.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const me = auth.user;
 
     const allowed = await this.checkRateLimit(`friendreq:${me.userId}`, 15, 60_000);
     if (!allowed) {
@@ -1362,8 +1523,9 @@ export class LobbyHub extends DurableObject<Env> {
     fromUserId: string,
     accept: boolean
   ): Promise<{ ok: boolean; status: number; error?: string }> {
-    const me = await this.getUserByToken(authToken);
-    if (!me) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const me = auth.user;
 
     me.incomingRequests = me.incomingRequests.filter((r) => r.fromUserId !== fromUserId);
     const sender = await this.getUser(fromUserId);
@@ -1388,8 +1550,9 @@ export class LobbyHub extends DurableObject<Env> {
     authToken: string,
     friendUserId: string
   ): Promise<{ ok: boolean; status: number; error?: string }> {
-    const me = await this.getUserByToken(authToken);
-    if (!me) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const me = auth.user;
 
     me.friendIds = me.friendIds.filter((id) => id !== friendUserId);
     await this.saveUser(me);
@@ -1413,11 +1576,9 @@ export class LobbyHub extends DurableObject<Env> {
     blockedUsers?: BlockedUserSummary[];
     error?: string;
   }> {
-    const me = await this.getUserByToken(authToken);
-    if (!me) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (this.isUserBanned(me)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alındı.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const me = auth.user;
     if (targetUserId === me.userId) {
       return { ok: false, status: 400, error: 'Kendinizi engelleyemezsiniz.' };
     }
@@ -1460,8 +1621,9 @@ export class LobbyHub extends DurableObject<Env> {
     blockedUsers?: BlockedUserSummary[];
     error?: string;
   }> {
-    const me = await this.getUserByToken(authToken);
-    if (!me) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const me = auth.user;
 
     me.blockedUserIds = me.blockedUserIds.filter((id) => id !== targetUserId);
     await this.saveUser(me);
@@ -1486,11 +1648,9 @@ export class LobbyHub extends DurableObject<Env> {
     activeRoomCode?: string;
     error?: string;
   }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Bu işlem için giriş yapmanız gerekir.' };
-    if (this.isUserBanned(caller)) {
-      return { ok: false, status: 403, error: 'Hesabınız askıya alındı.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
 
     const user = await this.getUser(targetUserId);
     if (!user) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
@@ -1640,8 +1800,9 @@ export class LobbyHub extends DurableObject<Env> {
     blackAccuracy: number,
     opening?: string
   ): Promise<{ ok: boolean; status: number; error?: string }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
 
     const game = await this.ctx.storage.get<CloudGameRecord>(`game:${gameId}`);
     if (!game) return { ok: false, status: 404, error: 'Maç bulunamadı.' };
@@ -1682,7 +1843,7 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   async upsertRoomListing(listing: OpenRoomListing): Promise<void> {
-    const map = (await this.ctx.storage.get<Record<string, OpenRoomListing>>('open_rooms')) ?? {};
+    const map = await this.getOpenRoomsMap();
 
     if (listing.status === 'waiting') {
       const hostKey = listing.hostHandle || listing.hostName;
@@ -1696,15 +1857,17 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     map[listing.roomCode] = listing;
+    this.openRoomsCache = map;
     await this.ctx.storage.put('open_rooms', map);
     const rooms = await this.getPrunedOpenRooms();
     this.broadcastAll({ type: 'open_rooms', rooms });
   }
 
   async removeRoomListing(roomCode: string): Promise<void> {
-    const map = (await this.ctx.storage.get<Record<string, OpenRoomListing>>('open_rooms')) ?? {};
+    const map = await this.getOpenRoomsMap();
     if (map[roomCode]) {
       delete map[roomCode];
+      this.openRoomsCache = map;
       await this.ctx.storage.put('open_rooms', map);
       const rooms = await this.getPrunedOpenRooms();
       this.broadcastAll({ type: 'open_rooms', rooms });
@@ -1729,11 +1892,9 @@ export class LobbyHub extends DurableObject<Env> {
       pgn?: string;
     }
   ): Promise<{ ok: boolean; status: number; report?: ModerationReport; error?: string }> {
-    const reporter = await this.getUserByToken(authToken);
-    if (!reporter) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (this.isUserBanned(reporter)) {
-      return { ok: false, status: 403, error: 'Askıya alınmış hesaplar şikayet oluşturamaz.' };
-    }
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const reporter = auth.user;
 
     const allowed = await this.checkRateLimit(`report:${reporter.userId}`, 10, 15 * 60_000);
     if (!allowed) {
@@ -1810,9 +1971,8 @@ export class LobbyHub extends DurableObject<Env> {
     authToken: string,
     statusFilter?: ReportStatus | 'all'
   ): Promise<{ ok: boolean; status: number; reports?: ModerationReport[]; error?: string }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (caller.role !== 'admin') return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
 
     const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
     const filtered =
@@ -1828,9 +1988,9 @@ export class LobbyHub extends DurableObject<Env> {
     nextStatus: ReportStatus,
     resolutionNote?: string
   ): Promise<{ ok: boolean; status: number; report?: ModerationReport; error?: string }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (caller.role !== 'admin') return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+    const caller = auth.user;
 
     const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
     const idx = reports.findIndex((r) => r.id === reportId);
@@ -1858,9 +2018,8 @@ export class LobbyHub extends DurableObject<Env> {
     users?: Array<UserProfile & { online: boolean; activeRoomCode?: string }>;
     error?: string;
   }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (caller.role !== 'admin') return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
 
     const q = queryRaw.trim().toLowerCase();
     const online = this.getOnlineMap();
@@ -1905,9 +2064,8 @@ export class LobbyHub extends DurableObject<Env> {
       title?: PlayerTitle | null;
     }
   ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (caller.role !== 'admin') return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
 
     const target = await this.getUser(opts.targetUserId);
     if (!target) return { ok: false, status: 404, error: 'Hedef kullanıcı bulunamadı.' };
@@ -2000,9 +2158,8 @@ export class LobbyHub extends DurableObject<Env> {
     }>;
     error?: string;
   }> {
-    const caller = await this.getUserByToken(authToken);
-    if (!caller) return { ok: false, status: 401, error: 'Oturum geçersiz.' };
-    if (caller.role !== 'admin') return { ok: false, status: 403, error: 'Yalnızca admin erişebilir.' };
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
 
     const codes = new Set<string>();
     const open = await this.getPrunedOpenRooms();
@@ -2057,18 +2214,24 @@ export class LobbyHub extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const ticket = url.searchParams.get('ticket') || '';
-    const verified = await this.consumeWsTicket(ticket);
-    if (!verified.ok || !verified.userId) {
-      return new Response(verified.error || 'Geçersiz oturum', { status: verified.status });
+    if (
+      url.searchParams.has('token') ||
+      url.searchParams.has('ticket') ||
+      url.searchParams.has('authToken')
+    ) {
+      return new Response('URL parametresinde kimlik veya bilet taşınamaz.', { status: 401 });
     }
 
-    const user = await this.getUser(verified.userId);
-    if (!user) {
-      return new Response('Kullanıcı bulunamadı', { status: 401 });
-    }
-    if (this.isUserBanned(user)) {
-      return new Response('Hesabınız askıya alındı', { status: 403 });
+    const now = Date.now();
+    for (const sock of this.ctx.getWebSockets()) {
+      try {
+        const m = sock.deserializeAttachment() as HubSessionMeta;
+        if (m && !m.authenticated && now - m.connectedAt > WS_AUTH_TIMEOUT_MS) {
+          sock.close(4001, 'Auth timeout');
+        }
+      } catch {
+        // ignore
+      }
     }
 
     const pair = new WebSocketPair();
@@ -2076,30 +2239,10 @@ export class LobbyHub extends DurableObject<Env> {
 
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
-      userId: user.userId,
-      sessionId: verified.sessionId,
+      authenticated: false,
+      connectedAt: now,
+      userId: '',
     } satisfies HubSessionMeta);
-
-    const online = this.getOnlineMap();
-    const [friends, blockedUsers, openRooms, queueInfo] = await Promise.all([
-      this.buildFriendsSummary(user, online),
-      this.buildBlockedSummary(user),
-      this.getPrunedOpenRooms(),
-      this.getPrunedQueue(),
-    ]);
-
-    this.sendWs(server, {
-      type: 'hub_snapshot',
-      profile: toProfile(user),
-      friends,
-      incomingRequests: user.incomingRequests,
-      blockedUsers,
-      activeSessions: Math.max(1, user.sessionHashes.length),
-      openRooms,
-      queueCounts: queueInfo.counts,
-    });
-
-    await this.pushFriendsUpdate(user.friendIds, online);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -2131,8 +2274,155 @@ export class LobbyHub extends DurableObject<Env> {
     } catch {
       return;
     }
+
+    let msg: HubClientMessage;
+    try {
+      msg = JSON.parse(raw) as HubClientMessage;
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'ping') {
+      this.sendWs(ws, { type: 'pong' });
+      return;
+    }
+
+    if (!meta?.authenticated) {
+      if (nowMs - (meta?.connectedAt || 0) > WS_AUTH_TIMEOUT_MS) {
+        try {
+          ws.close(4001, 'Auth timeout');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      if (msg.type !== 'auth') {
+        this.sendWs(ws, { type: 'error', message: 'Önce kimlik doğrulaması gerekli.' });
+        try {
+          ws.close(4001, 'Auth required');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      let user: StoredUser | null = null;
+      let sessionId: string | undefined;
+
+      if (msg.authToken) {
+        const auth = await this.requireUser(msg.authToken);
+        if (!auth.ok) {
+          this.sendWs(ws, {
+            type: 'kicked',
+            reason: auth.error,
+            ...(auth.status === 401 ? { revoked: true } : {}),
+          });
+          try {
+            ws.close(auth.status === 403 ? 4003 : 4001, 'Unauthorized');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        user = auth.user;
+        sessionId = auth.session?.sessionId;
+      } else if (msg.ticket) {
+        const verified = await this.consumeWsTicket(msg.ticket);
+        if (!verified.ok || !verified.userId) {
+          this.sendWs(ws, {
+            type: 'kicked',
+            reason: verified.error || 'Geçersiz oturum',
+            ...(verified.status === 401 ? { revoked: true } : {}),
+          });
+          try {
+            ws.close(verified.status === 403 ? 4003 : 4001, 'Unauthorized');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        user = await this.getUser(verified.userId);
+        sessionId = verified.sessionId;
+        if (!user) {
+          this.sendWs(ws, { type: 'kicked', reason: 'Kullanıcı bulunamadı.', revoked: true });
+          try {
+            ws.close(4001, 'Unauthorized');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        if (this.isUserBanned(user)) {
+          this.sendWs(ws, {
+            type: 'kicked',
+            reason: user.banReason || 'Hesabınız askıya alındı.',
+          });
+          try {
+            ws.close(4003, 'Banned');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+      } else {
+        this.sendWs(ws, { type: 'kicked', reason: 'Oturum anahtarı eksik.', revoked: true });
+        try {
+          ws.close(4001, 'Unauthorized');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      ws.serializeAttachment({
+        authenticated: true,
+        connectedAt: meta?.connectedAt || nowMs,
+        userId: user.userId,
+        sessionId,
+      } satisfies HubSessionMeta);
+
+      const online = this.getOnlineMap();
+      const [friends, blockedUsers, openRooms, queueInfo] = await Promise.all([
+        this.buildFriendsSummary(user, online),
+        this.buildBlockedSummary(user),
+        this.getPrunedOpenRooms(),
+        this.getPrunedQueue(),
+      ]);
+
+      this.sendWs(ws, {
+        type: 'hub_snapshot',
+        profile: toProfile(user),
+        friends,
+        incomingRequests: user.incomingRequests,
+        blockedUsers,
+        activeSessions: Math.max(1, user.sessionHashes.length),
+        openRooms,
+        queueCounts: queueInfo.counts,
+      });
+
+      await this.pushFriendsUpdate(user.friendIds, online);
+      return;
+    }
+
+    if (msg.type === 'auth') return;
+
     const me = await this.getUser(meta.userId);
     if (!me) return;
+
+    if (me.role === 'admin' && !isAdminAccountCode(me.accountCode, this.env)) {
+      this.sendWs(ws, {
+        type: 'kicked',
+        reason: 'Yönetici kodu değiştirildi. Lütfen yeni kod ile tekrar giriş yapın.',
+        revoked: true,
+      });
+      try {
+        ws.close(4001, 'Admin code rotated');
+      } catch {
+        // ignore
+      }
+      return;
+    }
 
     if (this.isUserBanned(me)) {
       this.sendWs(ws, {
@@ -2144,18 +2434,6 @@ export class LobbyHub extends DurableObject<Env> {
       } catch {
         // ignore
       }
-      return;
-    }
-
-    let msg: HubClientMessage;
-    try {
-      msg = JSON.parse(raw) as HubClientMessage;
-    } catch {
-      return;
-    }
-
-    if (msg.type === 'ping') {
-      this.sendWs(ws, { type: 'pong' });
       return;
     }
 
@@ -2277,17 +2555,7 @@ export class LobbyHub extends DurableObject<Env> {
         this.sendWs(ws, { type: 'error', message: 'Kuyruk işlemlerini çok sık denediniz.' });
         return;
       }
-      const rawInit = Number(msg.timeControl?.initialMs ?? 300_000);
-      const rawInc = Number(msg.timeControl?.incrementMs ?? 3_000);
-      const initialMs = Math.max(
-        30_000,
-        Math.min(7_200_000, Math.round(Number.isFinite(rawInit) ? rawInit : 300_000))
-      );
-      const incrementMs = Math.max(
-        0,
-        Math.min(120_000, Math.round(Number.isFinite(rawInc) ? rawInc : 3_000))
-      );
-      const timeKey = (msg.timeKey || `${initialMs}+${incrementMs}`).slice(0, 32);
+      const { timeControl, timeKey } = normalizeTimeControl(msg.timeControl);
 
       const { queue } = await this.getPrunedQueue();
       const filtered = queue.filter((q) => q.userId !== me.userId);
@@ -2296,7 +2564,7 @@ export class LobbyHub extends DurableObject<Env> {
         rating: me.rating.rating,
         rd: me.rating.rd,
         timeKey,
-        timeControl: { initialMs, incrementMs },
+        timeControl,
         joinedAt: Date.now(),
       });
       await this.ctx.storage.put('match_queue', filtered);
@@ -2324,7 +2592,7 @@ export class LobbyHub extends DurableObject<Env> {
     } catch {
       return;
     }
-    if (!meta?.userId) return;
+    if (!meta?.authenticated || !meta.userId) return;
 
     const onlineAfter = this.getOnlineMap(ws);
     if (!onlineAfter.has(meta.userId)) {

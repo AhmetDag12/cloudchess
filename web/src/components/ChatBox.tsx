@@ -55,6 +55,9 @@ export function ChatBox({
                   <TitleBadge title={m.title} size="xs" />
                   <span className="font-semibold text-ana">{m.sender}</span>
                 </span>
+                {m.isGuest && !m.sender.includes('(Misafir)') && (
+                  <span className="ml-1 text-[10px] text-metin-soluk">(misafir)</span>
+                )}
                 {m.role === 'spectator' && (
                   <span className="ml-1 text-[10px] text-metin-soluk">(izleyici)</span>
                 )}

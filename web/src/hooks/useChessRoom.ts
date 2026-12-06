@@ -60,17 +60,12 @@ export function useChessRoom(
   const retryRef = useRef(0);
   const welcomedRef = useRef(false);
   const roleRef = useRef<Role>('spectator');
-  const turnReceivedPerfRef = useRef<number>(performance.now());
   const lastAckedPlyRef = useRef<number>(-1);
 
   const send = useCallback((msg: ClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     }
-  }, []);
-
-  const getLocalThinkMs = useCallback(() => {
-    return Math.max(0, Math.round(performance.now() - turnReceivedPerfRef.current));
   }, []);
 
   useEffect(() => {
@@ -94,7 +89,6 @@ export function useChessRoom(
         nextState.turn === currentRole &&
         nextState.ply !== lastAckedPlyRef.current
       ) {
-        turnReceivedPerfRef.current = performance.now();
         lastAckedPlyRef.current = nextState.ply;
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'turn_ack', ply: nextState.ply } satisfies ClientMessage));
@@ -106,10 +100,10 @@ export function useChessRoom(
       try {
         const storageKey = `chess_token_${roomCode}`;
         const savedToken = localStorage.getItem(storageKey) || '';
-        const params = new URLSearchParams();
-        if (savedToken) params.set('token', savedToken);
-        if (spectate) params.set('spectate', '1');
-        const res = await fetch(`${baseApi}/api/rooms/${roomCode}/check?${params.toString()}`);
+        const query = spectate ? '?spectate=1' : '';
+        const res = await fetch(`${baseApi}/api/rooms/${roomCode}/check${query}`, {
+          headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
+        });
         if (res.status === 404) {
           const data = (await res.json().catch(() => ({}))) as { error?: string };
           if (!unmounted) {
@@ -127,10 +121,7 @@ export function useChessRoom(
       const storageKey = `chess_token_${roomCode}`;
       const savedToken = localStorage.getItem(storageKey) || '';
 
-      const params = new URLSearchParams({ name });
-      if (savedToken) params.set('token', savedToken);
-      if (spectate) params.set('spectate', '1');
-
+      let wsTicket: string | undefined;
       if (authToken) {
         const ticketRes = await fetchWsTicket(baseApi, authToken);
         if (unmounted) return;
@@ -139,18 +130,27 @@ export function useChessRoom(
           return;
         }
         if (ticketRes.ok && ticketRes.ticket) {
-          params.set('ticket', ticketRes.ticket);
+          wsTicket = ticketRes.ticket;
         }
       }
 
       if (unmounted) return;
-      const ws = new WebSocket(`${baseWs}/ws/${roomCode}?${params.toString()}`);
+      const ws = new WebSocket(`${baseWs}/ws/${roomCode}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
         retryRef.current = 0;
         setConnected(true);
         setError(null);
+        ws.send(
+          JSON.stringify({
+            type: 'auth',
+            token: savedToken || undefined,
+            ticket: wsTicket,
+            name,
+            spectate,
+          } satisfies ClientMessage)
+        );
         ws.send(JSON.stringify({ type: 'ping', clientTs: Date.now() } satisfies ClientMessage));
         pingTimer = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
@@ -219,5 +219,5 @@ export function useChessRoom(
     };
   }, [roomCode, name, spectate, authToken]);
 
-  return { state, role, connected, error, fatalError, pingMs, send, getLocalThinkMs };
+  return { state, role, connected, error, fatalError, pingMs, send };
 }

@@ -25,10 +25,33 @@ export default defineConfig({
         });
       },
       configurePreviewServer(server) {
+        const previewCsp = [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "frame-ancestors 'none'",
+          "form-action 'self'",
+          "script-src 'self' 'wasm-unsafe-eval' 'sha256-TUHEOvOG1s3fuQnIKTY9Dvs2g7Ix+rDR9QeWoJG0vi8='",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "font-src 'self' data:",
+          "media-src 'self' data: blob:",
+          "worker-src 'self' blob:",
+          "manifest-src 'self'",
+          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
+        ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
             res.setHeader('Content-Type', 'application/octet-stream');
           }
+          res.setHeader('Content-Security-Policy', previewCsp);
+          res.setHeader('X-Frame-Options', 'DENY');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+          res.setHeader(
+            'Permissions-Policy',
+            'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+          );
           next();
         });
       },

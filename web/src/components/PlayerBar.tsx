@@ -8,6 +8,7 @@ interface PlayerBarProps {
   side: Color;
   name: string;
   handle?: string;
+  isGuest?: boolean;
   title?: PlayerTitle;
   rating?: number;
   rd?: number;
@@ -72,6 +73,7 @@ export function PlayerBar({
   side,
   name,
   handle,
+  isGuest = false,
   title,
   rating,
   rd,
@@ -162,6 +164,11 @@ export function PlayerBar({
           <span className="text-sm font-semibold text-metin truncate">
             {handle || name}
           </span>
+          {isGuest && !handle && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
+              Misafir
+            </span>
+          )}
           {rating !== undefined && (
             <span className="font-mono text-[11px] text-metin-soluk shrink-0">
               ({rating}

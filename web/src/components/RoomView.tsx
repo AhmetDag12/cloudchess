@@ -109,7 +109,7 @@ export function RoomView({
   onSubmitReport,
   onAdminModerateUser,
 }: RoomViewProps) {
-  const { state, role, connected, error, fatalError, pingMs, send, getLocalThinkMs } = useChessRoom(
+  const { state, role, connected, error, fatalError, pingMs, send } = useChessRoom(
     session.roomCode,
     session.name,
     session.spectate,
@@ -350,11 +350,10 @@ export function RoomView({
   const handleBoardMove = useCallback(
     (from: string, to: string, isPremove: boolean) => {
       if (!state) return;
-      const thinkMs = isPremove ? 0 : getLocalThinkMs();
 
       if (isLegalPromotion(state.fen, from, to)) {
         if (isPremove && settings.autoQueenPremove) {
-          send({ type: 'move', from, to, promotion: 'q', thinkMs });
+          send({ type: 'move', from, to, promotion: 'q' });
         } else {
           setPendingPromo({ from, to });
         }
@@ -364,12 +363,12 @@ export function RoomView({
       const probe = new Chess(state.fen);
       try {
         probe.move({ from, to });
-        send({ type: 'move', from, to, thinkMs });
+        send({ type: 'move', from, to });
       } catch {
         setBoardResetSignal((n) => n + 1);
       }
     },
-    [state, settings.autoQueenPremove, send, getLocalThinkMs]
+    [state, settings.autoQueenPremove, send]
   );
 
   const confirmPromotion = (piece: PromotionPiece) => {
@@ -379,7 +378,6 @@ export function RoomView({
       from: pendingPromo.from,
       to: pendingPromo.to,
       promotion: piece,
-      thinkMs: getLocalThinkMs(),
     });
     setPendingPromo(null);
   };
@@ -658,6 +656,7 @@ export function RoomView({
               side={topColor}
               name={topPlayer?.name || 'Rakip bekleniyor...'}
               handle={topPlayer?.handle}
+              isGuest={Boolean(topPlayer?.isGuest)}
               title={topPlayer?.title}
               rating={topPlayer?.rating}
               rd={topPlayer?.rd}
@@ -712,6 +711,7 @@ export function RoomView({
               side={bottomColor}
               name={bottomPlayer?.name || session.name}
               handle={bottomPlayer?.handle}
+              isGuest={Boolean(bottomPlayer?.isGuest)}
               title={bottomPlayer?.title}
               rating={bottomPlayer?.rating}
               rd={bottomPlayer?.rd}

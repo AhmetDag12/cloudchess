@@ -224,11 +224,11 @@ export function Lobby({
     setErr(null);
     try {
       const savedToken = localStorage.getItem(`chess_token_${code}`) || '';
-      const params = new URLSearchParams();
-      if (savedToken) params.set('token', savedToken);
-      if (spectate) params.set('spectate', '1');
+      const query = spectate ? '?spectate=1' : '';
 
-      const res = await fetch(`${apiUrl}/api/rooms/${code}/check?${params.toString()}`);
+      const res = await fetch(`${apiUrl}/api/rooms/${code}/check${query}`, {
+        headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
+      });
       const data = (await res.json()) as {
         ok: boolean;
         isFull?: boolean;

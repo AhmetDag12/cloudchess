@@ -14,7 +14,12 @@
     "worker:dev": "npm --workspace=worker run dev",
     "build:web": "npm --workspace=web run build",
     "build:all": "npm run prepare:web && npm run build:web",
-    "deploy:worker": "npm --workspace=worker run deploy"
+    "deploy:worker": "npm --workspace=worker run deploy",
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "npm --workspace=worker run typecheck && npm --workspace=web exec tsc -- --noEmit",
+    "test:unit": "node --test tests/unit.test.mjs",
+    "test:e2e": "node --test tests/worker-security.test.mjs",
+    "test": "npm run test:unit && npm run test:e2e"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

@@ -1,16 +1,26 @@
 import type {
   ColorPreference,
+  OpenRoomListing,
   PlayerTitle,
   ReportCategory,
   ReportStatus,
 } from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
-import { generateCode, getHubStub, normalizeAccountCode, sanitizeText, type Env } from './env';
+import {
+  generateCode,
+  getHubStub,
+  getRateLimitStub,
+  normalizeAccountCode,
+  sanitizeGuestName,
+  type Env,
+} from './env';
 
 export { ChessRoom, LobbyHub };
 
 const MAX_JSON_BYTES = 128 * 1024;
+const OPEN_ROOMS_CACHE_TTL_MS = 2_000;
+let cachedOpenRooms: { ts: number; rooms: OpenRoomListing[] } | null = null;
 
 function isOriginAllowed(origin: string, env: Env): boolean {
   if (!origin) return false;
@@ -44,8 +54,11 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token',
     'Access-Control-Expose-Headers': 'Retry-After',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
     Vary: 'Origin',
   };
 }
@@ -133,6 +146,19 @@ export default {
     const url = new URL(request.url);
     const ip = getClientIp(request);
 
+    if (
+      url.searchParams.has('authToken') ||
+      url.searchParams.has('ticket') ||
+      url.searchParams.has('token')
+    ) {
+      return jsonResponse(
+        request,
+        env,
+        { ok: false, error: 'Güvenlik nedeniyle URL parametresinde anahtar taşınamaz.' },
+        401
+      );
+    }
+
     try {
       if (request.method === 'GET' && url.pathname === '/') {
         return new Response('CloudChess Worker OK', { status: 200, headers: cors });
@@ -141,13 +167,40 @@ export default {
       // --- Hesap, Çoklu Oturum Yönetimi & WS Bileti ---
 
       if (request.method === 'POST' && url.pathname === '/api/auth/register') {
-        const rl = await getHubStub(env).checkPersistentRateLimit(`ip:reg:${ip}`, 5, 15 * 60_000);
-        if (!rl.allowed) {
+        const ua = request.headers.get('User-Agent') || '';
+        if (/(bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|discordbot|preview)/i.test(ua)) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Otomatik istemciler kayıt oluşturamaz.' },
+            403
+          );
+        }
+
+        const [rl1m, rl15m, rlGlobal] = await Promise.all([
+          getRateLimitStub(env, `ip:reg1m:${ip}`).checkPersistentRateLimit(
+            `ip:reg1m:${ip}`,
+            12,
+            60_000
+          ),
+          getRateLimitStub(env, `ip:reg15m:${ip}`).checkPersistentRateLimit(
+            `ip:reg15m:${ip}`,
+            40,
+            15 * 60_000
+          ),
+          getRateLimitStub(env, 'global:reg1m').checkPersistentRateLimit(
+            'global:reg1m',
+            120,
+            60_000
+          ),
+        ]);
+        const blocked = [rl1m, rl15m, rlGlobal].find((r) => !r.allowed);
+        if (blocked) {
           return rateLimitResponse(
             request,
             env,
             'Çok fazla kayıt denemesi. Lütfen biraz bekleyin.',
-            rl.retryAfterSec
+            blocked.retryAfterSec
           );
         }
         const parsed = await readJson<{ username?: string }>(request);
@@ -157,7 +210,7 @@ export default {
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/login') {
-        const ipRl = await getHubStub(env).checkPersistentRateLimit(
+        const ipRl = await getRateLimitStub(env, `ip:login:${ip}`).checkPersistentRateLimit(
           `ip:login:${ip}`,
           10,
           15 * 60_000
@@ -179,7 +232,7 @@ export default {
 
         const normalized = normalizeAccountCode(parsed.data.accountCode) || parsed.data.accountCode;
         const codeHash = await sha256Prefix(normalized);
-        const codeRl = await getHubStub(env).checkPersistentRateLimit(
+        const codeRl = await getRateLimitStub(env, `code:login:${codeHash}`).checkPersistentRateLimit(
           `code:login:${codeHash}`,
           15,
           15 * 60_000
@@ -489,14 +542,30 @@ export default {
       // --- Odalar ---
 
       if (request.method === 'GET' && url.pathname === '/api/rooms/open') {
+        const now = Date.now();
+        if (cachedOpenRooms && now - cachedOpenRooms.ts < OPEN_ROOMS_CACHE_TTL_MS) {
+          return jsonResponse(request, env, { ok: true, rooms: cachedOpenRooms.rooms }, 200);
+        }
         const rooms = await getHubStub(env).getOpenRooms();
+        cachedOpenRooms = { ts: now, rooms };
         return jsonResponse(request, env, { ok: true, rooms }, 200);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
         const hub = getHubStub(env);
 
-        const ipRl5 = await hub.checkPersistentRateLimit(`ip:room5:${ip}`, 6, 5 * 60_000);
+        const [ipRl5, ipRl60] = await Promise.all([
+          getRateLimitStub(env, `ip:room5:${ip}`).checkPersistentRateLimit(
+            `ip:room5:${ip}`,
+            6,
+            5 * 60_000
+          ),
+          getRateLimitStub(env, `ip:room60:${ip}`).checkPersistentRateLimit(
+            `ip:room60:${ip}`,
+            20,
+            60 * 60_000
+          ),
+        ]);
         if (!ipRl5.allowed) {
           return rateLimitResponse(
             request,
@@ -505,8 +574,6 @@ export default {
             ipRl5.retryAfterSec
           );
         }
-
-        const ipRl60 = await hub.checkPersistentRateLimit(`ip:room60:${ip}`, 20, 60 * 60_000);
         if (!ipRl60.allowed) {
           return rateLimitResponse(
             request,
@@ -539,7 +606,7 @@ export default {
         const colorPref: ColorPreference =
           body.colorPref === 'w' || body.colorPref === 'b' ? body.colorPref : 'random';
 
-        let hostName = sanitizeText(body.hostName || 'Oyuncu', 20) || 'Oyuncu';
+        let hostName = sanitizeGuestName(body.hostName || 'Misafir');
         let hostHandle: string | undefined;
         let hostTitle: PlayerTitle | undefined;
         let hostRating: number | undefined;
@@ -563,11 +630,10 @@ export default {
             hostRating = me.profile.rating.rating;
             ownerKey = `u:${me.profile.userId}`;
 
-            const userRl = await hub.checkPersistentRateLimit(
-              `u:room5:${me.profile.userId}`,
-              5,
-              5 * 60_000
-            );
+            const userRl = await getRateLimitStub(
+              env,
+              `u:room5:${me.profile.userId}`
+            ).checkPersistentRateLimit(`u:room5:${me.profile.userId}`, 5, 5 * 60_000);
             if (!userRl.allowed) {
               return rateLimitResponse(
                 request,
@@ -607,6 +673,7 @@ export default {
           });
 
           if (created.ok) {
+            if (body.isPublic) cachedOpenRooms = null;
             return jsonResponse(request, env, { roomCode }, 200);
           }
 
@@ -620,12 +687,13 @@ export default {
       }
 
       const checkMatch = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]{5,6})\/check$/i);
-      if (request.method === 'GET' && checkMatch) {
+      if ((request.method === 'GET' || request.method === 'POST') && checkMatch) {
         const roomCode = checkMatch[1].toUpperCase();
         const id = env.CHESS_ROOM.idFromName(roomCode);
         const stub = env.CHESS_ROOM.get(id);
+        const roomToken = request.headers.get('X-Room-Token') || '';
         const result = await stub.checkAccess({
-          token: url.searchParams.get('token') || '',
+          token: roomToken,
           spectate: url.searchParams.get('spectate') === '1',
         });
         return jsonResponse(request, env, result, result.status);
@@ -656,8 +724,17 @@ export default {
 
       return new Response('Not Found', { status: 404, headers: cors });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sunucu hatası';
-      return jsonResponse(request, env, { ok: false, error: msg }, 500);
+      console.error('[CloudChess Worker Error]', {
+        method: request.method,
+        path: url.pathname,
+        err,
+      });
+      return jsonResponse(
+        request,
+        env,
+        { ok: false, error: 'Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.' },
+        500
+      );
     }
   },
 };

@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  BlockedUserSummary,
-  CloudGameRecord,
-  ColorPreference,
-  FriendRequestItem,
-  FriendSummary,
-  GameInvite,
-  HubClientMessage,
-  HubServerMessage,
-  ModerationReport,
-  OpenRoomListing,
-  PlayerTitle,
-  ReportCategory,
-  ReportStatus,
-  TimeControl,
-  UserProfile,
+import {
+  normalizeTimeControl,
+  type BlockedUserSummary,
+  type CloudGameRecord,
+  type ColorPreference,
+  type FriendRequestItem,
+  type FriendSummary,
+  type GameInvite,
+  type HubClientMessage,
+  type HubServerMessage,
+  type ModerationReport,
+  type OpenRoomListing,
+  type PlayerTitle,
+  type ReportCategory,
+  type ReportStatus,
+  type TimeControl,
+  type UserProfile,
 } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
-import { fetchWsTicket, getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
+import { getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
 
 const AUTH_TOKEN_KEY = 'cloudchess_auth_token_v1';
 const ACCOUNT_CODE_KEY = 'cloudchess_account_code_v1';
@@ -50,6 +51,7 @@ export function useAuthAndSocial() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const currentRoomRef = useRef<string | undefined>(undefined);
+  const pendingQueueRef = useRef<{ timeKey: string; timeControl: TimeControl } | null>(null);
 
   const apiUrl = getWorkerApiUrl();
 
@@ -66,6 +68,18 @@ export function useAuthAndSocial() {
     }
   }, []);
 
+  const refreshOpenRooms = useCallback(async () => {
+    try {
+      const res = await fetch(`${apiUrl}/api/rooms/open`);
+      if (res.ok) {
+        const data = (await res.json()) as { rooms?: OpenRoomListing[] };
+        if (data.rooms) setOpenRooms(data.rooms);
+      }
+    } catch {
+      // ignore
+    }
+  }, [apiUrl]);
+
   useEffect(() => {
     let cancelled = false;
     let retryTimer: number | undefined;
@@ -80,99 +94,77 @@ export function useAuthAndSocial() {
 
     const bootstrap = async (attempt = 0) => {
       const savedToken = localStorage.getItem(AUTH_TOKEN_KEY) || '';
-      const isLoggedOut = localStorage.getItem(LOGGED_OUT_KEY) === '1';
-
-      if (savedToken) {
-        try {
-          const res = await fetch(`${apiUrl}/api/auth/me`, {
-            headers: { Authorization: `Bearer ${savedToken}` },
-          });
-          const data = (await res.json().catch(() => ({}))) as {
-            ok?: boolean;
-            banned?: boolean;
-            error?: string;
-            rotatedToken?: string;
-            activeSessions?: number;
-            accountCode?: string;
-            profile?: UserProfile;
-            friends?: FriendSummary[];
-            incomingRequests?: FriendRequestItem[];
-            blockedUsers?: BlockedUserSummary[];
-          };
-
-          if (res.status === 403 && data.banned) {
-            if (!cancelled) {
-              setBannedNotice(data.error || 'Hesabınız askıya alındı.');
-            }
-            return;
-          }
-
-          if (res.ok && data.ok && data.profile) {
-            if (!cancelled) {
-              const activeToken = data.rotatedToken || savedToken;
-              if (data.rotatedToken) {
-                localStorage.setItem(AUTH_TOKEN_KEY, data.rotatedToken);
-              }
-              localStorage.removeItem(LOGGED_OUT_KEY);
-              setBannedNotice(null);
-              setAuthToken(activeToken);
-              setActiveSessions(data.activeSessions ?? 1);
-              setAccountCode(data.accountCode || localStorage.getItem(ACCOUNT_CODE_KEY) || '');
-              if (data.accountCode) localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
-              setProfile(data.profile);
-              setFriends(data.friends ?? []);
-              setIncomingRequests(data.incomingRequests ?? []);
-              setBlockedUsers(data.blockedUsers ?? []);
-              localStorage.setItem('chess_username', data.profile.username);
-            }
-            return;
-          }
-
-          if (res.status === 401) {
-            localStorage.removeItem(AUTH_TOKEN_KEY);
-            localStorage.removeItem(ACCOUNT_CODE_KEY);
-            if (!cancelled) {
-              setAuthToken('');
-              setAccountCode('');
-              setProfile(null);
-              setActiveSessions(0);
-            }
-          }
-        } catch {
-          scheduleRetry(attempt);
-          return;
-        }
+      if (!savedToken) {
+        void refreshOpenRooms();
+        return;
       }
 
-      if (isLoggedOut) return;
-
       try {
-        const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
-        const res = await fetch(`${apiUrl}/api/auth/register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: preferredName }),
+        const res = await fetch(`${apiUrl}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${savedToken}` },
         });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            ok: boolean;
-            authToken: string;
-            accountCode: string;
-            profile: UserProfile;
-            activeSessions?: number;
-          };
-          if (!cancelled && data.ok) {
-            localStorage.removeItem(LOGGED_OUT_KEY);
-            localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
-            localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
-            localStorage.setItem('chess_username', data.profile.username);
-            setAuthToken(data.authToken);
-            setAccountCode(data.accountCode);
-            setProfile(data.profile);
-            setActiveSessions(data.activeSessions ?? 1);
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          banned?: boolean;
+          error?: string;
+          rotatedToken?: string;
+          activeSessions?: number;
+          accountCode?: string;
+          profile?: UserProfile;
+          friends?: FriendSummary[];
+          incomingRequests?: FriendRequestItem[];
+          blockedUsers?: BlockedUserSummary[];
+        };
+
+        if (res.status === 403 && data.banned) {
+          if (!cancelled) {
+            setBannedNotice(data.error || 'Hesabınız askıya alındı.');
           }
+          return;
         }
+
+        if (res.ok && data.ok && data.profile) {
+          if (!cancelled) {
+            const activeToken = data.rotatedToken || savedToken;
+            if (data.rotatedToken) {
+              localStorage.setItem(AUTH_TOKEN_KEY, data.rotatedToken);
+            }
+            localStorage.removeItem(LOGGED_OUT_KEY);
+            setBannedNotice(null);
+            setAuthToken(activeToken);
+            setActiveSessions(data.activeSessions ?? 1);
+            setAccountCode(data.accountCode || localStorage.getItem(ACCOUNT_CODE_KEY) || '');
+            if (data.accountCode) localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
+            setProfile(data.profile);
+            setFriends(data.friends ?? []);
+            setIncomingRequests(data.incomingRequests ?? []);
+            setBlockedUsers(data.blockedUsers ?? []);
+            localStorage.setItem('chess_username', data.profile.username);
+          }
+          return;
+        }
+
+        if (res.status === 401) {
+          localStorage.removeItem(AUTH_TOKEN_KEY);
+          localStorage.removeItem(ACCOUNT_CODE_KEY);
+          if (!cancelled) {
+            setAuthToken('');
+            setAccountCode('');
+            setProfile(null);
+            setFriends([]);
+            setIncomingRequests([]);
+            setBlockedUsers([]);
+            setActiveSessions(0);
+          }
+          void refreshOpenRooms();
+          return;
+        }
+
+        // 5xx / 429 veya geçici sunucu hatası: mevcut token ve accountCode korunur
+        void refreshOpenRooms();
+        scheduleRetry(attempt);
       } catch {
+        void refreshOpenRooms();
         scheduleRetry(attempt);
       }
     };
@@ -182,9 +174,9 @@ export function useAuthAndSocial() {
       cancelled = true;
       window.clearTimeout(retryTimer);
     };
-  }, [apiUrl]);
+  }, [apiUrl, refreshOpenRooms]);
 
-  // Hub WebSocket bağlantısı (tek kullanımlık bilet ile)
+  // Hub WebSocket bağlantısı (ilk mesaj ile kimlik doğrulama)
   useEffect(() => {
     if (!authToken || bannedNotice) return;
     let unmounted = false;
@@ -192,48 +184,19 @@ export function useAuthAndSocial() {
     let pingTimer: number | undefined;
     let retry = 0;
 
-    const connect = async () => {
-      const ticketRes = await fetchWsTicket(apiUrl, authToken);
+    const connect = () => {
       if (unmounted) return;
-
-      if (ticketRes.status === 403) {
-        setBannedNotice(ticketRes.error || 'Hesabınız askıya alındı.');
-        return;
-      }
-
-      if (ticketRes.status === 401) {
-        localStorage.removeItem(AUTH_TOKEN_KEY);
-        localStorage.removeItem(ACCOUNT_CODE_KEY);
-        localStorage.setItem(LOGGED_OUT_KEY, '1');
-        setAuthToken('');
-        setAccountCode('');
-        setProfile(null);
-        setActiveSessions(0);
-        return;
-      }
-
-      if (!ticketRes.ok || !ticketRes.ticket) {
-        const delay = Math.min(1000 * 2 ** retry++, 10_000);
-        reconnectTimer = window.setTimeout(connect, delay);
-        return;
-      }
-
-      const ws = new WebSocket(
-        `${getWorkerWsUrl()}/ws/hub?ticket=${encodeURIComponent(ticketRes.ticket)}`
-      );
+      const ws = new WebSocket(`${getWorkerWsUrl()}/ws/hub`);
       wsRef.current = ws;
 
       ws.onopen = () => {
         retry = 0;
-        setHubConnected(true);
-        if (currentRoomRef.current) {
-          ws.send(
-            JSON.stringify({
-              type: 'presence_room',
-              roomCode: currentRoomRef.current,
-            } satisfies HubClientMessage)
-          );
-        }
+        ws.send(
+          JSON.stringify({
+            type: 'auth',
+            authToken,
+          } satisfies HubClientMessage)
+        );
         pingTimer = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'ping' } satisfies HubClientMessage));
@@ -245,6 +208,7 @@ export function useAuthAndSocial() {
         try {
           const msg = JSON.parse(e.data) as HubServerMessage;
           if (msg.type === 'hub_snapshot') {
+            setHubConnected(true);
             setProfile(msg.profile);
             setFriends(msg.friends);
             setIncomingRequests(msg.incomingRequests);
@@ -252,6 +216,27 @@ export function useAuthAndSocial() {
             if (msg.activeSessions !== undefined) setActiveSessions(msg.activeSessions);
             setOpenRooms(msg.openRooms);
             setQueueCounts(msg.queueCounts);
+            if (currentRoomRef.current) {
+              ws.send(
+                JSON.stringify({
+                  type: 'presence_room',
+                  roomCode: currentRoomRef.current,
+                } satisfies HubClientMessage)
+              );
+            }
+            const pending = pendingQueueRef.current;
+            if (pending) {
+              pendingQueueRef.current = null;
+              setActiveQueueKey(pending.timeKey);
+              setQueueSearchRange(150);
+              ws.send(
+                JSON.stringify({
+                  type: 'queue_join',
+                  timeKey: pending.timeKey,
+                  timeControl: pending.timeControl,
+                } satisfies HubClientMessage)
+              );
+            }
           } else if (msg.type === 'profile_updated') {
             setProfile(msg.profile);
           } else if (msg.type === 'friends_updated') {
@@ -336,18 +321,6 @@ export function useAuthAndSocial() {
     },
     [sendHub]
   );
-
-  const refreshOpenRooms = useCallback(async () => {
-    try {
-      const res = await fetch(`${apiUrl}/api/rooms/open`);
-      if (res.ok) {
-        const data = (await res.json()) as { rooms?: OpenRoomListing[] };
-        if (data.rooms) setOpenRooms(data.rooms);
-      }
-    } catch {
-      // ignore
-    }
-  }, [apiUrl]);
 
   const loginWithCode = useCallback(
     async (code: string): Promise<{ ok: boolean; error?: string }> => {
@@ -651,16 +624,81 @@ export function useAuthAndSocial() {
     setIncomingInvites((prev) => prev.filter((i) => i.id !== inviteId));
   }, []);
 
+  const createFreshAccount = useCallback(
+    async (opts?: { silent?: boolean }): Promise<{ ok: boolean; authToken?: string; error?: string }> => {
+      try {
+        const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
+        const res = await fetch(`${apiUrl}/api/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: preferredName }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          authToken?: string;
+          accountCode?: string;
+          profile?: UserProfile;
+          activeSessions?: number;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.authToken || !data.accountCode || !data.profile) {
+          const errMsg = data.error || 'Yeni hesap oluşturulamadı.';
+          if (!opts?.silent) showNotice(errMsg);
+          return { ok: false, error: errMsg };
+        }
+        localStorage.removeItem(LOGGED_OUT_KEY);
+        localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
+        localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
+        localStorage.setItem('chess_username', data.profile.username);
+        setBannedNotice(null);
+        setAuthToken(data.authToken);
+        setAccountCode(data.accountCode);
+        setProfile(data.profile);
+        setFriends([]);
+        setIncomingRequests([]);
+        setBlockedUsers([]);
+        setIncomingInvites([]);
+        setActiveSessions(data.activeSessions ?? 1);
+        if (!opts?.silent) showNotice('Yeni anonim hesap oluşturuldu.');
+        return { ok: true, authToken: data.authToken };
+      } catch {
+        const errMsg = 'Sunucuya ulaşılamadı.';
+        if (!opts?.silent) showNotice(errMsg);
+        return { ok: false, error: errMsg };
+      }
+    },
+    [apiUrl, showNotice]
+  );
+
   const joinQueue = useCallback(
-    (timeKey: string, timeControl: TimeControl) => {
+    (_rawKey: string, rawTimeControl: TimeControl) => {
+      const { timeControl, timeKey } = normalizeTimeControl(rawTimeControl);
       setActiveQueueKey(timeKey);
       setQueueSearchRange(150);
-      sendHub({ type: 'queue_join', timeKey, timeControl });
+
+      if (authToken && hubConnected && wsRef.current?.readyState === WebSocket.OPEN) {
+        pendingQueueRef.current = null;
+        sendHub({ type: 'queue_join', timeKey, timeControl });
+        return;
+      }
+
+      pendingQueueRef.current = { timeKey, timeControl };
+      if (!authToken) {
+        void createFreshAccount({ silent: true }).then((res) => {
+          if (!res.ok) {
+            pendingQueueRef.current = null;
+            setActiveQueueKey(null);
+            setQueueSearchRange(null);
+            showNotice(res.error || 'Eşleştirme için hesap açılamadı.');
+          }
+        });
+      }
     },
-    [sendHub]
+    [authToken, hubConnected, sendHub, createFreshAccount, showNotice]
   );
 
   const leaveQueue = useCallback(() => {
+    pendingQueueRef.current = null;
     setActiveQueueKey(null);
     setQueueSearchRange(null);
     sendHub({ type: 'queue_leave' });
@@ -720,45 +758,6 @@ export function useAuthAndSocial() {
     },
     [apiUrl, authToken, showNotice]
   );
-
-  const createFreshAccount = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
-      const res = await fetch(`${apiUrl}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: preferredName }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        authToken?: string;
-        accountCode?: string;
-        profile?: UserProfile;
-        activeSessions?: number;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.authToken || !data.accountCode || !data.profile) {
-        return { ok: false, error: data.error || 'Yeni hesap oluşturulamadı.' };
-      }
-      localStorage.removeItem(LOGGED_OUT_KEY);
-      localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
-      localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
-      localStorage.setItem('chess_username', data.profile.username);
-      setBannedNotice(null);
-      setAuthToken(data.authToken);
-      setAccountCode(data.accountCode);
-      setProfile(data.profile);
-      setFriends([]);
-      setIncomingRequests([]);
-      setBlockedUsers([]);
-      setIncomingInvites([]);
-      setActiveSessions(data.activeSessions ?? 1);
-      showNotice('Yeni anonim hesap oluşturuldu.');
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
-    }
-  }, [apiUrl, showNotice]);
 
   const blockUser = useCallback(
     async (targetUserId: string): Promise<{ ok: boolean; error?: string }> => {

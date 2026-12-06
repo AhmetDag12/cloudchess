@@ -9,10 +9,13 @@
 
 ## Key Commands
 
-- Worker typecheck: `npm --workspace=worker run typecheck`
+- Security/CSP lint: `npm run lint`
+- Full workspace typecheck: `npm run typecheck`
+- Unit & Worker security E2E tests: `npm test` (`npm run test:unit`, `npm run test:e2e`)
 - Web build (`tsc --noEmit && vite build`): `npm --workspace=web run build`
 - Worker local dev: `npm --workspace=worker run dev`
 - Web local dev / preview: `npm --workspace=web run dev` / `npm --workspace=web run preview`
+- CI pipeline: `.github/workflows/ci.yml` (`lint`, `typecheck`, `build:web`, `test`)
 
 ## UI & Theming ("Nane" Design System)
 
@@ -26,11 +29,13 @@
 
 ## Backend Security & Privacy Architecture
 
-- Multi-session auth tokens with 7-day automatic rotation and 30-day TTL; users can revoke other sessions or trigger full `logout-all`.
-- WebSocket authentication uses subprotocol / first-message auth rather than leaking tokens in query strings.
-- Persistent Durable Object rate limiting protects login, room creation, chat, and WebSocket message bursts.
-- Privacy on `/api/users/:id/games` redacts sensitive private room codes and enforces authenticated visibility / user blocking rules.
-- GM admin moderation, user blocking, and abuse reporting are integrated across `LobbyHub.ts`, `ChessRoom.ts`, `AdminPanelModal.tsx`, `AccountFriendsDrawer.tsx`, and `ReportModal.tsx`.
+- **Admin secrets (`ADMIN_ACCOUNT_CODES`)**: Never store admin codes in `worker/wrangler.toml` or git. Configure strictly via `npx wrangler secret put ADMIN_ACCOUNT_CODES`, verified using constant-time `timingSafeEqualStr`, with live session/socket revocation on rotation.
+- **Lazy registration & session preservation**: Initial page visits stay in Guest mode without eager `/api/auth/register` calls; transient `5xx`/`429`/network errors on `/api/auth/me` preserve `localStorage` tokens and retry instead of creating orphan accounts. Bot user agents are blocked (`403`) on registration and IP limits use CGNAT-friendly thresholds.
+- **Unified `requireUser()`**: All authenticated `LobbyHub` RPCs enforce session validity, ban status (`allowBanned: true` only for `logoutSession`), and admin roles consistently.
+- **No secrets in URLs**: Query `?token=`, `?ticket=`, `?authToken=` are rejected (`401`) across HTTP and WebSocket upgrades. `/ws/hub` and `/ws/:code` authenticate via first-message `{ type: 'auth', ... }` over open WebSocket; `/api/rooms/:code/check` accepts `X-Room-Token`.
+- **Anti-spoofing & server clock authority**: `LobbyHub.queue_join` derives `{ timeControl, timeKey }` via server `normalizeTimeControl()` and matches on exact `timeControl`; `ChessRoom` strips `#`/reserved words (`sanitizeGuestName`) with `(Misafir)`/`isGuest` labels and uses server-only `turn_ack` EWMA + `lagQuotaMs` bucket without client `thinkMs`.
+- **Sharded rate limits & caching**: Persistent rate limits are sharded across 32 `rl-shard-<0..31>` Durable Objects (`getRateLimitStub`); `LobbyHub` uses LRU `userCache` + `openRoomsCache` and `index.ts` caches `GET /api/rooms/open` for 2s; unhandled errors log details server-side and return a sanitized `500` body.
+- **Frontend CSP (`web/public/_headers` + `vite.config.ts`)**: Enforces strict `Content-Security-Policy` (SHA-256 hash for `web/index.html` theme script, `'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
 
 ## Licensing
 
@@ -38,6 +43,6 @@
 
 ## Cloudflare Deployment
 
-- Backend Worker (`cloudchess`, `worker/wrangler.toml`): `https://cloudchess.dagahmett1221.workers.dev` (Durable Objects: `CHESS_ROOM`, `LOBBY_HUB`; `ALLOWED_ORIGINS` and `ADMIN_ACCOUNT_CODES` set via `[vars]`). Deploy with `npm run deploy:worker`.
+- Backend Worker (`cloudchess`, `worker/wrangler.toml`): `https://cloudchess.dagahmett1221.workers.dev` (Durable Objects: `CHESS_ROOM`, `LOBBY_HUB`; `ALLOWED_ORIGINS` set via `[vars]`, `ADMIN_ACCOUNT_CODES` via Worker Secret). Deploy with `npm run deploy:worker`.
 - Frontend Cloudflare Pages (`cloudchess-pages`): `https://cloudchess-pages.pages.dev` with custom domain `https://cloudchess.is-a.dev`, built with `VITE_WORKER_API_URL=https://cloudchess.dagahmett1221.workers.dev` and `VITE_WORKER_WS_URL=wss://cloudchess.dagahmett1221.workers.dev`.
 - Frontend Static Assets Worker (`cloudchess-web`): `https://cloudchess-web.dagahmett1221.workers.dev`.

@@ -201,12 +201,12 @@ export default function App() {
     const code = rawCode.trim().toUpperCase();
     const wantSpectate = params.get('spectate') === '1';
     const savedToken = localStorage.getItem(`chess_token_${code}`) || '';
-    const checkParams = new URLSearchParams();
-    if (savedToken) checkParams.set('token', savedToken);
-    if (wantSpectate) checkParams.set('spectate', '1');
+    const checkQuery = wantSpectate ? '?spectate=1' : '';
 
     let cancelled = false;
-    fetch(`${getWorkerApiUrl()}/api/rooms/${code}/check?${checkParams.toString()}`)
+    fetch(`${getWorkerApiUrl()}/api/rooms/${code}/check${checkQuery}`, {
+      headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
+    })
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean;

@@ -14,9 +14,17 @@ import type {
   TimeControl,
   UserRole,
 } from '../../shared/protocol';
-import { getHubStub, sanitizeText, type Env } from './env';
+import {
+  getHubStub,
+  sanitizeGuestName,
+  sanitizeRegisteredUsername,
+  sanitizeText,
+  type Env,
+} from './env';
 
 interface SessionMeta {
+  authenticated: boolean;
+  connectedAt: number;
   token: string;
   role: Role;
   name: string;
@@ -60,6 +68,7 @@ interface StoredRoom {
   turnStartedAt: number;
   turnStartClockMs: number;
   playerLagMs: { w: number; b: number };
+  lagQuotaMs: { w: number; b: number };
   turnAckedPly: number;
   lastMove?: { from: string; to: string };
   tokens: { w?: PlayerTokenRecord; b?: PlayerTokenRecord };
@@ -73,11 +82,12 @@ interface StoredRoom {
 
 const GRACE_PERIOD_MS = 30_000;
 const FIRST_MOVE_ABORT_MS = 30_000;
-const MAX_LAG_COMP_MS = 450;
+const MAX_LAG_COMP_MS = 250;
 const ALARM_LAG_BUFFER_MS = 600;
 const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
 const WAITING_TTL_MS = 30 * 60 * 1000;
 const FINISHED_TTL_MS = 24 * 60 * 60 * 1000;
+const WS_AUTH_TIMEOUT_MS = 5_000;
 const VALID_PROMOTIONS = new Set<PromotionPiece>(['q', 'r', 'b', 'n']);
 
 function cleanHeaderValue(raw: string): string {
@@ -185,7 +195,8 @@ export class ChessRoom extends DurableObject<Env> {
           isPublic: saved.isPublic ?? false,
           hostName: saved.hostName ?? 'Oyuncu',
           createdAt: saved.createdAt ?? Date.now(),
-          playerLagMs: saved.playerLagMs ?? { w: 100, b: 100 },
+          playerLagMs: saved.playerLagMs ?? { w: 80, b: 80 },
+          lagQuotaMs: saved.lagQuotaMs ?? { w: 300, b: 300 },
           turnAckedPly: saved.turnAckedPly ?? -1,
         };
         this.chess = this.createFreshChess(this.room.initialFen);
@@ -244,6 +255,12 @@ export class ChessRoom extends DurableObject<Env> {
     this.chess = startChess;
     const firstTurn = this.chess.turn() as Color;
 
+    const cleanHostName = opts.hostHandle
+      ? sanitizeRegisteredUsername(opts.hostName || 'Oyuncu', {
+          allowReserved: opts.hostTitle === 'GM',
+        })
+      : sanitizeGuestName(opts.hostName || 'Misafir');
+
     this.room = {
       roomCode: opts.roomCode,
       gameId: crypto.randomUUID(),
@@ -251,7 +268,7 @@ export class ChessRoom extends DurableObject<Env> {
       colorPref,
       hostColor,
       isPublic: Boolean(opts.isPublic),
-      hostName: sanitizeText(opts.hostName || 'Oyuncu', 20) || 'Oyuncu',
+      hostName: cleanHostName,
       hostHandle: opts.hostHandle,
       hostTitle: opts.hostTitle,
       hostRating: opts.hostRating,
@@ -262,7 +279,8 @@ export class ChessRoom extends DurableObject<Env> {
       clocks: { w: opts.timeControl.initialMs, b: opts.timeControl.initialMs },
       turnStartedAt: now,
       turnStartClockMs: opts.timeControl.initialMs,
-      playerLagMs: { w: 100, b: 100 },
+      playerLagMs: { w: 80, b: 80 },
+      lagQuotaMs: { w: 300, b: 300 },
       turnAckedPly: -1,
       tokens: {},
       disconnectedAt: {},
@@ -342,7 +360,7 @@ export class ChessRoom extends DurableObject<Env> {
     for (const sock of this.ctx.getWebSockets()) {
       try {
         const meta = sock.deserializeAttachment() as SessionMeta;
-        if (meta.userId === userId) {
+        if (meta?.authenticated && meta.userId === userId) {
           kickedAny = true;
           try {
             sock.send(JSON.stringify({ type: 'error', message: reason } satisfies ServerMessage));
@@ -391,99 +409,23 @@ export class ChessRoom extends DurableObject<Env> {
     if (!room) return new Response('Oda bulunamadı', { status: 404 });
 
     const url = new URL(request.url);
-    const tokenParam = url.searchParams.get('token') || '';
-    const ticket = url.searchParams.get('ticket') || '';
-    const wantSpectate = url.searchParams.get('spectate') === '1';
-
-    let name = sanitizeText(url.searchParams.get('name') || 'Oyuncu', 20) || 'Oyuncu';
-    let userId: string | undefined;
-    let handle: string | undefined;
-    let title: PlayerTitle | undefined;
-    let userRole: UserRole = 'user';
-    let rating: number | undefined;
-    let rd: number | undefined;
-
-    if (ticket) {
-      try {
-        const verified = await getHubStub(this.env).consumeWsTicket(ticket);
-        if (!verified.ok) {
-          return new Response(verified.error || 'Yetkisiz bağlantı', { status: verified.status });
-        }
-        if (verified.profile) {
-          userId = verified.profile.userId;
-          handle = verified.profile.handle;
-          name = verified.profile.username;
-          title = verified.profile.title;
-          userRole = verified.profile.role;
-          rating = verified.profile.rating.rating;
-          rd = verified.profile.rating.rd;
-        }
-      } catch {
-        return new Response('Kimlik doğrulama servisi hatası', { status: 503 });
-      }
+    if (
+      url.searchParams.has('token') ||
+      url.searchParams.has('ticket') ||
+      url.searchParams.has('authToken')
+    ) {
+      return new Response('URL parametresinde kimlik veya bilet taşınamaz.', { status: 401 });
     }
 
-    let role: Role = 'spectator';
-    let token = tokenParam || crypto.randomUUID();
-
-    if (!wantSpectate) {
-      if (
-        (tokenParam && room.tokens.w?.token === tokenParam) ||
-        (userId && room.tokens.w?.userId === userId)
-      ) {
-        role = 'w';
-        token = room.tokens.w.token;
-        room.tokens.w = {
-          token,
-          name,
-          userId: userId ?? room.tokens.w.userId,
-          handle: handle ?? room.tokens.w.handle,
-          title: title ?? room.tokens.w.title,
-          rating: rating ?? room.tokens.w.rating,
-          rd: rd ?? room.tokens.w.rd,
-          role: userRole ?? room.tokens.w.role,
-        };
-        delete room.disconnectedAt.w;
-      } else if (
-        (tokenParam && room.tokens.b?.token === tokenParam) ||
-        (userId && room.tokens.b?.userId === userId)
-      ) {
-        role = 'b';
-        token = room.tokens.b.token;
-        room.tokens.b = {
-          token,
-          name,
-          userId: userId ?? room.tokens.b.userId,
-          handle: handle ?? room.tokens.b.handle,
-          title: title ?? room.tokens.b.title,
-          rating: rating ?? room.tokens.b.rating,
-          rd: rd ?? room.tokens.b.rd,
-          role: userRole ?? room.tokens.b.role,
-        };
-        delete room.disconnectedAt.b;
-      } else if (!room.tokens.w && !room.tokens.b) {
-        role = room.hostColor;
-        room.tokens[role] = { token, name, userId, handle, title, rating, rd, role: userRole };
-        room.hostName = name;
-        if (handle) room.hostHandle = handle;
-        if (title) room.hostTitle = title;
-        if (rating !== undefined) room.hostRating = rating;
-      } else if (!room.tokens.w || !room.tokens.b) {
-        role = !room.tokens.w ? 'w' : 'b';
-        room.tokens[role] = { token, name, userId, handle, title, rating, rd, role: userRole };
-        if (room.status === 'waiting') {
-          room.status = 'playing';
-          room.turnStartedAt = Date.now();
-          const firstTurn = this.chess.turn() as Color;
-          room.turnStartClockMs = room.clocks[firstTurn];
-          room.turnAckedPly = -1;
-          getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {});
+    const now = Date.now();
+    for (const sock of this.ctx.getWebSockets()) {
+      try {
+        const m = sock.deserializeAttachment() as SessionMeta;
+        if (m && !m.authenticated && now - m.connectedAt > WS_AUTH_TIMEOUT_MS) {
+          sock.close(4001, 'Auth timeout');
         }
-      }
-
-      if (role === 'w' || role === 'b') {
-        applyPgnHeaders(this.chess, room);
-        room.pgn = this.chess.pgn();
+      } catch {
+        // ignore
       }
     }
 
@@ -492,32 +434,12 @@ export class ChessRoom extends DurableObject<Env> {
 
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
-      token,
-      role,
-      name,
-      userId,
-      handle,
-      title,
-      userRole,
+      authenticated: false,
+      connectedAt: now,
+      token: '',
+      role: 'spectator',
+      name: 'Misafir',
     } satisfies SessionMeta);
-
-    await this.save();
-    await this.scheduleNextAlarm();
-    await this.syncPublicListing();
-
-    try {
-      server.send(
-        JSON.stringify({
-          type: 'welcome',
-          role,
-          token,
-          state: this.buildStatePayload(),
-        } satisfies ServerMessage)
-      );
-    } catch {
-      // Soket hemen kapandıysa yoksay
-    }
-    this.broadcastState(server);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -585,6 +507,222 @@ export class ChessRoom extends DurableObject<Env> {
       return;
     }
 
+    if (!meta?.authenticated) {
+      if (msgNow - (meta?.connectedAt || 0) > WS_AUTH_TIMEOUT_MS) {
+        try {
+          ws.close(4001, 'Auth timeout');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      if (msg.type !== 'auth') {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: 'Önce oda kimlik doğrulaması gerekli.',
+            } satisfies ServerMessage)
+          );
+          ws.close(4001, 'Auth required');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      const tokenArg = typeof msg.token === 'string' ? msg.token.trim().slice(0, 64) : '';
+      const ticketArg = typeof msg.ticket === 'string' ? msg.ticket.trim().slice(0, 128) : '';
+      const spectateRequested = Boolean(msg.spectate);
+
+      let verifiedUser: {
+        userId: string;
+        username: string;
+        handle: string;
+        title?: PlayerTitle;
+        rating: number;
+        rd: number;
+        role: UserRole;
+      } | null = null;
+
+      if (ticketArg) {
+        try {
+          const verified = await getHubStub(this.env).consumeWsTicket(ticketArg);
+          if (!verified.ok || !verified.profile) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  message: verified.error || 'Oturum doğrulanamadı.',
+                } satisfies ServerMessage)
+              );
+              ws.close(verified.status === 403 ? 4003 : 4001, 'Unauthorized');
+            } catch {
+              // ignore
+            }
+            return;
+          }
+          verifiedUser = {
+            userId: verified.profile.userId,
+            username: verified.profile.username,
+            handle: verified.profile.handle,
+            title: verified.profile.title,
+            rating: verified.profile.rating.rating,
+            rd: verified.profile.rating.rd,
+            role: verified.profile.role,
+          };
+        } catch {
+          try {
+            ws.send(
+              JSON.stringify({
+                type: 'error',
+                message: 'Kimlik doğrulama servisine geçici olarak ulaşılamıyor.',
+              } satisfies ServerMessage)
+            );
+            ws.close(1011, 'Auth service unavailable');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+      }
+
+      const displayName = verifiedUser
+        ? sanitizeRegisteredUsername(verifiedUser.username, {
+            allowReserved: verifiedUser.role === 'admin',
+          })
+        : sanitizeGuestName(typeof msg.name === 'string' ? msg.name : 'Misafir');
+
+      let assignedRole: Role = 'spectator';
+      let assignedToken = '';
+      let stateChanged = false;
+
+      if (!spectateRequested) {
+        if (
+          tokenArg &&
+          room.tokens.w?.token === tokenArg &&
+          (!room.tokens.w.userId || !verifiedUser || room.tokens.w.userId === verifiedUser.userId)
+        ) {
+          assignedRole = 'w';
+        } else if (
+          tokenArg &&
+          room.tokens.b?.token === tokenArg &&
+          (!room.tokens.b.userId || !verifiedUser || room.tokens.b.userId === verifiedUser.userId)
+        ) {
+          assignedRole = 'b';
+        } else if (verifiedUser && room.tokens.w?.userId === verifiedUser.userId) {
+          assignedRole = 'w';
+        } else if (verifiedUser && room.tokens.b?.userId === verifiedUser.userId) {
+          assignedRole = 'b';
+        }
+
+        if (assignedRole === 'w' || assignedRole === 'b') {
+          const seat = room.tokens[assignedRole]!;
+          assignedToken = seat.token;
+          if (verifiedUser && (!seat.userId || seat.userId === verifiedUser.userId)) {
+            seat.userId = verifiedUser.userId;
+            seat.name = displayName;
+            seat.handle = verifiedUser.handle;
+            seat.title = verifiedUser.title;
+            seat.rating = verifiedUser.rating;
+            seat.rd = verifiedUser.rd;
+            seat.role = verifiedUser.role;
+            stateChanged = true;
+          }
+          if (room.disconnectedAt[assignedRole]) {
+            delete room.disconnectedAt[assignedRole];
+            stateChanged = true;
+          }
+        } else if (room.status === 'waiting') {
+          const oppColor: Color = room.hostColor === 'w' ? 'b' : 'w';
+          const openColor: Color | null = !room.tokens[room.hostColor]
+            ? room.hostColor
+            : !room.tokens[oppColor]
+              ? oppColor
+              : null;
+
+          if (openColor) {
+            assignedToken = crypto.randomUUID();
+            assignedRole = openColor;
+            room.tokens[openColor] = {
+              token: assignedToken,
+              name: displayName,
+              userId: verifiedUser?.userId,
+              handle: verifiedUser?.handle,
+              title: verifiedUser?.title,
+              rating: verifiedUser?.rating,
+              rd: verifiedUser?.rd,
+              role: verifiedUser?.role,
+            };
+
+            if (room.tokens.w && room.tokens.b) {
+              room.status = 'playing';
+              room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
+              const firstTurn = this.chess.turn() as Color;
+              room.turnStartedAt = msgNow;
+              room.turnStartClockMs = room.clocks[firstTurn];
+              room.turnAckedPly = -1;
+              applyPgnHeaders(this.chess, room, '*');
+              room.pgn = this.chess.pgn();
+            }
+            stateChanged = true;
+          }
+        }
+      }
+
+      if (assignedRole === 'spectator' && this.getSpectatorCount() >= 100) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              message: 'İzleyici kapasitesi dolu.',
+            } satisfies ServerMessage)
+          );
+          ws.close(4008, 'Room full');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      ws.serializeAttachment({
+        authenticated: true,
+        connectedAt: meta?.connectedAt || msgNow,
+        token: assignedToken,
+        role: assignedRole,
+        name: displayName,
+        userId: verifiedUser?.userId,
+        handle: verifiedUser?.handle,
+        title: verifiedUser?.title,
+        userRole: verifiedUser?.role,
+      } satisfies SessionMeta);
+
+      if (stateChanged) {
+        await this.save();
+        await this.scheduleNextAlarm();
+      }
+
+      try {
+        ws.send(
+          JSON.stringify({
+            type: 'welcome',
+            role: assignedRole,
+            token: assignedToken,
+            state: this.buildStatePayload(),
+          } satisfies ServerMessage)
+        );
+      } catch {
+        // ignore
+      }
+
+      this.broadcastState(ws);
+      await this.syncPublicListing();
+      return;
+    }
+
+    if (msg.type === 'auth') return;
+
     if (msg.type === 'turn_ack' && (meta.role === 'w' || meta.role === 'b')) {
       const currentPly = this.chess.history().length;
       if (
@@ -594,9 +732,11 @@ export class ChessRoom extends DurableObject<Env> {
         room.turnAckedPly !== currentPly
       ) {
         const measured = Date.now() - room.turnStartedAt;
-        if (measured >= 0 && measured <= 600) {
-          const nextLag = Math.round(room.playerLagMs[meta.role] * 0.7 + measured * 0.3);
-          room.playerLagMs[meta.role] = Math.max(50, Math.min(MAX_LAG_COMP_MS, nextLag));
+        if (measured >= 0 && measured <= 1000) {
+          const currentLag = room.playerLagMs[meta.role] ?? 80;
+          const weight = measured > currentLag ? 0.25 : 0.5;
+          const nextLag = Math.round(currentLag * (1 - weight) + measured * weight);
+          room.playerLagMs[meta.role] = Math.max(20, Math.min(MAX_LAG_COMP_MS, nextLag));
         }
         room.turnAckedPly = currentPly;
         await this.save();
@@ -663,11 +803,13 @@ export class ChessRoom extends DurableObject<Env> {
 
       const text = sanitizeText(msg.text, 240);
       if (!text) return;
+      const isGuest = !meta.userId;
       const chatMsg: ChatMessage = {
         id: crypto.randomUUID(),
-        sender: meta.handle || meta.name,
+        sender: meta.handle || (isGuest ? `${meta.name} (Misafir)` : meta.name),
         role: meta.role,
         userId: meta.userId,
+        isGuest,
         title: meta.title,
         text,
         ts: now,
@@ -771,16 +913,14 @@ export class ChessRoom extends DurableObject<Env> {
       const live = this.getLiveRemaining(now);
 
       let effectiveElapsed = live.serverElapsed;
+      let nextQuota = room.lagQuotaMs?.[turn] ?? 300;
       if (live.clockRunning) {
-        const lagBudget = Math.min(MAX_LAG_COMP_MS, Math.max(80, room.playerLagMs[turn] + 50));
-        const maxAllowedRefund = room.turnAckedPly === currentPly ? lagBudget : 120;
-        let claimedLag = Math.min(room.playerLagMs[turn], maxAllowedRefund);
-        if (typeof msg.thinkMs === 'number' && Number.isFinite(msg.thinkMs) && msg.thinkMs >= 0) {
-          const clientThink = Math.min(live.serverElapsed, msg.thinkMs);
-          claimedLag = Math.max(0, live.serverElapsed - clientThink);
-        }
-        const refund = Math.min(claimedLag, maxAllowedRefund, live.serverElapsed);
-        effectiveElapsed = Math.max(0, live.serverElapsed - refund);
+        const estLag = Math.max(20, Math.min(MAX_LAG_COMP_MS, room.playerLagMs[turn] ?? 80));
+        const maxPerMove = room.turnAckedPly === currentPly ? estLag : Math.min(estLag, 120);
+        const replenished = Math.min(MAX_LAG_COMP_MS * 2, nextQuota + Math.round(estLag * 0.75));
+        const appliedRefund = Math.min(maxPerMove, replenished, live.serverElapsed);
+        nextQuota = Math.max(0, replenished - appliedRefund);
+        effectiveElapsed = Math.max(0, live.serverElapsed - appliedRefund);
       }
 
       const remainingAfterLag = Math.max(0, room.turnStartClockMs - effectiveElapsed);
@@ -811,6 +951,8 @@ export class ChessRoom extends DurableObject<Env> {
 
         if (live.clockRunning) {
           room.clocks[turn] = remainingAfterLag + room.timeControl.incrementMs;
+          if (!room.lagQuotaMs) room.lagQuotaMs = { w: 300, b: 300 };
+          room.lagQuotaMs[turn] = nextQuota;
         }
 
         const nextTurn = this.chess.turn() as Color;
@@ -1018,10 +1160,15 @@ export class ChessRoom extends DurableObject<Env> {
         room.hostColor = room.hostColor === 'w' ? 'b' : 'w';
 
         for (const sock of this.ctx.getWebSockets()) {
-          const m = sock.deserializeAttachment() as SessionMeta;
-          if (m.role === 'w') m.role = 'b';
-          else if (m.role === 'b') m.role = 'w';
-          sock.serializeAttachment(m);
+          try {
+            const m = sock.deserializeAttachment() as SessionMeta;
+            if (!m?.authenticated) continue;
+            if (m.role === 'w') m.role = 'b';
+            else if (m.role === 'b') m.role = 'w';
+            sock.serializeAttachment(m);
+          } catch {
+            // ignore
+          }
         }
 
         const now = Date.now();
@@ -1042,6 +1189,7 @@ export class ChessRoom extends DurableObject<Env> {
         room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
         room.turnStartedAt = now;
         room.turnStartClockMs = room.clocks[firstTurn];
+        room.lagQuotaMs = { w: 300, b: 300 };
         room.turnAckedPly = -1;
         applyPgnHeaders(this.chess, room, '*');
         room.pgn = this.chess.pgn();
@@ -1051,8 +1199,9 @@ export class ChessRoom extends DurableObject<Env> {
         await this.syncPublicListing();
 
         for (const sock of this.ctx.getWebSockets()) {
-          const m = sock.deserializeAttachment() as SessionMeta;
           try {
+            const m = sock.deserializeAttachment() as SessionMeta;
+            if (!m?.authenticated) continue;
             sock.send(
               JSON.stringify({
                 type: 'welcome',
@@ -1082,6 +1231,7 @@ export class ChessRoom extends DurableObject<Env> {
     } catch {
       return;
     }
+    if (!meta?.authenticated) return;
 
     if (meta.role === 'w' || meta.role === 'b') {
       if (!this.isPlayerConnected(meta.role, ws)) {
@@ -1323,7 +1473,8 @@ export class ChessRoom extends DurableObject<Env> {
     return this.ctx.getWebSockets().some((s) => {
       if (s === exclude) return false;
       try {
-        return (s.deserializeAttachment() as SessionMeta).role === color;
+        const meta = s.deserializeAttachment() as SessionMeta;
+        return Boolean(meta?.authenticated && meta.role === color);
       } catch {
         return false;
       }
@@ -1334,7 +1485,8 @@ export class ChessRoom extends DurableObject<Env> {
     return this.ctx.getWebSockets().filter((s) => {
       if (s === exclude) return false;
       try {
-        return (s.deserializeAttachment() as SessionMeta).role === 'spectator';
+        const meta = s.deserializeAttachment() as SessionMeta;
+        return Boolean(meta?.authenticated && meta.role === 'spectator');
       } catch {
         return false;
       }
@@ -1380,6 +1532,7 @@ export class ChessRoom extends DurableObject<Env> {
               name: room.tokens.w.name,
               handle: room.tokens.w.handle,
               userId: room.tokens.w.userId,
+              isGuest: !room.tokens.w.userId,
               title: room.tokens.w.title,
               rating: room.tokens.w.rating,
               rd: room.tokens.w.rd,
@@ -1392,6 +1545,7 @@ export class ChessRoom extends DurableObject<Env> {
               name: room.tokens.b.name,
               handle: room.tokens.b.handle,
               userId: room.tokens.b.userId,
+              isGuest: !room.tokens.b.userId,
               title: room.tokens.b.title,
               rating: room.tokens.b.rating,
               rd: room.tokens.b.rd,
@@ -1413,6 +1567,8 @@ export class ChessRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       try {
+        const meta = ws.deserializeAttachment() as SessionMeta;
+        if (!meta?.authenticated) continue;
         ws.send(str);
       } catch {
         // Kapanan sokete gönderimde tüm yayının durmasını engelle
