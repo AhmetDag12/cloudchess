@@ -137,15 +137,17 @@ export function PlayerBar({
   const lowTime = displayMs < 20_000;
   const capturedColor: Color = side === 'w' ? 'b' : 'w';
 
+  const showCaptured = captured.length > 0 || advantage > 0;
+
   return (
     <div
-      className={`w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-colors ${
+      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition-colors ${
         active && (clockRunning || hideClock)
-          ? 'bg-yuzey border-safran/45'
+          ? 'bg-yuzey border-ana/60'
           : 'bg-yuzey border-cizgi'
       }`}
     >
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -170,14 +172,14 @@ export function PlayerBar({
             </span>
           )}
           {rating !== undefined && (
-            <span className="font-mono text-[11px] text-metin-soluk shrink-0">
+            <span className="font-mono text-[11px] text-metin-soluk shrink-0 tabular">
               ({rating}
               {rd && rd > 110 ? '?' : ''})
             </span>
           )}
           {ratingDelta !== undefined && (
             <span
-              className={`font-mono text-[11px] font-bold shrink-0 ${
+              className={`font-mono text-[11px] font-bold shrink-0 tabular ${
                 ratingDelta > 0
                   ? 'text-ana'
                   : ratingDelta < 0
@@ -204,28 +206,30 @@ export function PlayerBar({
           )}
         </div>
 
-        <div className="flex items-center gap-1 min-h-[18px]">
-          <div className="flex flex-wrap items-center -space-x-1">
-            {captured.map((piece, idx) => (
-              <PieceIcon
-                key={`${piece}-${idx}`}
-                type={piece}
-                color={capturedColor}
-                className="w-4 h-4"
-              />
-            ))}
+        {showCaptured && (
+          <div className="flex items-center gap-1 min-h-[16px]">
+            <div className="flex flex-wrap items-center -space-x-1">
+              {captured.map((piece, idx) => (
+                <PieceIcon
+                  key={`${piece}-${idx}`}
+                  type={piece}
+                  color={capturedColor}
+                  className="w-4 h-4"
+                />
+              ))}
+            </div>
+            {advantage > 0 && (
+              <span className="text-[11px] font-mono font-bold text-ana ml-1 tabular">
+                +{advantage}
+              </span>
+            )}
           </div>
-          {advantage > 0 && (
-            <span className="text-[11px] font-mono font-bold text-ana ml-1">
-              +{advantage}
-            </span>
-          )}
-        </div>
+        )}
       </div>
 
       {!hideClock && (
         <div
-          className={`saat text-lg sm:text-xl font-bold px-3 py-1 rounded-lg tabular-nums shrink-0 ${
+          className={`saat text-base sm:text-lg font-bold px-2.5 py-1 rounded-lg tabular shrink-0 ${
             active && clockRunning
               ? lowTime
                 ? 'bg-tehlike text-tehlike-ustu shadow-md'

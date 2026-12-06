@@ -18,6 +18,7 @@ import {
   Settings,
   Trophy,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type { Color, PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
@@ -38,10 +39,12 @@ import {
   type PuzzleItem,
 } from '../utils/lichessApi';
 import { Board } from './Board';
+import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
+import { PuzzleStormView } from './PuzzleStormView';
 
 interface PuzzleViewProps {
-  initialMode?: 'daily' | 'training';
+  initialMode?: 'daily' | 'training' | 'storm';
   onBack: () => void;
   onOpenSettings: () => void;
   onAnalyzePosition: (fen: string) => void;
@@ -55,7 +58,7 @@ export function PuzzleView({
   onOpenSettings,
   onAnalyzePosition,
 }: PuzzleViewProps) {
-  const [mode, setMode] = useState<'daily' | 'training'>(initialMode);
+  const [mode, setMode] = useState<'daily' | 'training' | 'storm'>(initialMode);
   const [theme, setTheme] = useState<string>('mix');
   const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
   const [stats, setStats] = useState<PuzzleStats>(() => loadPuzzleStats());
@@ -160,6 +163,15 @@ export function PuzzleView({
   );
 
   useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (mode === 'storm') {
+      abortRef.current?.abort();
+      clearTimers();
+      return;
+    }
     loadCurrent(mode, theme, difficulty);
     return () => {
       abortRef.current?.abort();
@@ -314,6 +326,7 @@ export function PuzzleView({
   const isInteractive = status === 'playing' || status === 'wrong';
 
   useEffect(() => {
+    if (mode === 'storm') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -326,7 +339,7 @@ export function PuzzleView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isInteractive, status, handleNext]);
+  }, [mode, isInteractive, status, handleNext]);
 
   const hintArrows = useMemo<DrawShape[]>(() => {
     if (!puzzle || hintLevel === 0) return [];
@@ -341,7 +354,7 @@ export function PuzzleView({
   }, [puzzle, stepIdx, hintLevel]);
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
       {/* Üst çubuk */}
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
@@ -353,11 +366,13 @@ export function PuzzleView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Puzzle className="w-4 h-4 text-ana shrink-0" />
-          <span className="text-sm font-bold truncate">Lichess Taktik Bulmacaları</span>
+          <span className="text-sm font-bold truncate">
+            {mode === 'storm' ? 'Bulmaca Fırtınası' : 'Taktik Bulmacaları'}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-xs">
+          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-xs tabular">
             <span className="inline-flex items-center gap-1 font-mono font-bold text-ana">
               <Trophy className="w-3.5 h-3.5" /> {stats.rating}
             </span>
@@ -376,40 +391,73 @@ export function PuzzleView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
-        {/* Sol kolon: Tahta */}
-        <div className="flex flex-col items-center gap-2.5">
-          {/* Sıra & durum şeridi */}
-          <div className="w-full max-w-[520px] flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-3.5 h-3.5 rounded-sm border ${
-                  playerColor === 'w'
-                    ? 'bg-slate-100 border-slate-400'
-                    : 'bg-slate-950 border-slate-500'
-                }`}
-              />
-              <span className="font-semibold text-metin">
-                {status === 'loading'
-                  ? 'Bulmaca yükleniyor...'
-                  : status === 'solved'
-                    ? 'Harika! Bulmacayı çözdün'
-                    : status === 'revealed'
-                      ? 'Çözüm gösterildi'
-                      : playerColor === 'w'
-                        ? 'Beyaz oynar — En iyi hamleyi bul'
-                        : 'Siyah oynar — En iyi hamleyi bul'}
-              </span>
-            </div>
-            {puzzle && (
-              <span className="font-mono text-[11px] text-ana font-bold">
-                ELO {puzzle.rating}
-              </span>
-            )}
+      {mode === 'storm' ? (
+        <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 space-y-3">
+          <div className="max-w-xl mx-auto grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setMode('daily')}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span className="truncate">Günün Bulmacası</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('training')}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span className="truncate">Taktik</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('storm')}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-safran text-safran-ustu transition-colors"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span className="truncate">Fırtına (3 dk)</span>
+            </button>
           </div>
-
-          <div className="relative w-full max-w-[520px]">
+          <PuzzleStormView onAnalyzePosition={onAnalyzePosition} />
+        </main>
+      ) : (
+        <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+        {/* Sol kolon: Tahta */}
+        <BoardStage
+          compact
+          statusBar={
+            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-3.5 h-3.5 rounded-sm border ${
+                    playerColor === 'w'
+                      ? 'bg-slate-100 border-slate-400'
+                      : 'bg-slate-950 border-slate-500'
+                  }`}
+                />
+                <span className="font-semibold text-metin">
+                  {status === 'loading'
+                    ? 'Bulmaca yükleniyor...'
+                    : status === 'solved'
+                      ? 'Harika! Bulmacayı çözdün'
+                      : status === 'revealed'
+                        ? 'Çözüm gösterildi'
+                        : playerColor === 'w'
+                          ? 'Beyaz oynar — En iyi hamleyi bul'
+                          : 'Siyah oynar — En iyi hamleyi bul'}
+                </span>
+              </div>
+              {puzzle && (
+                <span className="font-mono text-[11px] text-ana font-bold tabular">
+                  ELO {puzzle.rating}
+                </span>
+              )}
+            </div>
+          }
+          board={
             <Board
+              fill
               fen={fen}
               orientation={playerColor === 'w' ? 'white' : 'black'}
               movableColor={isInteractive ? (playerColor === 'w' ? 'white' : 'black') : undefined}
@@ -418,7 +466,9 @@ export function PuzzleView({
               resetSignal={resetSig}
               onMove={handleBoardMove}
             />
-            {pendingPromo && (
+          }
+          overlay={
+            pendingPromo ? (
               <PromotionModal
                 color={playerColor}
                 onSelect={(piece) => {
@@ -431,35 +481,46 @@ export function PuzzleView({
                   setResetSig((n) => n + 1);
                 }}
               />
-            )}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
 
         {/* Sağ kolon: Mod, istatistikler, kontroller */}
         <div className="space-y-3">
           {/* Mod seçici */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
             <button
+              type="button"
               onClick={() => setMode('daily')}
-              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors ${
+              className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg transition-colors ${
                 mode === 'daily'
                   ? 'bg-safran text-safran-ustu'
                   : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <Calendar className="w-3.5 h-3.5" />
-              Günün Bulmacası
-              {dailyDoneToday && <CheckCircle2 className="w-3.5 h-3.5" />}
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Günün Bulmacası</span>
+              {dailyDoneToday && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
             </button>
             <button
+              type="button"
               onClick={() => setMode('training')}
-              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors ${
+              className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg transition-colors ${
                 mode === 'training'
                   ? 'bg-safran text-safran-ustu'
                   : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <Flame className="w-3.5 h-3.5" /> Taktik Antrenmanı
+              <Flame className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Taktik</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('storm')}
+              className="flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-metin-soluk hover:text-metin transition-colors"
+            >
+              <Zap className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Fırtına (3 dk)</span>
             </button>
           </div>
 
@@ -500,7 +561,7 @@ export function PuzzleView({
             <div className="p-3.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
               <span>{loadErr}</span>
               <button
-                onClick={() => loadCurrent(mode, theme, difficulty)}
+                onClick={() => loadCurrent(mode === 'daily' ? 'daily' : 'training', theme, difficulty)}
                 className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold shrink-0"
               >
                 Tekrar Dene
@@ -679,6 +740,7 @@ export function PuzzleView({
           )}
         </div>
       </main>
+      )}
     </div>
   );
 }

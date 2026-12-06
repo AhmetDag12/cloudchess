@@ -529,3 +529,517 @@ test('5. ChessRoom enforces X-Room-Token, first-message auth, guest labeling, an
     wsB.close();
   }
 });
+
+test('6. Super Admin controls: site config, maintenance gates, user CRUD, room actions, and audit log', async () => {
+  // Log in as Admin
+  const adminLogin = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountCode: TEST_ADMIN_CODE }),
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminData = await adminLogin.json();
+  const adminHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${adminData.authToken}`,
+  };
+
+  // Public site config defaults
+  const publicSiteRes = await apiFetch('/api/site');
+  assert.equal(publicSiteRes.status, 200);
+  const publicSite = await publicSiteRes.json();
+  assert.equal(publicSite.ok, true);
+  assert.equal(publicSite.config.siteName, 'CloudChess');
+  assert.equal(publicSite.config.heroTitle, 'CloudChess');
+
+  // Admin creates a user and gets one-time accountCode
+  const createUserRes = await apiFetch('/api/admin/users', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      username: 'TestOyuncu',
+      rating: 1620,
+      role: 'user',
+    }),
+  });
+  assert.equal(createUserRes.status, 200);
+  const createdUser = await createUserRes.json();
+  assert.equal(createdUser.ok, true);
+  assert.ok(createdUser.profile?.userId);
+  assert.ok(createdUser.accountCode);
+  const targetUserId = createdUser.profile.userId;
+
+  // Newly created user logs in with generated accountCode
+  const userLoginRes = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountCode: createdUser.accountCode }),
+  });
+  assert.equal(userLoginRes.status, 200);
+  const userLogin = await userLoginRes.json();
+  const userToken = userLogin.authToken;
+  const userHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${userToken}`,
+  };
+
+  // Non-admin must be denied (403) on all Super Admin endpoints
+  const nonAdminChecks = await Promise.all([
+    apiFetch('/api/admin/stats', { headers: userHeaders }),
+    apiFetch('/api/admin/site', {
+      method: 'PUT',
+      headers: userHeaders,
+      body: JSON.stringify({ siteName: 'HackedChess' }),
+    }),
+    apiFetch('/api/admin/broadcast', {
+      method: 'POST',
+      headers: userHeaders,
+      body: JSON.stringify({ text: 'Unauthorized', tone: 'danger' }),
+    }),
+    apiFetch('/api/admin/audit', { headers: userHeaders }),
+    apiFetch('/api/admin/users', {
+      method: 'POST',
+      headers: userHeaders,
+      body: JSON.stringify({ username: 'BypassUser' }),
+    }),
+    apiFetch(`/api/admin/users/${targetUserId}`, { headers: userHeaders }),
+    apiFetch(`/api/admin/users/${targetUserId}`, {
+      method: 'PATCH',
+      headers: userHeaders,
+      body: JSON.stringify({ rating: 2900 }),
+    }),
+    apiFetch(`/api/admin/users/${targetUserId}`, {
+      method: 'DELETE',
+      headers: userHeaders,
+    }),
+  ]);
+  for (const res of nonAdminChecks) {
+    assert.equal(res.status, 403);
+  }
+
+  // Admin stats & user detail
+  const statsRes = await apiFetch('/api/admin/stats', { headers: adminHeaders });
+  assert.equal(statsRes.status, 200);
+  const statsData = await statsRes.json();
+  assert.equal(statsData.ok, true);
+  assert.ok(statsData.stats.totalUsers >= 1);
+
+  const detailRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
+    headers: adminHeaders,
+  });
+  assert.equal(detailRes.status, 200);
+  const detailData = await detailRes.json();
+  assert.equal(detailData.detail.profile.userId, targetUserId);
+  assert.ok(detailData.detail.activeSessions >= 1);
+
+  // Admin edits user profile, title, role, rating, and stats
+  const editRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      username: 'ModOyuncu',
+      title: 'FM',
+      role: 'mod',
+      rating: 1950,
+      stats: { wins: 12 },
+    }),
+  });
+  assert.equal(editRes.status, 200);
+  const edited = await editRes.json();
+  assert.equal(edited.profile.username, 'ModOyuncu');
+  assert.equal(edited.profile.title, 'FM');
+  assert.equal(edited.profile.role, 'mod');
+  assert.equal(edited.profile.rating.rating, 1950);
+  assert.equal(edited.profile.stats.wins, 12);
+
+  // Admin protection guards
+  const promoteAdminRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({ role: 'admin' }),
+  });
+  assert.equal(promoteAdminRes.status, 400);
+
+  const banAdminRes = await apiFetch('/api/admin/moderate', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ targetUserId: adminData.profile.userId, action: 'ban' }),
+  });
+  assert.equal(banAdminRes.status, 400);
+
+  const deleteAdminRes = await apiFetch(`/api/admin/users/${adminData.profile.userId}`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(deleteAdminRes.status, 400);
+
+  // Maintenance gate: disableRoomCreation blocks normal user (503) while admin bypasses (200)
+  const maintOnRes = await apiFetch('/api/admin/site', {
+    method: 'PUT',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      maintenance: {
+        disableRoomCreation: true,
+        message: 'Bakim Testi',
+      },
+    }),
+  });
+  assert.equal(maintOnRes.status, 200);
+
+  const userRoomBlocked = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: userHeaders,
+    body: JSON.stringify({ initialMs: 180_000, incrementMs: 0, isPublic: false }),
+  });
+  assert.equal(userRoomBlocked.status, 503);
+
+  const adminRoomBypass = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ initialMs: 180_000, incrementMs: 0, isPublic: false }),
+  });
+  assert.equal(adminRoomBypass.status, 200);
+  const { roomCode: adminRoomCode } = await adminRoomBypass.json();
+  assert.ok(adminRoomCode);
+
+  const maintOffRes = await apiFetch('/api/admin/site', {
+    method: 'PUT',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      maintenance: {
+        enabled: false,
+        disableRoomCreation: false,
+      },
+    }),
+  });
+  assert.equal(maintOffRes.status, 200);
+
+  // Admin room actions: system_message & abort
+  const msgRoomRes = await apiFetch(`/api/admin/rooms/${adminRoomCode}/action`, {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ action: 'system_message', message: 'GM Test Mesaji' }),
+  });
+  assert.equal(msgRoomRes.status, 200);
+
+  const abortRoomRes = await apiFetch(`/api/admin/rooms/${adminRoomCode}/action`, {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ action: 'abort', reason: 'E2E iptal' }),
+  });
+  assert.equal(abortRoomRes.status, 200);
+
+  // Revoke sessions & delete user
+  const revokeRes = await apiFetch('/api/admin/moderate', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ targetUserId, action: 'revoke_sessions' }),
+  });
+  assert.equal(revokeRes.status, 200);
+
+  const revokedMeRes = await apiFetch('/api/auth/me', {
+    headers: { Authorization: `Bearer ${userToken}` },
+  });
+  assert.equal(revokedMeRes.status, 401);
+
+  const delUserRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(delUserRes.status, 200);
+
+  const afterDelRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
+    headers: adminHeaders,
+  });
+  assert.equal(afterDelRes.status, 404);
+
+  // Broadcast & audit log verification
+  const broadcastRes = await apiFetch('/api/admin/broadcast', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({ text: 'E2E Test Duyurusu', tone: 'info' }),
+  });
+  assert.equal(broadcastRes.status, 200);
+
+  const auditRes = await apiFetch('/api/admin/audit?limit=50', { headers: adminHeaders });
+  assert.equal(auditRes.status, 200);
+  const auditData = await auditRes.json();
+  const actions = new Set((auditData.entries || []).map((e) => e.action));
+  for (const expected of [
+    'site_config_update',
+    'user_create',
+    'user_edit',
+    'room_system_message',
+    'room_abort',
+    'user_revoke_sessions',
+    'user_delete',
+    'admin_broadcast',
+  ]) {
+    assert.ok(actions.has(expected), `Expected audit action "${expected}" to be recorded`);
+  }
+});
+
+test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring/cleanup work end-to-end', async () => {
+  const [pA, pB] = await Promise.all([
+    apiFetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ArenaHost' }),
+    }).then((r) => r.json()),
+    apiFetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ArenaGuest' }),
+    }).then((r) => r.json()),
+  ]);
+  assert.equal(pA.ok, true);
+  assert.equal(pB.ok, true);
+
+  // Public leaderboard initial check
+  const lbAll = await apiFetch('/api/leaderboard?limit=50').then((r) => r.json());
+  assert.equal(lbAll.ok, true);
+  assert.ok(Array.isArray(lbAll.entries));
+  assert.ok(lbAll.entries.some((e) => e.userId === pA.profile.userId));
+
+  // Create private password-protected Arena tournament
+  const createTRes = await apiFetch('/api/tournaments', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${pA.authToken}`,
+    },
+    body: JSON.stringify({
+      name: 'E2E Gece Arenası',
+      description: 'Güvenlik ve eşleştirme testi',
+      timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      durationMinutes: 20,
+      startDelayMinutes: 5,
+      maxPlayers: 16,
+      rated: true,
+      password: 'sifre123',
+    }),
+  });
+  assert.equal(createTRes.status, 200);
+  const createdT = await createTRes.json();
+  const tournamentId = createdT.tournament.id;
+  assert.equal(createdT.tournament.isPrivate, true);
+  assert.equal(createdT.tournament.status, 'upcoming');
+
+  // Wrong tournament password -> 403, correct password -> 200
+  const wrongJoinRes = await apiFetch(`/api/tournaments/${tournamentId}/join`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${pB.authToken}`,
+    },
+    body: JSON.stringify({ password: 'yanlis' }),
+  });
+  assert.equal(wrongJoinRes.status, 403);
+
+  const okJoinRes = await apiFetch(`/api/tournaments/${tournamentId}/join`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${pB.authToken}`,
+    },
+    body: JSON.stringify({ password: 'sifre123' }),
+  });
+  assert.equal(okJoinRes.status, 200);
+  const okJoinData = await okJoinRes.json();
+  assert.equal(okJoinData.tournament.playerCount, 2);
+
+  // Connect both players to /ws/hub so they are online for Arena pairing
+  const hubA = await connectWs('/ws/hub');
+  const hubB = await connectWs('/ws/hub');
+  let roomWsA = null;
+  let roomWsB = null;
+  try {
+    hubA.ws.send(JSON.stringify({ type: 'auth', authToken: pA.authToken }));
+    hubB.ws.send(JSON.stringify({ type: 'auth', authToken: pB.authToken }));
+    await Promise.all([
+      hubA.waitFor((m) => m.type === 'hub_snapshot'),
+      hubB.waitFor((m) => m.type === 'hub_snapshot'),
+    ]);
+
+    // Creator starts tournament now -> both receive tournament_match
+    const startRes = await apiFetch(`/api/tournaments/${tournamentId}/start`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    });
+    assert.equal(startRes.status, 200);
+
+    const [matchA, matchB] = await Promise.all([
+      hubA.waitFor((m) => m.type === 'tournament_match' && m.tournamentId === tournamentId),
+      hubB.waitFor((m) => m.type === 'tournament_match' && m.tournamentId === tournamentId),
+    ]);
+    assert.equal(matchA.roomCode, matchB.roomCode);
+    const roomCode = matchA.roomCode;
+
+    // Issue single-use WS tickets for room connection
+    const [tickA, tickB] = await Promise.all([
+      apiFetch('/api/auth/ws-ticket', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${pA.authToken}` },
+      }).then((r) => r.json()),
+      apiFetch('/api/auth/ws-ticket', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${pB.authToken}` },
+      }).then((r) => r.json()),
+    ]);
+    assert.equal(tickA.ok, true);
+    assert.equal(tickB.ok, true);
+
+    roomWsA = await connectWs(`/ws/${roomCode}`);
+    roomWsB = await connectWs(`/ws/${roomCode}`);
+    roomWsA.ws.send(JSON.stringify({ type: 'auth', ticket: tickA.ticket, spectate: false }));
+    roomWsB.ws.send(JSON.stringify({ type: 'auth', ticket: tickB.ticket, spectate: false }));
+
+    const [welA, welB] = await Promise.all([
+      roomWsA.waitFor((m) => m.type === 'welcome'),
+      roomWsB.waitFor((m) => m.type === 'welcome'),
+    ]);
+    assert.notEqual(welA.role, welB.role);
+    const whiteWs = welA.role === 'w' ? roomWsA : roomWsB;
+    const blackWs = welA.role === 'b' ? roomWsA : roomWsB;
+    const whiteUserId = welA.role === 'w' ? pA.profile.userId : pB.profile.userId;
+    const blackUserId = welA.role === 'b' ? pA.profile.userId : pB.profile.userId;
+
+    await Promise.all([
+      welA.state.status === 'playing'
+        ? Promise.resolve()
+        : roomWsA.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+      welB.state.status === 'playing'
+        ? Promise.resolve()
+        : roomWsB.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+    ]);
+
+    // Play 4 plies (so rated game completes legitimately) and have Black resign -> White wins (+2 Arena points)
+    whiteWs.ws.send(JSON.stringify({ type: 'move', from: 'e2', to: 'e4' }));
+    await blackWs.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+
+    blackWs.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
+    await whiteWs.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+
+    whiteWs.ws.send(JSON.stringify({ type: 'move', from: 'g1', to: 'f3' }));
+    await blackWs.waitFor((m) => m.type === 'state' && m.state.ply === 3);
+
+    blackWs.ws.send(JSON.stringify({ type: 'move', from: 'b8', to: 'c6' }));
+    await whiteWs.waitFor((m) => m.type === 'state' && m.state.ply === 4);
+
+    blackWs.ws.send(JSON.stringify({ type: 'resign' }));
+    const finishedEvt = await whiteWs.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'finished'
+    );
+    assert.equal(finishedEvt.state.result, '1-0');
+
+    // Poll tournament detail until Arena points & games settle
+    let detailAfter = null;
+    for (let i = 0; i < 15; i++) {
+      const dRes = await apiFetch(`/api/tournaments/${tournamentId}`).then((r) => r.json());
+      const wRow = dRes.tournament?.players?.find((p) => p.userId === whiteUserId);
+      if (wRow && wRow.games >= 1) {
+        detailAfter = dRes.tournament;
+        break;
+      }
+      await sleep(100);
+    }
+    assert.ok(detailAfter, 'Expected tournament standings to record finished game');
+    const wPlayer = detailAfter.players.find((p) => p.userId === whiteUserId);
+    const bPlayer = detailAfter.players.find((p) => p.userId === blackUserId);
+    assert.equal(wPlayer.score, 2);
+    assert.equal(wPlayer.wins, 1);
+    assert.equal(wPlayer.streak, 1);
+    assert.equal(bPlayer.score, 0);
+    assert.equal(bPlayer.losses, 1);
+
+    // Public profile/games endpoint without auth should expose ratingHistory & tournamentId game
+    const publicGamesRes = await apiFetch(`/api/users/${whiteUserId}/games`);
+    assert.equal(publicGamesRes.status, 200);
+    const publicGamesData = await publicGamesRes.json();
+    assert.equal(publicGamesData.ok, true);
+    assert.ok(Array.isArray(publicGamesData.ratingHistory));
+    assert.ok(publicGamesData.ratingHistory.length >= 2);
+    assert.ok(publicGamesData.games.some((g) => g.tournamentId === tournamentId));
+
+    // Active-only leaderboard includes winner and loser
+    const lbActive = await apiFetch('/api/leaderboard?activeOnly=1').then((r) => r.json());
+    assert.equal(lbActive.ok, true);
+    assert.ok(lbActive.entries.some((e) => e.userId === whiteUserId));
+    assert.ok(lbActive.entries.some((e) => e.userId === blackUserId));
+    assert.ok(lbActive.entries.every((e) => e.gamesPlayed >= 1));
+
+    // Authorization checks: non-creator cannot cancel or delete; creator can cancel & delete
+    const forbidCancel = await apiFetch(`/api/tournaments/${tournamentId}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${pB.authToken}` },
+    });
+    assert.equal(forbidCancel.status, 403);
+
+    const forbidDelete = await apiFetch(`/api/tournaments/${tournamentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${pB.authToken}` },
+    });
+    assert.equal(forbidDelete.status, 403);
+
+    const okCancel = await apiFetch(`/api/tournaments/${tournamentId}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    });
+    assert.equal(okCancel.status, 200);
+    const canceledData = await okCancel.json();
+    assert.equal(canceledData.tournament.status, 'finished');
+    assert.equal(canceledData.tournament.winnerHandle, wPlayer.handle);
+
+    const creatorDeleteFinished = await apiFetch(`/api/tournaments/${tournamentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    });
+    assert.equal(creatorDeleteFinished.status, 403);
+
+    const adminLogin = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountCode: TEST_ADMIN_CODE }),
+    }).then((r) => r.json());
+    assert.equal(adminLogin.ok, true);
+
+    const okAdminDelete = await apiFetch(`/api/tournaments/${tournamentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminLogin.authToken}` },
+    });
+    assert.equal(okAdminDelete.status, 200);
+
+    const afterDelGet = await apiFetch(`/api/tournaments/${tournamentId}`);
+    assert.equal(afterDelGet.status, 404);
+
+    // Creator CAN delete their own upcoming tournament before start
+    const upRes = await apiFetch('/api/tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${pA.authToken}`,
+      },
+      body: JSON.stringify({
+        name: 'Silinecek Hazırlık',
+        timeControl: { initialMs: 180_000, incrementMs: 0 },
+        durationMinutes: 15,
+        startDelayMinutes: 10,
+        maxPlayers: 8,
+        rated: true,
+      }),
+    }).then((r) => r.json());
+    assert.equal(upRes.ok, true);
+    const okCreatorDelete = await apiFetch(`/api/tournaments/${upRes.tournament.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    });
+    assert.equal(okCreatorDelete.status, 200);
+  } finally {
+    roomWsA?.close();
+    roomWsB?.close();
+    hubA.close();
+    hubB.close();
+  }
+});
+
+

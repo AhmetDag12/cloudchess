@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/sounds';
 import { Board } from './Board';
+import { BoardStage } from './BoardStage';
 import { PlayerBar } from './PlayerBar';
 
 interface LichessTvViewProps {
@@ -199,7 +200,7 @@ export function LichessTvView({
     game?.fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2">
           <button
@@ -236,38 +237,44 @@ export function LichessTvView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
+      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Canlı Tahta */}
-        <div className="flex flex-col items-center gap-2">
-          <PlayerBar
-            side={topColor}
-            name={formatPlayerName(topColor === 'w' ? game?.white : game?.black)}
-            connected={status === 'live'}
-            baseMs={topColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
-            active={status === 'live' && turn === topColor}
-            clockRunning={status === 'live'}
-            syncKey={game?.syncKey ?? 0}
-            fen={displayFen}
-          />
-
-          <Board
-            fen={displayFen}
-            orientation={orientation}
-            lastMove={game?.lastMove}
-            viewOnly={true}
-          />
-
-          <PlayerBar
-            side={bottomColor}
-            name={formatPlayerName(bottomColor === 'w' ? game?.white : game?.black)}
-            connected={status === 'live'}
-            baseMs={bottomColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
-            active={status === 'live' && turn === bottomColor}
-            clockRunning={status === 'live'}
-            syncKey={game?.syncKey ?? 0}
-            fen={displayFen}
-          />
-        </div>
+        <BoardStage
+          compact
+          topBar={
+            <PlayerBar
+              side={topColor}
+              name={formatPlayerName(topColor === 'w' ? game?.white : game?.black)}
+              connected={status === 'live'}
+              baseMs={topColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
+              active={status === 'live' && turn === topColor}
+              clockRunning={status === 'live'}
+              syncKey={game?.syncKey ?? 0}
+              fen={displayFen}
+            />
+          }
+          board={
+            <Board
+              fill
+              fen={displayFen}
+              orientation={orientation}
+              lastMove={game?.lastMove}
+              viewOnly={true}
+            />
+          }
+          bottomBar={
+            <PlayerBar
+              side={bottomColor}
+              name={formatPlayerName(bottomColor === 'w' ? game?.white : game?.black)}
+              connected={status === 'live'}
+              baseMs={bottomColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
+              active={status === 'live' && turn === bottomColor}
+              clockRunning={status === 'live'}
+              syncKey={game?.syncKey ?? 0}
+              fen={displayFen}
+            />
+          }
+        />
 
         {/* Sağ kolon: Kanallar ve aksiyonlar */}
         <div className="space-y-3">

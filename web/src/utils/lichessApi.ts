@@ -331,3 +331,49 @@ export async function fetchNextPuzzle(
 
   return null;
 }
+
+/** Bulmaca Fırtınası için artan zorluk eğrisiyle yerel havuzdan anında bulmaca seçer */
+export async function fetchStormPuzzle(
+  solvedCount: number,
+  excludeIds: Set<string>,
+  signal?: AbortSignal
+): Promise<PuzzleItem | null> {
+  let targetRating: number;
+  if (solvedCount <= 3) {
+    targetRating = 650 + solvedCount * 80;
+  } else if (solvedCount <= 11) {
+    targetRating = 950 + (solvedCount - 4) * 75;
+  } else if (solvedCount <= 24) {
+    targetRating = 1550 + (solvedCount - 12) * 55;
+  } else {
+    targetRating = Math.min(2650, 2250 + (solvedCount - 25) * 35);
+  }
+
+  const index = await loadPuzzleIndex();
+  if (index && index.buckets.length > 0) {
+    const sortedBuckets = [...index.buckets].sort((a, b) => {
+      const midA = (a.min + a.max) / 2;
+      const midB = (b.min + b.max) / 2;
+      return Math.abs(midA - targetRating) - Math.abs(midB - targetRating);
+    });
+
+    for (const bucket of sortedBuckets) {
+      if (signal?.aborted) return null;
+      const rows = await loadPuzzleBucket(bucket.id);
+      if (rows.length === 0) continue;
+
+      const fresh = rows.filter((r) => !excludeIds.has(r[0]));
+      const basePool = fresh.length > 0 ? fresh : rows;
+      const tight = basePool.filter((r) => Math.abs(r[1] - targetRating) <= 180);
+      const pool = tight.length >= 10 ? tight : basePool;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      if (chosen) {
+        const decoded = decodeTuple(chosen, index.themes, false);
+        if (decoded) return decoded;
+      }
+    }
+  }
+
+  return fetchNextPuzzle('mix', solvedCount < 5 ? 'easier' : 'normal', excludeIds, targetRating, signal);
+}
+

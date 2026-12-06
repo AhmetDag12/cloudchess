@@ -19,6 +19,9 @@ export function InstallPwaModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Uygulama Olarak Yükle"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4"
     >
@@ -50,7 +53,7 @@ export function InstallPwaModal({
           {canPromptNative ? (
             <button
               onClick={onInstall}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm transition-colors"
+              className="btn-tok btn-tok-ana w-full flex items-center justify-center gap-2 text-sm"
             >
               <Download className="w-4 h-4" /> Cihaza Yükle
             </button>
@@ -61,7 +64,7 @@ export function InstallPwaModal({
                   1
                 </span>
                 <span>
-                  Safari alt çubuğundaki <Share className="inline w-3.5 h-3.5 text-sky-600 mx-0.5" />{' '}
+                  Safari alt çubuğundaki <Share className="inline w-3.5 h-3.5 text-bilgi mx-0.5" />{' '}
                   <strong>Paylaş</strong> simgesine dokunun.
                 </span>
               </li>

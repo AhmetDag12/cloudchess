@@ -122,6 +122,9 @@ export function SettingsModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ayarlar"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >

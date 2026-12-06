@@ -135,7 +135,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2">
           <button
@@ -158,20 +158,30 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,540px)_1fr] gap-4 items-start">
+      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
-        <div className="flex flex-col items-center gap-2.5">
-          {/* Süre çubuğu */}
-          <div className="w-full max-w-[520px] space-y-1.5">
-            <div className="flex items-center justify-between text-xs px-1">
-              <span className="text-metin-soluk">
-                Bakış açısı:{' '}
+        <div className="board-stage board-stage-compact mx-auto w-fit flex flex-col items-center gap-2">
+          {/* Süre ve hedef çubuğu */}
+          <div className="w-[var(--stage-board)] space-y-1.5">
+            <div className="flex items-center justify-between text-xs px-1 gap-2">
+              <span className="text-metin-soluk truncate">
+                Bakış:{' '}
                 <strong className="text-metin">
                   {orientation === 'white' ? 'Beyaz' : 'Siyah'}
                 </strong>
               </span>
+              {running && (
+                <div className="flex items-center gap-2 font-mono tabular">
+                  <span className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
+                    Hedef: {target}
+                  </span>
+                  <span className="text-[11px] text-metin-soluk">
+                    Sonraki: <strong className="text-metin">{nextTarget}</strong>
+                  </span>
+                </div>
+              )}
               <span
-                className={`inline-flex items-center gap-1 font-mono font-bold ${
+                className={`inline-flex items-center gap-1 font-mono font-bold tabular shrink-0 ${
                   running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
                 }`}
               >
@@ -189,7 +199,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           </div>
 
           {/* 8x8 Tahta */}
-          <div className="relative aspect-square w-full max-w-[520px] rounded-[10px] overflow-hidden select-none board-shell">
+          <div className="relative aspect-square w-[var(--stage-board)] rounded-[10px] overflow-hidden select-none board-shell">
             <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
               {displayRanks.map((rank, rIdx) =>
                 displayFiles.map((file, fIdx) => {
@@ -235,17 +245,12 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               )}
             </div>
 
-            {/* Lichess tarzı tahta ortasında dev hedef kare göstergesi */}
+            {/* Kutu olmadan saydam filigran gösterge — orta kareler tamamen görünür ve tıklanabilir */}
             {running && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <div className="px-5 py-2 rounded-2xl bg-yuzey/90 backdrop-blur-[2px] border border-cizgi shadow-2xl text-center">
-                  <div className="font-mono text-5xl sm:text-6xl font-extrabold tracking-tight text-metin leading-none">
-                    {target}
-                  </div>
-                  <div className="font-mono text-xs text-metin-soluk mt-1">
-                    Sonraki: {nextTarget}
-                  </div>
-                </div>
+              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
+                <span className="font-mono text-6xl sm:text-7xl font-extrabold tracking-tight text-white/80 drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+                  {target}
+                </span>
               </div>
             )}
 

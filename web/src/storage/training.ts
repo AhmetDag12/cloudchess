@@ -127,3 +127,47 @@ export function recordCoordScore(
   }
   return { best, isNewRecord };
 }
+
+export interface PuzzleStormStats {
+  bestScore: number;
+  bestStreak: number;
+  runs: number;
+}
+
+const STORM_KEY = 'cloudchess_puzzle_storm_v1';
+
+const DEFAULT_STORM: PuzzleStormStats = {
+  bestScore: 0,
+  bestStreak: 0,
+  runs: 0,
+};
+
+export function loadStormStats(): PuzzleStormStats {
+  try {
+    const raw = localStorage.getItem(STORM_KEY);
+    if (!raw) return DEFAULT_STORM;
+    return { ...DEFAULT_STORM, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_STORM;
+  }
+}
+
+export function recordStormRun(
+  score: number,
+  maxStreak: number
+): { stats: PuzzleStormStats; isNewRecord: boolean } {
+  const cur = loadStormStats();
+  const isNewRecord = score > cur.bestScore;
+  const next: PuzzleStormStats = {
+    bestScore: Math.max(cur.bestScore, score),
+    bestStreak: Math.max(cur.bestStreak, maxStreak),
+    runs: cur.runs + 1,
+  };
+  try {
+    localStorage.setItem(STORM_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return { stats: next, isNewRecord };
+}
+

@@ -123,6 +123,10 @@ export type ClientMessage =
   | { type: 'chat'; text: string }
   | { type: 'ping'; clientTs: number }
   | { type: 'admin_delete_chat'; messageId: string }
+  | { type: 'admin_clear_chat' }
+  | { type: 'admin_system_message'; text: string }
+  | { type: 'admin_adjust_clock'; side: Color; deltaSeconds: number }
+  | { type: 'admin_kick_player'; side: Color; reason?: string }
   | { type: 'admin_abort_room'; reason?: string }
   | { type: 'admin_force_result'; result: '1-0' | '0-1' | '1/2-1/2' | '*'; reason?: string };
 
@@ -228,6 +232,7 @@ export interface CloudGameRecord {
   initialFen?: string;
   whiteAccuracy?: number;
   blackAccuracy?: number;
+  tournamentId?: string;
 }
 
 export interface ModerationReport {
@@ -289,5 +294,192 @@ export type HubServerMessage =
   | { type: 'invite_created'; invite: GameInvite }
   | { type: 'invite_declined'; inviteId: string; byHandle: string }
   | { type: 'kicked'; reason: string; revoked?: boolean }
+  | { type: 'site_config'; config: SiteConfig }
+  | {
+      type: 'admin_notice';
+      id: string;
+      text: string;
+      tone: SiteBannerTone;
+      from: string;
+      ts: number;
+    }
+  | {
+      type: 'tournament_match';
+      tournamentId: string;
+      tournamentName: string;
+      roomCode: string;
+      timeControl: TimeControl;
+    }
+  | {
+      type: 'tournaments_updated';
+      tournaments: TournamentSummary[];
+    }
   | { type: 'error'; message: string }
   | { type: 'pong' };
+
+// --- Reyting Geçmişi, Lider Tablosu & Arena Turnuvaları ---
+
+export interface RatingHistoryPoint {
+  ts: number;
+  rating: number;
+  delta: number;
+  gameId?: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  handle: string;
+  title?: PlayerTitle;
+  rating: number;
+  rd: number;
+  ratedGames: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  gamesPlayed: number;
+  online: boolean;
+}
+
+export type TournamentStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
+
+export interface TournamentPlayer {
+  userId: string;
+  username: string;
+  handle: string;
+  title?: PlayerTitle;
+  rating: number;
+  score: number;
+  streak: number;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  joinedAt: number;
+  withdrawn?: boolean;
+  activeRoomCode?: string;
+  lastOpponentId?: string;
+  lastGameFinishedAt?: number;
+}
+
+export interface TournamentPairing {
+  id: string;
+  roomCode: string;
+  whiteUserId: string;
+  whiteHandle: string;
+  blackUserId: string;
+  blackHandle: string;
+  status: 'playing' | 'finished';
+  result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+  startedAt: number;
+  finishedAt?: number;
+}
+
+export interface TournamentSummary {
+  id: string;
+  name: string;
+  description?: string;
+  createdByUserId: string;
+  createdByHandle: string;
+  timeControl: TimeControl;
+  timeKey: string;
+  rated: boolean;
+  status: TournamentStatus;
+  startsAt: number;
+  endsAt: number;
+  durationMinutes: number;
+  maxPlayers: number;
+  playerCount: number;
+  isPrivate: boolean;
+  winnerHandle?: string;
+  createdAt: number;
+}
+
+export interface TournamentDetail extends TournamentSummary {
+  players: TournamentPlayer[];
+  activeGames: TournamentPairing[];
+  recentGames: TournamentPairing[];
+  isJoined?: boolean;
+  myActiveRoomCode?: string;
+}
+
+// --- Süper Yönetici & Site Yapılandırma Tipleri ---
+
+export type SiteBannerTone = 'info' | 'warning' | 'success' | 'danger';
+
+export interface SiteConfig {
+  siteName: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  banner: {
+    enabled: boolean;
+    text: string;
+    tone: SiteBannerTone;
+  };
+  maintenance: {
+    enabled: boolean;
+    message: string;
+    disableRegistration: boolean;
+    disableRoomCreation: boolean;
+    disableMatchmaking: boolean;
+    disableGuestPlay: boolean;
+    disableChat: boolean;
+  };
+  defaultTimeControl: TimeControl;
+  maxOpenRoomsPerUser: number;
+  updatedAt: number;
+  updatedBy?: string;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  ts: number;
+  adminHandle: string;
+  action: string;
+  target?: string;
+  detail?: string;
+}
+
+export interface AdminDashboardStats {
+  totalUsers: number;
+  onlineUsers: number;
+  activeRoomsCount: number;
+  openRoomsCount: number;
+  queueCount: number;
+  openReportsCount: number;
+  totalReportsCount: number;
+  bannedUsersCount: number;
+  mutedUsersCount: number;
+  modUsersCount: number;
+  totalGamesRecorded: number;
+  activeSessionsEstimate: number;
+  maintenanceActive: boolean;
+}
+
+export interface AdminUserDetail {
+  profile: UserProfile;
+  online: boolean;
+  activeRoomCode?: string;
+  friendsCount: number;
+  blockedCount: number;
+  activeSessions: number;
+  recentGames: CloudGameRecord[];
+  reportsAgainst: ModerationReport[];
+}
+
+export interface AdminLiveRoomItem {
+  roomCode: string;
+  status: 'waiting' | 'playing' | 'finished';
+  isPublic: boolean;
+  rated?: boolean;
+  whiteName?: string;
+  blackName?: string;
+  whiteUserId?: string;
+  blackUserId?: string;
+  spectatorCount: number;
+  ply: number;
+  timeControl?: TimeControl;
+  result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+}
+

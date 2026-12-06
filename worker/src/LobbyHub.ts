@@ -1,20 +1,34 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   normalizeTimeControl,
+  type AdminAuditEntry,
+  type AdminDashboardStats,
+  type AdminLiveRoomItem,
+  type AdminUserDetail,
   type BlockedUserSummary,
   type CloudGameRecord,
+  type Color,
   type ColorPreference,
   type FriendRequestItem,
   type FriendSummary,
   type GameInvite,
   type HubClientMessage,
   type HubServerMessage,
+  type LeaderboardEntry,
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
+  type RatingHistoryPoint,
   type ReportCategory,
   type ReportStatus,
+  type SiteBannerTone,
+  type SiteConfig,
   type TimeControl,
+  type TournamentDetail,
+  type TournamentPairing,
+  type TournamentPlayer,
+  type TournamentStatus,
+  type TournamentSummary,
   type UserProfile,
   type UserRating,
   type UserRole,
@@ -26,6 +40,7 @@ import {
   normalizeAccountCode,
   sanitizeRegisteredUsername,
   sanitizeText,
+  timingSafeEqualStr,
   type Env,
 } from './env';
 import { DEFAULT_RATING, matchGlicko2, normalizeRating } from './glicko2';
@@ -42,6 +57,7 @@ interface StoredUser {
   title?: PlayerTitle;
   role: UserRole;
   rating: UserRating;
+  ratingHistory?: RatingHistoryPoint[];
   mutedUntil?: number;
   banned?: boolean;
   bannedUntil?: number;
@@ -51,6 +67,27 @@ interface StoredUser {
   friendIds: string[];
   incomingRequests: FriendRequestItem[];
   outgoingRequestUserIds: string[];
+}
+
+interface StoredTournament {
+  id: string;
+  name: string;
+  description?: string;
+  createdByUserId: string;
+  createdByHandle: string;
+  timeControl: TimeControl;
+  timeKey: string;
+  rated: boolean;
+  status: TournamentStatus;
+  startsAt: number;
+  endsAt: number;
+  durationMinutes: number;
+  maxPlayers: number;
+  passwordHash?: string;
+  winnerHandle?: string;
+  createdAt: number;
+  players: Record<string, TournamentPlayer>;
+  pairings: TournamentPairing[];
 }
 
 interface SessionRecord {
@@ -92,6 +129,11 @@ interface RoomCreatorEntry {
 
 const MAX_GAMES_PER_USER = 50;
 const MAX_REPORTS = 300;
+const MAX_AUDIT_ENTRIES = 500;
+const MAX_RATING_HISTORY = 60;
+const MAX_TOURNAMENTS = 40;
+const MAX_TOURNAMENT_PAIRINGS = 100;
+const TOURNAMENT_PAIR_COOLDOWN_MS = 3_000;
 const ROOM_LISTING_TTL_MS = 2 * 60 * 60 * 1000;
 const ROOM_CREATOR_TTL_MS = 30 * 60 * 1000;
 const MAX_WAITING_ROOMS_PER_OWNER = 3;
@@ -103,6 +145,32 @@ const SESSION_ROTATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_SESSIONS_PER_USER = 10;
 const MAX_USER_CACHE = 1000;
 const WS_AUTH_TIMEOUT_MS = 5_000;
+const LEADERBOARD_CACHE_TTL_MS = 20_000;
+
+function defaultSiteConfig(): SiteConfig {
+  return {
+    siteName: 'CloudChess',
+    heroTitle: 'CloudChess',
+    heroSubtitle: '',
+    banner: {
+      enabled: false,
+      text: '',
+      tone: 'info',
+    },
+    maintenance: {
+      enabled: false,
+      message: 'Planlı bakım çalışması sürüyor. Lütfen biraz sonra tekrar deneyin.',
+      disableRegistration: false,
+      disableRoomCreation: false,
+      disableMatchmaking: false,
+      disableGuestPlay: false,
+      disableChat: false,
+    },
+    defaultTimeControl: { initialMs: 300_000, incrementMs: 3_000 },
+    maxOpenRoomsPerUser: MAX_WAITING_ROOMS_PER_OWNER,
+    updatedAt: 0,
+  };
+}
 
 function generateSessionToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -154,6 +222,8 @@ export class LobbyHub extends DurableObject<Env> {
   private rlPruneCounter = 0;
   private userCache = new Map<string, StoredUser>();
   private openRoomsCache: Record<string, OpenRoomListing> | null = null;
+  private siteConfigCache: SiteConfig | null = null;
+  private leaderboardCache: { ts: number; entries: LeaderboardEntry[] } | null = null;
 
   private setUserCache(user: StoredUser): void {
     if (this.userCache.has(user.userId)) {
@@ -172,6 +242,7 @@ export class LobbyHub extends DurableObject<Env> {
       ...raw,
       role: raw.role ?? 'user',
       rating: normalizeRating(raw.rating),
+      ratingHistory: Array.isArray(raw.ratingHistory) ? raw.ratingHistory : [],
       stats: raw.stats ?? { wins: 0, losses: 0, draws: 0, gamesPlayed: 0 },
       friendIds: Array.isArray(raw.friendIds) ? raw.friendIds : [],
       incomingRequests: Array.isArray(raw.incomingRequests) ? raw.incomingRequests : [],
@@ -486,14 +557,16 @@ export class LobbyHub extends DurableObject<Env> {
       if (fresh.length > 0) pruned[k] = fresh;
     }
 
+    const cfg = await this.getPublicSiteConfig();
+    const maxRooms = Math.max(1, Math.min(10, cfg.maxOpenRoomsPerUser || MAX_WAITING_ROOMS_PER_OWNER));
     const current = pruned[ownerKey] ?? [];
-    if (current.length >= MAX_WAITING_ROOMS_PER_OWNER) {
+    if (current.length >= maxRooms) {
       await this.ctx.storage.put('room_creators', pruned);
       const oldest = current[0]?.createdAt ?? now;
       const retryAfterSec = Math.max(1, Math.ceil((oldest + ROOM_CREATOR_TTL_MS - now) / 1000));
       return {
         ok: false,
-        error: 'Aynı anda en fazla 3 bekleyen oda açık tutabilirsiniz.',
+        error: `Aynı anda en fazla ${maxRooms} bekleyen oda açık tutabilirsiniz.`,
         retryAfterSec,
       };
     }
@@ -836,13 +909,13 @@ export class LobbyHub extends DurableObject<Env> {
       );
     }
 
-    if (remaining.length >= 2) {
-      await this.ctx.storage.setAlarm(Date.now() + QUEUE_ALARM_INTERVAL_MS);
-    }
+    await this.scheduleHubAlarm(remaining.length);
   }
 
   async alarm() {
     await this.tryMatchQueue();
+    await this.tickTournaments();
+    await this.scheduleHubAlarm();
   }
 
   // --- RPC API ---
@@ -859,6 +932,7 @@ export class LobbyHub extends DurableObject<Env> {
     const tag = await this.generateUniqueTag(username);
     const handle = `${username}#${tag}`;
     const userId = crypto.randomUUID();
+    const now = Date.now();
 
     const user: StoredUser = {
       userId,
@@ -871,13 +945,15 @@ export class LobbyHub extends DurableObject<Env> {
       title: opts.title,
       role: opts.role,
       rating: { ...DEFAULT_RATING },
-      createdAt: Date.now(),
+      ratingHistory: [{ ts: now, rating: DEFAULT_RATING.rating, delta: 0 }],
+      createdAt: now,
       stats: { wins: 0, losses: 0, draws: 0, gamesPlayed: 0 },
       friendIds: [],
       incomingRequests: [],
       outgoingRequestUserIds: [],
     };
 
+    this.leaderboardCache = null;
     this.setUserCache(user);
     await this.ctx.storage.put(`u:${userId}`, user);
     await this.ctx.storage.put(`idx:code:${opts.accountCode}`, userId);
@@ -1384,6 +1460,7 @@ export class LobbyHub extends DurableObject<Env> {
     user.username = username;
     user.tag = nextTag;
     user.handle = `${username}#${nextTag}`;
+    this.leaderboardCache = null;
     await this.saveUser(user);
     await this.ctx.storage.put(`idx:handle:${user.handle.toLowerCase()}`, user.userId);
     await this.addUsernameIndex(username, user.userId);
@@ -1637,37 +1714,36 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   async getUserProfileAndGames(
-    authToken: string,
+    authToken: string | null,
     targetUserId: string
   ): Promise<{
     ok: boolean;
     status: number;
     profile?: UserProfile;
     games?: CloudGameRecord[];
+    ratingHistory?: RatingHistoryPoint[];
     online?: boolean;
     activeRoomCode?: string;
     error?: string;
   }> {
-    const auth = await this.requireUser(authToken);
-    if (!auth.ok) return auth;
-    const caller = auth.user;
+    let caller: StoredUser | null = null;
+    if (authToken) {
+      const auth = await this.requireUser(authToken);
+      if (!auth.ok) return auth;
+      caller = auth.user;
+    }
 
     const user = await this.getUser(targetUserId);
     if (!user) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
 
-    const isSelf = caller.userId === user.userId;
-    const isFriend = caller.friendIds.includes(user.userId);
-    const isAdmin = caller.role === 'admin';
+    const isSelf = caller?.userId === user.userId;
+    const isAdmin = caller?.role === 'admin';
 
-    if (!isAdmin && user.blockedUserIds.includes(caller.userId)) {
-      return { ok: false, status: 403, error: 'Bu kullanıcının profiline erişemezsiniz.' };
+    if (this.isUserBanned(user) && !isAdmin) {
+      return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
     }
-    if (!isSelf && !isFriend && !isAdmin) {
-      return {
-        ok: false,
-        status: 403,
-        error: 'Bu oyuncunun maç geçmişi yalnızca arkadaşlarına açıktır.',
-      };
+    if (caller && !isAdmin && user.blockedUserIds.includes(caller.userId)) {
+      return { ok: false, status: 403, error: 'Bu kullanıcının profiline erişemezsiniz.' };
     }
 
     const rawGames = (await this.ctx.storage.get<CloudGameRecord[]>(`games:${targetUserId}`)) ?? [];
@@ -1685,6 +1761,7 @@ export class LobbyHub extends DurableObject<Env> {
       status: 200,
       profile: toProfile(user),
       games,
+      ratingHistory: user.ratingHistory ?? [],
       online: Boolean(online && online.sockets.length > 0),
       activeRoomCode: visibleRoomCode,
     };
@@ -1727,14 +1804,23 @@ export class LobbyHub extends DurableObject<Env> {
     if (wUser) record.white.title = wUser.title;
     if (bUser) record.black.title = bUser.title;
 
+    let tournamentAllowsRated = true;
+    if (record.tournamentId) {
+      const tournaments = await this.getTournamentsList();
+      const found = tournaments.find((t) => t.id === record.tournamentId);
+      if (found) tournamentAllowsRated = found.rated;
+    }
+
     // Glicko-2 tek puanlı sistem: başlangıç standart satranç ve iki farklı kayıtlı oyuncu arasında sonuç varsa uygula
     if (
+      tournamentAllowsRated &&
       record.result !== '*' &&
       !record.initialFen &&
       wUser &&
       bUser &&
       wUser.userId !== bUser.userId
     ) {
+      const nowTs = Date.now();
       const wBefore = wUser.rating.rating;
       const bBefore = bUser.rating.rating;
       const ratedRes = matchGlicko2(wUser.rating, bUser.rating, record.result);
@@ -1744,6 +1830,15 @@ export class LobbyHub extends DurableObject<Env> {
       blackDelta = ratedRes.blackDelta;
       whiteRating = wUser.rating.rating;
       blackRating = bUser.rating.rating;
+
+      wUser.ratingHistory = [
+        ...(wUser.ratingHistory ?? []),
+        { ts: nowTs, rating: wUser.rating.rating, delta: whiteDelta ?? 0, gameId: record.id },
+      ].slice(-MAX_RATING_HISTORY);
+      bUser.ratingHistory = [
+        ...(bUser.ratingHistory ?? []),
+        { ts: nowTs, rating: bUser.rating.rating, delta: blackDelta ?? 0, gameId: record.id },
+      ].slice(-MAX_RATING_HISTORY);
 
       record.white.ratingBefore = wBefore;
       record.white.ratingDelta = whiteDelta;
@@ -1755,6 +1850,10 @@ export class LobbyHub extends DurableObject<Env> {
 
     const online = this.getOnlineMap();
     const updatedFriendTargets: string[] = [];
+
+    if (record.result !== '*') {
+      this.leaderboardCache = null;
+    }
 
     for (const [uid, side] of participants.entries()) {
       const user = uid === wUser?.userId ? wUser : uid === bUser?.userId ? bUser : await this.getUser(uid);
@@ -1788,6 +1887,10 @@ export class LobbyHub extends DurableObject<Env> {
 
     if (updatedFriendTargets.length > 0) {
       await this.pushFriendsUpdate(updatedFriendTargets, online);
+    }
+
+    if (record.tournamentId) {
+      await this.applyTournamentGameResult(record.tournamentId, record);
     }
 
     return { whiteDelta, blackDelta, whiteRating, blackRating };
@@ -1967,6 +2070,235 @@ export class LobbyHub extends DurableObject<Env> {
     return { ok: true, status: 200, report };
   }
 
+  // --- Site Yapılandırması (SiteConfig) & Denetim Kaydı (Audit) ---
+
+  async getPublicSiteConfig(): Promise<SiteConfig> {
+    const def = defaultSiteConfig();
+    if (this.siteConfigCache) return this.siteConfigCache;
+    const raw = await this.ctx.storage.get<Partial<SiteConfig>>('site_config');
+    const merged: SiteConfig = {
+      ...def,
+      ...(raw || {}),
+      banner: {
+        ...def.banner,
+        ...(raw?.banner || {}),
+      },
+      maintenance: {
+        ...def.maintenance,
+        ...(raw?.maintenance || {}),
+      },
+      defaultTimeControl: normalizeTimeControl(raw?.defaultTimeControl ?? def.defaultTimeControl).timeControl,
+      maxOpenRoomsPerUser: Math.max(
+        1,
+        Math.min(10, Math.round(Number(raw?.maxOpenRoomsPerUser ?? def.maxOpenRoomsPerUser) || 3))
+      ),
+    };
+    this.siteConfigCache = merged;
+    return merged;
+  }
+
+  private async recordAdminAudit(
+    adminHandle: string,
+    action: string,
+    target?: string,
+    detail?: string
+  ): Promise<void> {
+    const entry: AdminAuditEntry = {
+      id: crypto.randomUUID(),
+      ts: Date.now(),
+      adminHandle,
+      action: sanitizeText(action, 60) || 'action',
+      ...(target ? { target: sanitizeText(target, 80) } : {}),
+      ...(detail ? { detail: sanitizeText(detail, 240) } : {}),
+    };
+    const list = (await this.ctx.storage.get<AdminAuditEntry[]>('admin_audit')) ?? [];
+    await this.ctx.storage.put('admin_audit', [entry, ...list].slice(0, MAX_AUDIT_ENTRIES));
+  }
+
+  async adminGetAuditLog(
+    authToken: string,
+    limit = 100
+  ): Promise<{ ok: boolean; status: number; entries?: AdminAuditEntry[]; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+    const clamped = Math.max(10, Math.min(300, Math.round(limit || 100)));
+    const list = (await this.ctx.storage.get<AdminAuditEntry[]>('admin_audit')) ?? [];
+    return { ok: true, status: 200, entries: list.slice(0, clamped) };
+  }
+
+  async adminGetSiteConfig(
+    authToken: string
+  ): Promise<{ ok: boolean; status: number; config?: SiteConfig; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+    const config = await this.getPublicSiteConfig();
+    return { ok: true, status: 200, config };
+  }
+
+  async adminUpdateSiteConfig(
+    authToken: string,
+    patch: Partial<{
+      siteName: string;
+      heroTitle: string;
+      heroSubtitle: string;
+      banner: Partial<SiteConfig['banner']>;
+      maintenance: Partial<SiteConfig['maintenance']>;
+      defaultTimeControl: Partial<TimeControl>;
+      maxOpenRoomsPerUser: number;
+    }>
+  ): Promise<{ ok: boolean; status: number; config?: SiteConfig; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const current = await this.getPublicSiteConfig();
+    const validTones = new Set<SiteBannerTone>(['info', 'warning', 'success', 'danger']);
+
+    const nextTone =
+      patch.banner?.tone && validTones.has(patch.banner.tone)
+        ? patch.banner.tone
+        : current.banner.tone;
+
+    const next: SiteConfig = {
+      siteName:
+        patch.siteName !== undefined
+          ? sanitizeText(patch.siteName, 40) || 'CloudChess'
+          : current.siteName,
+      heroTitle:
+        patch.heroTitle !== undefined
+          ? sanitizeText(patch.heroTitle, 60) || 'CloudChess'
+          : current.heroTitle,
+      heroSubtitle:
+        patch.heroSubtitle !== undefined
+          ? sanitizeText(patch.heroSubtitle, 160)
+          : current.heroSubtitle,
+      banner: {
+        enabled:
+          patch.banner?.enabled !== undefined ? Boolean(patch.banner.enabled) : current.banner.enabled,
+        text:
+          patch.banner?.text !== undefined ? sanitizeText(patch.banner.text, 240) : current.banner.text,
+        tone: nextTone,
+      },
+      maintenance: {
+        enabled:
+          patch.maintenance?.enabled !== undefined
+            ? Boolean(patch.maintenance.enabled)
+            : current.maintenance.enabled,
+        message:
+          patch.maintenance?.message !== undefined
+            ? sanitizeText(patch.maintenance.message, 200) || current.maintenance.message
+            : current.maintenance.message,
+        disableRegistration:
+          patch.maintenance?.disableRegistration !== undefined
+            ? Boolean(patch.maintenance.disableRegistration)
+            : current.maintenance.disableRegistration,
+        disableRoomCreation:
+          patch.maintenance?.disableRoomCreation !== undefined
+            ? Boolean(patch.maintenance.disableRoomCreation)
+            : current.maintenance.disableRoomCreation,
+        disableMatchmaking:
+          patch.maintenance?.disableMatchmaking !== undefined
+            ? Boolean(patch.maintenance.disableMatchmaking)
+            : current.maintenance.disableMatchmaking,
+        disableGuestPlay:
+          patch.maintenance?.disableGuestPlay !== undefined
+            ? Boolean(patch.maintenance.disableGuestPlay)
+            : current.maintenance.disableGuestPlay,
+        disableChat:
+          patch.maintenance?.disableChat !== undefined
+            ? Boolean(patch.maintenance.disableChat)
+            : current.maintenance.disableChat,
+      },
+      defaultTimeControl: patch.defaultTimeControl
+        ? normalizeTimeControl(patch.defaultTimeControl).timeControl
+        : current.defaultTimeControl,
+      maxOpenRoomsPerUser:
+        patch.maxOpenRoomsPerUser !== undefined
+          ? Math.max(1, Math.min(10, Math.round(Number(patch.maxOpenRoomsPerUser) || 3)))
+          : current.maxOpenRoomsPerUser,
+      updatedAt: Date.now(),
+      updatedBy: auth.user.handle,
+    };
+
+    this.siteConfigCache = next;
+    await this.ctx.storage.put('site_config', next);
+    this.broadcastAll({ type: 'site_config', config: next });
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'site_config_update',
+      next.siteName,
+      `bakım=${next.maintenance.enabled ? 'açık' : 'kapalı'}, duyuru=${next.banner.enabled ? 'açık' : 'kapalı'}`
+    );
+
+    return { ok: true, status: 200, config: next };
+  }
+
+  async adminGetStats(
+    authToken: string
+  ): Promise<{ ok: boolean; status: number; stats?: AdminDashboardStats; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const online = this.getOnlineMap();
+    const userEntries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
+
+    let totalUsers = 0;
+    let bannedUsersCount = 0;
+    let mutedUsersCount = 0;
+    let modUsersCount = 0;
+    let totalGamesRecorded = 0;
+    let activeSessionsEstimate = 0;
+    const now = Date.now();
+
+    for (const raw of userEntries.values()) {
+      totalUsers++;
+      const { user } = this.normalizeUser(raw);
+      if (this.isUserBanned(user)) bannedUsersCount++;
+      if (user.mutedUntil && user.mutedUntil > now) mutedUsersCount++;
+      if (user.role === 'mod') modUsersCount++;
+      totalGamesRecorded += user.stats.gamesPlayed || 0;
+      activeSessionsEstimate += user.sessionHashes.length;
+    }
+
+    const openRooms = await this.getPrunedOpenRooms();
+    const activeCodes = new Set<string>(openRooms.map((r) => r.roomCode));
+    for (const entry of online.values()) {
+      if (entry.activeRoomCode) activeCodes.add(entry.activeRoomCode);
+    }
+
+    const { queue } = await this.getPrunedQueue();
+    const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
+    const openReportsCount = reports.filter((r) => r.status === 'open').length;
+    const siteCfg = await this.getPublicSiteConfig();
+
+    return {
+      ok: true,
+      status: 200,
+      stats: {
+        totalUsers,
+        onlineUsers: online.size,
+        activeRoomsCount: activeCodes.size,
+        openRoomsCount: openRooms.length,
+        queueCount: queue.length,
+        openReportsCount,
+        totalReportsCount: reports.length,
+        bannedUsersCount,
+        mutedUsersCount,
+        modUsersCount,
+        totalGamesRecorded: Math.floor(totalGamesRecorded / 2),
+        activeSessionsEstimate,
+        maintenanceActive:
+          siteCfg.maintenance.enabled ||
+          siteCfg.maintenance.disableRegistration ||
+          siteCfg.maintenance.disableRoomCreation ||
+          siteCfg.maintenance.disableMatchmaking ||
+          siteCfg.maintenance.disableGuestPlay ||
+          siteCfg.maintenance.disableChat,
+      },
+    };
+  }
+
+  // --- Şikayet Yönetimi ---
+
   async adminListReports(
     authToken: string,
     statusFilter?: ReportStatus | 'all'
@@ -2005,9 +2337,62 @@ export class LobbyHub extends DurableObject<Env> {
     };
     reports[idx] = updated;
     await this.ctx.storage.put('reports', reports);
+    await this.recordAdminAudit(caller.handle, `report_${nextStatus}`, updated.targetHandle, updated.id);
 
     return { ok: true, status: 200, report: updated };
   }
+
+  async adminDeleteReport(
+    authToken: string,
+    reportId: string
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
+    const target = reports.find((r) => r.id === reportId);
+    if (!target) return { ok: false, status: 404, error: 'Şikayet bulunamadı.' };
+    await this.ctx.storage.put(
+      'reports',
+      reports.filter((r) => r.id !== reportId)
+    );
+    await this.recordAdminAudit(auth.user.handle, 'report_delete', target.targetHandle, reportId);
+    return { ok: true, status: 200 };
+  }
+
+  async adminBulkUpdateReports(
+    authToken: string,
+    nextStatus: ReportStatus,
+    onlyOpen = true
+  ): Promise<{ ok: boolean; status: number; updatedCount?: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
+    let updatedCount = 0;
+    const now = Date.now();
+    const next = reports.map((r) => {
+      if (onlyOpen && r.status !== 'open') return r;
+      if (r.status === nextStatus) return r;
+      updatedCount++;
+      return {
+        ...r,
+        status: nextStatus,
+        resolvedAt: nextStatus === 'open' ? undefined : now,
+        resolvedBy: nextStatus === 'open' ? undefined : auth.user.handle,
+      };
+    });
+    await this.ctx.storage.put('reports', next);
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'report_bulk_update',
+      nextStatus,
+      `${updatedCount} şikayet`
+    );
+    return { ok: true, status: 200, updatedCount };
+  }
+
+  // --- Kullanıcı Yönetimi ---
 
   async adminSearchUsers(
     authToken: string,
@@ -2051,14 +2436,344 @@ export class LobbyHub extends DurableObject<Env> {
         b.createdAt - a.createdAt
     );
 
-    return { ok: true, status: 200, users: list.slice(0, 35) };
+    return { ok: true, status: 200, users: list.slice(0, 60) };
+  }
+
+  async adminGetUserDetail(
+    authToken: string,
+    targetUserId: string
+  ): Promise<{ ok: boolean; status: number; detail?: AdminUserDetail; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const target = await this.getUser(targetUserId);
+    if (!target) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
+
+    const online = this.getOnlineMap();
+    const live = online.get(target.userId);
+    const now = Date.now();
+    let validSessions = 0;
+    for (const h of target.sessionHashes) {
+      const s = await this.ctx.storage.get<SessionRecord>(`sess:${h}`);
+      if (s && s.expiresAt > now) validSessions++;
+    }
+    const recentGames =
+      (await this.ctx.storage.get<CloudGameRecord[]>(`games:${target.userId}`)) ?? [];
+    const allReports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
+    const targetHandleLower = target.handle.toLowerCase();
+    const reportsAgainst = allReports.filter(
+      (r) =>
+        r.targetUserId === target.userId || r.targetHandle.toLowerCase() === targetHandleLower
+    );
+
+    return {
+      ok: true,
+      status: 200,
+      detail: {
+        profile: toProfile(target),
+        online: Boolean(live && live.sockets.length > 0),
+        activeRoomCode: live?.activeRoomCode,
+        friendsCount: target.friendIds.length,
+        blockedCount: target.blockedUserIds.length,
+        activeSessions: validSessions,
+        recentGames: recentGames.slice(0, 20),
+        reportsAgainst: reportsAgainst.slice(0, 25),
+      },
+    };
+  }
+
+  async adminCreateUser(
+    authToken: string,
+    opts: {
+      username: string;
+      title?: PlayerTitle | null;
+      rating?: number;
+      role?: 'user' | 'mod';
+    }
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    profile?: UserProfile;
+    accountCode?: string;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const allowedTitles = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+    const title = opts.title && allowedTitles.has(opts.title) ? opts.title : undefined;
+    const role: UserRole = opts.role === 'mod' ? 'mod' : 'user';
+    const cleanName = sanitizeRegisteredUsername(opts.username || 'Oyuncu', {
+      allowReserved: true,
+    });
+    const accountCode = await this.generateUniqueAccountCode();
+    const tag = await this.generateUniqueTag(cleanName);
+    const handle = `${cleanName}#${tag}`;
+    const userId = crypto.randomUUID();
+    const now = Date.now();
+
+    const baseRating = Number.isFinite(Number(opts.rating))
+      ? Math.max(100, Math.min(3500, Math.round(Number(opts.rating))))
+      : DEFAULT_RATING.rating;
+
+    const user: StoredUser = {
+      userId,
+      username: cleanName,
+      tag,
+      handle,
+      accountCode,
+      sessionHashes: [],
+      blockedUserIds: [],
+      title,
+      role,
+      rating: { ...DEFAULT_RATING, rating: baseRating },
+      ratingHistory: [{ ts: now, rating: baseRating, delta: 0 }],
+      createdAt: now,
+      stats: { wins: 0, losses: 0, draws: 0, gamesPlayed: 0 },
+      friendIds: [],
+      incomingRequests: [],
+      outgoingRequestUserIds: [],
+    };
+
+    this.leaderboardCache = null;
+    this.setUserCache(user);
+    await this.ctx.storage.put(`u:${userId}`, user);
+    await this.ctx.storage.put(`idx:code:${accountCode}`, userId);
+    await this.ctx.storage.put(`idx:handle:${handle.toLowerCase()}`, userId);
+    await this.addUsernameIndex(cleanName, userId);
+
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'user_create',
+      handle,
+      `rol=${role}, elo=${baseRating}${title ? `, unvan=${title}` : ''}`
+    );
+
+    return {
+      ok: true,
+      status: 200,
+      profile: toProfile(user),
+      accountCode,
+    };
+  }
+
+  async adminEditUser(
+    authToken: string,
+    targetUserId: string,
+    patch: {
+      username?: string;
+      title?: PlayerTitle | null;
+      role?: 'user' | 'mod';
+      rating?: number;
+      rd?: number;
+      volatility?: number;
+      resetRating?: boolean;
+      stats?: Partial<UserStats>;
+      resetStats?: boolean;
+      clearGames?: boolean;
+    }
+  ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const target = await this.getUser(targetUserId);
+    if (!target) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
+
+    const targetIsAdmin =
+      target.role === 'admin' || isAdminAccountCode(target.accountCode, this.env);
+
+    if (patch.role !== undefined) {
+      if ((patch.role as string) === 'admin') {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Yönetici yetkisi yalnızca ADMIN_ACCOUNT_CODES gizli anahtarıyla atanır.',
+        };
+      }
+      if (targetIsAdmin) {
+        return { ok: false, status: 400, error: 'Admin hesabının rolü değiştirilemez.' };
+      }
+      target.role = patch.role === 'mod' ? 'mod' : 'user';
+    }
+
+    const changes: string[] = [];
+
+    if (patch.username !== undefined) {
+      const nextName = sanitizeRegisteredUsername(patch.username, { allowReserved: true });
+      if (nextName !== target.username) {
+        const oldName = target.username;
+        const oldHandleKey = `idx:handle:${target.handle.toLowerCase()}`;
+        const candidateKey = `idx:handle:${nextName.toLowerCase()}#${target.tag}`;
+        const candidateOwner = await this.ctx.storage.get<string>(candidateKey);
+        const nextTag =
+          !candidateOwner || candidateOwner === target.userId
+            ? target.tag
+            : await this.generateUniqueTag(nextName);
+        await this.ctx.storage.delete(oldHandleKey);
+        await this.removeUsernameIndex(oldName, target.userId);
+        target.username = nextName;
+        target.tag = nextTag;
+        target.handle = `${nextName}#${nextTag}`;
+        await this.ctx.storage.put(`idx:handle:${target.handle.toLowerCase()}`, target.userId);
+        await this.addUsernameIndex(nextName, target.userId);
+        changes.push(`ad->${target.handle}`);
+      }
+    }
+
+    if (patch.title !== undefined && !targetIsAdmin) {
+      const allowedTitles = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+      target.title = patch.title && allowedTitles.has(patch.title) ? patch.title : undefined;
+      changes.push(`unvan=${target.title || 'yok'}`);
+    }
+
+    if (patch.resetRating) {
+      target.rating = { ...DEFAULT_RATING };
+      changes.push('elo_sifirlandi');
+    } else {
+      if (patch.rating !== undefined && Number.isFinite(Number(patch.rating))) {
+        target.rating.rating = Math.max(100, Math.min(3500, Math.round(Number(patch.rating))));
+        changes.push(`elo=${target.rating.rating}`);
+      }
+      if (patch.rd !== undefined && Number.isFinite(Number(patch.rd))) {
+        target.rating.rd = Math.max(30, Math.min(350, Math.round(Number(patch.rd))));
+        changes.push(`rd=${target.rating.rd}`);
+      }
+      if (patch.volatility !== undefined && Number.isFinite(Number(patch.volatility))) {
+        target.rating.volatility = Math.max(0.01, Math.min(0.2, Number(patch.volatility)));
+      }
+    }
+
+    if (patch.resetStats) {
+      target.stats = { wins: 0, losses: 0, draws: 0, gamesPlayed: 0 };
+      changes.push('istatistik_sifirlandi');
+    } else if (patch.stats) {
+      const clampInt = (v: unknown, fallback: number) =>
+        v !== undefined && Number.isFinite(Number(v))
+          ? Math.max(0, Math.min(1_000_000, Math.round(Number(v))))
+          : fallback;
+      const wins = clampInt(patch.stats.wins, target.stats.wins);
+      const draws = clampInt(patch.stats.draws, target.stats.draws);
+      const losses = clampInt(patch.stats.losses, target.stats.losses);
+      const sumGames = wins + draws + losses;
+      const gamesPlayed =
+        patch.stats.gamesPlayed !== undefined
+          ? Math.max(sumGames, clampInt(patch.stats.gamesPlayed, target.stats.gamesPlayed))
+          : sumGames;
+      target.stats = { wins, draws, losses, gamesPlayed };
+      changes.push(`istatistik=${wins}/${draws}/${losses}`);
+    }
+
+    if (patch.clearGames) {
+      await this.ctx.storage.delete(`games:${target.userId}`);
+      changes.push('mac_gecmisi_temizlendi');
+    }
+
+    this.leaderboardCache = null;
+    await this.saveUser(target);
+    const prof = toProfile(target);
+    const online = this.getOnlineMap();
+    this.broadcastToUsers([target.userId], { type: 'profile_updated', profile: prof }, online);
+    await this.pushFriendsUpdate([target.userId, ...target.friendIds], online);
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'user_edit',
+      target.handle,
+      changes.join(', ') || 'güncelleme'
+    );
+
+    return { ok: true, status: 200, profile: prof };
+  }
+
+  private async purgeDeletedUser(target: StoredUser): Promise<void> {
+    const online = this.getOnlineMap();
+    const entry = online.get(target.userId);
+    if (entry) {
+      for (const ws of entry.sockets) {
+        this.sendWs(ws, {
+          type: 'kicked',
+          reason: 'Hesabınız yönetici tarafından silindi.',
+          revoked: true,
+        });
+        try {
+          ws.close(4003, 'Account deleted');
+        } catch {
+          // ignore
+        }
+      }
+      if (entry.activeRoomCode) {
+        try {
+          const roomStub = this.env.CHESS_ROOM.get(
+            this.env.CHESS_ROOM.idFromName(entry.activeRoomCode)
+          );
+          await roomStub.kickUser(target.userId, 'Hesabınız yönetici tarafından silindi.');
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const rawQueue = (await this.ctx.storage.get<QueueEntry[]>('match_queue')) ?? [];
+    const nextQueue = rawQueue.filter((q) => q.userId !== target.userId);
+    if (nextQueue.length !== rawQueue.length) {
+      await this.ctx.storage.put('match_queue', nextQueue);
+    }
+
+    for (const h of target.sessionHashes) {
+      await this.ctx.storage.delete(`sess:${h}`);
+    }
+    if (target.authToken) {
+      await this.ctx.storage.delete(`idx:token:${target.authToken}`);
+    }
+    await this.ctx.storage.delete(`idx:code:${target.accountCode}`);
+    await this.ctx.storage.delete(`idx:handle:${target.handle.toLowerCase()}`);
+    await this.removeUsernameIndex(target.username, target.userId);
+    await this.ctx.storage.delete(`games:${target.userId}`);
+    await this.ctx.storage.delete(`u:${target.userId}`);
+    this.userCache.delete(target.userId);
+    this.leaderboardCache = null;
+
+    const relatedIds = new Set([
+      ...target.friendIds,
+      ...target.outgoingRequestUserIds,
+      ...target.incomingRequests.map((r) => r.fromUserId),
+    ]);
+    for (const fid of relatedIds) {
+      const friend = await this.getUser(fid);
+      if (!friend) continue;
+      const before =
+        friend.friendIds.length +
+        friend.outgoingRequestUserIds.length +
+        friend.incomingRequests.length;
+      friend.friendIds = friend.friendIds.filter((id) => id !== target.userId);
+      friend.outgoingRequestUserIds = friend.outgoingRequestUserIds.filter(
+        (id) => id !== target.userId
+      );
+      friend.incomingRequests = friend.incomingRequests.filter(
+        (r) => r.fromUserId !== target.userId
+      );
+      const after =
+        friend.friendIds.length +
+        friend.outgoingRequestUserIds.length +
+        friend.incomingRequests.length;
+      if (after !== before) {
+        await this.saveUser(friend);
+        await this.pushFriendsUpdate([friend.userId], online);
+      }
+    }
   }
 
   async adminModerateUser(
     authToken: string,
     opts: {
       targetUserId: string;
-      action: 'mute' | 'unmute' | 'ban' | 'unban' | 'set_title';
+      action:
+        | 'mute'
+        | 'unmute'
+        | 'ban'
+        | 'unban'
+        | 'set_title'
+        | 'revoke_sessions'
+        | 'delete_account';
       durationMinutes?: number;
       reason?: string;
       title?: PlayerTitle | null;
@@ -2070,15 +2785,66 @@ export class LobbyHub extends DurableObject<Env> {
     const target = await this.getUser(opts.targetUserId);
     if (!target) return { ok: false, status: 404, error: 'Hedef kullanıcı bulunamadı.' };
 
+    const targetIsAdmin =
+      target.role === 'admin' || isAdminAccountCode(target.accountCode, this.env);
+
     if (
-      (opts.action === 'ban' || opts.action === 'mute') &&
-      (target.role === 'admin' || isAdminAccountCode(target.accountCode, this.env))
+      (opts.action === 'ban' ||
+        opts.action === 'mute' ||
+        opts.action === 'revoke_sessions' ||
+        opts.action === 'delete_account') &&
+      targetIsAdmin
     ) {
-      return { ok: false, status: 400, error: 'Admin hesabı susturulamaz veya yasaklanamaz.' };
+      return {
+        ok: false,
+        status: 400,
+        error: 'Admin hesabı susturulamaz, yasaklanamaz veya silinemez.',
+      };
     }
 
     const now = Date.now();
     const online = this.getOnlineMap();
+
+    if (opts.action === 'delete_account') {
+      const targetHandle = target.handle;
+      await this.purgeDeletedUser(target);
+      await this.recordAdminAudit(
+        auth.user.handle,
+        'user_delete',
+        targetHandle,
+        opts.reason ? sanitizeText(opts.reason, 120) : 'Hesap silindi'
+      );
+      return { ok: true, status: 200 };
+    }
+
+    if (opts.action === 'revoke_sessions') {
+      for (const h of target.sessionHashes) {
+        await this.ctx.storage.delete(`sess:${h}`);
+      }
+      if (target.authToken) {
+        await this.ctx.storage.delete(`idx:token:${target.authToken}`);
+        target.authToken = undefined;
+      }
+      target.sessionHashes = [];
+      const entry = online.get(target.userId);
+      if (entry) {
+        for (const ws of entry.sockets) {
+          this.sendWs(ws, {
+            type: 'kicked',
+            reason: 'Oturumlarınız yönetici tarafından sonlandırıldı.',
+            revoked: true,
+          });
+          try {
+            ws.close(4001, 'Admin revoked sessions');
+          } catch {
+            // ignore
+          }
+        }
+      }
+      await this.saveUser(target);
+      await this.recordAdminAudit(auth.user.handle, 'user_revoke_sessions', target.handle);
+      return { ok: true, status: 200, profile: toProfile(target) };
+    }
 
     if (opts.action === 'mute') {
       const mins = Math.max(5, Math.min(43_200, Math.round(opts.durationMinutes || 30)));
@@ -2095,14 +2861,12 @@ export class LobbyHub extends DurableObject<Env> {
         target.bannedUntil = undefined;
       }
 
-      // Eşleştirme kuyruğundan çıkar
       const rawQueue = (await this.ctx.storage.get<QueueEntry[]>('match_queue')) ?? [];
       const nextQueue = rawQueue.filter((q) => q.userId !== target.userId);
       if (nextQueue.length !== rawQueue.length) {
         await this.ctx.storage.put('match_queue', nextQueue);
       }
 
-      // Aktif Hub WebSocketlerini kapat
       const entry = online.get(target.userId);
       if (entry) {
         for (const ws of entry.sockets) {
@@ -2136,26 +2900,27 @@ export class LobbyHub extends DurableObject<Env> {
       target.title = opts.title && allowedTitles.has(opts.title) ? opts.title : undefined;
     }
 
+    this.leaderboardCache = null;
     await this.saveUser(target);
     const prof = toProfile(target);
     this.broadcastToUsers([target.userId], { type: 'profile_updated', profile: prof }, online);
     await this.pushFriendsUpdate([target.userId, ...target.friendIds], online);
+    await this.recordAdminAudit(
+      auth.user.handle,
+      `user_${opts.action}`,
+      target.handle,
+      opts.reason ? sanitizeText(opts.reason, 120) : opts.title ?? undefined
+    );
 
     return { ok: true, status: 200, profile: prof };
   }
 
+  // --- Oda, Kuyruk & Genel Duyuru Kontrolü ---
+
   async adminGetLiveRooms(authToken: string): Promise<{
     ok: boolean;
     status: number;
-    rooms?: Array<{
-      roomCode: string;
-      status: 'waiting' | 'playing' | 'finished';
-      isPublic: boolean;
-      whiteName?: string;
-      blackName?: string;
-      spectatorCount: number;
-      ply: number;
-    }>;
+    rooms?: AdminLiveRoomItem[];
     error?: string;
   }> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
@@ -2170,17 +2935,9 @@ export class LobbyHub extends DurableObject<Env> {
       if (entry.activeRoomCode) codes.add(entry.activeRoomCode);
     }
 
-    const rooms: Array<{
-      roomCode: string;
-      status: 'waiting' | 'playing' | 'finished';
-      isPublic: boolean;
-      whiteName?: string;
-      blackName?: string;
-      spectatorCount: number;
-      ply: number;
-    }> = [];
+    const rooms: AdminLiveRoomItem[] = [];
 
-    for (const code of Array.from(codes).slice(0, 40)) {
+    for (const code of Array.from(codes).slice(0, 60)) {
       try {
         const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(code));
         const sum = await stub.getRoomSummary();
@@ -2191,6 +2948,1043 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     return { ok: true, status: 200, rooms };
+  }
+
+  async adminRoomAction(
+    authToken: string,
+    roomCodeRaw: string,
+    opts: {
+      action:
+        | 'abort'
+        | 'force_result'
+        | 'system_message'
+        | 'clear_chat'
+        | 'adjust_clock'
+        | 'kick_player'
+        | 'delete_listing';
+      result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+      reason?: string;
+      message?: string;
+      side?: Color;
+      deltaSeconds?: number;
+    }
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,12}$/.test(roomCode)) {
+      return { ok: false, status: 400, error: 'Geçersiz oda kodu.' };
+    }
+
+    if (opts.action === 'delete_listing') {
+      await this.removeRoomListing(roomCode);
+      await this.recordAdminAudit(auth.user.handle, 'room_delete_listing', roomCode);
+      return { ok: true, status: 200 };
+    }
+
+    const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(roomCode));
+    const res = await stub.adminControlRoom({
+      adminHandle: auth.user.handle,
+      action: opts.action,
+      result: opts.result,
+      reason: opts.reason,
+      message: opts.message,
+      side: opts.side,
+      deltaSeconds: opts.deltaSeconds,
+    });
+
+    if (!res.ok) {
+      return { ok: false, status: 400, error: res.error || 'Oda işlemi uygulanamadı.' };
+    }
+
+    if (opts.action === 'abort' || opts.action === 'force_result') {
+      await this.removeRoomListing(roomCode);
+    }
+
+    await this.recordAdminAudit(
+      auth.user.handle,
+      `room_${opts.action}`,
+      roomCode,
+      opts.message || opts.result || opts.reason
+    );
+
+    return { ok: true, status: 200 };
+  }
+
+  async adminClearQueue(
+    authToken: string
+  ): Promise<{ ok: boolean; status: number; clearedCount?: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const raw = (await this.ctx.storage.get<QueueEntry[]>('match_queue')) ?? [];
+    await this.ctx.storage.put('match_queue', []);
+    const online = this.getOnlineMap();
+    if (raw.length > 0) {
+      this.broadcastToUsers(
+        raw.map((q) => q.userId),
+        { type: 'queue_status', activeKey: null, searchRange: null },
+        online
+      );
+    }
+    this.broadcastAll({ type: 'queue_counts', counts: {} });
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'queue_clear',
+      undefined,
+      `${raw.length} bekleyen çıkarıldı`
+    );
+
+    return { ok: true, status: 200, clearedCount: raw.length };
+  }
+
+  async adminPurgeOpenRooms(
+    authToken: string
+  ): Promise<{ ok: boolean; status: number; purgedCount?: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const map = await this.getOpenRoomsMap();
+    let purgedCount = 0;
+    const kept: Record<string, OpenRoomListing> = {};
+    for (const [code, item] of Object.entries(map)) {
+      if (item.status === 'waiting') purgedCount++;
+      else kept[code] = item;
+    }
+    this.openRoomsCache = kept;
+    await this.ctx.storage.put('open_rooms', kept);
+    this.broadcastAll({ type: 'open_rooms', rooms: await this.getPrunedOpenRooms() });
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'open_rooms_purge',
+      undefined,
+      `${purgedCount} bekleyen oda listeden temizlendi`
+    );
+
+    return { ok: true, status: 200, purgedCount };
+  }
+
+  async adminBroadcastNotice(
+    authToken: string,
+    textRaw: string,
+    tone: SiteBannerTone = 'info'
+  ): Promise<{ ok: boolean; status: number; deliveredCount?: number; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const text = sanitizeText(textRaw || '', 240);
+    if (!text) return { ok: false, status: 400, error: 'Duyuru metni boş olamaz.' };
+
+    const validTones = new Set<SiteBannerTone>(['info', 'warning', 'success', 'danger']);
+    const safeTone: SiteBannerTone = validTones.has(tone) ? tone : 'info';
+    const payload = JSON.stringify({
+      type: 'admin_notice',
+      id: crypto.randomUUID(),
+      text,
+      tone: safeTone,
+      from: auth.user.handle,
+      ts: Date.now(),
+    } satisfies HubServerMessage);
+
+    let deliveredCount = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        const meta = ws.deserializeAttachment() as HubSessionMeta;
+        if (!meta?.authenticated || !meta.userId) continue;
+        ws.send(payload);
+        deliveredCount++;
+      } catch {
+        // ignore
+      }
+    }
+
+    await this.recordAdminAudit(
+      auth.user.handle,
+      'admin_broadcast',
+      safeTone,
+      `${text.slice(0, 120)} (${deliveredCount} bağlantı)`
+    );
+
+    return { ok: true, status: 200, deliveredCount };
+  }
+
+  // --- Top 50 Lider Tablosu ---
+
+  async getLeaderboard(opts?: {
+    authToken?: string;
+    limit?: number;
+    activeOnly?: boolean;
+  }): Promise<{
+    ok: boolean;
+    status: number;
+    entries?: LeaderboardEntry[];
+    totalRanked?: number;
+    myEntry?: LeaderboardEntry;
+    myRank?: number;
+    error?: string;
+  }> {
+    let callerId: string | undefined;
+    if (opts?.authToken) {
+      const verified = await this.requireUser(opts.authToken);
+      if (verified.ok) {
+        callerId = verified.user.userId;
+      }
+    }
+
+    const now = Date.now();
+    const online = this.getOnlineMap();
+    let baseEntries: LeaderboardEntry[];
+
+    if (
+      this.leaderboardCache &&
+      now - this.leaderboardCache.ts < LEADERBOARD_CACHE_TTL_MS
+    ) {
+      baseEntries = this.leaderboardCache.entries.map((e) => {
+        const live = online.get(e.userId);
+        return {
+          ...e,
+          online: Boolean(live && live.sockets.length > 0),
+        };
+      });
+    } else {
+      const userEntries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
+      const collected: LeaderboardEntry[] = [];
+
+      for (const raw of userEntries.values()) {
+        const { user } = this.normalizeUser(raw);
+        if (this.isUserBanned(user)) continue;
+        const live = online.get(user.userId);
+        collected.push({
+          rank: 0,
+          userId: user.userId,
+          username: user.username,
+          handle: user.handle,
+          title: user.title,
+          rating: user.rating.rating,
+          rd: user.rating.rd,
+          ratedGames: user.rating.ratedGames,
+          wins: user.stats.wins,
+          draws: user.stats.draws,
+          losses: user.stats.losses,
+          gamesPlayed: user.stats.gamesPlayed,
+          online: Boolean(live && live.sockets.length > 0),
+        });
+      }
+
+      collected.sort(
+        (a, b) =>
+          b.rating - a.rating ||
+          b.gamesPlayed - a.gamesPlayed ||
+          a.rd - b.rd ||
+          a.handle.localeCompare(b.handle)
+      );
+
+      baseEntries = collected.map((e, i) => ({ ...e, rank: i + 1 }));
+      this.leaderboardCache = { ts: now, entries: baseEntries };
+    }
+
+    const filtered = opts?.activeOnly
+      ? baseEntries.filter((e) => e.gamesPlayed > 0)
+      : baseEntries;
+    const ranked = filtered.map((e, i) => ({ ...e, rank: i + 1 }));
+    const clampedLimit = Math.max(1, Math.min(100, Math.round(opts?.limit ?? 50)));
+    const entries = ranked.slice(0, clampedLimit);
+
+    let myEntry: LeaderboardEntry | undefined;
+    let myRank: number | undefined;
+    if (callerId) {
+      myEntry = ranked.find((e) => e.userId === callerId) ?? baseEntries.find((e) => e.userId === callerId);
+      if (myEntry) myRank = myEntry.rank;
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      entries,
+      totalRanked: ranked.length,
+      myEntry,
+      myRank,
+    };
+  }
+
+  // --- Arena Turnuva Motoru ---
+
+  private async getTournamentsList(): Promise<StoredTournament[]> {
+    return (await this.ctx.storage.get<StoredTournament[]>('tournaments')) ?? [];
+  }
+
+  private async saveTournamentsList(list: StoredTournament[]): Promise<void> {
+    if (list.length > MAX_TOURNAMENTS) {
+      const active = list.filter((t) => t.status === 'running' || t.status === 'upcoming');
+      const done = list
+        .filter((t) => t.status === 'finished' || t.status === 'cancelled')
+        .sort((a, b) => b.endsAt - a.endsAt);
+      const keepDone = Math.max(0, MAX_TOURNAMENTS - active.length);
+      list = [...active, ...done.slice(0, keepDone)];
+    }
+    list.sort((a, b) => {
+      const order = (s: TournamentStatus) =>
+        s === 'running' ? 0 : s === 'upcoming' ? 1 : s === 'finished' ? 2 : 3;
+      const diff = order(a.status) - order(b.status);
+      if (diff !== 0) return diff;
+      if (a.status === 'upcoming') return a.startsAt - b.startsAt;
+      return b.createdAt - a.createdAt;
+    });
+    await this.ctx.storage.put('tournaments', list);
+  }
+
+  private toTournamentSummary(t: StoredTournament): TournamentSummary {
+    const activeCount = Object.values(t.players).filter((p) => !p.withdrawn).length;
+    return {
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      createdByUserId: t.createdByUserId,
+      createdByHandle: t.createdByHandle,
+      timeControl: t.timeControl,
+      timeKey: t.timeKey,
+      rated: t.rated,
+      status: t.status,
+      startsAt: t.startsAt,
+      endsAt: t.endsAt,
+      durationMinutes: t.durationMinutes,
+      maxPlayers: t.maxPlayers,
+      playerCount: activeCount,
+      isPrivate: Boolean(t.passwordHash),
+      winnerHandle: t.winnerHandle,
+      createdAt: t.createdAt,
+    };
+  }
+
+  private sortTournamentPlayers(playersMap: Record<string, TournamentPlayer>): TournamentPlayer[] {
+    return Object.values(playersMap).sort(
+      (a, b) =>
+        Number(Boolean(a.withdrawn)) - Number(Boolean(b.withdrawn)) ||
+        b.score - a.score ||
+        b.wins - a.wins ||
+        b.rating - a.rating ||
+        a.joinedAt - b.joinedAt
+    );
+  }
+
+  private toTournamentDetail(t: StoredTournament, viewerUserId?: string): TournamentDetail {
+    const players = this.sortTournamentPlayers(t.players);
+    const activeGames = t.pairings.filter((p) => p.status === 'playing');
+    const recentGames = t.pairings
+      .filter((p) => p.status === 'finished')
+      .slice(-25)
+      .reverse();
+    const me = viewerUserId ? t.players[viewerUserId] : undefined;
+    return {
+      ...this.toTournamentSummary(t),
+      players,
+      activeGames,
+      recentGames,
+      isJoined: Boolean(me && !me.withdrawn),
+      myActiveRoomCode: me?.activeRoomCode,
+    };
+  }
+
+  private async scheduleHubAlarm(explicitQueueLen?: number): Promise<void> {
+    const now = Date.now();
+    const candidates: number[] = [];
+
+    if (explicitQueueLen !== undefined) {
+      if (explicitQueueLen >= 2) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
+    } else {
+      const { queue } = await this.getPrunedQueue();
+      if (queue.length >= 2) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
+    }
+
+    const tournaments = await this.getTournamentsList();
+    for (const t of tournaments) {
+      if (t.status === 'running') {
+        candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
+        candidates.push(Math.max(now + 1000, t.endsAt + 100));
+      } else if (t.status === 'upcoming') {
+        candidates.push(Math.max(now + 1000, t.startsAt + 100));
+      }
+    }
+
+    if (candidates.length > 0) {
+      await this.ctx.storage.setAlarm(Math.min(...candidates));
+    }
+  }
+
+  private async tickTournaments(): Promise<StoredTournament[]> {
+    const tournaments = await this.getTournamentsList();
+    if (tournaments.length === 0) return tournaments;
+
+    const now = Date.now();
+    const online = this.getOnlineMap();
+    let changed = false;
+
+    for (const t of tournaments) {
+      if (t.status === 'upcoming' && now >= t.startsAt) {
+        t.status = 'running';
+        t.endsAt = t.startsAt + t.durationMinutes * 60_000;
+        changed = true;
+      }
+
+      if (t.status === 'running' && now >= t.endsAt) {
+        t.status = 'finished';
+        const sorted = this.sortTournamentPlayers(t.players).filter((p) => !p.withdrawn);
+        if (sorted.length > 0 && sorted[0].games > 0) {
+          t.winnerHandle = sorted[0].handle;
+        }
+        for (const p of Object.values(t.players)) {
+          p.activeRoomCode = undefined;
+        }
+        changed = true;
+        continue;
+      }
+
+      if (t.status !== 'running') continue;
+
+      const staleMs = t.timeControl.initialMs * 2 + 10 * 60_000;
+      for (const pairing of t.pairings) {
+        if (pairing.status === 'playing' && now - pairing.startedAt > staleMs) {
+          pairing.status = 'finished';
+          pairing.result = '*';
+          pairing.finishedAt = now;
+          const wp = t.players[pairing.whiteUserId];
+          const bp = t.players[pairing.blackUserId];
+          if (wp && wp.activeRoomCode === pairing.roomCode) wp.activeRoomCode = undefined;
+          if (bp && bp.activeRoomCode === pairing.roomCode) bp.activeRoomCode = undefined;
+          changed = true;
+        }
+      }
+
+      const eligible = Object.values(t.players).filter(
+        (p) =>
+          !p.withdrawn &&
+          !p.activeRoomCode &&
+          online.has(p.userId) &&
+          (!p.lastGameFinishedAt || now - p.lastGameFinishedAt >= TOURNAMENT_PAIR_COOLDOWN_MS)
+      );
+      if (eligible.length < 2) continue;
+
+      eligible.sort((a, b) => b.score - a.score || b.rating - a.rating || a.joinedAt - b.joinedAt);
+      const paired = new Set<string>();
+
+      for (let i = 0; i < eligible.length; i++) {
+        const p1 = eligible[i];
+        if (paired.has(p1.userId)) continue;
+
+        let pickIdx = -1;
+        for (let j = i + 1; j < eligible.length; j++) {
+          const cand = eligible[j];
+          if (paired.has(cand.userId)) continue;
+          if (p1.lastOpponentId !== cand.userId) {
+            pickIdx = j;
+            break;
+          }
+          if (pickIdx < 0) pickIdx = j;
+        }
+        if (pickIdx < 0) continue;
+
+        const p2 = eligible[pickIdx];
+        if (eligible.length >= 3 && p1.lastOpponentId === p2.userId && p2.lastOpponentId === p1.userId) {
+          continue;
+        }
+
+        const swap = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 1;
+        const whiteP = swap ? p2 : p1;
+        const blackP = swap ? p1 : p2;
+
+        let roomCode = '';
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = generateCode(6);
+          const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(candidate));
+          const res = await stub.initRoom({
+            roomCode: candidate,
+            timeControl: t.timeControl,
+            colorPref: 'w',
+            isPublic: false,
+            hostName: whiteP.username,
+            hostHandle: whiteP.handle,
+            hostTitle: whiteP.title,
+            hostRating: whiteP.rating,
+            tournamentId: t.id,
+            rated: t.rated,
+            expectedPlayers: { w: whiteP.userId, b: blackP.userId },
+          });
+          if (res.ok) {
+            roomCode = candidate;
+            break;
+          }
+        }
+
+        if (!roomCode) continue;
+
+        paired.add(whiteP.userId);
+        paired.add(blackP.userId);
+        whiteP.activeRoomCode = roomCode;
+        blackP.activeRoomCode = roomCode;
+
+        t.pairings = [
+          ...t.pairings.slice(-(MAX_TOURNAMENT_PAIRINGS - 1)),
+          {
+            id: crypto.randomUUID(),
+            roomCode,
+            whiteUserId: whiteP.userId,
+            whiteHandle: whiteP.handle,
+            blackUserId: blackP.userId,
+            blackHandle: blackP.handle,
+            status: 'playing',
+            startedAt: now,
+          },
+        ];
+
+        this.broadcastToUsers(
+          [whiteP.userId, blackP.userId],
+          {
+            type: 'tournament_match',
+            tournamentId: t.id,
+            tournamentName: t.name,
+            roomCode,
+            timeControl: t.timeControl,
+          },
+          online
+        );
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await this.saveTournamentsList(tournaments);
+      this.broadcastAll({
+        type: 'tournaments_updated',
+        tournaments: tournaments.map((t) => this.toTournamentSummary(t)),
+      });
+    }
+
+    return tournaments;
+  }
+
+  private async applyTournamentGameResult(
+    tournamentId: string,
+    record: CloudGameRecord
+  ): Promise<void> {
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === tournamentId);
+    if (!t) return;
+
+    const now = Date.now();
+    const pairing = t.pairings.find(
+      (p) => p.roomCode === record.roomCode && p.status === 'playing'
+    );
+    if (pairing) {
+      pairing.status = 'finished';
+      pairing.result = record.result;
+      pairing.finishedAt = now;
+    }
+
+    const wp = record.white.userId ? t.players[record.white.userId] : undefined;
+    const bp = record.black.userId ? t.players[record.black.userId] : undefined;
+
+    if (wp) {
+      if (wp.activeRoomCode === record.roomCode) wp.activeRoomCode = undefined;
+      wp.lastGameFinishedAt = now;
+      if (bp) wp.lastOpponentId = bp.userId;
+      const u = await this.getUser(wp.userId);
+      if (u) wp.rating = u.rating.rating;
+    }
+    if (bp) {
+      if (bp.activeRoomCode === record.roomCode) bp.activeRoomCode = undefined;
+      bp.lastGameFinishedAt = now;
+      if (wp) bp.lastOpponentId = wp.userId;
+      const u = await this.getUser(bp.userId);
+      if (u) bp.rating = u.rating.rating;
+    }
+
+    if (record.result !== '*') {
+      if (wp) {
+        wp.games += 1;
+        if (record.result === '1-0') {
+          wp.score += wp.streak >= 2 ? 4 : 2;
+          wp.streak += 1;
+          wp.wins += 1;
+        } else if (record.result === '1/2-1/2') {
+          wp.score += 1;
+          wp.streak = 0;
+          wp.draws += 1;
+        } else {
+          wp.streak = 0;
+          wp.losses += 1;
+        }
+      }
+      if (bp) {
+        bp.games += 1;
+        if (record.result === '0-1') {
+          bp.score += bp.streak >= 2 ? 4 : 2;
+          bp.streak += 1;
+          bp.wins += 1;
+        } else if (record.result === '1/2-1/2') {
+          bp.score += 1;
+          bp.streak = 0;
+          bp.draws += 1;
+        } else {
+          bp.streak = 0;
+          bp.losses += 1;
+        }
+      }
+    }
+
+    await this.saveTournamentsList(tournaments);
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: tournaments.map((item) => this.toTournamentSummary(item)),
+    });
+    await this.scheduleHubAlarm();
+  }
+
+  async onTournamentGameAborted(tournamentId: string, roomCode: string): Promise<void> {
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === tournamentId);
+    if (!t) return;
+
+    const now = Date.now();
+    const pairing = t.pairings.find(
+      (p) => p.roomCode === roomCode && p.status === 'playing'
+    );
+    if (pairing) {
+      pairing.status = 'finished';
+      pairing.result = '*';
+      pairing.finishedAt = now;
+      const wp = t.players[pairing.whiteUserId];
+      const bp = t.players[pairing.blackUserId];
+      if (wp) {
+        if (wp.activeRoomCode === roomCode) wp.activeRoomCode = undefined;
+        wp.lastGameFinishedAt = now;
+      }
+      if (bp) {
+        if (bp.activeRoomCode === roomCode) bp.activeRoomCode = undefined;
+        bp.lastGameFinishedAt = now;
+      }
+    } else {
+      for (const p of Object.values(t.players)) {
+        if (p.activeRoomCode === roomCode) {
+          p.activeRoomCode = undefined;
+          p.lastGameFinishedAt = now;
+        }
+      }
+    }
+
+    await this.saveTournamentsList(tournaments);
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: tournaments.map((item) => this.toTournamentSummary(item)),
+    });
+    await this.scheduleHubAlarm();
+  }
+
+  async listTournaments(): Promise<{
+    ok: true;
+    status: number;
+    tournaments: TournamentSummary[];
+  }> {
+    const tournaments = await this.tickTournaments();
+    return {
+      ok: true,
+      status: 200,
+      tournaments: tournaments.map((t) => this.toTournamentSummary(t)),
+    };
+  }
+
+  async getTournament(
+    id: string,
+    authToken?: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    let viewerUserId: string | undefined;
+    if (authToken) {
+      const verified = await this.requireUser(authToken);
+      if (verified.ok) viewerUserId = verified.user.userId;
+    }
+
+    const tournaments = await this.tickTournaments();
+    const found = tournaments.find((t) => t.id === id);
+    if (!found) {
+      return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+    }
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(found, viewerUserId),
+    };
+  }
+
+  async createTournament(
+    authToken: string,
+    opts: {
+      name: string;
+      description?: string;
+      timeControl?: Partial<TimeControl>;
+      durationMinutes?: number;
+      startDelayMinutes?: number;
+      rated?: boolean;
+      maxPlayers?: number;
+      password?: string;
+    }
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const siteCfg = await this.getPublicSiteConfig();
+    if (
+      caller.role !== 'admin' &&
+      (siteCfg.maintenance.enabled || siteCfg.maintenance.disableRoomCreation)
+    ) {
+      return {
+        ok: false,
+        status: 503,
+        error: siteCfg.maintenance.message || 'Turnuva oluşturma geçici olarak kapalı.',
+      };
+    }
+
+    if (caller.role !== 'admin') {
+      const allowed = await this.checkRateLimit(`tourn_create:${caller.userId}`, 3, 60 * 60_000);
+      if (!allowed) {
+        return {
+          ok: false,
+          status: 429,
+          error: 'Saatlik turnuva oluşturma sınırına ulaştınız.',
+        };
+      }
+    }
+
+    const cleanName = sanitizeText(opts.name || '', 60);
+    if (cleanName.length < 3) {
+      return { ok: false, status: 400, error: 'Turnuva adı en az 3 karakter olmalıdır.' };
+    }
+
+    const description = sanitizeText(opts.description || '', 200) || undefined;
+    const { timeControl, timeKey } = normalizeTimeControl(opts.timeControl);
+    const durationMinutes = Math.max(
+      10,
+      Math.min(180, Math.round(Number(opts.durationMinutes ?? 30) || 30))
+    );
+    const startDelayMinutes = Math.max(
+      0,
+      Math.min(1440, Math.round(Number(opts.startDelayMinutes ?? 2) || 0))
+    );
+    const maxPlayers = Math.max(
+      4,
+      Math.min(128, Math.round(Number(opts.maxPlayers ?? 32) || 32))
+    );
+    const now = Date.now();
+    const startsAt = now + startDelayMinutes * 60_000;
+    const endsAt = startsAt + durationMinutes * 60_000;
+    const passwordClean = (opts.password || '').trim();
+    const passwordHash = passwordClean ? await sha256Hex(passwordClean) : undefined;
+
+    const tournament: StoredTournament = {
+      id: generateCode(8),
+      name: cleanName,
+      description,
+      createdByUserId: caller.userId,
+      createdByHandle: caller.handle,
+      timeControl,
+      timeKey,
+      rated: opts.rated !== false,
+      status: startDelayMinutes === 0 ? 'running' : 'upcoming',
+      startsAt,
+      endsAt,
+      durationMinutes,
+      maxPlayers,
+      passwordHash,
+      createdAt: now,
+      players: {
+        [caller.userId]: {
+          userId: caller.userId,
+          username: caller.username,
+          handle: caller.handle,
+          title: caller.title,
+          rating: caller.rating.rating,
+          score: 0,
+          streak: 0,
+          games: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          joinedAt: now,
+        },
+      },
+      pairings: [],
+    };
+
+    const list = await this.getTournamentsList();
+    list.unshift(tournament);
+    await this.saveTournamentsList(list);
+    const ticked = await this.tickTournaments();
+    await this.scheduleHubAlarm();
+
+    const latest = ticked.find((x) => x.id === tournament.id) ?? tournament;
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: ticked.map((x) => this.toTournamentSummary(x)),
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(latest, caller.userId),
+    };
+  }
+
+  async joinTournament(
+    authToken: string,
+    id: string,
+    password?: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const tournaments = await this.tickTournaments();
+    const t = tournaments.find((x) => x.id === id);
+    if (!t) return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+    if (t.status === 'finished' || t.status === 'cancelled') {
+      return { ok: false, status: 400, error: 'Bu turnuvaya katılım kapanmıştır.' };
+    }
+
+    const existing = t.players[caller.userId];
+    if (existing && !existing.withdrawn) {
+      return {
+        ok: true,
+        status: 200,
+        tournament: this.toTournamentDetail(t, caller.userId),
+      };
+    }
+
+    if (t.passwordHash) {
+      const provided = (password || '').trim();
+      const providedHash = provided ? await sha256Hex(provided) : '';
+      if (!timingSafeEqualStr(providedHash, t.passwordHash)) {
+        return { ok: false, status: 403, error: 'Turnuva parolası hatalı.' };
+      }
+    }
+
+    const activeCount = Object.values(t.players).filter((p) => !p.withdrawn).length;
+    if (!existing && activeCount >= t.maxPlayers) {
+      return { ok: false, status: 400, error: 'Turnuva kontenjanı dolmuştur.' };
+    }
+
+    if (existing) {
+      existing.withdrawn = false;
+      existing.rating = caller.rating.rating;
+      existing.username = caller.username;
+      existing.handle = caller.handle;
+      existing.title = caller.title;
+    } else {
+      t.players[caller.userId] = {
+        userId: caller.userId,
+        username: caller.username,
+        handle: caller.handle,
+        title: caller.title,
+        rating: caller.rating.rating,
+        score: 0,
+        streak: 0,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        joinedAt: Date.now(),
+      };
+    }
+
+    await this.saveTournamentsList(tournaments);
+    const ticked = await this.tickTournaments();
+    await this.scheduleHubAlarm();
+    const latest = ticked.find((x) => x.id === t.id) ?? t;
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: ticked.map((x) => this.toTournamentSummary(x)),
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(latest, caller.userId),
+    };
+  }
+
+  async leaveTournament(
+    authToken: string,
+    id: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === id);
+    if (!t) return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+
+    const p = t.players[caller.userId];
+    if (p) {
+      if (p.games > 0 || t.status === 'running') {
+        p.withdrawn = true;
+      } else {
+        delete t.players[caller.userId];
+      }
+      await this.saveTournamentsList(tournaments);
+      this.broadcastAll({
+        type: 'tournaments_updated',
+        tournaments: tournaments.map((x) => this.toTournamentSummary(x)),
+      });
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(t, caller.userId),
+    };
+  }
+
+  async startTournamentNow(
+    authToken: string,
+    id: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === id);
+    if (!t) return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+    if (caller.role !== 'admin' && t.createdByUserId !== caller.userId) {
+      return { ok: false, status: 403, error: 'Bu turnuvayı başlatma yetkiniz yok.' };
+    }
+    if (t.status !== 'upcoming') {
+      return { ok: false, status: 400, error: 'Turnuva yalnızca başlangıç öncesinde hemen başlatılabilir.' };
+    }
+
+    const now = Date.now();
+    t.status = 'running';
+    t.startsAt = now;
+    t.endsAt = now + t.durationMinutes * 60_000;
+    await this.saveTournamentsList(tournaments);
+    const ticked = await this.tickTournaments();
+    await this.scheduleHubAlarm();
+    const latest = ticked.find((x) => x.id === t.id) ?? t;
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: ticked.map((x) => this.toTournamentSummary(x)),
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(latest, caller.userId),
+    };
+  }
+
+  async cancelTournament(
+    authToken: string,
+    id: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    tournament?: TournamentDetail;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === id);
+    if (!t) return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+    if (caller.role !== 'admin' && t.createdByUserId !== caller.userId) {
+      return { ok: false, status: 403, error: 'Bu turnuvayı sonlandırma yetkiniz yok.' };
+    }
+
+    const hasGames = t.pairings.length > 0;
+    t.status = hasGames ? 'finished' : 'cancelled';
+    t.endsAt = Date.now();
+    if (hasGames) {
+      const top = this.sortTournamentPlayers(t.players).find((p) => !p.withdrawn && p.games > 0);
+      if (top) t.winnerHandle = top.handle;
+    }
+    for (const p of Object.values(t.players)) {
+      p.activeRoomCode = undefined;
+    }
+
+    await this.saveTournamentsList(tournaments);
+    if (caller.role === 'admin') {
+      await this.recordAdminAudit(caller.handle, 'tournament_cancel', t.name, t.id);
+    }
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: tournaments.map((x) => this.toTournamentSummary(x)),
+    });
+    await this.scheduleHubAlarm();
+
+    return {
+      ok: true,
+      status: 200,
+      tournament: this.toTournamentDetail(t, caller.userId),
+    };
+  }
+
+  async deleteTournament(
+    authToken: string,
+    id: string
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const tournaments = await this.getTournamentsList();
+    const t = tournaments.find((x) => x.id === id);
+    if (!t) return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
+
+    const canDelete =
+      caller.role === 'admin' || (t.createdByUserId === caller.userId && t.status === 'upcoming');
+    if (!canDelete) {
+      return { ok: false, status: 403, error: 'Bu turnuvayı silme yetkiniz yok.' };
+    }
+
+    const next = tournaments.filter((x) => x.id !== id);
+    await this.saveTournamentsList(next);
+    if (caller.role === 'admin') {
+      await this.recordAdminAudit(caller.handle, 'tournament_delete', t.name, t.id);
+    }
+    this.broadcastAll({
+      type: 'tournaments_updated',
+      tournaments: next.map((x) => this.toTournamentSummary(x)),
+    });
+    await this.scheduleHubAlarm();
+
+    return { ok: true, status: 200 };
   }
 
   // --- WebSocket Hub ---
@@ -2553,6 +4347,14 @@ export class LobbyHub extends DurableObject<Env> {
     if (msg.type === 'queue_join') {
       if (!this.recordWsAction(ws, 'queue', 8, 30_000)) {
         this.sendWs(ws, { type: 'error', message: 'Kuyruk işlemlerini çok sık denediniz.' });
+        return;
+      }
+      const siteCfg = await this.getPublicSiteConfig();
+      if ((siteCfg.maintenance.enabled || siteCfg.maintenance.disableMatchmaking) && me.role !== 'admin') {
+        this.sendWs(ws, {
+          type: 'error',
+          message: siteCfg.maintenance.message || 'Eşleştirme geçici olarak kapatıldı.',
+        });
         return;
       }
       const { timeControl, timeKey } = normalizeTimeControl(msg.timeControl);

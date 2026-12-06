@@ -1,0 +1,664 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
+import type { Key } from '@lichess-org/chessground/types';
+import {
+  CheckCircle2,
+  Flame,
+  Heart,
+  Play,
+  RotateCcw,
+  Timer,
+  Trophy,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import type { Color, PromotionPiece } from '../../../shared/protocol';
+import { soundEngine } from '../audio/sounds';
+import {
+  loadStormStats,
+  recordStormRun,
+  type PuzzleStormStats,
+} from '../storage/training';
+import { isLegalPromotion } from '../utils/chessHelpers';
+import { fetchStormPuzzle, type PuzzleItem } from '../utils/lichessApi';
+import { Board } from './Board';
+import { BoardStage } from './BoardStage';
+import { PromotionModal } from './PromotionModal';
+
+interface PuzzleStormViewProps {
+  onAnalyzePosition: (fen: string) => void;
+}
+
+const STORM_SECONDS = 180;
+const MAX_LIVES = 3;
+
+type StormPhase = 'idle' | 'playing' | 'finished';
+
+interface StormHistoryItem {
+  puzzle: PuzzleItem;
+  solved: boolean;
+  fen: string;
+}
+
+function formatClockSeconds(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
+  const [phase, setPhase] = useState<StormPhase>('idle');
+  const [stats, setStats] = useState<PuzzleStormStats>(() => loadStormStats());
+  const [isNewRecord, setIsNewRecord] = useState(false);
+
+  const [timeLeft, setTimeLeft] = useState(STORM_SECONDS);
+  const [lives, setLives] = useState(MAX_LIVES);
+  const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [maxStreak, setMaxStreak] = useState(0);
+  const [history, setHistory] = useState<StormHistoryItem[]>([]);
+
+  const [puzzle, setPuzzle] = useState<PuzzleItem | null>(null);
+  const [fen, setFen] = useState('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+  const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [flashTone, setFlashTone] = useState<'none' | 'ok' | 'bad'>('none');
+  const [loadingPuzzle, setLoadingPuzzle] = useState(false);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const nextPuzzlePromiseRef = useRef<Promise<PuzzleItem | null> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const stepTimerRef = useRef<number | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const transitioningRef = useRef(false);
+  const recordedRef = useRef(false);
+  const scoreRef = useRef(0);
+  const maxStreakRef = useRef(0);
+
+  useEffect(() => {
+    scoreRef.current = score;
+  }, [score]);
+
+  useEffect(() => {
+    maxStreakRef.current = maxStreak;
+  }, [maxStreak]);
+
+  const clearAsyncHandles = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (stepTimerRef.current !== null) {
+      clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+    if (flashTimerRef.current !== null) {
+      clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearAsyncHandles();
+    };
+  }, [clearAsyncHandles]);
+
+  const finishRun = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (stepTimerRef.current !== null) {
+      clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+    abortRef.current?.abort();
+    nextPuzzlePromiseRef.current = null;
+    transitioningRef.current = true;
+    setPendingPromo(null);
+
+    if (!recordedRef.current) {
+      recordedRef.current = true;
+      const outcome = recordStormRun(scoreRef.current, maxStreakRef.current);
+      setStats(outcome.stats);
+      setIsNewRecord(outcome.isNewRecord && scoreRef.current > 0);
+    }
+    setPhase('finished');
+  }, []);
+
+  const triggerFlash = useCallback((tone: 'ok' | 'bad') => {
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+    setFlashTone(tone);
+    flashTimerRef.current = window.setTimeout(() => setFlashTone('none'), 280);
+  }, []);
+
+  const prefetchNext = useCallback((expectedScore: number, signal?: AbortSignal) => {
+    nextPuzzlePromiseRef.current = fetchStormPuzzle(expectedScore, seenIdsRef.current, signal)
+      .then((item) => {
+        if (item) seenIdsRef.current.add(item.id);
+        return item;
+      })
+      .catch(() => null);
+  }, []);
+
+  const loadNextPuzzle = useCallback(
+    async (targetScore: number) => {
+      transitioningRef.current = true;
+      setPendingPromo(null);
+      setLoadingPuzzle(true);
+      setLoadError(null);
+
+      try {
+        const signal = abortRef.current?.signal;
+        let item: PuzzleItem | null = null;
+        if (nextPuzzlePromiseRef.current) {
+          item = await nextPuzzlePromiseRef.current;
+          nextPuzzlePromiseRef.current = null;
+        }
+        if (!item && !signal?.aborted) {
+          item = await fetchStormPuzzle(targetScore, seenIdsRef.current, signal);
+          if (item) seenIdsRef.current.add(item.id);
+        }
+        if (signal?.aborted) return;
+
+        if (!item) {
+          setLoadError('Bulmaca yüklenemedi. Tekrar deneyin.');
+          setLoadingPuzzle(false);
+          transitioningRef.current = false;
+          return;
+        }
+
+        setPuzzle(item);
+        setFen(item.fen);
+        setLastMove(
+          item.lastMove.length >= 4
+            ? [item.lastMove.slice(0, 2) as Key, item.lastMove.slice(2, 4) as Key]
+            : undefined
+        );
+        setStepIdx(0);
+        setLoadingPuzzle(false);
+        transitioningRef.current = false;
+        soundEngine.play('move');
+
+        prefetchNext(targetScore + 1, signal);
+      } catch {
+        if (!abortRef.current?.signal.aborted) {
+          setLoadError('Bulmaca yüklenirken hata oluştu.');
+          setLoadingPuzzle(false);
+          transitioningRef.current = false;
+        }
+      }
+    },
+    [prefetchNext]
+  );
+
+  const startRun = useCallback(() => {
+    clearAsyncHandles();
+    seenIdsRef.current = new Set();
+    nextPuzzlePromiseRef.current = null;
+    recordedRef.current = false;
+    scoreRef.current = 0;
+    maxStreakRef.current = 0;
+    transitioningRef.current = true;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setIsNewRecord(false);
+    setTimeLeft(STORM_SECONDS);
+    setLives(MAX_LIVES);
+    setScore(0);
+    setStreak(0);
+    setMaxStreak(0);
+    setHistory([]);
+    setPuzzle(null);
+    setFlashTone('none');
+    setPendingPromo(null);
+    setLoadError(null);
+    setPhase('playing');
+
+    timerRef.current = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          finishRun();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    loadNextPuzzle(0);
+  }, [clearAsyncHandles, finishRun, loadNextPuzzle]);
+
+  const playerColor: Color = useMemo(() => {
+    if (!puzzle) return 'w';
+    return puzzle.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  }, [puzzle]);
+
+  const commitMove = useCallback(
+    (from: string, to: string, promotion?: PromotionPiece) => {
+      if (phase !== 'playing' || !puzzle || transitioningRef.current || loadingPuzzle) return;
+      const expected = puzzle.solution[stepIdx];
+      if (!expected) return;
+
+      const chess = new Chess(fen);
+      let played;
+      try {
+        played = chess.move({ from, to, ...(promotion ? { promotion } : {}) });
+      } catch {
+        setResetSig((n) => n + 1);
+        return;
+      }
+
+      const playedUci = `${from}${to}${promotion || ''}`;
+      const isAlternateMate = chess.isCheckmate();
+      const isExact =
+        playedUci === expected ||
+        (expected.length === 4 && playedUci.slice(0, 4) === expected);
+
+      if (isExact || isAlternateMate) {
+        const nextFen = chess.fen();
+        setFen(nextFen);
+        setLastMove([from as Key, to as Key]);
+
+        const nextStep = stepIdx + 1;
+        if (isAlternateMate || nextStep >= puzzle.solution.length) {
+          transitioningRef.current = true;
+          soundEngine.play('solved');
+          triggerFlash('ok');
+
+          const nextScore = score + 1;
+          const nextStreak = streak + 1;
+          const nextMaxStreak = Math.max(maxStreak, nextStreak);
+          scoreRef.current = nextScore;
+          maxStreakRef.current = nextMaxStreak;
+
+          setScore(nextScore);
+          setStreak(nextStreak);
+          setMaxStreak(nextMaxStreak);
+          setHistory((prev) => [...prev, { puzzle, solved: true, fen: puzzle.fen }]);
+
+          stepTimerRef.current = window.setTimeout(() => {
+            if (!abortRef.current?.signal.aborted) {
+              loadNextPuzzle(nextScore);
+            }
+          }, 190);
+          return;
+        }
+
+        soundEngine.play('correct');
+        transitioningRef.current = true;
+        const replyUci = puzzle.solution[nextStep];
+        stepTimerRef.current = window.setTimeout(() => {
+          if (abortRef.current?.signal.aborted) return;
+          try {
+            const c2 = new Chess(nextFen);
+            const rFrom = replyUci.slice(0, 2);
+            const rTo = replyUci.slice(2, 4);
+            const rPromo = replyUci[4] as PromotionPiece | undefined;
+            const rm = c2.move({
+              from: rFrom,
+              to: rTo,
+              ...(rPromo ? { promotion: rPromo } : {}),
+            });
+            setFen(c2.fen());
+            setLastMove([rFrom as Key, rTo as Key]);
+            soundEngine.playForMove(rm, c2.isCheck());
+            setStepIdx(nextStep + 1);
+            transitioningRef.current = false;
+          } catch {
+            loadNextPuzzle(scoreRef.current);
+          }
+        }, 180);
+      } else {
+        transitioningRef.current = true;
+        soundEngine.play('wrong');
+        triggerFlash('bad');
+
+        const nextLives = lives - 1;
+        setLives(nextLives);
+        setStreak(0);
+        setHistory((prev) => [...prev, { puzzle, solved: false, fen: puzzle.fen }]);
+        setResetSig((n) => n + 1);
+
+        if (nextLives <= 0) {
+          stepTimerRef.current = window.setTimeout(() => {
+            finishRun();
+          }, 260);
+        } else {
+          stepTimerRef.current = window.setTimeout(() => {
+            if (!abortRef.current?.signal.aborted) {
+              loadNextPuzzle(scoreRef.current);
+            }
+          }, 260);
+        }
+      }
+    },
+    [phase, puzzle, loadingPuzzle, stepIdx, fen, score, streak, maxStreak, lives, triggerFlash, loadNextPuzzle, finishRun]
+  );
+
+  const handleBoardMove = useCallback(
+    (from: string, to: string) => {
+      if (isLegalPromotion(fen, from, to)) {
+        setPendingPromo({ from, to });
+        return;
+      }
+      commitMove(from, to);
+    },
+    [fen, commitMove]
+  );
+
+  if (phase === 'idle') {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="kart p-5 sm:p-6 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-bold">
+                <Zap className="w-3.5 h-3.5" /> 3 Dakika • 3 Can
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-metin pt-1">
+                Bulmaca Fırtınası
+              </h2>
+              <p className="text-xs sm:text-sm text-metin-soluk">
+                Artan zorlukta arka arkaya gelen taktikleri 3 dakika içinde çöz. Her yanlış hamlede 1 can kaybedersin.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
+                <Trophy className="w-3.5 h-3.5 text-safran" /> Rekor Skor
+              </div>
+              <div className="font-mono text-xl font-extrabold text-ana mt-1 tabular">
+                {stats.bestScore}
+              </div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
+                <Flame className="w-3.5 h-3.5 text-ana" /> En İyi Seri
+              </div>
+              <div className="font-mono text-xl font-extrabold text-metin mt-1 tabular">
+                {stats.bestStreak}
+              </div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk">Toplam Koşu</div>
+              <div className="font-mono text-xl font-extrabold text-metin mt-1 tabular">
+                {stats.runs}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={startRun}
+            className="w-full btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
+          >
+            <Play className="w-4 h-4 fill-current" /> Fırtınayı Başlat
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'finished') {
+    const solvedCount = history.filter((h) => h.solved).length;
+    const failedCount = history.length - solvedCount;
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="kart p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-extrabold text-metin flex items-center gap-2">
+                <Zap className="w-5 h-5 text-safran" /> Fırtına Tamamlandı
+              </h2>
+              <p className="text-xs text-metin-soluk mt-0.5">
+                {lives <= 0 ? '3 canın tükendi.' : '3 dakikalık süre doldu.'}
+              </p>
+            </div>
+            {isNewRecord && (
+              <span className="px-2.5 py-1 rounded-full bg-safran text-safran-ustu text-xs font-extrabold">
+                Yeni Rekor!
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk">Skor</div>
+              <div className="font-mono text-2xl font-extrabold text-ana tabular">{score}</div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk">Rekor</div>
+              <div className="font-mono text-2xl font-extrabold text-safran tabular">
+                {stats.bestScore}
+              </div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk">En İyi Seri</div>
+              <div className="font-mono text-2xl font-extrabold text-metin tabular">
+                {maxStreak}
+              </div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
+              <div className="text-[11px] text-metin-soluk">Doğru / Hata</div>
+              <div className="font-mono text-lg font-extrabold text-metin tabular mt-1">
+                <span className="text-ana">{solvedCount}</span> /{' '}
+                <span className="text-tehlike">{failedCount}</span>
+              </div>
+            </div>
+          </div>
+
+          {history.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-metin-soluk">
+                Bulmaca Geçmişi (Analiz için tıkla)
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+                {history.map((item, idx) => (
+                  <button
+                    key={`${item.puzzle.id}-${idx}`}
+                    type="button"
+                    onClick={() => onAnalyzePosition(item.fen)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                      item.solved
+                        ? 'bg-ana/15 border-ana/40 text-ana hover:bg-ana/25'
+                        : 'bg-tehlike/15 border-tehlike/40 text-tehlike hover:bg-tehlike/25'
+                    }`}
+                    title={`#${idx + 1} • ELO ${item.puzzle.rating} — Analiz tahtasında aç`}
+                  >
+                    {item.solved ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5" />
+                    )}
+                    <span>{item.puzzle.rating}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={startRun}
+            className="w-full btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
+          >
+            <RotateCcw className="w-4 h-4" /> Tekrar Oyna
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+      <BoardStage
+        compact
+        statusBar={
+          <div
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border text-xs transition-colors ${
+              flashTone === 'ok'
+                ? 'border-ana bg-ana/10'
+                : flashTone === 'bad'
+                  ? 'border-tehlike bg-tehlike/10'
+                  : 'border-cizgi'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-3.5 h-3.5 rounded-sm border ${
+                  playerColor === 'w'
+                    ? 'bg-[#f1efe9] border-[#635f59]'
+                    : 'bg-[#262421] border-[#bab7b2]'
+                }`}
+              />
+              <span className="font-semibold text-metin">
+                {loadingPuzzle
+                  ? 'Sonraki bulmaca hazırlanıyor...'
+                  : playerColor === 'w'
+                    ? 'Beyaz oynar'
+                    : 'Siyah oynar'}
+              </span>
+            </div>
+            {puzzle && (
+              <span className="font-mono text-[11px] font-bold text-ana tabular">
+                ELO {puzzle.rating}
+              </span>
+            )}
+          </div>
+        }
+        board={
+          <Board
+            fill
+            fen={fen}
+            orientation={playerColor === 'w' ? 'white' : 'black'}
+            movableColor={
+              !loadingPuzzle && !transitioningRef.current
+                ? playerColor === 'w'
+                  ? 'white'
+                  : 'black'
+                : undefined
+            }
+            lastMove={lastMove}
+            resetSignal={resetSig}
+            onMove={handleBoardMove}
+          />
+        }
+        overlay={
+          pendingPromo ? (
+            <PromotionModal
+              color={playerColor}
+              onSelect={(piece) => {
+                const p = pendingPromo;
+                setPendingPromo(null);
+                commitMove(p.from, p.to, piece);
+              }}
+              onCancel={() => {
+                setPendingPromo(null);
+                setResetSig((n) => n + 1);
+              }}
+            />
+          ) : undefined
+        }
+      />
+
+      <div className="space-y-3">
+        <div className="kart p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className={`inline-flex items-center gap-1.5 font-mono text-2xl font-extrabold tabular ${
+                timeLeft <= 20 ? 'text-tehlike' : 'text-metin'
+              }`}
+            >
+              <Timer className="w-5 h-5 text-safran" />
+              {formatClockSeconds(timeLeft)}
+            </div>
+
+            <div className="flex items-center gap-1" aria-label={`Kalan can: ${lives}`}>
+              {Array.from({ length: MAX_LIVES }).map((_, idx) => (
+                <Heart
+                  key={idx}
+                  className={`w-5 h-5 ${
+                    idx < lives ? 'text-tehlike fill-current' : 'text-metin-soluk/30'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">Skor</div>
+              <div className="font-mono text-lg font-extrabold text-ana tabular">{score}</div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">Seri</div>
+              <div className="font-mono text-lg font-extrabold text-safran tabular flex items-center justify-center gap-1">
+                <Flame className="w-4 h-4" />
+                {streak}
+              </div>
+            </div>
+            <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">Rekor</div>
+              <div className="font-mono text-lg font-extrabold text-metin tabular">
+                {Math.max(stats.bestScore, score)}
+              </div>
+            </div>
+          </div>
+
+          {loadError && (
+            <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => loadNextPuzzle(score)}
+                className="px-2 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold"
+              >
+                Tekrar
+              </button>
+            </div>
+          )}
+
+          {history.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-metin-soluk">Son Bulmacalar</div>
+              <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                {history.slice(-18).map((item, idx) => (
+                  <span
+                    key={`${item.puzzle.id}-${idx}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                      item.solved
+                        ? 'bg-ana/15 text-ana'
+                        : 'bg-tehlike/15 text-tehlike'
+                    }`}
+                  >
+                    {item.solved ? '✓' : '✗'} {item.puzzle.rating}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={finishRun}
+            className="w-full py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin-soluk hover:text-tehlike transition-colors"
+          >
+            Koşuyu Bitir
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ import type { UserSettings } from '../storage/settings';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
 import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { MistakeTrainer } from './MistakeTrainer';
@@ -432,7 +433,7 @@ export function BotGameView({
   }, [activePly, totalPlies, analysis, mistakeTrainerOpen]);
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -487,54 +488,56 @@ export function BotGameView({
         </main>
       ) : (
         <main
-          className={`flex-1 w-full mx-auto p-2.5 sm:p-4 grid grid-cols-1 gap-3.5 items-start ${
-            zen && !analysis ? 'max-w-[600px] zen-layout' : 'max-w-5xl lg:grid-cols-[minmax(0,552px)_1fr]'
+          className={`flex-1 w-full mx-auto p-2.5 sm:p-3 grid grid-cols-1 gap-3.5 items-start ${
+            zen && !analysis ? 'max-w-[640px] zen-layout' : 'max-w-5xl lg:grid-cols-[auto_1fr]'
           }`}
         >
-          <div className="flex flex-col items-center gap-2">
-            <div className="w-full max-w-[520px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
-                <span
-                  className="truncate text-metin"
-                  title={usingFallback && maiaError ? maiaError : undefined}
-                  data-maia-error={usingFallback ? (maiaError ?? '') : ''}
-                >
-                  {maiaProgress !== null
-                    ? `Maia-3 Sinir Ağı Yükleniyor (%${maiaProgress})...`
-                    : botThinking
-                      ? `${botMeta.name} düşünüyor...`
-                      : status === 'finished' && opening
-                        ? `${opening.eco} — ${opening.name}`
-                        : `${botMeta.styleLabel}${usingFallback ? ' (Yedek Motor)' : ' • Maia-3 İnsan Stili'}`}
-                </span>
+          <BoardStage
+            statusBar={
+              <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                  <span
+                    className="truncate text-metin"
+                    title={usingFallback && maiaError ? maiaError : undefined}
+                    data-maia-error={usingFallback ? (maiaError ?? '') : ''}
+                  >
+                    {maiaProgress !== null
+                      ? `Maia-3 Sinir Ağı Yükleniyor (%${maiaProgress})...`
+                      : botThinking
+                        ? `${botMeta.name} düşünüyor...`
+                        : status === 'finished' && opening
+                          ? `${opening.eco} — ${opening.name}`
+                          : `${botMeta.styleLabel}${usingFallback ? ' (Yedek Motor)' : ' • Maia-3 İnsan Stili'}`}
+                  </span>
+                </div>
+                {!isViewingLive && !analysis && (
+                  <button
+                    onClick={() => setViewPly(null)}
+                    className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
+                  >
+                    Canlıya Dön
+                  </button>
+                )}
               </div>
-              {!isViewingLive && !analysis && (
-                <button
-                  onClick={() => setViewPly(null)}
-                  className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
-                >
-                  Canlıya Dön
-                </button>
-              )}
-            </div>
-
-            <PlayerBar
-              side={topColor}
-              name={topColor === 'w' ? whiteName : blackName}
-              title={topColor === botColor ? botMeta.title : undefined}
-              rating={topColor === botColor ? botMeta.elo : playerRating}
-              connected={true}
-              baseMs={0}
-              hideClock={true}
-              active={status === 'playing' && chessRef.current.turn() === topColor}
-              clockRunning={false}
-              syncKey={totalPlies}
-              fen={displayFen}
-            />
-
-            <div className="relative w-full max-w-[552px] flex items-stretch justify-center gap-2">
-              {analysis && (
+            }
+            topBar={
+              <PlayerBar
+                side={topColor}
+                name={topColor === 'w' ? whiteName : blackName}
+                title={topColor === botColor ? botMeta.title : undefined}
+                rating={topColor === botColor ? botMeta.elo : playerRating}
+                connected={true}
+                baseMs={0}
+                hideClock={true}
+                active={status === 'playing' && chessRef.current.turn() === topColor}
+                clockRunning={false}
+                syncKey={totalPlies}
+                fen={displayFen}
+              />
+            }
+            evalBar={
+              analysis ? (
                 <EvalBar
                   evaluation={
                     selectedAnalyzedMove
@@ -543,8 +546,11 @@ export function BotGameView({
                   }
                   flipped={orientation === 'black'}
                 />
-              )}
+              ) : undefined
+            }
+            board={
               <Board
+                fill
                 fen={displayFen}
                 orientation={orientation}
                 theme={settings.boardTheme}
@@ -561,7 +567,9 @@ export function BotGameView({
                 resetSignal={resetSig}
                 onMove={handlePlayerMove}
               />
-              {pendingPromo && (
+            }
+            overlay={
+              pendingPromo ? (
                 <PromotionModal
                   color={config.playerColor}
                   onSelect={confirmPromo}
@@ -570,23 +578,24 @@ export function BotGameView({
                     setResetSig((n) => n + 1);
                   }}
                 />
-              )}
-            </div>
-
-            <PlayerBar
-              side={bottomColor}
-              name={bottomColor === 'w' ? whiteName : blackName}
-              title={bottomColor === botColor ? botMeta.title : undefined}
-              rating={bottomColor === botColor ? botMeta.elo : playerRating}
-              connected={true}
-              baseMs={0}
-              hideClock={true}
-              active={status === 'playing' && chessRef.current.turn() === bottomColor}
-              clockRunning={false}
-              syncKey={totalPlies}
-              fen={displayFen}
-            />
-          </div>
+              ) : undefined
+            }
+            bottomBar={
+              <PlayerBar
+                side={bottomColor}
+                name={bottomColor === 'w' ? whiteName : blackName}
+                title={bottomColor === botColor ? botMeta.title : undefined}
+                rating={bottomColor === botColor ? botMeta.elo : playerRating}
+                connected={true}
+                baseMs={0}
+                hideClock={true}
+                active={status === 'playing' && chessRef.current.turn() === bottomColor}
+                clockRunning={false}
+                syncKey={totalPlies}
+                fen={displayFen}
+              />
+            }
+          />
 
           <div className="space-y-3">
             {/* Bot kişilik ve konuşma kartı */}

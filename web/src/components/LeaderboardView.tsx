@@ -1,0 +1,308 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Award,
+  Crown,
+  Medal,
+  RefreshCw,
+  Search,
+  Settings,
+  Trophy,
+} from 'lucide-react';
+import type { LeaderboardEntry } from '../../../shared/protocol';
+import { TitleBadge } from './TitleBadge';
+
+interface LeaderboardViewProps {
+  myUserId?: string;
+  fetchLeaderboard: (opts?: { limit?: number; activeOnly?: boolean }) => Promise<{
+    ok: boolean;
+    entries?: LeaderboardEntry[];
+    totalRanked?: number;
+    myEntry?: LeaderboardEntry;
+    myRank?: number;
+    error?: string;
+  }>;
+  onSelectPlayer: (userId: string) => void;
+  onBack: () => void;
+  onOpenSettings: () => void;
+}
+
+export function LeaderboardView({
+  myUserId,
+  fetchLeaderboard,
+  onSelectPlayer,
+  onBack,
+  onOpenSettings,
+}: LeaderboardViewProps) {
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [totalRanked, setTotalRanked] = useState(0);
+  const [myEntry, setMyEntry] = useState<LeaderboardEntry | undefined>(undefined);
+  const [myRank, setMyRank] = useState<number | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const res = await fetchLeaderboard({ limit: 50, activeOnly });
+    if (!res.ok) {
+      setError(res.error || 'Lider tablosu yüklenemedi.');
+      setLoading(false);
+      return;
+    }
+    setEntries(res.entries ?? []);
+    setTotalRanked(res.totalRanked ?? 0);
+    setMyEntry(res.myEntry);
+    setMyRank(res.myRank);
+    setLoading(false);
+  }, [fetchLeaderboard, activeOnly]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return entries;
+    return entries.filter(
+      (e) => e.handle.toLowerCase().includes(q) || e.username.toLowerCase().includes(q)
+    );
+  }, [entries, search]);
+
+  const top3 = useMemo(() => (search.trim() ? [] : entries.slice(0, 3)), [entries, search]);
+
+  return (
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label="Lobiye dön"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <Trophy className="w-4 h-4 text-safran shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-sm font-extrabold truncate">Top 50 Lider Tablosu</h1>
+            <p className="text-[11px] text-metin-soluk truncate">
+              Toplam {totalRanked.toLocaleString('tr-TR')} sıralamalı oyuncu
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin disabled:opacity-50"
+            title="Yenile"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-ana' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            title="Ayarlar"
+          >
+            <Settings className="w-4 h-4 text-metin-soluk" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
+        {/* Filtre & Arama */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setActiveOnly(false)}
+              className={`px-3 py-1.5 rounded-lg transition-colors ${
+                !activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              Tümü
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveOnly(true)}
+              className={`px-3 py-1.5 rounded-lg transition-colors ${
+                activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              Aktif (1+ Maç)
+            </button>
+          </div>
+
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Oyuncu ara (#kod veya ad)..."
+              className="w-full pl-8 pr-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+            />
+          </div>
+        </div>
+
+        {/* Benim Sıram Banner */}
+        {myEntry && myRank && (
+          <button
+            type="button"
+            onClick={() => onSelectPlayer(myEntry.userId)}
+            className="w-full text-left p-3 rounded-xl bg-ana/10 border border-ana/35 hover:border-ana transition-colors flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="px-2 py-0.5 rounded-lg bg-ana text-ana-ustu font-mono text-xs font-extrabold tabular">
+                #{myRank}
+              </span>
+              <TitleBadge title={myEntry.title} size="xs" />
+              <span className="font-semibold text-sm text-metin truncate">
+                Benim Sıram ({myEntry.handle})
+              </span>
+            </div>
+            <div className="flex items-center gap-3 font-mono text-xs tabular">
+              <span className="text-metin-soluk">
+                {myEntry.wins}G / {myEntry.draws}B / {myEntry.losses}M
+              </span>
+              <span className="font-extrabold text-ana text-sm">
+                {myEntry.rating}
+                {myEntry.rd > 110 ? '?' : ''}
+              </span>
+            </div>
+          </button>
+        )}
+
+        {/* Top 3 Podyum */}
+        {top3.length > 0 && !loading && !error && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {top3.map((p, idx) => {
+              const Icon = idx === 0 ? Crown : idx === 1 ? Medal : Award;
+              const accentClass =
+                idx === 0
+                  ? 'border-safran/60 bg-safran/10'
+                  : idx === 1
+                    ? 'border-[var(--bilgi-cizgi)] bg-[var(--bilgi-yuzey)]'
+                    : 'border-ana/45 bg-ana/10';
+              const iconColor =
+                idx === 0 ? 'text-safran' : idx === 1 ? 'text-bilgi' : 'text-ana';
+              return (
+                <button
+                  key={p.userId}
+                  type="button"
+                  onClick={() => onSelectPlayer(p.userId)}
+                  className={`kart p-3.5 text-left space-y-2 border hover:scale-[1.01] transition-transform ${accentClass}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`inline-flex items-center gap-1 font-mono text-xs font-extrabold ${iconColor}`}>
+                      <Icon className="w-4 h-4" /> #{p.rank}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                        p.online ? 'text-ana' : 'text-metin-soluk'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          p.online ? 'bg-ana' : 'bg-metin-soluk/40'
+                        }`}
+                      />
+                      {p.online ? 'Çevrimiçi' : 'Çevrimdışı'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <TitleBadge title={p.title} size="xs" />
+                    <span className="font-bold text-sm text-metin truncate">{p.handle}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs font-mono tabular pt-1 border-t border-cizgi/60">
+                    <span className="text-metin-soluk">
+                      {p.wins}G • {p.draws}B • {p.losses}M
+                    </span>
+                    <span className="text-base font-extrabold text-ana">
+                      {p.rating}
+                      {p.rd > 110 ? '?' : ''}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Sıralama Listesi */}
+        {error ? (
+          <div className="p-4 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike text-center">
+            {error}
+          </div>
+        ) : loading ? (
+          <div className="kart p-8 text-center text-xs text-metin-soluk">
+            Lider tablosu yükleniyor...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="kart p-8 text-center text-xs text-metin-soluk">
+            Eşleşen oyuncu bulunamadı.
+          </div>
+        ) : (
+          <div className="kart overflow-hidden">
+            <div className="grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
+              <span>#</span>
+              <span>Oyuncu</span>
+              <span className="text-right">ELO</span>
+              <span className="text-right">G / B / M</span>
+              <span className="hidden sm:block text-right">Kazanma</span>
+            </div>
+            <div className="divide-y divide-cizgi/60">
+              {filtered.map((entry) => {
+                const winPct = entry.gamesPlayed
+                  ? Math.round((entry.wins / entry.gamesPlayed) * 100)
+                  : 0;
+                const isMe = myUserId === entry.userId;
+                return (
+                  <button
+                    key={entry.userId}
+                    type="button"
+                    onClick={() => onSelectPlayer(entry.userId)}
+                    className={`w-full grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs hover:bg-yuzey-2/80 transition-colors ${
+                      isMe ? 'bg-ana/10' : ''
+                    }`}
+                  >
+                    <span className="font-mono font-bold text-metin-soluk tabular">
+                      #{entry.rank}
+                    </span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          entry.online ? 'bg-ana' : 'bg-metin-soluk/35'
+                        }`}
+                      />
+                      <TitleBadge title={entry.title} size="xs" />
+                      <span className="font-semibold text-metin truncate">{entry.handle}</span>
+                    </span>
+                    <span className="text-right font-mono font-extrabold text-ana tabular">
+                      {entry.rating}
+                      {entry.rd > 110 ? '?' : ''}
+                    </span>
+                    <span className="text-right font-mono text-[11px] text-metin-soluk tabular">
+                      {entry.wins}/{entry.draws}/{entry.losses}
+                    </span>
+                    <span className="hidden sm:block text-right font-mono text-[11px] font-bold text-metin tabular">
+                      %{winPct}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

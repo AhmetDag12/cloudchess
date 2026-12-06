@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import type {
+  AdminLiveRoomItem,
   ChatMessage,
   ClientMessage,
   Color,
@@ -77,6 +78,9 @@ interface StoredRoom {
   drawDeclinedAtPly?: number;
   takebackOfferedBy?: Color;
   rematchOfferedBy?: Color;
+  tournamentId?: string;
+  ratedOverride?: boolean;
+  expectedPlayers?: { w: string; b: string };
   chat: ChatMessage[];
 }
 
@@ -226,6 +230,9 @@ export class ChessRoom extends DurableObject<Env> {
     hostHandle?: string;
     hostTitle?: PlayerTitle;
     hostRating?: number;
+    tournamentId?: string;
+    rated?: boolean;
+    expectedPlayers?: { w: string; b: string };
   }): Promise<{ ok: boolean; error?: string }> {
     const existing = await this.load();
     if (existing) return { ok: false, error: 'Oda kodu çakıştı.' };
@@ -284,6 +291,9 @@ export class ChessRoom extends DurableObject<Env> {
       turnAckedPly: -1,
       tokens: {},
       disconnectedAt: {},
+      tournamentId: opts.tournamentId,
+      ratedOverride: opts.rated,
+      expectedPlayers: opts.expectedPlayers,
       chat: [],
     };
     this.room.turnStartClockMs = this.room.clocks[firstTurn];
@@ -331,26 +341,196 @@ export class ChessRoom extends DurableObject<Env> {
     return { pgn: room.pgn, chat: room.chat };
   }
 
-  async getRoomSummary(): Promise<{
-    roomCode: string;
-    status: 'waiting' | 'playing' | 'finished';
-    isPublic: boolean;
-    whiteName?: string;
-    blackName?: string;
-    spectatorCount: number;
-    ply: number;
-  } | null> {
+  async getRoomSummary(): Promise<AdminLiveRoomItem | null> {
     const room = await this.load();
     if (!room) return null;
+    const rated =
+      room.ratedOverride !== undefined
+        ? room.ratedOverride
+        : !room.initialFen &&
+          Boolean(
+            room.tokens.w?.userId &&
+              room.tokens.b?.userId &&
+              room.tokens.w.userId !== room.tokens.b.userId
+          );
     return {
       roomCode: room.roomCode,
       status: room.status,
       isPublic: room.isPublic,
+      rated,
       whiteName: room.tokens.w?.handle || room.tokens.w?.name,
       blackName: room.tokens.b?.handle || room.tokens.b?.name,
+      whiteUserId: room.tokens.w?.userId,
+      blackUserId: room.tokens.b?.userId,
       spectatorCount: this.getSpectatorCount(),
       ply: this.chess.history().length,
+      timeControl: room.timeControl,
+      result: room.result,
     };
+  }
+
+  private async executeAdminRoomAction(opts: {
+    adminHandle: string;
+    action: 'abort' | 'force_result' | 'system_message' | 'clear_chat' | 'adjust_clock' | 'kick_player';
+    result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+    reason?: string;
+    message?: string;
+    side?: Color;
+    deltaSeconds?: number;
+  }): Promise<{ ok: boolean; error?: string }> {
+    const room = await this.load();
+    if (!room) return { ok: false, error: 'Oda bulunamadı.' };
+
+    if (opts.action === 'abort') {
+      if (room.status === 'finished') return { ok: false, error: 'Maç zaten tamamlanmış.' };
+      await this.finishGame('*', 'aborted');
+      const reason = opts.reason ? ` (${sanitizeText(opts.reason, 120)})` : '';
+      const notice: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: opts.adminHandle,
+        role: 'spectator',
+        title: 'GM',
+        text: `Maç yönetici tarafından iptal edildi${reason}.`,
+        ts: Date.now(),
+      };
+      room.chat = [...room.chat.slice(-49), notice];
+      await this.save();
+      await this.scheduleNextAlarm();
+      this.broadcastState();
+      return { ok: true };
+    }
+
+    if (opts.action === 'force_result') {
+      if (room.status === 'finished') return { ok: false, error: 'Maç zaten tamamlanmış.' };
+      const resVal = opts.result || '*';
+      const term: TerminationReason =
+        resVal === '*' ? 'aborted' : resVal === '1/2-1/2' ? 'draw_agreement' : 'resign';
+      await this.finishGame(resVal, term);
+      const reason = opts.reason ? ` (${sanitizeText(opts.reason, 120)})` : '';
+      const notice: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: opts.adminHandle,
+        role: 'spectator',
+        title: 'GM',
+        text: `Yönetici kararıyla sonuçlandırıldı: ${resVal}${reason}`,
+        ts: Date.now(),
+      };
+      room.chat = [...room.chat.slice(-49), notice];
+      await this.save();
+      await this.scheduleNextAlarm();
+      this.broadcastState();
+      return { ok: true };
+    }
+
+    if (opts.action === 'system_message') {
+      const text = sanitizeText(opts.message || '', 280);
+      if (!text) return { ok: false, error: 'Mesaj boş olamaz.' };
+      const notice: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: opts.adminHandle,
+        role: 'spectator',
+        title: 'GM',
+        text,
+        ts: Date.now(),
+      };
+      room.chat = [...room.chat.slice(-49), notice];
+      await this.save();
+      this.broadcast({ type: 'chat', message: notice });
+      return { ok: true };
+    }
+
+    if (opts.action === 'clear_chat') {
+      room.chat = [];
+      await this.save();
+      this.broadcastState();
+      return { ok: true };
+    }
+
+    if (opts.action === 'adjust_clock') {
+      if (room.status === 'finished') return { ok: false, error: 'Bitmiş maçta süre değiştirilemez.' };
+      const side: Color = opts.side === 'b' ? 'b' : 'w';
+      const deltaSec = Math.max(-3600, Math.min(3600, Math.round(Number(opts.deltaSeconds || 0))));
+      if (!Number.isFinite(deltaSec) || deltaSec === 0) {
+        return { ok: false, error: 'Geçersiz süre farkı.' };
+      }
+      const deltaMs = deltaSec * 1000;
+      const now = Date.now();
+      const ply = this.chess.history().length;
+      const clockRunning = room.status === 'playing' && ply >= 2;
+      const turn = this.chess.turn() as Color;
+
+      if (clockRunning && side === turn) {
+        const live = this.getLiveRemaining(now).remainingMs;
+        const nextMs = Math.max(5_000, Math.min(7_200_000, live + deltaMs));
+        room.turnStartClockMs = nextMs;
+        room.turnStartedAt = now;
+        room.clocks[side] = nextMs;
+      } else {
+        room.clocks[side] = Math.max(5_000, Math.min(7_200_000, room.clocks[side] + deltaMs));
+      }
+
+      const sign = deltaSec > 0 ? `+${deltaSec}` : `${deltaSec}`;
+      const notice: ChatMessage = {
+        id: crypto.randomUUID(),
+        sender: opts.adminHandle,
+        role: 'spectator',
+        title: 'GM',
+        text: `${side === 'w' ? 'Beyaz' : 'Siyah'} saatine yönetici tarafından ${sign}sn uygulandı.`,
+        ts: now,
+      };
+      room.chat = [...room.chat.slice(-49), notice];
+      await this.save();
+      await this.scheduleNextAlarm();
+      this.broadcastState();
+      return { ok: true };
+    }
+
+    if (opts.action === 'kick_player') {
+      const side: Color = opts.side === 'b' ? 'b' : 'w';
+      const reasonText = sanitizeText(opts.reason || 'Yönetici tarafından odadan çıkarıldınız.', 160);
+      let kicked = false;
+      for (const sock of this.ctx.getWebSockets()) {
+        try {
+          const m = sock.deserializeAttachment() as SessionMeta;
+          if (m?.authenticated && m.role === side) {
+            kicked = true;
+            try {
+              sock.send(JSON.stringify({ type: 'error', message: reasonText } satisfies ServerMessage));
+            } catch {
+              // ignore
+            }
+            try {
+              sock.close(4003, 'Kicked by admin');
+            } catch {
+              // ignore
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (kicked) {
+        room.disconnectedAt[side] = Date.now();
+        await this.save();
+        await this.scheduleNextAlarm();
+        this.broadcastState();
+      }
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Desteklenmeyen oda komutu.' };
+  }
+
+  async adminControlRoom(opts: {
+    adminHandle: string;
+    action: 'abort' | 'force_result' | 'system_message' | 'clear_chat' | 'adjust_clock' | 'kick_player';
+    result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+    reason?: string;
+    message?: string;
+    side?: Color;
+    deltaSeconds?: number;
+  }): Promise<{ ok: boolean; error?: string }> {
+    return this.executeAdminRoomAction(opts);
   }
 
   async kickUser(userId: string, reason: string): Promise<void> {
@@ -599,74 +779,125 @@ export class ChessRoom extends DurableObject<Env> {
       let stateChanged = false;
 
       if (!spectateRequested) {
-        if (
-          tokenArg &&
-          room.tokens.w?.token === tokenArg &&
-          (!room.tokens.w.userId || !verifiedUser || room.tokens.w.userId === verifiedUser.userId)
-        ) {
-          assignedRole = 'w';
-        } else if (
-          tokenArg &&
-          room.tokens.b?.token === tokenArg &&
-          (!room.tokens.b.userId || !verifiedUser || room.tokens.b.userId === verifiedUser.userId)
-        ) {
-          assignedRole = 'b';
-        } else if (verifiedUser && room.tokens.w?.userId === verifiedUser.userId) {
-          assignedRole = 'w';
-        } else if (verifiedUser && room.tokens.b?.userId === verifiedUser.userId) {
-          assignedRole = 'b';
-        }
+        if (room.expectedPlayers) {
+          const expectedSide: Color | null =
+            verifiedUser && verifiedUser.userId === room.expectedPlayers.w
+              ? 'w'
+              : verifiedUser && verifiedUser.userId === room.expectedPlayers.b
+                ? 'b'
+                : null;
 
-        if (assignedRole === 'w' || assignedRole === 'b') {
-          const seat = room.tokens[assignedRole]!;
-          assignedToken = seat.token;
-          if (verifiedUser && (!seat.userId || seat.userId === verifiedUser.userId)) {
-            seat.userId = verifiedUser.userId;
-            seat.name = displayName;
-            seat.handle = verifiedUser.handle;
-            seat.title = verifiedUser.title;
-            seat.rating = verifiedUser.rating;
-            seat.rd = verifiedUser.rd;
-            seat.role = verifiedUser.role;
-            stateChanged = true;
-          }
-          if (room.disconnectedAt[assignedRole]) {
-            delete room.disconnectedAt[assignedRole];
-            stateChanged = true;
-          }
-        } else if (room.status === 'waiting') {
-          const oppColor: Color = room.hostColor === 'w' ? 'b' : 'w';
-          const openColor: Color | null = !room.tokens[room.hostColor]
-            ? room.hostColor
-            : !room.tokens[oppColor]
-              ? oppColor
-              : null;
-
-          if (openColor) {
-            assignedToken = crypto.randomUUID();
-            assignedRole = openColor;
-            room.tokens[openColor] = {
-              token: assignedToken,
-              name: displayName,
-              userId: verifiedUser?.userId,
-              handle: verifiedUser?.handle,
-              title: verifiedUser?.title,
-              rating: verifiedUser?.rating,
-              rd: verifiedUser?.rd,
-              role: verifiedUser?.role,
-            };
-
-            if (room.tokens.w && room.tokens.b) {
-              room.status = 'playing';
-              room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
-              const firstTurn = this.chess.turn() as Color;
-              room.turnStartedAt = msgNow;
-              room.turnStartClockMs = room.clocks[firstTurn];
-              room.turnAckedPly = -1;
-              applyPgnHeaders(this.chess, room, '*');
-              room.pgn = this.chess.pgn();
+          if (expectedSide) {
+            const seat = room.tokens[expectedSide];
+            if (seat && seat.userId === verifiedUser!.userId) {
+              assignedRole = expectedSide;
+              assignedToken = seat.token;
+              seat.name = displayName;
+              seat.handle = verifiedUser!.handle;
+              seat.title = verifiedUser!.title;
+              seat.rating = verifiedUser!.rating;
+              seat.rd = verifiedUser!.rd;
+              seat.role = verifiedUser!.role;
+              if (room.disconnectedAt[expectedSide]) {
+                delete room.disconnectedAt[expectedSide];
+              }
+              stateChanged = true;
+            } else if (!seat && room.status === 'waiting') {
+              assignedToken = crypto.randomUUID();
+              assignedRole = expectedSide;
+              room.tokens[expectedSide] = {
+                token: assignedToken,
+                name: displayName,
+                userId: verifiedUser!.userId,
+                handle: verifiedUser!.handle,
+                title: verifiedUser!.title,
+                rating: verifiedUser!.rating,
+                rd: verifiedUser!.rd,
+                role: verifiedUser!.role,
+              };
+              if (room.tokens.w && room.tokens.b) {
+                room.status = 'playing';
+                room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
+                const firstTurn = this.chess.turn() as Color;
+                room.turnStartedAt = msgNow;
+                room.turnStartClockMs = room.clocks[firstTurn];
+                room.turnAckedPly = -1;
+                applyPgnHeaders(this.chess, room, '*');
+                room.pgn = this.chess.pgn();
+              }
+              stateChanged = true;
             }
-            stateChanged = true;
+          }
+        } else {
+          if (
+            tokenArg &&
+            room.tokens.w?.token === tokenArg &&
+            (!room.tokens.w.userId || !verifiedUser || room.tokens.w.userId === verifiedUser.userId)
+          ) {
+            assignedRole = 'w';
+          } else if (
+            tokenArg &&
+            room.tokens.b?.token === tokenArg &&
+            (!room.tokens.b.userId || !verifiedUser || room.tokens.b.userId === verifiedUser.userId)
+          ) {
+            assignedRole = 'b';
+          } else if (verifiedUser && room.tokens.w?.userId === verifiedUser.userId) {
+            assignedRole = 'w';
+          } else if (verifiedUser && room.tokens.b?.userId === verifiedUser.userId) {
+            assignedRole = 'b';
+          }
+
+          if (assignedRole === 'w' || assignedRole === 'b') {
+            const seat = room.tokens[assignedRole]!;
+            assignedToken = seat.token;
+            if (verifiedUser && (!seat.userId || seat.userId === verifiedUser.userId)) {
+              seat.userId = verifiedUser.userId;
+              seat.name = displayName;
+              seat.handle = verifiedUser.handle;
+              seat.title = verifiedUser.title;
+              seat.rating = verifiedUser.rating;
+              seat.rd = verifiedUser.rd;
+              seat.role = verifiedUser.role;
+              stateChanged = true;
+            }
+            if (room.disconnectedAt[assignedRole]) {
+              delete room.disconnectedAt[assignedRole];
+              stateChanged = true;
+            }
+          } else if (room.status === 'waiting') {
+            const oppColor: Color = room.hostColor === 'w' ? 'b' : 'w';
+            const openColor: Color | null = !room.tokens[room.hostColor]
+              ? room.hostColor
+              : !room.tokens[oppColor]
+                ? oppColor
+                : null;
+
+            if (openColor) {
+              assignedToken = crypto.randomUUID();
+              assignedRole = openColor;
+              room.tokens[openColor] = {
+                token: assignedToken,
+                name: displayName,
+                userId: verifiedUser?.userId,
+                handle: verifiedUser?.handle,
+                title: verifiedUser?.title,
+                rating: verifiedUser?.rating,
+                rd: verifiedUser?.rd,
+                role: verifiedUser?.role,
+              };
+
+              if (room.tokens.w && room.tokens.b) {
+                room.status = 'playing';
+                room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
+                const firstTurn = this.chess.turn() as Color;
+                room.turnStartedAt = msgNow;
+                room.turnStartClockMs = room.clocks[firstTurn];
+                room.turnAckedPly = -1;
+                applyPgnHeaders(this.chess, room, '*');
+                room.pgn = this.chess.pgn();
+              }
+              stateChanged = true;
+            }
           }
         }
       }
@@ -801,6 +1032,27 @@ export class ChessRoom extends DurableObject<Env> {
         }
       }
 
+      if (meta.userRole !== 'admin') {
+        try {
+          const siteCfg = await getHubStub(this.env).getPublicSiteConfig();
+          if (siteCfg.maintenance?.disableChat) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: 'error',
+                  message: 'Oda sohbeti yönetici tarafından geçici olarak kapatıldı.',
+                } satisfies ServerMessage)
+              );
+            } catch {
+              // ignore
+            }
+            return;
+          }
+        } catch {
+          // Hub erişilemezse devam et
+        }
+      }
+
       const text = sanitizeText(msg.text, 240);
       if (!text) return;
       const isGuest = !meta.userId;
@@ -823,6 +1075,10 @@ export class ChessRoom extends DurableObject<Env> {
     // --- Admin Oyun İçi Moderasyon Aksiyonları (İzleyici dahil) ---
     if (
       msg.type === 'admin_delete_chat' ||
+      msg.type === 'admin_clear_chat' ||
+      msg.type === 'admin_system_message' ||
+      msg.type === 'admin_adjust_clock' ||
+      msg.type === 'admin_kick_player' ||
       msg.type === 'admin_abort_room' ||
       msg.type === 'admin_force_result'
     ) {
@@ -848,6 +1104,8 @@ export class ChessRoom extends DurableObject<Env> {
         return;
       }
 
+      const adminHandle = meta.handle || meta.name;
+
       if (msg.type === 'admin_delete_chat') {
         const nextChat = room.chat.filter((c) => c.id !== msg.messageId);
         if (nextChat.length !== room.chat.length) {
@@ -858,45 +1116,48 @@ export class ChessRoom extends DurableObject<Env> {
         return;
       }
 
-      if (msg.type === 'admin_abort_room' && room.status !== 'finished') {
-        await this.finishGame('*', 'aborted');
-        const reason = msg.reason ? ` (${sanitizeText(msg.reason, 120)})` : '';
-        const notice: ChatMessage = {
-          id: crypto.randomUUID(),
-          sender: `${meta.handle || meta.name}`,
-          role: 'spectator',
-          title: 'GM',
-          text: `Maç yönetici tarafından iptal edildi${reason}.`,
-          ts: Date.now(),
-        };
-        room.chat = [...room.chat.slice(-49), notice];
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
+      if (msg.type === 'admin_clear_chat') {
+        await this.executeAdminRoomAction({ adminHandle, action: 'clear_chat' });
         return;
       }
 
-      if (msg.type === 'admin_force_result' && room.status !== 'finished') {
-        const term: TerminationReason =
-          msg.result === '*'
-            ? 'aborted'
-            : msg.result === '1/2-1/2'
-              ? 'draw_agreement'
-              : 'resign';
-        await this.finishGame(msg.result, term);
-        const reason = msg.reason ? ` (${sanitizeText(msg.reason, 120)})` : '';
-        const notice: ChatMessage = {
-          id: crypto.randomUUID(),
-          sender: `${meta.handle || meta.name}`,
-          role: 'spectator',
-          title: 'GM',
-          text: `Yönetici kararıyla sonuçlandırıldı: ${msg.result}${reason}`,
-          ts: Date.now(),
-        };
-        room.chat = [...room.chat.slice(-49), notice];
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
+      if (msg.type === 'admin_system_message') {
+        await this.executeAdminRoomAction({ adminHandle, action: 'system_message', message: msg.text });
+        return;
+      }
+
+      if (msg.type === 'admin_adjust_clock') {
+        await this.executeAdminRoomAction({
+          adminHandle,
+          action: 'adjust_clock',
+          side: msg.side,
+          deltaSeconds: msg.deltaSeconds,
+        });
+        return;
+      }
+
+      if (msg.type === 'admin_kick_player') {
+        await this.executeAdminRoomAction({
+          adminHandle,
+          action: 'kick_player',
+          side: msg.side,
+          reason: msg.reason,
+        });
+        return;
+      }
+
+      if (msg.type === 'admin_abort_room') {
+        await this.executeAdminRoomAction({ adminHandle, action: 'abort', reason: msg.reason });
+        return;
+      }
+
+      if (msg.type === 'admin_force_result') {
+        await this.executeAdminRoomAction({
+          adminHandle,
+          action: 'force_result',
+          result: msg.result,
+          reason: msg.reason,
+        });
         return;
       }
       return;
@@ -1385,6 +1646,7 @@ export class ChessRoom extends DurableObject<Env> {
           opening: '',
           pgn: room.pgn,
           initialFen: room.initialFen,
+          tournamentId: room.tournamentId,
         });
 
         if (ratingRes.whiteDelta !== undefined || ratingRes.blackDelta !== undefined) {
@@ -1398,6 +1660,12 @@ export class ChessRoom extends DurableObject<Env> {
         }
       } catch {
         // Hub kaydı başarısız olursa oyun bitişini etkileme
+      }
+    } else if (room.tournamentId) {
+      try {
+        await getHubStub(this.env).onTournamentGameAborted(room.tournamentId, room.roomCode);
+      } catch {
+        // ignore
       }
     }
   }
@@ -1502,8 +1770,10 @@ export class ChessRoom extends DurableObject<Env> {
     if (live.clockRunning) clocks[turn] = live.remainingMs;
 
     const rated =
-      !room.initialFen &&
-      Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
+      room.ratedOverride !== undefined
+        ? room.ratedOverride
+        : !room.initialFen &&
+          Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
 
     return {
       roomCode: room.roomCode,

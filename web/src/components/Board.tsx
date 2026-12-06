@@ -24,6 +24,8 @@ interface BoardProps {
   viewOnly?: boolean;
   /** Koordinatları zorla gizle/göster (verilmezse ayar kullanılır) */
   coordinates?: boolean;
+  /** BoardStage içinde kapsayıcıyı tam doldurur */
+  fill?: boolean;
   className?: string;
   onMove?: (from: string, to: string, isPremove: boolean) => void;
   onPremoveSet?: () => void;
@@ -61,6 +63,7 @@ function BoardImpl({
   resetSignal = 0,
   viewOnly = false,
   coordinates,
+  fill = false,
   className = '',
   onMove,
   onPremoveSet,
@@ -172,7 +175,7 @@ function BoardImpl({
   return (
     <div
       className={`board-shell ${themeClass} ${pieceClass} aspect-square w-full touch-none select-none rounded-[10px] overflow-hidden ${
-        className || 'max-w-[min(100%,520px,74vh)]'
+        fill ? 'h-full' : className || 'max-w-[min(100%,520px,74vh)]'
       }`}
     >
       <div ref={containerRef} className="w-full h-full" />

@@ -13,6 +13,19 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+          if (/node_modules\/(chess\.js|@lichess-org)\//.test(id)) return 'vendor-chess';
+          if (id.includes('lucide-react')) return 'vendor-icons';
+          return undefined;
+        },
+      },
+    },
+  },
   plugins: [
     {
       name: 'onnx-mime',
@@ -63,9 +76,15 @@ export default defineConfig({
       includeManifestIcons: false,
       workbox: {
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,json}'],
+        ignoreURLParametersMatching: [/^v$/],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,wasm,json}'],
         globIgnores: ['models/**', 'ort/**', 'puzzles/**'],
-        navigateFallbackDenylist: [/^\/(models|ort|stockfish|puzzles|pieces)\//],
+        navigateFallbackDenylist: [
+          /^\/(models|ort|stockfish|puzzles|pieces)\//,
+          /^\/(api|ws)\//,
+          /^\/favicon\.ico$/,
+          /^\/favicon-(16|32)\.png$/,
+        ],
         runtimeCaching: [
           {
             urlPattern: /\/(models|ort)\/.*\.(onnx|wasm|mjs)$/i,

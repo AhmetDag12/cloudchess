@@ -1,28 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="glow" cx="30%" cy="22%" r="85%">
-      <stop offset="0%" stop-color="#81b64c" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#302e2b" stop-opacity="0"/>
+    <radialGradient id="glow" cx="28%" cy="22%" r="86%">
+      <stop offset="0%" stop-color="#81b64c" stop-opacity="0.78"/>
+      <stop offset="55%" stop-color="#45753c" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2b2926" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="ivory" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fffaf0"/>
-      <stop offset="100%" stop-color="#d9d1bd"/>
+      <stop offset="0%" stop-color="#fffdf7"/>
+      <stop offset="100%" stop-color="#ded6c2"/>
     </linearGradient>
     <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f6cf79"/>
+      <stop offset="0%" stop-color="#ffe18c"/>
+      <stop offset="55%" stop-color="#f5c542"/>
       <stop offset="100%" stop-color="#b97716"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#302e2b"/>
+  <rect width="512" height="512" rx="112" fill="#2b2926"/>
   <rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <g transform="translate(256 256) scale(0.9) translate(-256 -290)">
-    <path d="M178 170 L206 262 L216 156 L240 262 L256 140 L272 262 L296 156 L306 262 L334 170 L318 312 C318 336 300 346 298 372 L298 396 L214 396 L214 372 C212 346 194 336 194 312 Z" fill="url(#ivory)" stroke="#1d1b19" stroke-width="6" stroke-linejoin="round"/>
-    <circle cx="178" cy="160" r="14" fill="url(#gold)"/>
-    <circle cx="216" cy="146" r="14" fill="url(#gold)"/>
-    <circle cx="256" cy="128" r="16" fill="url(#gold)"/>
-    <circle cx="296" cy="146" r="14" fill="url(#gold)"/>
-    <circle cx="334" cy="160" r="14" fill="url(#gold)"/>
-    <rect x="196" y="396" width="120" height="20" rx="8" fill="url(#gold)"/>
-    <rect x="168" y="416" width="176" height="36" rx="14" fill="url(#ivory)" stroke="#1d1b19" stroke-width="6"/>
+  <rect x="12" y="12" width="488" height="488" rx="100" fill="none" stroke="#81b64c" stroke-width="24"/>
+  <g transform="translate(256 264) scale(0.94) translate(-256 -294)">
+    <path d="M164 176 L200 264 L214 152 L240 262 L256 134 L272 262 L298 152 L312 264 L348 176 L326 314 C324 340 306 350 304 374 L304 396 L208 396 L208 374 C206 350 188 340 186 314 Z" fill="url(#ivory)" stroke="#1b1917" stroke-width="7" stroke-linejoin="round"/>
+    <circle cx="164" cy="166" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <circle cx="214" cy="144" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <circle cx="256" cy="126" r="17" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <circle cx="298" cy="144" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <circle cx="348" cy="166" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <rect x="190" y="394" width="132" height="24" rx="9" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
+    <rect x="158" y="418" width="196" height="40" rx="14" fill="url(#ivory)" stroke="#1b1917" stroke-width="7"/>
   </g>
 </svg>

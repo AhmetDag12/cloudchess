@@ -6,6 +6,7 @@
   --zemin: #f1efe9;
   --yuzey: #ffffff;
   --yuzey-2: #e6e3da;
+  --yuzey-ic: #e9e6de;
   --cizgi: #d5d0c4;
   --metin: #262421;
   --metin-soluk: #635f59;
@@ -24,6 +25,9 @@
   --safran: #e5a93c;
   --safran-kenar: #ad7818;
   --safran-ustu: #231800;
+  --bilgi: #1d6fa5;
+  --bilgi-yuzey: rgba(29, 111, 165, 0.12);
+  --bilgi-cizgi: rgba(29, 111, 165, 0.35);
 
   --tahta-acik: #e9efe0;
   --tahta-koyu: #7fa88a;
@@ -36,6 +40,7 @@
   --zemin: #302e2b;
   --yuzey: #262421;
   --yuzey-2: #3c3a37;
+  --yuzey-ic: #211f1c;
   --cizgi: #47443f;
   --metin: #f1f0ee;
   --metin-soluk: #bab7b2;
@@ -51,6 +56,9 @@
   --tehlike-hover: #e04743;
   --tehlike-kenar: #8e201d;
   --tehlike-ustu: #ffffff;
+  --bilgi: #60a5fa;
+  --bilgi-yuzey: rgba(96, 165, 250, 0.15);
+  --bilgi-cizgi: rgba(96, 165, 250, 0.38);
   --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
   color-scheme: dark;
 }
@@ -61,6 +69,7 @@
     --zemin: #302e2b;
     --yuzey: #262421;
     --yuzey-2: #3c3a37;
+    --yuzey-ic: #211f1c;
     --cizgi: #47443f;
     --metin: #f1f0ee;
     --metin-soluk: #bab7b2;
@@ -75,6 +84,9 @@
     --tehlike-hover: #e04743;
     --tehlike-kenar: #8e201d;
     --tehlike-ustu: #ffffff;
+    --bilgi: #60a5fa;
+    --bilgi-yuzey: rgba(96, 165, 250, 0.15);
+    --bilgi-cizgi: rgba(96, 165, 250, 0.38);
     --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
     color-scheme: dark;
   }
@@ -85,6 +97,7 @@
   --color-zemin: var(--zemin);
   --color-yuzey: var(--yuzey);
   --color-yuzey-2: var(--yuzey-2);
+  --color-yuzey-ic: var(--yuzey-ic);
   --color-cizgi: var(--cizgi);
   --color-metin: var(--metin);
   --color-metin-soluk: var(--metin-soluk);
@@ -96,6 +109,7 @@
   --color-tehlike-ustu: var(--tehlike-ustu);
   --color-safran: var(--safran);
   --color-safran-ustu: var(--safran-ustu);
+  --color-bilgi: var(--bilgi);
   --color-tahta-acik: var(--tahta-acik);
   --color-tahta-koyu: var(--tahta-koyu);
 
@@ -249,24 +263,11 @@ body {
   background-size: 100% 100% !important;
 }
 
-/* Koordinat okunabilirliği */
-.cg-wrap coords {
-  font-weight: 700;
-  font-size: 10px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+/* Koordinat okunabilirliği & zıt kare kontrastı (Chess.com stili) */
+.board-shell {
+  --sq-l: #f0d9b5;
+  --sq-d: #b58863;
 }
-
-/* Taşların son hamle ve şah vurgusu biraz daha temiz */
-.cg-wrap square.last-move {
-  background-color: rgba(229, 169, 60, 0.38);
-}
-
-/* Zen modunda tahtayı biraz daha geniş tut */
-.zen-layout .board-shell {
-  max-width: 560px;
-}
-
-/* Koordinatlar: karenin zıt rengi (Chess.com tarzı) — açık karede koyu, koyu karede açık */
 .board-theme-green { --sq-l: #eeeed2; --sq-d: #769656; }
 .board-theme-nane { --sq-l: #e9efe0; --sq-d: #7fa88a; }
 .board-theme-olive { --sq-l: #e8e4cf; --sq-d: #8b8f5a; }
@@ -275,11 +276,101 @@ body {
 .board-theme-walnut { --sq-l: #d7c3a8; --sq-d: #7c5338; }
 .board-theme-marble { --sq-l: #e9e4dc; --sq-d: #a39a8e; }
 .board-theme-obsidian { --sq-l: #8c96a3; --sq-d: #3d4654; }
-/* Koordinatlar: her iki kare renginde okunur (koyu mürekkep + ince açık hale) */
-.cg-wrap coords {
-  color: #2b2a27;
-  opacity: 0.9;
-  font-weight: 800;
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.55) !important;
+
+.board-shell .cg-wrap coords {
+  z-index: 5;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 11px;
+  opacity: 0.96;
+  text-shadow: none !important;
 }
+
+.board-shell .cg-wrap coords.ranks {
+  top: 0;
+  left: 3px;
+  width: auto;
+  height: 100%;
+}
+
+.board-shell .cg-wrap coords.ranks coord {
+  transform: none;
+  display: flex;
+  align-items: flex-start;
+  padding-top: 2px;
+  line-height: 1;
+}
+
+.board-shell .cg-wrap coords.files {
+  bottom: 2px;
+  left: 0;
+  width: 100%;
+  height: auto;
+  text-align: right;
+  text-transform: lowercase;
+}
+
+.board-shell .cg-wrap coords.files coord {
+  padding-right: 4px;
+  line-height: 1;
+}
+
+/* Beyaz yönelimde a1..a8 ve a1..h1 için tek sıradakiler koyu karede -> açık renk */
+.board-shell .cg-wrap.orientation-white coords.ranks coord:nth-child(odd),
+.board-shell .cg-wrap.orientation-white coords.files coord:nth-child(odd) {
+  color: var(--sq-l);
+}
+
+.board-shell .cg-wrap.orientation-white coords.ranks coord:nth-child(even),
+.board-shell .cg-wrap.orientation-white coords.files coord:nth-child(even) {
+  color: var(--sq-d);
+}
+
+/* Siyah yönelimde h1..h8 ve h8..a8 için tek sıradakiler açık karede -> koyu renk */
+.board-shell .cg-wrap.orientation-black coords.ranks coord:nth-child(odd),
+.board-shell .cg-wrap.orientation-black coords.files coord:nth-child(odd) {
+  color: var(--sq-d);
+}
+
+.board-shell .cg-wrap.orientation-black coords.ranks coord:nth-child(even),
+.board-shell .cg-wrap.orientation-black coords.files coord:nth-child(even) {
+  color: var(--sq-l);
+}
+
+/* Taşların son hamle vurgusu */
+.cg-wrap square.last-move {
+  background-color: rgba(229, 169, 60, 0.38);
+}
+
+/* Responsive tahta sahnesi (1280x720 kesilmez, mobilde taşmaz, bar & EvalBar piksel hizalı) */
+.board-stage {
+  --stage-board: min(calc(100vw - 24px), 520px);
+}
+.board-stage-eval {
+  --stage-board: min(calc(100vw - 56px), 512px);
+}
+@media (min-width: 768px) {
+  .board-stage {
+    --stage-board: min(calc(100vw - 116px), 520px);
+  }
+  .board-stage-eval {
+    --stage-board: min(calc(100vw - 148px), 512px);
+  }
+}
+@media (min-width: 1024px) {
+  .board-stage,
+  .board-stage-eval {
+    --stage-board: min(520px, calc(100dvh - 236px), calc(100vw - 640px));
+  }
+  .board-stage-compact,
+  .board-stage-compact.board-stage-eval {
+    --stage-board: min(550px, calc(100dvh - 184px), calc(100vw - 600px));
+  }
+  .zen-layout .board-stage,
+  .zen-layout .board-stage-eval {
+    --stage-board: min(580px, calc(100dvh - 172px), calc(100vw - 48px));
+  }
+}
+
 .saat, .tabular { font-variant-numeric: tabular-nums; }
+

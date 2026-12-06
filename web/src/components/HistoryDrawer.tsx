@@ -21,7 +21,13 @@ export function HistoryDrawer({
   if (!open) return null;
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex justify-end">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Oyun Geçmişi"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/75 flex justify-end"
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md bg-zemin border-l border-cizgi h-full flex flex-col"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Bot,
   Calendar,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   Smartphone,
   Sun,
   Swords,
+  TrendingUp,
   Trophy,
   Tv,
   Users,
@@ -31,6 +33,7 @@ import type {
   Color,
   ColorPreference,
   OpenRoomListing,
+  SiteConfig,
   TimeControl,
   UserProfile,
 } from '../../../shared/protocol';
@@ -39,6 +42,7 @@ import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import {
   loadCoordBest,
   loadPuzzleStats,
+  loadStormStats,
   todayIsoDate,
 } from '../storage/training';
 import type { Tema } from '../storage/tema';
@@ -46,10 +50,16 @@ import { formatTimeControl } from '../utils/chessHelpers';
 import { fetchDailyPuzzle, loadPuzzleIndex } from '../utils/lichessApi';
 import { TitleBadge } from './TitleBadge';
 
+export type LobbySection = 'play' | 'open' | 'bot' | 'analyze';
+
 interface LobbyProps {
   profile: UserProfile | null;
   authToken: string;
   tema: Tema;
+  section?: LobbySection;
+  onChangeSection?: (s: LobbySection) => void;
+  siteConfig?: SiteConfig | null;
+  hideDesktopHeader?: boolean;
   onlineFriendsCount: number;
   pendingRequestsCount: number;
   openRooms: OpenRoomListing[];
@@ -61,7 +71,11 @@ interface LobbyProps {
   onEnterRoom: (opts: { roomCode: string; name: string; spectate: boolean }) => void;
   onStartBot: (opts: { botId: BotPersonalityId; playerColor: Color }) => void;
   onOpenSandbox: (opts?: { initialFen?: string; pgn?: string }) => void;
-  onOpenPuzzles: (mode?: 'daily' | 'training') => void;
+  onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
+  onOpenLeaderboard: () => void;
+  onOpenTournaments: () => void;
+  onOpenProfile?: () => void;
+  activeTournamentsCount?: number;
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
   onJoinQueue: (timeKey: string, tc: TimeControl) => void;
@@ -92,6 +106,10 @@ export function Lobby({
   profile,
   authToken,
   tema,
+  section: controlledSection,
+  onChangeSection,
+  siteConfig,
+  hideDesktopHeader = false,
   onlineFriendsCount,
   pendingRequestsCount,
   openRooms,
@@ -104,6 +122,10 @@ export function Lobby({
   onStartBot,
   onOpenSandbox,
   onOpenPuzzles,
+  onOpenLeaderboard,
+  onOpenTournaments,
+  onOpenProfile,
+  activeTournamentsCount = 0,
   onOpenCoordinates,
   onOpenTv,
   onJoinQueue,
@@ -118,7 +140,12 @@ export function Lobby({
   onOpenAdmin,
   onOpenLicenses,
 }: LobbyProps) {
-  const [section, setSection] = useState<'play' | 'open' | 'bot' | 'analyze'>('play');
+  const [localSection, setLocalSection] = useState<LobbySection>('play');
+  const section = controlledSection ?? localSection;
+  const setSection = (next: LobbySection) => {
+    setLocalSection(next);
+    onChangeSection?.(next);
+  };
   const [presetIdx, setPresetIdx] = useState(4); // 5+3
   const [customMode, setCustomMode] = useState(false);
   const [customMin, setCustomMin] = useState(7);
@@ -141,6 +168,7 @@ export function Lobby({
   const [dailyRating, setDailyRating] = useState<number | null>(null);
   const [puzzleDbCount, setPuzzleDbCount] = useState<number>(12000);
   const puzzleStats = useMemo(() => loadPuzzleStats(), []);
+  const stormStats = useMemo(() => loadStormStats(), []);
   const coordBest = useMemo(() => loadCoordBest(), []);
   const bestCoordOverall = Math.max(coordBest.white, coordBest.black, coordBest.random);
   const dailyDoneToday = puzzleStats.dailySolvedDate === todayIsoDate();
@@ -263,34 +291,42 @@ export function Lobby({
 
   const selectedTime = getSelectedTimeControl();
   const waitingRoomsCount = openRooms.filter((r) => r.status === 'waiting').length;
+  const totalQueued = Object.values(queueCounts).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const isAdmin = profile?.role === 'admin';
+  const siteName = siteConfig?.siteName || 'CloudChess';
+  const heroTitle = siteConfig?.heroTitle || siteName;
+  const heroSubtitle = siteConfig?.heroSubtitle?.trim() || '';
 
   const TemaIcon = tema === 'acik' ? Sun : tema === 'koyu' ? Moon : Monitor;
   const temaTitle =
     tema === 'acik'
-      ? 'Tema: Açık (Porselen) — Değiştir'
+      ? 'Tema: Açık (Sıcak keten) — Değiştir'
       : tema === 'koyu'
-        ? 'Tema: Koyu (Gece) — Değiştir'
+        ? 'Tema: Koyu (Sıcak kömür) — Değiştir'
         : 'Tema: Sistem — Değiştir';
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
-      {/* Üst navigasyon */}
-      <header className="w-full border-b border-cizgi bg-yuzey/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-3xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
+      {/* Üst gezinme — masaüstünde AppShell sol çubuğu olduğu için yalnızca mobilde görünür */}
+      <header
+        className={`w-full border-b border-cizgi bg-yuzey/95 backdrop-blur sticky top-0 z-20 ${
+          hideDesktopHeader ? 'md:hidden' : ''
+        }`}
+      >
+        <div className="max-w-4xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt="CloudChess" className="w-9 h-9 rounded-xl shrink-0" />
+            <img src="/icon.svg?v=2" alt={siteName} className="w-8 h-8 rounded-xl shrink-0" />
             <div className="min-w-0">
-              <h1 className="logo text-base font-extrabold tracking-tight leading-none text-metin">
-                CloudChess
-              </h1>
-              <div className="flex items-center gap-1.5 mt-1 min-w-0">
+              <span className="logo block text-sm font-extrabold tracking-tight leading-none text-metin truncate">
+                {siteName}
+              </span>
+              <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                 <TitleBadge title={profile?.title} size="xs" />
                 <span className="text-[11px] text-metin-soluk truncate font-mono">
                   {profile ? profile.handle : displayName}
                 </span>
                 {profile && (
-                  <span className="text-[11px] font-mono font-semibold text-ana shrink-0">
+                  <span className="text-[11px] font-mono font-semibold text-ana shrink-0 tabular">
                     • {profile.rating.rating}
                     {profile.rating.rd > 110 ? '?' : ''}
                   </span>
@@ -305,7 +341,7 @@ export function Lobby({
                 id="btn-admin-panel"
                 onClick={onOpenAdmin}
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran hover:opacity-90 text-safran-ustu font-bold"
-                title="GM Yönetim & Şikayet Paneli"
+                title="GM Yönetim Merkezi"
               >
                 <Shield className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Yönetim</span>
@@ -330,7 +366,7 @@ export function Lobby({
               <Users className="w-3.5 h-3.5 text-ana" />
               <span className="hidden sm:inline">Arkadaşlar</span>
               {onlineFriendsCount > 0 && (
-                <span className="font-mono text-[10px] text-ana">{onlineFriendsCount}</span>
+                <span className="font-mono text-[10px] text-ana tabular">{onlineFriendsCount}</span>
               )}
               {pendingRequestsCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[10px] font-bold flex items-center justify-center">
@@ -376,22 +412,106 @@ export function Lobby({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-3xl mx-auto px-3.5 py-5 space-y-4">
-        {/* Vezir kapak */}
-        <section className="relative overflow-hidden rounded-kart border border-cizgi bg-yuzey">
-          <img
-            src="/queen-hero.jpg"
-            alt=""
-            width={1200}
-            height={896}
-            className="absolute inset-0 w-full h-full object-cover object-[70%_center]"
-            decoding="async"
-            fetchPriority="high"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-yuzey via-yuzey/70 to-transparent" />
-          <div className="relative px-5 py-8 sm:py-12 max-w-[20rem]">
-            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight text-metin">Hamleni yap, vezirini koru.</h2>
-            <p className="mt-2 text-sm text-metin-soluk">Gerçek zamanlı satranç, bot ve ücretsiz analiz — hesap gerekmez.</p>
+      <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 py-5 space-y-4">
+        {/* Vezir Kapak Kartı (sade, işlev odaklı Chess.com tarzı) */}
+        <section className="kart overflow-hidden grid grid-cols-1 sm:grid-cols-[1fr_240px] items-stretch">
+          <div className="p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-metin leading-none">
+                  {heroTitle}
+                </h1>
+                {isAdmin && onOpenAdmin && (
+                  <button
+                    onClick={onOpenAdmin}
+                    className="hidden md:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
+                  >
+                    <Shield className="w-3.5 h-3.5" /> Yönetim
+                  </button>
+                )}
+              </div>
+
+              {heroSubtitle && <p className="text-sm text-metin-soluk">{heroSubtitle}</p>}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                {profile ? (
+                  <>
+                    <button
+                      onClick={onOpenFriends}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 transition-colors"
+                    >
+                      <TitleBadge title={profile.title} size="xs" />
+                      <span className="font-mono font-semibold text-metin">{profile.handle}</span>
+                      <span className="font-mono font-bold text-ana tabular">
+                        {profile.rating.rating}
+                        {profile.rating.rd > 110 ? '?' : ''}
+                      </span>
+                    </button>
+                    {onOpenProfile && (
+                      <button
+                        type="button"
+                        onClick={onOpenProfile}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana/10 border border-ana/35 hover:border-ana text-ana font-semibold transition-colors"
+                        title="Reyting Grafiği ve Açılış İstatistikleri"
+                      >
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        <span>İstatistiklerim</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    onClick={onOpenFriends}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
+                  >
+                    <span>Misafir</span>
+                    <span className="text-ana font-semibold">• Giriş / Hesap</span>
+                  </button>
+                )}
+
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
+                  <Globe className="w-3 h-3 text-ana" />
+                  {waitingRoomsCount} açık oda
+                </span>
+
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
+                  <Zap className="w-3 h-3 text-safran" />
+                  {totalQueued} kuyrukta
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={handleQuickQueue}
+                className={`btn-tok ${
+                  activeQueueKey === selectedTime.key ? 'btn-tehlike' : 'btn-tok-ana'
+                } inline-flex items-center justify-center gap-2 text-sm`}
+              >
+                <Zap className="w-4 h-4" />
+                {activeQueueKey === selectedTime.key
+                  ? `Aranıyor (${queueSearchRange ? `±${queueSearchRange}` : 'Açık'}) — İptal`
+                  : `Hızlı Eşleştir (${selectedTime.key})`}
+              </button>
+              <button
+                onClick={() => setSection('bot')}
+                className="btn-tok btn-ikincil inline-flex items-center justify-center gap-2 text-sm"
+              >
+                <Bot className="w-4 h-4" /> Botla Oyna
+              </button>
+            </div>
+          </div>
+
+          <div className="relative min-h-[156px] sm:min-h-0 bg-yuzey-ic overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
+            <img
+              src="/queen-hero.jpg"
+              alt="Vezir"
+              width={1200}
+              height={896}
+              className="w-full h-full object-cover object-center"
+              decoding="async"
+              fetchPriority="high"
+            />
           </div>
         </section>
         {/* Mod sekmeleri */}
@@ -633,14 +753,14 @@ export function Lobby({
                 <button
                   disabled={loading}
                   onClick={() => handleJoinCode(false)}
-                  className="py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-ana-ustu font-semibold text-xs transition-colors"
+                  className="btn-tok btn-tok-ana text-xs"
                 >
                   Oyuncu Gir
                 </button>
                 <button
                   disabled={loading}
                   onClick={() => handleJoinCode(true)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-50 text-metin font-medium text-xs transition-colors"
+                  className="btn-tok btn-ikincil flex items-center justify-center gap-1.5 text-xs"
                 >
                   <Eye className="w-3.5 h-3.5" /> İzle
                 </button>
@@ -809,7 +929,7 @@ export function Lobby({
                       : botColorPref;
                   onStartBot({ botId, playerColor: chosen });
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
+                className="btn-tok btn-tok-ana inline-flex items-center gap-2 text-sm"
               >
                 <Bot className="w-4 h-4" /> Maia ile Maçı Başlat
               </button>
@@ -850,7 +970,7 @@ export function Lobby({
                     onOpenSandbox({ pgn: raw });
                   }
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-xs"
+                className="btn-tok btn-tok-ana inline-flex items-center gap-2 text-xs"
               >
                 <Compass className="w-4 h-4" />
                 {quickImport.trim() ? 'Yapıştırılanı Analiz Et' : 'Boş Analiz Tahtasını Aç'}
@@ -859,16 +979,95 @@ export function Lobby({
           </div>
         )}
 
-        {/* Lichess Açık Kaynak: Bulmacalar, Koordinat & Canlı GM TV */}
+        {/* Yarışma & Antrenman: Fırtına, Turnuvalar, Liderlik, Bulmacalar, Koordinat & TV */}
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
-              Antrenman & Canlı Yayın
+              Yarışma &amp; Antrenman
             </h2>
-            <span className="text-[11px] text-metin-soluk">Lichess Açık Kaynak</span>
+            <span className="text-[11px] text-metin-soluk">Arena • Fırtına • Liderlik</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {/* Bulmaca Fırtınası (3 dk / 3 Can) */}
+            <button
+              type="button"
+              onClick={() => onOpenPuzzles('storm')}
+              className="group text-left p-3.5 kart hover:border-safran transition-colors space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Zap className="w-4 h-4 text-safran" />
+                  Bulmaca Fırtınası
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-safran/20 text-safran font-bold">
+                  3 dk • 3 Can
+                </span>
+              </div>
+              <p className="text-[11px] text-metin-soluk leading-snug">
+                Zamanla yarışarak artan zorlukta arka arkaya taktik çöz, seri rekorunu geliştir.
+              </p>
+              <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5 tabular">
+                <span className={stormStats.bestScore > 0 ? 'text-ana font-bold' : 'text-metin-soluk'}>
+                  {stormStats.bestScore > 0
+                    ? `Rekor: ${stormStats.bestScore} bulmaca`
+                    : 'İlk fırtına rekorunu kır'}
+                </span>
+              </div>
+            </button>
+
+            {/* Arena Turnuvaları */}
+            <button
+              type="button"
+              onClick={onOpenTournaments}
+              className="group text-left p-3.5 kart hover:border-ana transition-colors space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Trophy className="w-4 h-4 text-ana" />
+                  Arena Turnuvaları
+                </span>
+                {activeTournamentsCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-ana/20 text-ana font-bold">
+                    {activeTournamentsCount} aktif
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey-2 text-metin-soluk font-semibold">
+                    Arena
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-metin-soluk leading-snug">
+                Arkadaşlarınla özel veya açık süreli turnuva kur, otomatik eşleşip seri puan topla.
+              </p>
+              <div className="text-[11px] font-mono text-ana pt-0.5">
+                Turnuva kur &amp; katıl →
+              </div>
+            </button>
+
+            {/* Top 50 Lider Tablosu */}
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="group text-left p-3.5 kart hover:border-safran transition-colors space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <Award className="w-4 h-4 text-safran" />
+                  Top 50 Lider Tablosu
+                </span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk font-semibold">
+                  Glicko-2
+                </span>
+              </div>
+              <p className="text-[11px] text-metin-soluk leading-snug">
+                En yüksek ELO sıralamasını incele, oyuncuların reyting grafiği ve açılışlarını gör.
+              </p>
+              <div className="text-[11px] font-mono text-safran pt-0.5">
+                Sıralamayı aç →
+              </div>
+            </button>
+
             {/* Günün Bulmacası & Taktik */}
             <button
               onClick={() => onOpenPuzzles('daily')}
@@ -891,10 +1090,10 @@ export function Lobby({
                 )}
               </div>
               <p className="text-[11px] text-metin-soluk leading-snug">
-                {puzzleDbCount.toLocaleString('tr-TR')} doğrulanmış Lichess bulmacası & günün
+                {puzzleDbCount.toLocaleString('tr-TR')} doğrulanmış Lichess bulmacası &amp; günün
                 bulmacası.
               </p>
-              <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5">
+              <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5 tabular">
                 <span className="inline-flex items-center gap-1">
                   <Trophy className="w-3 h-3 text-ana" /> {puzzleStats.rating}
                 </span>
@@ -919,7 +1118,7 @@ export function Lobby({
               <p className="text-[11px] text-metin-soluk leading-snug">
                 Tahta karelerini refleks hızında bularak notasyon ve tahta görüşünü geliştir.
               </p>
-              <div className="text-[11px] font-mono text-metin pt-0.5">
+              <div className="text-[11px] font-mono text-metin pt-0.5 tabular">
                 {bestCoordOverall > 0 ? (
                   <span className="text-ana">Rekorun: {bestCoordOverall} kare</span>
                 ) : (
@@ -943,7 +1142,7 @@ export function Lobby({
                 </span>
               </div>
               <p className="text-[11px] text-metin-soluk leading-snug">
-                GM & IM ustaların oynadığı maçları canlı izle, istediğin an Stockfish ile analiz et.
+                GM &amp; IM ustaların oynadığı maçları canlı izle, istediğin an Stockfish ile analiz et.
               </p>
               <div className="text-[11px] text-metin-soluk pt-0.5">
                 Bullet • Blitz • Rapid • Chess960
@@ -960,8 +1159,8 @@ export function Lobby({
       </main>
 
       <footer className="border-t border-cizgi py-3 px-4">
-        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
-          <span>CloudChess v3 • GNU GPL-3.0 Açık Kaynak</span>
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
+          <span>{siteName} v3 • GNU GPL-3.0 Açık Kaynak</span>
           <button
             onClick={onOpenLicenses}
             className="inline-flex items-center gap-1.5 text-metin-soluk hover:text-ana transition-colors"

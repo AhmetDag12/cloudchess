@@ -1,21 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   normalizeTimeControl,
+  type AdminAuditEntry,
+  type AdminDashboardStats,
+  type AdminLiveRoomItem,
+  type AdminUserDetail,
   type BlockedUserSummary,
   type CloudGameRecord,
+  type Color,
   type ColorPreference,
   type FriendRequestItem,
   type FriendSummary,
   type GameInvite,
   type HubClientMessage,
   type HubServerMessage,
+  type LeaderboardEntry,
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
+  type RatingHistoryPoint,
   type ReportCategory,
   type ReportStatus,
+  type SiteBannerTone,
+  type SiteConfig,
   type TimeControl,
+  type TournamentDetail,
+  type TournamentSummary,
   type UserProfile,
+  type UserStats,
 } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
@@ -37,6 +49,7 @@ export function useAuthAndSocial() {
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserSummary[]>([]);
   const [activeSessions, setActiveSessions] = useState<number>(1);
   const [openRooms, setOpenRooms] = useState<OpenRoomListing[]>([]);
+  const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [queueCounts, setQueueCounts] = useState<Record<string, number>>({});
   const [activeQueueKey, setActiveQueueKey] = useState<string | null>(null);
   const [queueSearchRange, setQueueSearchRange] = useState<number | null>(null);
@@ -48,6 +61,7 @@ export function useAuthAndSocial() {
   const [hubConnected, setHubConnected] = useState(false);
   const [socialNotice, setSocialNotice] = useState<string | null>(null);
   const [bannedNotice, setBannedNotice] = useState<string | null>(null);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const currentRoomRef = useRef<string | undefined>(undefined);
@@ -61,6 +75,26 @@ export function useAuthAndSocial() {
       setSocialNotice((prev) => (prev === msg ? null : prev));
     }, 3800);
   }, []);
+
+  const refreshSiteConfig = useCallback(async () => {
+    try {
+      const res = await fetch(`${apiUrl}/api/site`);
+      if (res.ok) {
+        const data = (await res.json()) as { config?: SiteConfig };
+        if (data.config) setSiteConfig(data.config);
+      }
+    } catch {
+      // ignore
+    }
+  }, [apiUrl]);
+
+  useEffect(() => {
+    void refreshSiteConfig();
+    const timer = window.setInterval(() => {
+      void refreshSiteConfig();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refreshSiteConfig]);
 
   const sendHub = useCallback((msg: HubClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -267,6 +301,12 @@ export function useAuthAndSocial() {
             setMatchFound({ roomCode: msg.invite.roomCode, timeControl: msg.invite.timeControl });
           } else if (msg.type === 'invite_declined') {
             showNotice(`${msg.byHandle} oyun davetini reddetti.`);
+          } else if (msg.type === 'tournament_match') {
+            soundEngine.play('notify');
+            showNotice(`${msg.tournamentName}: Turnuva maçın başladı!`);
+            setMatchFound({ roomCode: msg.roomCode, timeControl: msg.timeControl });
+          } else if (msg.type === 'tournaments_updated') {
+            setTournaments(msg.tournaments);
           } else if (msg.type === 'kicked') {
             if (msg.revoked) {
               localStorage.removeItem(AUTH_TOKEN_KEY);
@@ -285,6 +325,20 @@ export function useAuthAndSocial() {
               setBannedNotice(msg.reason);
               showNotice(msg.reason);
             }
+          } else if (msg.type === 'site_config') {
+            setSiteConfig(msg.config);
+          } else if (msg.type === 'admin_notice') {
+            window.dispatchEvent(
+              new CustomEvent('cloudchess:admin-notice', {
+                detail: {
+                  id: msg.id,
+                  text: msg.text,
+                  tone: msg.tone,
+                  from: msg.from,
+                  ts: msg.ts,
+                },
+              })
+            );
           } else if (msg.type === 'error') {
             showNotice(msg.message);
           }
@@ -442,6 +496,7 @@ export function useAuthAndSocial() {
       ok: boolean;
       profile?: UserProfile;
       games?: CloudGameRecord[];
+      ratingHistory?: RatingHistoryPoint[];
       online?: boolean;
       activeRoomCode?: string;
       error?: string;
@@ -454,6 +509,7 @@ export function useAuthAndSocial() {
           ok: boolean;
           profile?: UserProfile;
           games?: CloudGameRecord[];
+          ratingHistory?: RatingHistoryPoint[];
           online?: boolean;
           activeRoomCode?: string;
           error?: string;
@@ -492,6 +548,22 @@ export function useAuthAndSocial() {
     },
     [apiUrl, authToken]
   );
+
+  const adminGetStats = useCallback(async () => {
+    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    try {
+      const res = await fetch(`${apiUrl}/api/admin/stats`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      return (await res.json()) as {
+        ok: boolean;
+        stats?: AdminDashboardStats;
+        error?: string;
+      };
+    } catch {
+      return { ok: false, error: 'Sunucu hatası.' };
+    }
+  }, [apiUrl, authToken]);
 
   const adminListReports = useCallback(
     async (status: ReportStatus | 'all' = 'open') => {
@@ -536,6 +608,42 @@ export function useAuthAndSocial() {
     [apiUrl, authToken]
   );
 
+  const adminDeleteReport = useCallback(
+    async (reportId: string) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/reports/${encodeURIComponent(reportId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        return (await res.json()) as { ok: boolean; error?: string };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminBulkUpdateReports = useCallback(
+    async (status: ReportStatus, onlyOpen = true) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/reports/bulk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ status, onlyOpen }),
+        });
+        return (await res.json()) as { ok: boolean; updatedCount?: number; error?: string };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
   const adminSearchUsers = useCallback(
     async (query: string) => {
       if (!authToken) return { ok: false, error: 'Yetkisiz.' };
@@ -555,10 +663,105 @@ export function useAuthAndSocial() {
     [apiUrl, authToken]
   );
 
+  const adminGetUserDetail = useCallback(
+    async (targetUserId: string) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/admin/users/${encodeURIComponent(targetUserId)}`,
+          {
+            headers: { Authorization: `Bearer ${authToken}` },
+          }
+        );
+        return (await res.json()) as {
+          ok: boolean;
+          detail?: AdminUserDetail;
+          error?: string;
+        };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminCreateUser = useCallback(
+    async (opts: {
+      username: string;
+      title?: PlayerTitle | null;
+      rating?: number;
+      role?: 'user' | 'mod';
+    }) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/users`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(opts),
+        });
+        return (await res.json()) as {
+          ok: boolean;
+          profile?: UserProfile;
+          accountCode?: string;
+          error?: string;
+        };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminEditUser = useCallback(
+    async (
+      targetUserId: string,
+      patch: {
+        username?: string;
+        title?: PlayerTitle | null;
+        role?: 'user' | 'mod';
+        rating?: number;
+        rd?: number;
+        resetRating?: boolean;
+        stats?: Partial<UserStats>;
+        resetStats?: boolean;
+        clearGames?: boolean;
+      }
+    ) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/admin/users/${encodeURIComponent(targetUserId)}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify(patch),
+          }
+        );
+        return (await res.json()) as { ok: boolean; profile?: UserProfile; error?: string };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
   const adminModerateUser = useCallback(
     async (opts: {
       targetUserId: string;
-      action: 'mute' | 'unmute' | 'ban' | 'unban' | 'set_title';
+      action:
+        | 'mute'
+        | 'unmute'
+        | 'ban'
+        | 'unban'
+        | 'set_title'
+        | 'revoke_sessions'
+        | 'delete_account';
       durationMinutes?: number;
       reason?: string;
       title?: PlayerTitle | null;
@@ -589,21 +792,144 @@ export function useAuthAndSocial() {
       });
       return (await res.json()) as {
         ok: boolean;
-        rooms?: Array<{
-          roomCode: string;
-          status: 'waiting' | 'playing' | 'finished';
-          isPublic: boolean;
-          whiteName?: string;
-          blackName?: string;
-          spectatorCount: number;
-          ply: number;
-        }>;
+        rooms?: AdminLiveRoomItem[];
         error?: string;
       };
     } catch {
       return { ok: false, error: 'Sunucu hatası.' };
     }
   }, [apiUrl, authToken]);
+
+  const adminRoomAction = useCallback(
+    async (
+      roomCode: string,
+      opts: {
+        action:
+          | 'abort'
+          | 'force_result'
+          | 'system_message'
+          | 'clear_chat'
+          | 'adjust_clock'
+          | 'kick_player'
+          | 'delete_listing';
+        result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+        reason?: string;
+        message?: string;
+        side?: Color;
+        deltaSeconds?: number;
+      }
+    ) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/admin/rooms/${encodeURIComponent(roomCode)}/action`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify(opts),
+          }
+        );
+        return (await res.json()) as { ok: boolean; error?: string };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminClearQueue = useCallback(async () => {
+    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    try {
+      const res = await fetch(`${apiUrl}/api/admin/queue/clear`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      return (await res.json()) as { ok: boolean; clearedCount?: number; error?: string };
+    } catch {
+      return { ok: false, error: 'Sunucu hatası.' };
+    }
+  }, [apiUrl, authToken]);
+
+  const adminPurgeOpenRooms = useCallback(async () => {
+    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    try {
+      const res = await fetch(`${apiUrl}/api/admin/rooms/purge-open`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      return (await res.json()) as { ok: boolean; purgedCount?: number; error?: string };
+    } catch {
+      return { ok: false, error: 'Sunucu hatası.' };
+    }
+  }, [apiUrl, authToken]);
+
+  const adminUpdateSiteConfig = useCallback(
+    async (patch: Partial<SiteConfig>) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/site`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(patch),
+        });
+        const data = (await res.json()) as {
+          ok: boolean;
+          config?: SiteConfig;
+          error?: string;
+        };
+        if (data.ok && data.config) setSiteConfig(data.config);
+        return data;
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminBroadcastNotice = useCallback(
+    async (text: string, tone: SiteBannerTone = 'info') => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/broadcast`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ text, tone }),
+        });
+        return (await res.json()) as { ok: boolean; deliveredCount?: number; error?: string };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminGetAuditLog = useCallback(
+    async (limit = 100) => {
+      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/audit?limit=${limit}`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        return (await res.json()) as {
+          ok: boolean;
+          entries?: AdminAuditEntry[];
+          error?: string;
+        };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
 
   const sendGameInvite = useCallback(
     (toUserId: string, timeControl: TimeControl, colorPref: ColorPreference = 'random') => {
@@ -822,6 +1148,200 @@ export function useAuthAndSocial() {
     [apiUrl, authToken, showNotice]
   );
 
+  const fetchLeaderboard = useCallback(
+    async (opts?: {
+      limit?: number;
+      activeOnly?: boolean;
+    }): Promise<{
+      ok: boolean;
+      entries?: LeaderboardEntry[];
+      totalRanked?: number;
+      myEntry?: LeaderboardEntry;
+      myRank?: number;
+      error?: string;
+    }> => {
+      try {
+        const params = new URLSearchParams();
+        if (opts?.limit) params.set('limit', String(opts.limit));
+        if (opts?.activeOnly) params.set('activeOnly', '1');
+        const q = params.toString();
+        const res = await fetch(`${apiUrl}/api/leaderboard${q ? `?${q}` : ''}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        });
+        return (await res.json()) as {
+          ok: boolean;
+          entries?: LeaderboardEntry[];
+          totalRanked?: number;
+          myEntry?: LeaderboardEntry;
+          myRank?: number;
+          error?: string;
+        };
+      } catch {
+        return { ok: false, error: 'Lider tablosu yüklenemedi.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const fetchTournaments = useCallback(async (): Promise<{
+    ok: boolean;
+    tournaments?: TournamentSummary[];
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch(`${apiUrl}/api/tournaments`);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        tournaments?: TournamentSummary[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error || 'Turnuvalar yüklenemedi.' };
+      }
+      if (data.tournaments) setTournaments(data.tournaments);
+      return { ok: true, tournaments: data.tournaments ?? [] };
+    } catch {
+      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+    }
+  }, [apiUrl]);
+
+  const fetchTournamentDetail = useCallback(
+    async (
+      id: string
+    ): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
+      try {
+        const res = await fetch(`${apiUrl}/api/tournaments/${encodeURIComponent(id)}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        });
+        return (await res.json()) as {
+          ok: boolean;
+          tournament?: TournamentDetail;
+          error?: string;
+        };
+      } catch {
+        return { ok: false, error: 'Turnuva detayı yüklenemedi.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const createTournament = useCallback(
+    async (opts: {
+      name: string;
+      description?: string;
+      timeControl: TimeControl;
+      durationMinutes: number;
+      startDelayMinutes: number;
+      maxPlayers: number;
+      rated: boolean;
+      password?: string;
+    }): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/tournaments`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(opts),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          tournament?: TournamentDetail;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.tournament) {
+          return { ok: false, error: data.error || 'Turnuva oluşturulamadı.' };
+        }
+        await fetchTournaments();
+        showNotice(`"${data.tournament.name}" turnuvası oluşturuldu.`);
+        return { ok: true, tournament: data.tournament };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, fetchTournaments, showNotice]
+  );
+
+  const callTournamentAction = useCallback(
+    async (
+      id: string,
+      action: 'join' | 'leave' | 'start' | 'cancel',
+      body?: Record<string, unknown>
+    ): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/tournaments/${encodeURIComponent(id)}/${action}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: body ? JSON.stringify(body) : '{}',
+          }
+        );
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          tournament?: TournamentDetail;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.tournament) {
+          return { ok: false, error: data.error || 'Turnuva işlemi başarısız.' };
+        }
+        await fetchTournaments();
+        return { ok: true, tournament: data.tournament };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, fetchTournaments]
+  );
+
+  const joinTournament = useCallback(
+    (id: string, password?: string) => callTournamentAction(id, 'join', { password }),
+    [callTournamentAction]
+  );
+
+  const leaveTournament = useCallback(
+    (id: string) => callTournamentAction(id, 'leave'),
+    [callTournamentAction]
+  );
+
+  const startTournamentNow = useCallback(
+    (id: string) => callTournamentAction(id, 'start'),
+    [callTournamentAction]
+  );
+
+  const cancelTournament = useCallback(
+    (id: string) => callTournamentAction(id, 'cancel'),
+    [callTournamentAction]
+  );
+
+  const deleteTournament = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/tournaments/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Turnuva silinemedi.' };
+        }
+        setTournaments((prev) => prev.filter((t) => t.id !== id));
+        showNotice('Turnuva silindi.');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
   return {
     authToken,
     accountCode,
@@ -831,6 +1351,7 @@ export function useAuthAndSocial() {
     blockedUsers,
     activeSessions,
     openRooms,
+    tournaments,
     queueCounts,
     activeQueueKey,
     queueSearchRange,
@@ -839,6 +1360,8 @@ export function useAuthAndSocial() {
     hubConnected,
     socialNotice,
     bannedNotice,
+    siteConfig,
+    refreshSiteConfig,
     setPresenceRoom,
     refreshOpenRooms,
     loginWithCode,
@@ -851,12 +1374,33 @@ export function useAuthAndSocial() {
     blockUser,
     unblockUser,
     fetchUserGames,
+    fetchLeaderboard,
+    fetchTournaments,
+    fetchTournamentDetail,
+    createTournament,
+    joinTournament,
+    leaveTournament,
+    startTournamentNow,
+    cancelTournament,
+    deleteTournament,
     submitReport,
+    adminGetStats,
     adminListReports,
     adminUpdateReport,
+    adminDeleteReport,
+    adminBulkUpdateReports,
     adminSearchUsers,
+    adminGetUserDetail,
+    adminCreateUser,
+    adminEditUser,
     adminModerateUser,
     adminGetLiveRooms,
+    adminRoomAction,
+    adminClearQueue,
+    adminPurgeOpenRooms,
+    adminUpdateSiteConfig,
+    adminBroadcastNotice,
+    adminGetAuditLog,
     sendGameInvite,
     declineInvite,
     dismissInvite,

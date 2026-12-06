@@ -1,5 +1,12 @@
 import { Chess } from 'chess.js';
 
+export interface PvLine {
+  multipv: number;
+  cp?: number;
+  mate?: number;
+  pvUci: string[];
+}
+
 export interface EngineEval {
   cp?: number;
   mate?: number;
@@ -7,6 +14,9 @@ export interface EngineEval {
   bestMove: string;
   pvUci: string[];
   depth: number;
+  knodes?: number;
+  source?: 'cloud' | 'local';
+  lines?: PvLine[];
 }
 
 export type BotDifficulty = 'beginner' | 'easy' | 'medium' | 'hard' | 'master';
@@ -51,6 +61,7 @@ export class StockfishClient {
   private ready = false;
   private initPromise: Promise<void> | null = null;
   private currentSkill = 20;
+  private currentMultiPv = 1;
   private queue: Promise<unknown> = Promise.resolve();
 
   async init(signal?: AbortSignal): Promise<void> {
@@ -70,6 +81,7 @@ export class StockfishClient {
         this.worker.postMessage('setoption name Skill Level value 20');
         await this.sendAndWait('isready', 'readyok', signal);
         this.currentSkill = 20;
+        this.currentMultiPv = 1;
         this.ready = true;
       } catch (e) {
         this.terminate();
@@ -126,6 +138,13 @@ export class StockfishClient {
     this.currentSkill = skill;
   }
 
+  private setMultiPv(count: number) {
+    const clamped = Math.max(1, Math.min(3, Math.round(count)));
+    if (!this.worker || this.currentMultiPv === clamped) return;
+    this.worker.postMessage(`setoption name MultiPV value ${clamped}`);
+    this.currentMultiPv = clamped;
+  }
+
   async evaluateFen(fen: string, depth = 12, signal?: AbortSignal): Promise<EngineEval> {
     if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
 
@@ -153,7 +172,55 @@ export class StockfishClient {
         await this.init(signal);
       }
       this.setSkill(20);
+      this.setMultiPv(1);
       return this.runSearch(fen, depth, signal);
+    });
+  }
+
+  async evaluateFenMultiPv(
+    fen: string,
+    opts?: {
+      depth?: number;
+      multiPv?: number;
+      signal?: AbortSignal;
+      onUpdate?: (ev: EngineEval) => void;
+    }
+  ): Promise<EngineEval> {
+    const signal = opts?.signal;
+    const depth = opts?.depth ?? 13;
+    const multiPv = Math.max(1, Math.min(3, opts?.multiPv ?? 3));
+    if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+
+    const probe = new Chess(fen);
+    if (probe.isCheckmate()) {
+      return {
+        mated: probe.turn() as 'w' | 'b',
+        bestMove: '',
+        pvUci: [],
+        depth: 0,
+        source: 'local',
+        lines: [],
+      };
+    }
+    if (probe.isDraw()) {
+      return {
+        cp: 0,
+        bestMove: '',
+        pvUci: [],
+        depth: 0,
+        source: 'local',
+        lines: [],
+      };
+    }
+
+    return this.enqueue(async () => {
+      if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+      if (!this.ready || !this.worker) {
+        await this.init(signal);
+      }
+      this.setSkill(20);
+      this.setMultiPv(multiPv);
+      return this.runSearchMultiPv(fen, depth, multiPv, signal, opts?.onUpdate);
     });
   }
 
@@ -171,6 +238,7 @@ export class StockfishClient {
       }
       const cfg = BOT_LEVELS.find((b) => b.id === difficulty) ?? BOT_LEVELS[2];
       this.setSkill(cfg.skill);
+      this.setMultiPv(1);
       return this.runSearch(fen, cfg.depth, signal);
     });
 
@@ -284,11 +352,135 @@ export class StockfishClient {
     });
   }
 
+  private runSearchMultiPv(
+    fen: string,
+    depth: number,
+    multiPv: number,
+    signal?: AbortSignal,
+    onUpdate?: (ev: EngineEval) => void
+  ): Promise<EngineEval> {
+    return new Promise((resolve, reject) => {
+      const worker = this.worker;
+      if (!worker) return reject(new Error('Stockfish hazır değil'));
+      if (signal?.aborted) return reject(new DOMException('İptal edildi', 'AbortError'));
+
+      const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+      const sign = turn === 'w' ? 1 : -1;
+      const linesMap = new Map<number, PvLine>();
+      let topDepth = 0;
+      let aborted = false;
+      let lastNotify = 0;
+
+      const buildSnapshot = (bestOverride?: string): EngineEval => {
+        const sorted = Array.from(linesMap.values())
+          .sort((a, b) => a.multipv - b.multipv)
+          .slice(0, multiPv);
+        const primary = sorted[0];
+        const bestMove = bestOverride && bestOverride !== '(none)' ? bestOverride : primary?.pvUci[0] || '';
+        return {
+          cp: primary?.cp,
+          mate: primary?.mate,
+          bestMove,
+          pvUci: primary?.pvUci ?? (bestMove ? [bestMove] : []),
+          depth: topDepth,
+          source: 'local',
+          lines: sorted,
+        };
+      };
+
+      const cleanup = () => {
+        worker.removeEventListener('message', onMsg);
+        worker.removeEventListener('error', onErr);
+        signal?.removeEventListener('abort', onAbort);
+      };
+
+      const onMsg = (e: MessageEvent<string>) => {
+        const line = e.data;
+        if (typeof line !== 'string') return;
+
+        if (!aborted && line.startsWith('info depth')) {
+          const isBound = line.includes('upperbound') || line.includes('lowerbound');
+          const depthMatch = line.match(/\bdepth (\d+)/);
+          const mpvMatch = line.match(/\bmultipv (\d+)/);
+          const cpMatch = line.match(/\bscore cp (-?\d+)/);
+          const mateMatch = line.match(/\bscore mate (-?\d+)/);
+          const pvMatch = line.match(
+            /\bpv ([a-h][1-8][a-h][1-8][qrbn]?(?: [a-h][1-8][a-h][1-8][qrbn]?)*)/
+          );
+
+          const mpvIdx = mpvMatch ? Number(mpvMatch[1]) : 1;
+          if (mpvIdx >= 1 && mpvIdx <= multiPv && (cpMatch || mateMatch || pvMatch)) {
+            if (depthMatch) {
+              const d = Number(depthMatch[1]);
+              if (d > topDepth) topDepth = d;
+            }
+            const prev = linesMap.get(mpvIdx) ?? { multipv: mpvIdx, pvUci: [] };
+            if (!isBound || (prev.cp === undefined && prev.mate === undefined)) {
+              if (cpMatch) {
+                prev.cp = Number(cpMatch[1]) * sign;
+                prev.mate = undefined;
+              } else if (mateMatch) {
+                const mv = Number(mateMatch[1]);
+                prev.mate = mv === 0 ? 0 : mv * sign;
+                prev.cp = undefined;
+              }
+              if (pvMatch) {
+                prev.pvUci = pvMatch[1].trim().split(/\s+/).slice(0, 8);
+              }
+              linesMap.set(mpvIdx, prev);
+            }
+
+            const now = performance.now();
+            if (onUpdate && now - lastNotify >= 120 && linesMap.has(1)) {
+              lastNotify = now;
+              onUpdate(buildSnapshot());
+            }
+          }
+        }
+
+        if (line.startsWith('bestmove')) {
+          cleanup();
+          if (aborted) {
+            reject(new DOMException('İptal edildi', 'AbortError'));
+            return;
+          }
+          const best = line.split(/\s+/)[1];
+          const finalEval = buildSnapshot(best);
+          onUpdate?.(finalEval);
+          resolve(finalEval);
+        }
+      };
+
+      const onErr = (err: ErrorEvent) => {
+        cleanup();
+        this.terminate();
+        reject(new Error(err.message || 'Stockfish analiz hatası'));
+      };
+
+      const onAbort = () => {
+        aborted = true;
+        try {
+          worker.postMessage('stop');
+        } catch {
+          cleanup();
+          reject(new DOMException('İptal edildi', 'AbortError'));
+        }
+      };
+
+      worker.addEventListener('message', onMsg);
+      worker.addEventListener('error', onErr);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      worker.postMessage(`position fen ${fen}`);
+      worker.postMessage(`go depth ${depth}`);
+    });
+  }
+
   terminate() {
     this.worker?.terminate();
     this.worker = null;
     this.ready = false;
     this.initPromise = null;
     this.currentSkill = 20;
+    this.currentMultiPv = 1;
   }
 }

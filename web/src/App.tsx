@@ -5,16 +5,18 @@ import { AboutLicensesModal } from './components/AboutLicensesModal';
 import { AccountFriendsDrawer } from './components/AccountFriendsDrawer';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import type { ReviewContext } from './components/AnalysisSandboxView';
+import { AppShell, type AppNavSection } from './components/AppShell';
 import type { BotConfig } from './components/BotGameView';
 import { FriendProfileModal } from './components/FriendProfileModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { InstallPwaModal } from './components/InstallPwaModal';
 import { InviteToast } from './components/InviteToast';
-import { Lobby } from './components/Lobby';
+import { Lobby, type LobbySection } from './components/Lobby';
 import { ReportModal } from './components/ReportModal';
 import { RoomView, type SessionConfig } from './components/RoomView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
+import { SiteBanner } from './components/SiteBanner';
 import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -47,6 +49,12 @@ const CoordinateTrainer = lazy(() =>
 const LichessTvView = lazy(() =>
   import('./components/LichessTvView').then((m) => ({ default: m.LichessTvView }))
 );
+const LeaderboardView = lazy(() =>
+  import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
+);
+const TournamentsView = lazy(() =>
+  import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
+);
 
 function savedGameToReviewContext(g: SavedGame): ReviewContext {
   return {
@@ -66,13 +74,15 @@ type ActiveScreen =
   | { kind: 'room'; session: SessionConfig }
   | { kind: 'bot'; config: BotConfig }
   | { kind: 'analysis'; ctx?: ReviewContext }
-  | { kind: 'puzzles'; mode: 'daily' | 'training' }
+  | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm' }
   | { kind: 'coordinates' }
-  | { kind: 'tv' };
+  | { kind: 'tv' }
+  | { kind: 'leaderboard' }
+  | { kind: 'tournaments'; tournamentId?: string };
 
 function ScreenFallback() {
   return (
-    <div className="min-h-screen bg-zemin text-metin-soluk flex items-center justify-center text-xs font-medium">
+    <div className="min-h-[60vh] bg-zemin text-metin-soluk flex items-center justify-center text-xs font-medium">
       Tahta hazırlanıyor...
     </div>
   );
@@ -83,6 +93,7 @@ export default function App() {
   const pwa = usePwaInstall();
 
   const [screen, setScreen] = useState<ActiveScreen>({ kind: 'lobby' });
+  const [lobbySection, setLobbySection] = useState<LobbySection>('play');
   const [lobbyNotice, setLobbyNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
@@ -98,6 +109,10 @@ export default function App() {
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
+
+  useEffect(() => {
+    document.title = social.siteConfig?.siteName || 'CloudChess';
+  }, [social.siteConfig?.siteName]);
 
   const playerName =
     social.profile?.username || localStorage.getItem('chess_username') || 'Oyuncu';
@@ -196,7 +211,13 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawCode = params.get('room');
-    if (!rawCode) return;
+    const rawTournament = params.get('tournament');
+    if (!rawCode) {
+      if (rawTournament) {
+        setScreen({ kind: 'tournaments', tournamentId: rawTournament.trim().toUpperCase() });
+      }
+      return;
+    }
 
     const code = rawCode.trim().toUpperCase();
     const wantSpectate = params.get('spectate') === '1';
@@ -329,6 +350,52 @@ export default function App() {
     [social.friends]
   );
 
+  const activeNav: AppNavSection = useMemo(() => {
+    if (screen.kind === 'lobby') {
+      if (lobbySection === 'open') return 'open';
+      if (lobbySection === 'bot') return 'bot';
+      if (lobbySection === 'analyze') return 'analysis';
+      return 'play';
+    }
+    return screen.kind;
+  }, [screen.kind, lobbySection]);
+
+  const handleShellNavigate = useCallback(
+    (nav: Exclude<AppNavSection, 'room'>) => {
+      if (
+        window.location.search.includes('room=') ||
+        window.location.search.includes('tournament=')
+      ) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      setLobbyNotice(null);
+      if (nav === 'play') {
+        setLobbySection('play');
+        setScreen({ kind: 'lobby' });
+      } else if (nav === 'open') {
+        setLobbySection('open');
+        setScreen({ kind: 'lobby' });
+        social.refreshOpenRooms();
+      } else if (nav === 'bot') {
+        setLobbySection('bot');
+        setScreen({ kind: 'lobby' });
+      } else if (nav === 'analysis') {
+        setScreen({ kind: 'analysis' });
+      } else if (nav === 'puzzles') {
+        setScreen({ kind: 'puzzles', mode: 'daily' });
+      } else if (nav === 'coordinates') {
+        setScreen({ kind: 'coordinates' });
+      } else if (nav === 'tv') {
+        setScreen({ kind: 'tv' });
+      } else if (nav === 'tournaments') {
+        setScreen({ kind: 'tournaments' });
+      } else if (nav === 'leaderboard') {
+        setScreen({ kind: 'leaderboard' });
+      }
+    },
+    [social]
+  );
+
   return (
     <SettingsContext.Provider value={settings}>
       {social.bannedNotice && (
@@ -355,135 +422,208 @@ export default function App() {
         onDecline={social.declineInvite}
       />
 
-      {screen.kind === 'lobby' && (
-        <Lobby
-          profile={social.profile}
-          authToken={social.authToken}
-          tema={tema}
-          onlineFriendsCount={onlineFriendsCount}
-          pendingRequestsCount={social.incomingRequests.length}
-          openRooms={social.openRooms}
-          queueCounts={social.queueCounts}
-          activeQueueKey={social.activeQueueKey}
-          queueSearchRange={social.queueSearchRange}
-          showInstallBtn={!pwa.isInstalled}
-          initialError={lobbyNotice}
-          onEnterRoom={enterRoom}
-          onStartBot={(cfg) => setScreen({ kind: 'bot', config: cfg })}
-          onOpenSandbox={(opts) =>
-            setScreen({
-              kind: 'analysis',
-              ctx: opts
-                ? {
-                    pgn: opts.pgn || '',
-                    initialFen: opts.initialFen,
-                    autoAnalyze: Boolean(opts.pgn),
-                  }
-                : undefined,
-            })
-          }
-          onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
-          onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
-          onOpenTv={() => setScreen({ kind: 'tv' })}
-          onJoinQueue={social.joinQueue}
-          onLeaveQueue={social.leaveQueue}
-          onRefreshOpenRooms={social.refreshOpenRooms}
-          onOpenFriends={() => setFriendsOpen(true)}
-          onOpenHistory={() => {
-            setHistoryList(getGameHistory());
-            setHistoryOpen(true);
-          }}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onCycleTema={cycleTema}
-          onOpenShortcuts={() => setShortcutsOpen(true)}
-          onOpenInstall={() => setInstallOpen(true)}
-          onOpenAdmin={social.profile?.role === 'admin' ? () => setAdminOpen(true) : undefined}
-          onOpenLicenses={() => setLicensesOpen(true)}
-        />
-      )}
-
-      {screen.kind === 'room' && (
-        <RoomView
-          session={screen.session}
-          authToken={social.authToken}
-          myUserId={social.profile?.userId}
-          myRole={social.profile?.role}
-          friendIds={friendIds}
-          blockedUserIds={blockedUserIds}
-          settings={settings}
-          onLeave={leaveToLobby}
-          onOpenHistory={() => {
-            setHistoryList(getGameHistory());
-            setHistoryOpen(true);
-          }}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onToggleZen={toggleZenMode}
-          onOpenFriends={() => setFriendsOpen(true)}
-          onAddFriendByHandle={social.sendFriendRequest}
-          onPresenceChange={social.setPresenceRoom}
-          onBlockUser={social.blockUser}
-          onSubmitReport={social.submitReport}
-          onAdminModerateUser={
-            social.profile?.role === 'admin' ? social.adminModerateUser : undefined
-          }
-        />
-      )}
-
-      <Suspense fallback={<ScreenFallback />}>
-        {screen.kind === 'bot' && (
-          <BotGameView
-            config={screen.config}
-            playerName={playerName}
-            playerRating={social.profile?.rating.rating}
-            settings={settings}
-            onBack={() => setScreen({ kind: 'lobby' })}
+      <AppShell
+        activeNav={activeNav}
+        onNavigate={handleShellNavigate}
+        siteName={social.siteConfig?.siteName || 'CloudChess'}
+        openRoomsCount={social.openRooms.filter((r) => r.status === 'waiting').length}
+        onlineFriendsCount={onlineFriendsCount}
+        pendingRequestsCount={social.incomingRequests.length}
+        isAdmin={social.profile?.role === 'admin'}
+        tema={tema}
+        zenMode={settings.zenMode && (screen.kind === 'room' || screen.kind === 'bot')}
+        hideMobileNav={screen.kind === 'room'}
+        onOpenFriends={() => setFriendsOpen(true)}
+        onOpenHistory={() => {
+          setHistoryList(getGameHistory());
+          setHistoryOpen(true);
+        }}
+        onOpenAdmin={social.profile?.role === 'admin' ? () => setAdminOpen(true) : undefined}
+        onCycleTema={cycleTema}
+        onOpenSettings={() => setSettingsOpen(true)}
+        bannerSlot={<SiteBanner siteConfig={social.siteConfig} />}
+      >
+        {screen.kind === 'lobby' && (
+          <Lobby
+            profile={social.profile}
+            authToken={social.authToken}
+            tema={tema}
+            section={lobbySection}
+            onChangeSection={setLobbySection}
+            siteConfig={social.siteConfig}
+            hideDesktopHeader
+            onlineFriendsCount={onlineFriendsCount}
+            pendingRequestsCount={social.incomingRequests.length}
+            openRooms={social.openRooms}
+            queueCounts={social.queueCounts}
+            activeQueueKey={social.activeQueueKey}
+            queueSearchRange={social.queueSearchRange}
+            showInstallBtn={!pwa.isInstalled}
+            initialError={lobbyNotice}
+            onEnterRoom={enterRoom}
+            onStartBot={(cfg) => setScreen({ kind: 'bot', config: cfg })}
+            onOpenSandbox={(opts) =>
+              setScreen({
+                kind: 'analysis',
+                ctx: opts
+                  ? {
+                      pgn: opts.pgn || '',
+                      initialFen: opts.initialFen,
+                      autoAnalyze: Boolean(opts.pgn),
+                    }
+                  : undefined,
+              })
+            }
+            onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
+            onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
+            onOpenTournaments={() => setScreen({ kind: 'tournaments' })}
+            onOpenProfile={
+              social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
+            }
+            activeTournamentsCount={
+              social.tournaments.filter((t) => t.status === 'upcoming' || t.status === 'running')
+                .length
+            }
+            onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
+            onOpenTv={() => setScreen({ kind: 'tv' })}
+            onJoinQueue={social.joinQueue}
+            onLeaveQueue={social.leaveQueue}
+            onRefreshOpenRooms={social.refreshOpenRooms}
+            onOpenFriends={() => setFriendsOpen(true)}
+            onOpenHistory={() => {
+              setHistoryList(getGameHistory());
+              setHistoryOpen(true);
+            }}
             onOpenSettings={() => setSettingsOpen(true)}
-            onToggleZen={toggleZenMode}
+            onCycleTema={cycleTema}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenInstall={() => setInstallOpen(true)}
+            onOpenAdmin={social.profile?.role === 'admin' ? () => setAdminOpen(true) : undefined}
+            onOpenLicenses={() => setLicensesOpen(true)}
           />
         )}
 
-        {screen.kind === 'analysis' && (
-          <AnalysisSandboxView
-            initial={screen.ctx}
+        {screen.kind === 'room' && (
+          <RoomView
+            session={screen.session}
             authToken={social.authToken}
+            myUserId={social.profile?.userId}
+            myRole={social.profile?.role}
+            friendIds={friendIds}
+            blockedUserIds={blockedUserIds}
             settings={settings}
-            onBack={() => setScreen({ kind: 'lobby' })}
+            onLeave={leaveToLobby}
+            onOpenHistory={() => {
+              setHistoryList(getGameHistory());
+              setHistoryOpen(true);
+            }}
             onOpenSettings={() => setSettingsOpen(true)}
-            onHistoryUpdated={() => setHistoryList(getGameHistory())}
-            onCreateRoomFromFen={handleCreateRoomFromFen}
-            onPlayBotFromFen={(fen) =>
-              setScreen({
-                kind: 'bot',
-                config: { botId: 'mert', playerColor: 'w', initialFen: fen },
-              })
+            onToggleZen={toggleZenMode}
+            onOpenFriends={() => setFriendsOpen(true)}
+            onAddFriendByHandle={social.sendFriendRequest}
+            onPresenceChange={social.setPresenceRoom}
+            onBlockUser={social.blockUser}
+            onSubmitReport={social.submitReport}
+            onAdminModerateUser={
+              social.profile?.role === 'admin' ? social.adminModerateUser : undefined
             }
           />
         )}
 
-        {screen.kind === 'puzzles' && (
-          <PuzzleView
-            initialMode={screen.mode}
-            onBack={() => setScreen({ kind: 'lobby' })}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onAnalyzePosition={handleAnalyzeFen}
-          />
-        )}
+        <Suspense fallback={<ScreenFallback />}>
+          {screen.kind === 'bot' && (
+            <BotGameView
+              config={screen.config}
+              playerName={playerName}
+              playerRating={social.profile?.rating.rating}
+              settings={settings}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onToggleZen={toggleZenMode}
+            />
+          )}
 
-        {screen.kind === 'coordinates' && (
-          <CoordinateTrainer
-            onBack={() => setScreen({ kind: 'lobby' })}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
+          {screen.kind === 'analysis' && (
+            <AnalysisSandboxView
+              initial={screen.ctx}
+              authToken={social.authToken}
+              settings={settings}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onHistoryUpdated={() => setHistoryList(getGameHistory())}
+              onCreateRoomFromFen={handleCreateRoomFromFen}
+              onPlayBotFromFen={(fen) =>
+                setScreen({
+                  kind: 'bot',
+                  config: { botId: 'mert', playerColor: 'w', initialFen: fen },
+                })
+              }
+            />
+          )}
 
-        {screen.kind === 'tv' && (
-          <LichessTvView
-            onBack={() => setScreen({ kind: 'lobby' })}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onAnalyzePosition={handleAnalyzeFen}
-          />
-        )}
-      </Suspense>
+          {screen.kind === 'puzzles' && (
+            <PuzzleView
+              initialMode={screen.mode}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onAnalyzePosition={handleAnalyzeFen}
+            />
+          )}
+
+          {screen.kind === 'coordinates' && (
+            <CoordinateTrainer
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {screen.kind === 'tv' && (
+            <LichessTvView
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onAnalyzePosition={handleAnalyzeFen}
+            />
+          )}
+
+          {screen.kind === 'leaderboard' && (
+            <LeaderboardView
+              myUserId={social.profile?.userId}
+              fetchLeaderboard={social.fetchLeaderboard}
+              onSelectPlayer={(uid) => setInspectUserId(uid)}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {screen.kind === 'tournaments' && (
+            <TournamentsView
+              profile={social.profile}
+              tournaments={social.tournaments}
+              initialTournamentId={screen.tournamentId}
+              fetchTournaments={social.fetchTournaments}
+              fetchTournamentDetail={social.fetchTournamentDetail}
+              onCreateTournament={social.createTournament}
+              onJoinTournament={social.joinTournament}
+              onLeaveTournament={social.leaveTournament}
+              onStartTournamentNow={social.startTournamentNow}
+              onCancelTournament={social.cancelTournament}
+              onDeleteTournament={social.deleteTournament}
+              onEnterRoom={(roomCode, spectate) =>
+                enterRoom({ roomCode, name: playerName, spectate })
+              }
+              onSelectPlayer={(uid) => setInspectUserId(uid)}
+              onOpenAccount={() => setFriendsOpen(true)}
+              onBack={() => {
+                if (window.location.search.includes('tournament=')) {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+                setScreen({ kind: 'lobby' });
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+        </Suspense>
+      </AppShell>
 
       <AccountFriendsDrawer
         open={friendsOpen}
@@ -535,11 +675,24 @@ export default function App() {
         <AdminPanelModal
           open={adminOpen}
           onClose={() => setAdminOpen(false)}
+          siteConfig={social.siteConfig}
+          fetchStats={social.adminGetStats}
           fetchReports={social.adminListReports}
           updateReport={social.adminUpdateReport}
+          deleteReport={social.adminDeleteReport}
+          bulkUpdateReports={social.adminBulkUpdateReports}
           searchUsers={social.adminSearchUsers}
+          getUserDetail={social.adminGetUserDetail}
+          createUser={social.adminCreateUser}
+          editUser={social.adminEditUser}
           moderateUser={social.adminModerateUser}
           fetchLiveRooms={social.adminGetLiveRooms}
+          roomAction={social.adminRoomAction}
+          clearQueue={social.adminClearQueue}
+          purgeOpenRooms={social.adminPurgeOpenRooms}
+          updateSiteConfig={social.adminUpdateSiteConfig}
+          broadcastNotice={social.adminBroadcastNotice}
+          fetchAuditLog={social.adminGetAuditLog}
           onInspectPgn={(pgn, openingLabel) =>
             setScreen({
               kind: 'analysis',

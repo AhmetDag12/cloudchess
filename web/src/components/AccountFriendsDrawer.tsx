@@ -167,7 +167,13 @@ export function AccountFriendsDrawer({
   };
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/75 flex justify-end">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Hesap ve Arkadaşlar"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/75 flex justify-end"
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md bg-zemin border-l border-cizgi h-full flex flex-col"
@@ -258,29 +264,64 @@ export function AccountFriendsDrawer({
         {/* İçerik */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {tab === 'friends' ? (
-            <>
-              {/* Arkadaş Ekle */}
-              <form onSubmit={handleAddFriend} className="space-y-2">
-                <label className="text-[11px] font-medium text-metin-soluk">
-                  Arkadaş Ekle (Örn: Ahmet#4821)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    value={friendInput}
-                    onChange={(e) => setFriendInput(e.target.value)}
-                    placeholder="KullanıcıAdı#1234"
-                    className="flex-1 px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-safran"
-                  />
-                  <button className="px-3.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold flex items-center gap-1">
-                    <UserPlus className="w-3.5 h-3.5" /> Ekle
+            !profile ? (
+              <div className="p-4 rounded-2xl bg-yuzey border border-cizgi space-y-3 text-center">
+                <div className="w-10 h-10 rounded-xl bg-ana/15 text-ana mx-auto flex items-center justify-center">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-metin">Misafir Oturumu</h3>
+                  <p className="text-xs text-metin-soluk leading-relaxed">
+                    Arkadaş eklemek, reytingli maç geçmişi tutmak ve davet göndermek için ücretsiz hesap oluştur veya mevcut hesap kodunla gir.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={sessionBusy}
+                    onClick={handleCreateFresh}
+                    className="btn-tok btn-tok-ana text-xs"
+                  >
+                    {sessionBusy ? 'Hazırlanıyor...' : 'Hesap Oluştur'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('account')}
+                    className="btn-tok btn-ikincil text-xs"
+                  >
+                    Hesap Koduyla Giriş Yap
                   </button>
                 </div>
-                {friendMsg && (
-                  <p className={`text-[11px] ${friendMsg.ok ? 'text-ana' : 'text-tehlike'}`}>
-                    {friendMsg.text}
+                {accountMsg && (
+                  <p className={`text-[11px] ${accountMsg.ok ? 'text-ana' : 'text-tehlike'}`}>
+                    {accountMsg.text}
                   </p>
                 )}
-              </form>
+              </div>
+            ) : (
+              <>
+                {/* Arkadaş Ekle */}
+                <form onSubmit={handleAddFriend} className="space-y-2">
+                  <label className="text-[11px] font-medium text-metin-soluk">
+                    Arkadaş Ekle (Örn: Ahmet#4821)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={friendInput}
+                      onChange={(e) => setFriendInput(e.target.value)}
+                      placeholder="KullanıcıAdı#1234"
+                      className="flex-1 px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-safran"
+                    />
+                    <button className="px-3.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold flex items-center gap-1">
+                      <UserPlus className="w-3.5 h-3.5" /> Ekle
+                    </button>
+                  </div>
+                  {friendMsg && (
+                    <p className={`text-[11px] ${friendMsg.ok ? 'text-ana' : 'text-tehlike'}`}>
+                      {friendMsg.text}
+                    </p>
+                  )}
+                </form>
 
               {/* Gelen İstekler */}
               {incomingRequests.length > 0 && (
@@ -383,9 +424,9 @@ export function AccountFriendsDrawer({
                               onSpectateRoom(f.activeRoomCode!);
                               onClose();
                             }}
-                            className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-metin text-xs font-medium"
+                            className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-[var(--bilgi-yuzey)] hover:opacity-90 border border-[var(--bilgi-cizgi)] text-metin text-xs font-medium"
                           >
-                            <Eye className="w-3.5 h-3.5 text-sky-600" /> İzle
+                            <Eye className="w-3.5 h-3.5 text-bilgi" /> İzle
                           </button>
                         )}
 
@@ -425,6 +466,7 @@ export function AccountFriendsDrawer({
                 )}
               </div>
             </>
+            )
           ) : (
             <div className="space-y-4">
               {!profile ? (
@@ -437,7 +479,7 @@ export function AccountFriendsDrawer({
                   <button
                     disabled={sessionBusy}
                     onClick={handleCreateFresh}
-                    className="w-full py-2 rounded-xl bg-safran hover:opacity-95 disabled:opacity-50 text-safran-ustu text-xs font-bold transition-colors"
+                    className="btn-tok btn-tok-ana w-full text-xs"
                   >
                     Yeni Hesap Oluştur
                   </button>

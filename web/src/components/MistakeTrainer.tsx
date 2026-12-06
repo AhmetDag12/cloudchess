@@ -9,6 +9,7 @@ import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
 import type { BoardTheme } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
+import { BoardStage } from './BoardStage';
 import { MoveBadge } from './MoveBadge';
 import { PromotionModal } from './PromotionModal';
 
@@ -147,32 +148,38 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
         </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,520px)_1fr] gap-4 items-start">
-        <div className="relative flex justify-center">
-          <Board
-            fen={status === 'solved' && solvedFen ? solvedFen : current.fenBefore}
-            orientation={orientation}
-            theme={theme}
-            movableColor={status === 'solved' ? undefined : orientation}
-            arrows={arrows}
-            resetSignal={resetSig}
-            onMove={handleMove}
-          />
-          {pendingPromo && (
-            <PromotionModal
-              color={current.color}
-              onSelect={(piece) => {
-                const p = pendingPromo;
-                setPendingPromo(null);
-                commitMove(p.from, p.to, piece);
-              }}
-              onCancel={() => {
-                setPendingPromo(null);
-                setResetSig((n) => n + 1);
-              }}
+      <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+        <BoardStage
+          compact
+          board={
+            <Board
+              fill
+              fen={status === 'solved' && solvedFen ? solvedFen : current.fenBefore}
+              orientation={orientation}
+              theme={theme}
+              movableColor={status === 'solved' ? undefined : orientation}
+              arrows={arrows}
+              resetSignal={resetSig}
+              onMove={handleMove}
             />
-          )}
-        </div>
+          }
+          overlay={
+            pendingPromo ? (
+              <PromotionModal
+                color={current.color}
+                onSelect={(piece) => {
+                  const p = pendingPromo;
+                  setPendingPromo(null);
+                  commitMove(p.from, p.to, piece);
+                }}
+                onCancel={() => {
+                  setPendingPromo(null);
+                  setResetSig((n) => n + 1);
+                }}
+              />
+            ) : undefined
+          }
+        />
 
         <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
           <div className="text-sm font-semibold text-metin">

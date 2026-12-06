@@ -1,6 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Ban, BarChart3, Eye, Flag, Swords, Trophy, X } from 'lucide-react';
-import type { CloudGameRecord, TimeControl, UserProfile } from '../../../shared/protocol';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Ban,
+  BarChart3,
+  BookOpen,
+  Eye,
+  Flag,
+  Swords,
+  TrendingUp,
+  Trophy,
+  X,
+} from 'lucide-react';
+import type {
+  CloudGameRecord,
+  RatingHistoryPoint,
+  TimeControl,
+  UserProfile,
+} from '../../../shared/protocol';
+import { loadOpeningsDict, type OpeningInfo } from '../hooks/useOpening';
+import { computePlayerAnalytics } from '../utils/playerStats';
 import { TitleBadge } from './TitleBadge';
 
 interface FriendProfileModalProps {
@@ -11,6 +28,7 @@ interface FriendProfileModalProps {
     ok: boolean;
     profile?: UserProfile;
     games?: CloudGameRecord[];
+    ratingHistory?: RatingHistoryPoint[];
     online?: boolean;
     activeRoomCode?: string;
     error?: string;
@@ -41,6 +59,9 @@ export function FriendProfileModal({
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [games, setGames] = useState<CloudGameRecord[]>([]);
+  const [ratingHistory, setRatingHistory] = useState<RatingHistoryPoint[]>([]);
+  const [openingsDict, setOpeningsDict] = useState<Record<string, OpeningInfo>>({});
+  const [activeTab, setActiveTab] = useState<'stats' | 'games'>('stats');
   const [online, setOnline] = useState(false);
   const [activeRoomCode, setActiveRoomCode] = useState<string | undefined>(undefined);
 
@@ -49,6 +70,13 @@ export function FriendProfileModal({
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setActiveTab('stats');
+
+    loadOpeningsDict()
+      .then((dict) => {
+        if (!cancelled) setOpeningsDict(dict);
+      })
+      .catch(() => {});
 
     fetchUserGames(userId)
       .then((res) => {
@@ -59,6 +87,7 @@ export function FriendProfileModal({
         }
         setProfile(res.profile);
         setGames(res.games ?? []);
+        setRatingHistory(res.ratingHistory ?? []);
         setOnline(Boolean(res.online));
         setActiveRoomCode(res.activeRoomCode);
       })
@@ -71,12 +100,20 @@ export function FriendProfileModal({
     };
   }, [userId, fetchUserGames]);
 
+  const analytics = useMemo(() => {
+    if (!userId) return null;
+    return computePlayerAnalytics(userId, games, openingsDict);
+  }, [userId, games, openingsDict]);
+
   if (!userId) return null;
 
   const isMe = myUserId === userId;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Oyuncu Profili"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
@@ -163,9 +200,9 @@ export function FriendProfileModal({
                         onSpectateRoom(activeRoomCode);
                         onClose();
                       }}
-                      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-metin text-xs font-semibold"
+                      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bilgi-yuzey)] hover:opacity-90 border border-[var(--bilgi-cizgi)] text-metin text-xs font-semibold"
                     >
-                      <Eye className="w-3.5 h-3.5 text-sky-600" /> Canlı İzle
+                      <Eye className="w-3.5 h-3.5 text-bilgi" /> Canlı İzle
                     </button>
                   )}
                   {onReportUser && (
@@ -201,81 +238,311 @@ export function FriendProfileModal({
                 </div>
               )}
 
-              {/* Maç listesi */}
-              <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
-                  Son Maçlar ({games.length})
-                </div>
-                {games.length === 0 ? (
-                  <div className="p-8 rounded-xl bg-zemin border border-cizgi text-center text-xs text-metin-soluk">
-                    Henüz kaydedilmiş bulut maçı yok.
-                  </div>
-                ) : (
-                  games.map((g) => {
-                    const tc = `${Math.round(g.timeControl.initialMs / 60_000)}+${Math.round(
-                      g.timeControl.incrementMs / 1000
-                    )}`;
-                    return (
-                      <div
-                        key={g.id}
-                        className="p-3 rounded-xl bg-zemin border border-cizgi space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-metin truncate">
-                            {g.white.title ? `[${g.white.title}] ` : ''}
-                            {g.white.handle || g.white.name}
-                            {g.white.ratingDelta !== undefined && (
-                              <span
-                                className={`ml-1 font-mono text-[10px] ${
-                                  g.white.ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
-                                }`}
-                              >
-                                ({g.white.ratingDelta >= 0 ? `+${g.white.ratingDelta}` : g.white.ratingDelta})
+              {/* Sekmeler: İstatistik & Açılışlar | Son Maçlar */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zemin border border-cizgi text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stats')}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors ${
+                    activeTab === 'stats'
+                      ? 'bg-ana text-ana-ustu'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>İstatistik &amp; Açılışlar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('games')}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors ${
+                    activeTab === 'games'
+                      ? 'bg-ana text-ana-ustu'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Son Maçlar ({games.length})</span>
+                </button>
+              </div>
+
+              {activeTab === 'stats' && analytics ? (
+                <div className="space-y-3">
+                  {/* Reyting Gelişim Grafiği (SVG) */}
+                  <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2">
+                    {(() => {
+                      const series =
+                        ratingHistory.length > 0
+                          ? ratingHistory
+                          : [{ ts: profile.createdAt, rating: profile.rating.rating, delta: 0 }];
+                      const ratings = series.map((p) => p.rating);
+                      const minR = Math.min(...ratings);
+                      const maxR = Math.max(...ratings);
+                      const netDelta =
+                        series.length >= 2 ? series[series.length - 1].rating - series[0].rating : 0;
+                      const pad = Math.max(15, Math.round((maxR - minR) * 0.25));
+                      const low = minR - pad;
+                      const high = maxR + pad;
+                      const span = Math.max(1, high - low);
+
+                      const coords = series.map((pt, i) => {
+                        const x =
+                          series.length === 1 ? 180 : 14 + (i / (series.length - 1)) * (346 - 14);
+                        const y = 94 - ((pt.rating - low) / span) * (94 - 14);
+                        return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), ...pt };
+                      });
+
+                      const polyPoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+                      const areaPoints =
+                        coords.length >= 2
+                          ? `${coords[0].x},98 ${polyPoints} ${coords[coords.length - 1].x},98`
+                          : '';
+                      const last = coords[coords.length - 1];
+
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-metin flex items-center gap-1.5">
+                              <TrendingUp className="w-3.5 h-3.5 text-ana" /> Reyting Grafiği
+                            </span>
+                            <div className="flex items-center gap-2 font-mono text-[11px] tabular">
+                              <span className="text-metin-soluk">
+                                Min {minR} • Maks {maxR}
                               </span>
-                            )}{' '}
-                            <span className="text-metin-soluk font-normal">vs</span>{' '}
-                            {g.black.title ? `[${g.black.title}] ` : ''}
-                            {g.black.handle || g.black.name}
-                            {g.black.ratingDelta !== undefined && (
-                              <span
-                                className={`ml-1 font-mono text-[10px] ${
-                                  g.black.ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
-                                }`}
-                              >
-                                ({g.black.ratingDelta >= 0 ? `+${g.black.ratingDelta}` : g.black.ratingDelta})
+                              {series.length >= 2 && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-bold ${
+                                    netDelta >= 0
+                                      ? 'bg-ana/15 text-ana'
+                                      : 'bg-tehlike/15 text-tehlike'
+                                  }`}
+                                >
+                                  {netDelta >= 0 ? `+${netDelta}` : netDelta}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <svg
+                            viewBox="0 0 360 110"
+                            className="w-full h-28 overflow-visible"
+                            role="img"
+                            aria-label="Reyting gelişim grafiği"
+                          >
+                            <line
+                              x1="14"
+                              y1="14"
+                              x2="346"
+                              y2="14"
+                              stroke="var(--cizgi)"
+                              strokeDasharray="3 3"
+                              strokeWidth="1"
+                            />
+                            <line
+                              x1="14"
+                              y1="54"
+                              x2="346"
+                              y2="54"
+                              stroke="var(--cizgi)"
+                              strokeDasharray="3 3"
+                              strokeWidth="1"
+                            />
+                            <line
+                              x1="14"
+                              y1="94"
+                              x2="346"
+                              y2="94"
+                              stroke="var(--cizgi)"
+                              strokeWidth="1"
+                            />
+                            {areaPoints && (
+                              <polygon points={areaPoints} fill="var(--ana)" fillOpacity="0.14" />
+                            )}
+                            {coords.length >= 2 && (
+                              <polyline
+                                points={polyPoints}
+                                fill="none"
+                                stroke="var(--ana)"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            )}
+                            <circle
+                              cx={last.x}
+                              cy={last.y}
+                              r="4.5"
+                              fill="var(--ana)"
+                              stroke="var(--yuzey)"
+                              strokeWidth="2"
+                            />
+                          </svg>
+
+                          {series.length < 2 && (
+                            <p className="text-[11px] text-metin-soluk text-center">
+                              Reyting eğrisi en az 2 puanlı bulut maçından sonra oluşur.
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Beyaz / Siyah Performansı + Ortalama Doğruluk */}
+                  <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-metin">Renklere Göre Başarı</span>
+                      {analytics.avgAccuracy !== null && (
+                        <span className="px-2 py-0.5 rounded-md bg-ana/15 border border-ana/35 font-mono text-[11px] font-bold text-ana">
+                          Ort. Doğruluk %{analytics.avgAccuracy}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      {[
+                        { label: 'Beyaz ile', data: analytics.white, swatch: 'bg-[#f1efe9] border-[#635f59]' },
+                        { label: 'Siyah ile', data: analytics.black, swatch: 'bg-[#262421] border-[#bab7b2]' },
+                      ].map((row) => {
+                        const wPct = row.data.games
+                          ? Math.round((row.data.wins / row.data.games) * 100)
+                          : 0;
+                        const dPct = row.data.games
+                          ? Math.round((row.data.draws / row.data.games) * 100)
+                          : 0;
+                        const lPct = Math.max(0, 100 - wPct - dPct);
+                        return (
+                          <div key={row.label} className="p-2.5 rounded-lg bg-yuzey border border-cizgi space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-metin">
+                                <span className={`w-3 h-3 rounded-sm border ${row.swatch}`} />
+                                {row.label}
+                              </span>
+                              <span className="font-mono font-bold text-ana tabular">
+                                %{row.data.winRate}
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-mono text-metin-soluk tabular">
+                              {row.data.games} maç • {row.data.wins}G / {row.data.draws}B / {row.data.losses}M
+                            </div>
+                            <div className="h-2 rounded-full overflow-hidden flex bg-yuzey-2 border border-cizgi/60">
+                              <div style={{ width: `${wPct}%` }} className="bg-ana" />
+                              <div style={{ width: `${dPct}%` }} className="bg-metin-soluk/45" />
+                              <div style={{ width: `${lPct}%` }} className="bg-tehlike/80" />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Açılış İstatistikleri */}
+                  <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2">
+                    <div className="text-xs font-semibold text-metin flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-ana" /> En Çok Oynanan Açılışlar
+                    </div>
+                    {analytics.openings.length === 0 ? (
+                      <div className="text-[11px] text-metin-soluk py-2 text-center">
+                        Açılış istatistiği için henüz yeterli tamamlanmış bulut maçı yok.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {analytics.openings.map((op) => (
+                          <div
+                            key={`${op.eco}-${op.name}`}
+                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-yuzey border border-cizgi text-xs"
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi font-mono text-[10px] font-bold text-safran shrink-0">
+                                {op.eco}
+                              </span>
+                              <span className="truncate font-medium text-metin">{op.name}</span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 font-mono text-[10px] tabular">
+                              <span className="text-metin-soluk">
+                                {op.games}m ({op.wins}/{op.draws}/{op.losses})
+                              </span>
+                              <span className="font-bold text-ana">%{op.winRate}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* Maç listesi */
+                <div className="space-y-2">
+                  {games.length === 0 ? (
+                    <div className="p-8 rounded-xl bg-zemin border border-cizgi text-center text-xs text-metin-soluk">
+                      Henüz kaydedilmiş bulut maçı yok.
+                    </div>
+                  ) : (
+                    games.map((g) => {
+                      const tc = `${Math.round(g.timeControl.initialMs / 60_000)}+${Math.round(
+                        g.timeControl.incrementMs / 1000
+                      )}`;
+                      return (
+                        <div
+                          key={g.id}
+                          className="p-3 rounded-xl bg-zemin border border-cizgi space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-metin truncate">
+                              {g.white.title ? `[${g.white.title}] ` : ''}
+                              {g.white.handle || g.white.name}
+                              {g.white.ratingDelta !== undefined && (
+                                <span
+                                  className={`ml-1 font-mono text-[10px] ${
+                                    g.white.ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
+                                  }`}
+                                >
+                                  ({g.white.ratingDelta >= 0 ? `+${g.white.ratingDelta}` : g.white.ratingDelta})
+                                </span>
+                              )}{' '}
+                              <span className="text-metin-soluk font-normal">vs</span>{' '}
+                              {g.black.title ? `[${g.black.title}] ` : ''}
+                              {g.black.handle || g.black.name}
+                              {g.black.ratingDelta !== undefined && (
+                                <span
+                                  className={`ml-1 font-mono text-[10px] ${
+                                    g.black.ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
+                                  }`}
+                                >
+                                  ({g.black.ratingDelta >= 0 ? `+${g.black.ratingDelta}` : g.black.ratingDelta})
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-mono font-bold px-2 py-0.5 rounded bg-yuzey-2 text-ana shrink-0">
+                              {g.result}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-metin-soluk">
+                            <span>
+                              {tc} • {new Date(g.date).toLocaleString('tr-TR')}
+                            </span>
+                            {g.whiteAccuracy !== undefined && (
+                              <span className="font-mono text-ana">
+                                B %{g.whiteAccuracy} / S %{g.blackAccuracy}
                               </span>
                             )}
-                          </span>
-                          <span className="font-mono font-bold px-2 py-0.5 rounded bg-yuzey-2 text-ana shrink-0">
-                            {g.result}
-                          </span>
+                          </div>
+                          <div className="flex justify-end pt-1">
+                            <button
+                              onClick={() => {
+                                onAnalyzeCloudGame(g);
+                                onClose();
+                              }}
+                              className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-ana/20 hover:bg-ana/30 text-ana font-medium transition-colors"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" /> Stockfish ile Analiz Et
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-metin-soluk">
-                          <span>
-                            {tc} • {new Date(g.date).toLocaleString('tr-TR')}
-                          </span>
-                          {g.whiteAccuracy !== undefined && (
-                            <span className="font-mono text-ana">
-                              B %{g.whiteAccuracy} / S %{g.blackAccuracy}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex justify-end pt-1">
-                          <button
-                            onClick={() => {
-                              onAnalyzeCloudGame(g);
-                              onClose();
-                            }}
-                            className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-ana/20 hover:bg-ana/30 text-ana font-medium transition-colors"
-                          >
-                            <BarChart3 className="w-3.5 h-3.5" /> Stockfish ile Analiz Et
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </>
           ) : null}
         </div>

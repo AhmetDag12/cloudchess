@@ -1,9 +1,13 @@
 import type {
+  Color,
   ColorPreference,
   OpenRoomListing,
   PlayerTitle,
   ReportCategory,
   ReportStatus,
+  SiteBannerTone,
+  SiteConfig,
+  UserStats,
 } from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
@@ -20,7 +24,9 @@ export { ChessRoom, LobbyHub };
 
 const MAX_JSON_BYTES = 128 * 1024;
 const OPEN_ROOMS_CACHE_TTL_MS = 2_000;
+const SITE_CONFIG_CACHE_TTL_MS = 15_000;
 let cachedOpenRooms: { ts: number; rooms: OpenRoomListing[] } | null = null;
+let cachedSiteConfig: { ts: number; config: SiteConfig } | null = null;
 
 function isOriginAllowed(origin: string, env: Env): boolean {
   if (!origin) return false;
@@ -53,7 +59,7 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   const allowOrigin = isOriginAllowed(origin, env) ? origin : defaultOrigin;
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token',
     'Access-Control-Expose-Headers': 'Retry-After',
     'X-Content-Type-Options': 'nosniff',
@@ -164,6 +170,16 @@ export default {
         return new Response('CloudChess Worker OK', { status: 200, headers: cors });
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/site') {
+        const now = Date.now();
+        if (cachedSiteConfig && now - cachedSiteConfig.ts < SITE_CONFIG_CACHE_TTL_MS) {
+          return jsonResponse(request, env, { ok: true, config: cachedSiteConfig.config }, 200);
+        }
+        const config = await getHubStub(env).getPublicSiteConfig();
+        cachedSiteConfig = { ts: now, config };
+        return jsonResponse(request, env, { ok: true, config }, 200);
+      }
+
       // --- Hesap, Çoklu Oturum Yönetimi & WS Bileti ---
 
       if (request.method === 'POST' && url.pathname === '/api/auth/register') {
@@ -174,6 +190,19 @@ export default {
             env,
             { ok: false, error: 'Otomatik istemciler kayıt oluşturamaz.' },
             403
+          );
+        }
+
+        const siteCfg = await getHubStub(env).getPublicSiteConfig();
+        if (siteCfg.maintenance.enabled || siteCfg.maintenance.disableRegistration) {
+          return jsonResponse(
+            request,
+            env,
+            {
+              ok: false,
+              error: siteCfg.maintenance.message || 'Yeni hesap kaydı geçici olarak kapatıldı.',
+            },
+            503
           );
         }
 
@@ -397,12 +426,21 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/leaderboard') {
+        const authToken = extractAuthToken(request) || undefined;
+        const limit = Number(url.searchParams.get('limit') || 50);
+        const activeOnly = url.searchParams.get('activeOnly') === '1';
+        const result = await getHubStub(env).getLeaderboard({
+          authToken,
+          limit,
+          activeOnly,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
       const userGamesMatch = url.pathname.match(/^\/api\/users\/([^/]+)\/games$/);
       if (request.method === 'GET' && userGamesMatch) {
-        const authToken = extractAuthToken(request);
-        if (!authToken) {
-          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekli.' }, 401);
-        }
+        const authToken = extractAuthToken(request) || null;
         const userId = decodeURIComponent(userGamesMatch[1]);
         const result = await getHubStub(env).getUserProfileAndGames(authToken, userId);
         return jsonResponse(request, env, result, result.status);
@@ -463,6 +501,15 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/admin/stats') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).adminGetStats(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/admin/reports') {
         const authToken = extractAuthToken(request);
         if (!authToken) {
@@ -470,6 +517,24 @@ export default {
         }
         const statusParam = (url.searchParams.get('status') || 'all') as ReportStatus | 'all';
         const result = await getHubStub(env).adminListReports(authToken, statusParam);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/admin/reports/bulk') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ status?: ReportStatus; onlyOpen?: boolean }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.status) {
+          return jsonResponse(request, env, { ok: false, error: 'Durum zorunludur.' }, 400);
+        }
+        const result = await getHubStub(env).adminBulkUpdateReports(
+          authToken,
+          parsed.data.status,
+          parsed.data.onlyOpen ?? true
+        );
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -494,6 +559,16 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      if (request.method === 'DELETE' && adminReportMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const reportId = decodeURIComponent(adminReportMatch[1]);
+        const result = await getHubStub(env).adminDeleteReport(authToken, reportId);
+        return jsonResponse(request, env, result, result.status);
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/admin/users') {
         const authToken = extractAuthToken(request);
         if (!authToken) {
@@ -504,6 +579,98 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/admin/users') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          username?: string;
+          title?: PlayerTitle | null;
+          rating?: number;
+          role?: 'user' | 'mod';
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).adminCreateUser(authToken, {
+          username: parsed.data.username || 'Oyuncu',
+          title: parsed.data.title,
+          rating: parsed.data.rating,
+          role: parsed.data.role,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const adminUserEditMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/edit$/);
+      if (request.method === 'POST' && adminUserEditMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          username?: string;
+          title?: PlayerTitle | null;
+          role?: 'user' | 'mod';
+          rating?: number;
+          rd?: number;
+          volatility?: number;
+          resetRating?: boolean;
+          stats?: Partial<UserStats>;
+          resetStats?: boolean;
+          clearGames?: boolean;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const targetId = decodeURIComponent(adminUserEditMatch[1]);
+        const result = await getHubStub(env).adminEditUser(authToken, targetId, parsed.data);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const adminUserMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (request.method === 'GET' && adminUserMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const targetId = decodeURIComponent(adminUserMatch[1]);
+        const result = await getHubStub(env).adminGetUserDetail(authToken, targetId);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'PATCH' && adminUserMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          username?: string;
+          title?: PlayerTitle | null;
+          role?: 'user' | 'mod';
+          rating?: number;
+          rd?: number;
+          volatility?: number;
+          resetRating?: boolean;
+          stats?: Partial<UserStats>;
+          resetStats?: boolean;
+          clearGames?: boolean;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const targetId = decodeURIComponent(adminUserMatch[1]);
+        const result = await getHubStub(env).adminEditUser(authToken, targetId, parsed.data);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'DELETE' && adminUserMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const targetId = decodeURIComponent(adminUserMatch[1]);
+        const result = await getHubStub(env).adminModerateUser(authToken, {
+          targetUserId: targetId,
+          action: 'delete_account',
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
       if (request.method === 'POST' && url.pathname === '/api/admin/moderate') {
         const authToken = extractAuthToken(request);
         if (!authToken) {
@@ -511,7 +678,14 @@ export default {
         }
         const parsed = await readJson<{
           targetUserId?: string;
-          action?: 'mute' | 'unmute' | 'ban' | 'unban' | 'set_title';
+          action?:
+            | 'mute'
+            | 'unmute'
+            | 'ban'
+            | 'unban'
+            | 'set_title'
+            | 'revoke_sessions'
+            | 'delete_account';
           durationMinutes?: number;
           reason?: string;
           title?: PlayerTitle | null;
@@ -536,6 +710,202 @@ export default {
           return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
         }
         const result = await getHubStub(env).adminGetLiveRooms(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/admin/rooms/purge-open') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).adminPurgeOpenRooms(authToken);
+        if (result.ok) cachedOpenRooms = null;
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const adminRoomActionMatch = url.pathname.match(/^\/api\/admin\/rooms\/([^/]+)\/action$/);
+      if (request.method === 'POST' && adminRoomActionMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{
+          action?:
+            | 'abort'
+            | 'force_result'
+            | 'system_message'
+            | 'clear_chat'
+            | 'adjust_clock'
+            | 'kick_player'
+            | 'delete_listing';
+          result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+          reason?: string;
+          message?: string;
+          side?: Color;
+          deltaSeconds?: number;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (!parsed.data.action) {
+          return jsonResponse(request, env, { ok: false, error: 'Oda komutu zorunludur.' }, 400);
+        }
+        const code = decodeURIComponent(adminRoomActionMatch[1]);
+        const res = await getHubStub(env).adminRoomAction(authToken, code, {
+          action: parsed.data.action,
+          result: parsed.data.result,
+          reason: parsed.data.reason,
+          message: parsed.data.message,
+          side: parsed.data.side,
+          deltaSeconds: parsed.data.deltaSeconds,
+        });
+        if (res.ok && (parsed.data.action === 'abort' || parsed.data.action === 'delete_listing')) {
+          cachedOpenRooms = null;
+        }
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/admin/queue/clear') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).adminClearQueue(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/admin/site') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const result = await getHubStub(env).adminGetSiteConfig(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'PUT' && url.pathname === '/api/admin/site') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<Partial<SiteConfig>>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).adminUpdateSiteConfig(authToken, parsed.data);
+        if (result.ok && result.config) {
+          cachedSiteConfig = { ts: Date.now(), config: result.config };
+        }
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/admin/broadcast') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ text?: string; tone?: SiteBannerTone }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).adminBroadcastNotice(
+          authToken,
+          parsed.data.text || '',
+          parsed.data.tone || 'info'
+        );
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/admin/audit') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const limit = Number(url.searchParams.get('limit') || 100);
+        const result = await getHubStub(env).adminGetAuditLog(authToken, limit);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      // --- Turnuvalar ---
+
+      if (request.method === 'GET' && url.pathname === '/api/tournaments') {
+        const result = await getHubStub(env).listTournaments();
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/tournaments') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Turnuva oluşturmak için giriş yapın.' }, 401);
+        }
+        const parsed = await readJson<{
+          name?: string;
+          description?: string;
+          timeControl?: { initialMs?: number; incrementMs?: number };
+          durationMinutes?: number;
+          startDelayMinutes?: number;
+          rated?: boolean;
+          maxPlayers?: number;
+          password?: string;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).createTournament(authToken, {
+          name: parsed.data.name || '',
+          description: parsed.data.description,
+          timeControl: parsed.data.timeControl,
+          durationMinutes: parsed.data.durationMinutes,
+          startDelayMinutes: parsed.data.startDelayMinutes,
+          rated: parsed.data.rated,
+          maxPlayers: parsed.data.maxPlayers,
+          password: parsed.data.password,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const tournSubMatch = url.pathname.match(/^\/api\/tournaments\/([^/]+)\/(join|leave|start|cancel)$/);
+      if (request.method === 'POST' && tournSubMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const id = decodeURIComponent(tournSubMatch[1]);
+        const action = tournSubMatch[2];
+        const hub = getHubStub(env);
+
+        if (action === 'join') {
+          let password: string | undefined;
+          const cl = Number(request.headers.get('Content-Length') || 0);
+          if (cl > 0) {
+            const parsed = await readJson<{ password?: string }>(request);
+            if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+            password = parsed.data.password;
+          }
+          const result = await hub.joinTournament(authToken, id, password);
+          return jsonResponse(request, env, result, result.status);
+        }
+        if (action === 'leave') {
+          const result = await hub.leaveTournament(authToken, id);
+          return jsonResponse(request, env, result, result.status);
+        }
+        if (action === 'start') {
+          const result = await hub.startTournamentNow(authToken, id);
+          return jsonResponse(request, env, result, result.status);
+        }
+        if (action === 'cancel') {
+          const result = await hub.cancelTournament(authToken, id);
+          return jsonResponse(request, env, result, result.status);
+        }
+      }
+
+      const tournDetailMatch = url.pathname.match(/^\/api\/tournaments\/([^/]+)$/);
+      if (request.method === 'GET' && tournDetailMatch) {
+        const authToken = extractAuthToken(request) || undefined;
+        const id = decodeURIComponent(tournDetailMatch[1]);
+        const result = await getHubStub(env).getTournament(id, authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'DELETE' && tournDetailMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const id = decodeURIComponent(tournDetailMatch[1]);
+        const result = await getHubStub(env).deleteTournament(authToken, id);
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -611,6 +981,8 @@ export default {
         let hostTitle: PlayerTitle | undefined;
         let hostRating: number | undefined;
         let ownerKey = `ip:${ip}`;
+        let callerIsAdmin = false;
+        let callerAuthenticated = false;
 
         const authToken = extractAuthToken(request, body.authToken);
         if (authToken) {
@@ -624,6 +996,8 @@ export default {
             );
           }
           if (me.ok && me.profile) {
+            callerAuthenticated = true;
+            callerIsAdmin = me.profile.role === 'admin';
             hostName = me.profile.username;
             hostHandle = me.profile.handle;
             hostTitle = me.profile.title;
@@ -642,6 +1016,29 @@ export default {
                 userRl.retryAfterSec
               );
             }
+          }
+        }
+
+        if (!callerIsAdmin) {
+          const siteCfg = await hub.getPublicSiteConfig();
+          if (siteCfg.maintenance.enabled || siteCfg.maintenance.disableRoomCreation) {
+            return jsonResponse(
+              request,
+              env,
+              {
+                error:
+                  siteCfg.maintenance.message || 'Oda oluşturma yönetici tarafından kapatıldı.',
+              },
+              503
+            );
+          }
+          if (siteCfg.maintenance.disableGuestPlay && !callerAuthenticated) {
+            return jsonResponse(
+              request,
+              env,
+              { error: 'Misafir oyun geçici olarak kapalıdır. Hesap ile giriş yapın.' },
+              403
+            );
           }
         }
 

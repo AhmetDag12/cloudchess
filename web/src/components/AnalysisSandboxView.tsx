@@ -7,8 +7,11 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  Cloud,
   Copy,
+  Cpu,
   FileText,
+  Layers,
   Play,
   RotateCcw,
   Settings,
@@ -19,6 +22,7 @@ import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
+import { fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/cloudEval';
 import { useOpening } from '../hooks/useOpening';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
@@ -30,6 +34,7 @@ import {
 } from '../utils/chessHelpers';
 import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
 import { MistakeTrainer } from './MistakeTrainer';
@@ -83,7 +88,7 @@ export function AnalysisSandboxView({
   const [initialFen, setInitialFen] = useState<string | undefined>(initial?.initialFen);
   const [importText, setImportText] = useState('');
   const [importErr, setImportErr] = useState<string | null>(null);
-  const [showImport, setShowImport] = useState(!initial?.pgn && !initial?.initialFen);
+  const [showImport, setShowImport] = useState(false);
 
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
@@ -96,6 +101,9 @@ export function AnalysisSandboxView({
 
   // Canlı tek-konum değerlendirmesi (serbest varyant gezerken)
   const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
+  const [multiPvCount, setMultiPvCount] = useState<1 | 3>(3);
+  const [cloudEnabled, setCloudEnabled] = useState(true);
+  const [forceLocal, setForceLocal] = useState(false);
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMove[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
 
@@ -184,7 +192,11 @@ export function AnalysisSandboxView({
     };
   }, [initial?.id, initial?.pgn, initial?.initialFen, settings.analysisDepth]);
 
-  // Analiz yoksa mevcut konum için canlı Stockfish değerlendirmesi çalıştır
+  useEffect(() => {
+    setForceLocal(false);
+  }, [currentFen]);
+
+  // Analiz yoksa mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV değerlendirmesi çalıştır
   useEffect(() => {
     if (analysis || analyzing || mistakeTrainerOpen) return;
     liveAbortRef.current?.abort();
@@ -193,19 +205,43 @@ export function AnalysisSandboxView({
 
     const timer = window.setTimeout(async () => {
       try {
+        if (cloudEnabled && !forceLocal) {
+          const cloudEv = await fetchLichessCloudEval(currentFen, multiPvCount, controller.signal);
+          if (!controller.signal.aborted && cloudEv) {
+            setLiveEval(cloudEv);
+            return;
+          }
+        }
+        if (controller.signal.aborted) return;
         if (!liveSfRef.current) liveSfRef.current = new StockfishClient();
-        const ev = await liveSfRef.current.evaluateFen(currentFen, 11, controller.signal);
+        const ev = await liveSfRef.current.evaluateFenMultiPv(currentFen, {
+          depth: Math.max(12, Math.min(16, settings.analysisDepth)),
+          multiPv: multiPvCount,
+          signal: controller.signal,
+          onUpdate: (partial) => {
+            if (!controller.signal.aborted) setLiveEval(partial);
+          },
+        });
         if (!controller.signal.aborted) setLiveEval(ev);
       } catch {
         // ignore
       }
-    }, 180);
+    }, 160);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [currentFen, analysis, analyzing, mistakeTrainerOpen]);
+  }, [
+    currentFen,
+    analysis,
+    analyzing,
+    mistakeTrainerOpen,
+    multiPvCount,
+    cloudEnabled,
+    forceLocal,
+    settings.analysisDepth,
+  ]);
 
   // Lichess Açılış Kaşifi & Syzygy Oyunsonu (çevrimiçiyse, sessiz hata korumalı)
   useEffect(() => {
@@ -339,17 +375,36 @@ export function AnalysisSandboxView({
 
   const arrows = useMemo(() => {
     if (selectedAnalyzedMove) return buildAnalysisArrows(selectedAnalyzedMove);
-    if (!analysis && liveEval?.bestMove && liveEval.bestMove.length >= 4) {
-      return [
-        {
-          orig: liveEval.bestMove.slice(0, 2) as Key,
-          dest: liveEval.bestMove.slice(2, 4) as Key,
-          brush: 'green' as const,
-        },
-      ];
+    if (!analysis && liveEval) {
+      if (liveEval.lines && liveEval.lines.length > 0) {
+        const brushes = ['green', 'blue', 'yellow'] as const;
+        const seen = new Set<string>();
+        const out: Array<{ orig: Key; dest: Key; brush: 'green' | 'blue' | 'yellow' }> = [];
+        for (const line of liveEval.lines.slice(0, multiPvCount)) {
+          const uci = line.pvUci[0];
+          if (!uci || uci.length < 4) continue;
+          const orig = uci.slice(0, 2) as Key;
+          const dest = uci.slice(2, 4) as Key;
+          const pairKey = `${orig}${dest}`;
+          if (seen.has(pairKey)) continue;
+          seen.add(pairKey);
+          out.push({ orig, dest, brush: brushes[out.length] ?? 'yellow' });
+          if (out.length >= 3) break;
+        }
+        if (out.length > 0) return out;
+      }
+      if (liveEval.bestMove && liveEval.bestMove.length >= 4) {
+        return [
+          {
+            orig: liveEval.bestMove.slice(0, 2) as Key,
+            dest: liveEval.bestMove.slice(2, 4) as Key,
+            brush: 'green' as const,
+          },
+        ];
+      }
     }
     return [];
-  }, [selectedAnalyzedMove, analysis, liveEval]);
+  }, [selectedAnalyzedMove, analysis, liveEval, multiPvCount]);
 
   const activeEval = analysis
     ? selectedAnalyzedMove
@@ -363,7 +418,7 @@ export function AnalysisSandboxView({
   const blackName = initial?.blackName || 'Siyah';
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -457,24 +512,26 @@ export function AnalysisSandboxView({
             onClose={() => setMistakeTrainerOpen(false)}
           />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,552px)_1fr] gap-4 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
             {/* Sol kolon: Oyuncu barları + EvalBar + Tahta */}
-            <div className="flex flex-col items-center gap-2">
-              <PlayerBar
-                side={topColor}
-                name={topColor === 'w' ? whiteName : blackName}
-                connected={true}
-                baseMs={0}
-                hideClock={true}
-                active={turnColor === topColor}
-                clockRunning={false}
-                syncKey={clampedPly}
-                fen={currentFen}
-              />
-
-              <div className="relative w-full max-w-[552px] flex items-stretch justify-center gap-2">
-                <EvalBar evaluation={activeEval} flipped={flipped} />
+            <BoardStage
+              topBar={
+                <PlayerBar
+                  side={topColor}
+                  name={topColor === 'w' ? whiteName : blackName}
+                  connected={true}
+                  baseMs={0}
+                  hideClock={true}
+                  active={turnColor === topColor}
+                  clockRunning={false}
+                  syncKey={clampedPly}
+                  fen={currentFen}
+                />
+              }
+              evalBar={<EvalBar evaluation={activeEval} flipped={flipped} />}
+              board={
                 <Board
+                  fill
                   fen={currentFen}
                   orientation={flipped ? 'black' : 'white'}
                   theme={settings.boardTheme}
@@ -484,7 +541,9 @@ export function AnalysisSandboxView({
                   resetSignal={resetSig}
                   onMove={handleBoardMove}
                 />
-                {pendingPromo && (
+              }
+              overlay={
+                pendingPromo ? (
                   <PromotionModal
                     color={turnColor}
                     onSelect={(piece) => {
@@ -496,37 +555,38 @@ export function AnalysisSandboxView({
                       setResetSig((n) => n + 1);
                     }}
                   />
-                )}
-              </div>
-
-              <PlayerBar
-                side={bottomColor}
-                name={bottomColor === 'w' ? whiteName : blackName}
-                connected={true}
-                baseMs={0}
-                hideClock={true}
-                active={turnColor === bottomColor}
-                clockRunning={false}
-                syncKey={clampedPly}
-                fen={currentFen}
-              />
-
-              {/* Bu konumdan doğrudan oyun başlat */}
-              <div className="w-full max-w-[520px] grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={() => onCreateRoomFromFen(currentFen)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
-                >
-                  <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
-                </button>
-                <button
-                  onClick={() => onPlayBotFromFen(currentFen)}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
-                >
-                  <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
-                </button>
-              </div>
-            </div>
+                ) : undefined
+              }
+              bottomBar={
+                <PlayerBar
+                  side={bottomColor}
+                  name={bottomColor === 'w' ? whiteName : blackName}
+                  connected={true}
+                  baseMs={0}
+                  hideClock={true}
+                  active={turnColor === bottomColor}
+                  clockRunning={false}
+                  syncKey={clampedPly}
+                  fen={currentFen}
+                />
+              }
+              footer={
+                <div className="w-full grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    onClick={() => onCreateRoomFromFen(currentFen)}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
+                  >
+                    <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
+                  </button>
+                  <button
+                    onClick={() => onPlayBotFromFen(currentFen)}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
+                  >
+                    <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
+                  </button>
+                </div>
+              }
+            />
 
             {/* Sağ kolon */}
             <div className="space-y-3">
@@ -553,6 +613,153 @@ export function AnalysisSandboxView({
               {analysisError && (
                 <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
                   {analysisError}
+                </div>
+              )}
+
+              {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
+              {!analysis && !analyzing && (
+                <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin">
+                      <Layers className="w-3.5 h-3.5 text-ana" />
+                      <span>Aday Hamleler</span>
+                      {liveEval && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
+                            liveEval.source === 'cloud'
+                              ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-bilgi'
+                              : 'bg-zemin border-cizgi text-metin-soluk'
+                          }`}
+                        >
+                          {liveEval.source === 'cloud' ? (
+                            <>
+                              <Cloud className="w-3 h-3" /> Bulut D{liveEval.depth}
+                            </>
+                          ) : (
+                            <>
+                              <Cpu className="w-3 h-3" /> Stockfish D{liveEval.depth}
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setMultiPvCount((c) => (c === 3 ? 1 : 3))}
+                        className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-ana/50 text-metin font-semibold transition-colors"
+                        title="Aday hamle sayısını değiştir"
+                      >
+                        {multiPvCount === 3 ? '3 Hat' : '1 Hat'}
+                      </button>
+                      {liveEval?.source === 'cloud' && (
+                        <button
+                          type="button"
+                          onClick={() => setForceLocal(true)}
+                          className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-safran/60 text-metin-soluk hover:text-metin font-semibold transition-colors"
+                          title="Bu konumu yerel Stockfish ile yeniden hesapla"
+                        >
+                          Yerel Motor
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForceLocal(false);
+                          setCloudEnabled((v) => !v);
+                        }}
+                        className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
+                          cloudEnabled
+                            ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-bilgi'
+                            : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                        title="Önce Lichess Bulut Analizini kullan"
+                      >
+                        {cloudEnabled ? 'Bulut Açık' : 'Sadece Yerel'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const candidateLines =
+                      liveEval?.lines && liveEval.lines.length > 0
+                        ? liveEval.lines.slice(0, multiPvCount)
+                        : liveEval?.pvUci && liveEval.pvUci.length > 0
+                          ? [
+                              {
+                                multipv: 1,
+                                cp: liveEval.cp,
+                                mate: liveEval.mate,
+                                pvUci: liveEval.pvUci,
+                              },
+                            ]
+                          : [];
+
+                    if (candidateLines.length === 0) {
+                      return (
+                        <div className="text-[11px] text-metin-soluk py-1">
+                          {liveEval?.mated
+                            ? 'Mat konumu — başka yasal hamle yok.'
+                            : liveEval
+                              ? 'Konum değerlendirildi.'
+                              : 'Aday hamleler hesaplanıyor...'}
+                        </div>
+                      );
+                    }
+
+                    const dotClasses = ['bg-ana', 'bg-bilgi', 'bg-safran'];
+                    return (
+                      <div className="space-y-1">
+                        {candidateLines.map((line, idx) => {
+                          const firstUci = line.pvUci[0];
+                          const sanMoves = uciLineToSan(currentFen, line.pvUci, 7);
+                          const scoreText = formatEvalScore({
+                            cp: line.cp,
+                            mate: line.mate,
+                            mated: liveEval?.mated,
+                          });
+                          const isPositive =
+                            (line.mate !== undefined && line.mate > 0) ||
+                            (line.cp !== undefined && line.cp >= 0);
+                          return (
+                            <button
+                              key={`${line.multipv}-${firstUci || idx}`}
+                              type="button"
+                              disabled={!firstUci || firstUci.length < 4}
+                              onClick={() => {
+                                if (!firstUci || firstUci.length < 4) return;
+                                applySandboxMove(
+                                  firstUci.slice(0, 2),
+                                  firstUci.slice(2, 4),
+                                  firstUci.length > 4
+                                    ? (firstUci[4] as PromotionPiece)
+                                    : undefined
+                                );
+                              }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-zemin/70 hover:bg-yuzey-2 border border-cizgi/70 hover:border-ana/50 text-left text-[11px] transition-colors disabled:opacity-50"
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  dotClasses[idx] ?? 'bg-safran'
+                                }`}
+                              />
+                              <span
+                                className={`font-mono font-bold tabular w-12 shrink-0 ${
+                                  isPositive ? 'text-ana' : 'text-safran'
+                                }`}
+                              >
+                                {scoreText}
+                              </span>
+                              <span className="font-mono text-metin truncate flex-1">
+                                {sanMoves.join(' ') || firstUci}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

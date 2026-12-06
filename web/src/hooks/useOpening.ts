@@ -27,6 +27,33 @@ export function normFen(fen: string): string {
   return fen.split(' ').slice(0, 4).join(' ');
 }
 
+export function detectOpeningFromPgn(
+  pgn: string,
+  dict: Record<string, OpeningInfo>,
+  maxPlies = 24
+): OpeningInfo | null {
+  if (!pgn) return null;
+  const chess = new Chess();
+  try {
+    chess.loadPgn(pgn);
+  } catch {
+    return null;
+  }
+  const headers = chess.getHeaders();
+  if (headers.FEN) {
+    return dict[normFen(headers.FEN)] ?? null;
+  }
+
+  const history = chess.history({ verbose: true });
+  let lastMatched: OpeningInfo | null = null;
+  const limit = Math.min(history.length, maxPlies);
+  for (let i = 0; i < limit; i++) {
+    const match = dict[normFen(history[i].after)];
+    if (match) lastMatched = match;
+  }
+  return lastMatched;
+}
+
 export function useOpening(pgn: string): OpeningInfo | null {
   const [opening, setOpening] = useState<OpeningInfo | null>(null);
 
@@ -34,31 +61,7 @@ export function useOpening(pgn: string): OpeningInfo | null {
     let active = true;
     loadOpeningsDict().then((dict) => {
       if (!active) return;
-      const chess = new Chess();
-      if (pgn) {
-        try {
-          chess.loadPgn(pgn);
-        } catch {
-          setOpening(null);
-          return;
-        }
-      }
-      const headers = chess.getHeaders();
-      if (headers.FEN) {
-        setOpening(dict[normFen(headers.FEN)] ?? null);
-        return;
-      }
-
-      // chess.js verbose geçmişi her hamlenin sonrasındaki FEN'i (after) zaten içerir:
-      // ikinci bir tekrar oynatmaya gerek yok. Açılış kitabı ~40 yarı-hamleden sonra biter.
-      const history = chess.history({ verbose: true });
-      let lastMatched: OpeningInfo | null = null;
-      const limit = Math.min(history.length, 40);
-      for (let i = 0; i < limit; i++) {
-        const match = dict[normFen(history[i].after)];
-        if (match) lastMatched = match;
-      }
-      setOpening(lastMatched);
+      setOpening(detectOpeningFromPgn(pgn, dict, 40));
     });
     return () => {
       active = false;

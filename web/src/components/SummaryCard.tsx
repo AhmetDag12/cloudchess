@@ -139,7 +139,7 @@ export function SummaryCard({
         {analysis.biggestBlunder && (
           <button
             onClick={() => onJumpToPly(analysis.biggestBlunder!.ply)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-tehlike text-xs font-medium hover:bg-tehlike-hover/25 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-tehlike/15 border border-tehlike/40 text-tehlike text-xs font-medium hover:bg-tehlike/25 transition-colors"
           >
             <MoveBadge classification={analysis.biggestBlunder.classification} size="xs" />
             <span>
