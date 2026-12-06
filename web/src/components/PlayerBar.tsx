@@ -232,7 +232,7 @@ export function PlayerBar({
           className={`saat text-base sm:text-lg font-bold px-2.5 py-1 rounded-lg tabular shrink-0 ${
             active && clockRunning
               ? lowTime
-                ? 'bg-tehlike text-tehlike-ustu shadow-md'
+                ? `bg-tehlike text-tehlike-ustu shadow-md ${displayMs < 10_000 ? 'saat-nabiz' : ''}`
                 : 'bg-metin text-zemin'
               : 'bg-yuzey-2 text-metin-soluk'
           }`}

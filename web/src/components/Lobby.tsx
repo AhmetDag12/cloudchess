@@ -504,7 +504,9 @@ export function Lobby({
 
           <div className="relative min-h-[156px] sm:min-h-0 bg-yuzey-ic overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
             <img
-              src="/queen-hero.jpg"
+              src="/queen-hero-800.webp"
+              srcSet="/queen-hero-480.webp 480w, /queen-hero-800.webp 800w, /queen-hero-1200.webp 1200w"
+              sizes="(min-width: 640px) 50vw, 100vw"
               alt="Vezir"
               width={1200}
               height={896}
