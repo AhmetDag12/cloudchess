@@ -1,5 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CloudGameRecord, GameInvite, UserProfile } from '../../shared/protocol';
+import type {
+  CloudGameRecord,
+  CorrespondenceGameSummary,
+  GameInvite,
+  UserProfile,
+} from '../../shared/protocol';
 import { soundEngine } from './audio/sounds';
 import { AboutLicensesModal } from './components/AboutLicensesModal';
 import { AccountFriendsDrawer } from './components/AccountFriendsDrawer';
@@ -59,6 +64,9 @@ const LeaderboardView = lazy(() =>
 const TournamentsView = lazy(() =>
   import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
 );
+const ClubsView = lazy(() =>
+  import('./components/ClubsView').then((m) => ({ default: m.ClubsView }))
+);
 
 function savedGameToReviewContext(g: SavedGame): ReviewContext {
   return {
@@ -82,7 +90,8 @@ type ActiveScreen =
   | { kind: 'coordinates' }
   | { kind: 'tv' }
   | { kind: 'leaderboard' }
-  | { kind: 'tournaments'; tournamentId?: string };
+  | { kind: 'tournaments'; tournamentId?: string }
+  | { kind: 'clubs' };
 
 function ScreenFallback() {
   return (
@@ -110,6 +119,10 @@ export default function App() {
   const [badgeToast, setBadgeToast] = useState<string | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<UserProfile | null>(null);
+  const [correspondenceGames, setCorrespondenceGames] = useState<CorrespondenceGameSummary[]>([]);
+  const [pendingClubTournamentId, setPendingClubTournamentId] = useState<string | undefined>(
+    undefined
+  );
 
   const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
@@ -408,6 +421,23 @@ export default function App() {
     return screen.kind;
   }, [screen.kind, lobbySection]);
 
+  useEffect(() => {
+    if (!social.authToken) {
+      setCorrespondenceGames([]);
+      return;
+    }
+    if (screen.kind !== 'lobby') return;
+    let cancelled = false;
+    social.fetchCorrespondenceGames().then((res) => {
+      if (!cancelled && res.ok && res.games) {
+        setCorrespondenceGames(res.games);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [social.authToken, screen.kind, social.fetchCorrespondenceGames]);
+
   const handleShellNavigate = useCallback(
     (nav: Exclude<AppNavSection, 'room'>) => {
       if (
@@ -437,6 +467,8 @@ export default function App() {
         setScreen({ kind: 'tv' });
       } else if (nav === 'tournaments') {
         setScreen({ kind: 'tournaments' });
+      } else if (nav === 'clubs') {
+        setScreen({ kind: 'clubs' });
       } else if (nav === 'leaderboard') {
         setScreen({ kind: 'leaderboard' });
       }
@@ -503,6 +535,7 @@ export default function App() {
             onlineFriendsCount={onlineFriendsCount}
             pendingRequestsCount={social.incomingRequests.length}
             openRooms={social.openRooms}
+            correspondenceGames={correspondenceGames}
             queueCounts={social.queueCounts}
             activeQueueKey={social.activeQueueKey}
             queueSearchRange={social.queueSearchRange}
@@ -525,6 +558,7 @@ export default function App() {
             onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
             onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
             onOpenTournaments={() => setScreen({ kind: 'tournaments' })}
+            onOpenClubs={() => setScreen({ kind: 'clubs' })}
             onOpenProfile={
               social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
             }
@@ -651,6 +685,8 @@ export default function App() {
               profile={social.profile}
               tournaments={social.tournaments}
               initialTournamentId={screen.tournamentId}
+              defaultClubId={pendingClubTournamentId}
+              onClearDefaultClub={() => setPendingClubTournamentId(undefined)}
               fetchTournaments={social.fetchTournaments}
               fetchTournamentDetail={social.fetchTournamentDetail}
               onCreateTournament={social.createTournament}
@@ -670,6 +706,27 @@ export default function App() {
                 }
                 setScreen({ kind: 'lobby' });
               }}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {screen.kind === 'clubs' && (
+            <ClubsView
+              profile={social.profile}
+              fetchClubs={social.fetchClubs}
+              fetchClubDetail={social.fetchClubDetail}
+              onCreateClub={social.createClub}
+              onJoinClub={social.joinClub}
+              onLeaveClub={social.leaveClub}
+              onDeleteClub={social.deleteClub}
+              onCreateClubTournament={(cid) => {
+                setPendingClubTournamentId(cid);
+                setScreen({ kind: 'tournaments' });
+              }}
+              onOpenTournament={(tid) => setScreen({ kind: 'tournaments', tournamentId: tid })}
+              onSelectPlayer={(uid) => setInspectUserId(uid)}
+              onOpenAccount={() => setFriendsOpen(true)}
+              onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
@@ -744,6 +801,8 @@ export default function App() {
           updateSiteConfig={social.adminUpdateSiteConfig}
           broadcastNotice={social.adminBroadcastNotice}
           fetchAuditLog={social.adminGetAuditLog}
+          onFetchFairPlayFlags={social.adminFetchFairPlayFlags}
+          onUpdateFairPlayFlag={social.adminUpdateFairPlayFlag}
           onInspectPgn={(pgn, openingLabel) =>
             setScreen({
               kind: 'analysis',

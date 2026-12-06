@@ -1,0 +1,710 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Crown,
+  KeyRound,
+  Lock,
+  Plus,
+  RefreshCw,
+  Settings,
+  Shield,
+  Trash2,
+  Trophy,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react';
+import type { ClubDetail, ClubSummary, UserProfile } from '../../../shared/protocol';
+import { copyToClipboard } from '../utils/chessHelpers';
+import { TitleBadge } from './TitleBadge';
+
+interface ClubsViewProps {
+  profile: UserProfile | null;
+  fetchClubs: () => Promise<{ ok: boolean; clubs?: ClubSummary[]; error?: string }>;
+  fetchClubDetail: (clubId: string) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onCreateClub: (opts: {
+    name: string;
+    tag: string;
+    description?: string;
+    isPrivate?: boolean;
+  }) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onJoinClub: (opts: {
+    clubId?: string;
+    inviteCode?: string;
+  }) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onLeaveClub: (clubId: string) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteClub: (clubId: string) => Promise<{ ok: boolean; error?: string }>;
+  onCreateClubTournament: (clubId: string) => void;
+  onOpenTournament: (tournamentId: string) => void;
+  onSelectPlayer: (userId: string) => void;
+  onOpenAccount: () => void;
+  onBack: () => void;
+  onOpenSettings: () => void;
+}
+
+export function ClubsView({
+  profile,
+  fetchClubs,
+  fetchClubDetail,
+  onCreateClub,
+  onJoinClub,
+  onLeaveClub,
+  onDeleteClub,
+  onCreateClubTournament,
+  onOpenTournament,
+  onSelectPlayer,
+  onOpenAccount,
+  onBack,
+  onOpenSettings,
+}: ClubsViewProps) {
+  const [clubs, setClubs] = useState<ClubSummary[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ClubDetail | null>(null);
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Kulüp Oluşturma Modalı
+  const [createOpen, setCreateOpen] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [tagInput, setTagInput] = useState('');
+  const [descInput, setDescInput] = useState('');
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const loadList = useCallback(async () => {
+    setLoadingList(true);
+    const res = await fetchClubs();
+    if (res.ok && res.clubs) {
+      setClubs(res.clubs);
+      setErrorMsg(null);
+    } else if (res.error) {
+      setErrorMsg(res.error);
+    }
+    setLoadingList(false);
+  }, [fetchClubs]);
+
+  const loadDetail = useCallback(
+    async (clubId: string) => {
+      setLoadingDetail(true);
+      const res = await fetchClubDetail(clubId);
+      if (res.ok && res.club) {
+        setDetail(res.club);
+        setErrorMsg(null);
+      } else {
+        setErrorMsg(res.error || 'Kulüp detayı yüklenemedi.');
+      }
+      setLoadingDetail(false);
+    },
+    [fetchClubDetail]
+  );
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null);
+      setConfirmDelete(false);
+      return;
+    }
+    void loadDetail(selectedId);
+  }, [selectedId, loadDetail]);
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) {
+      onOpenAccount();
+      return;
+    }
+    setBusy(true);
+    setCreateError(null);
+    const res = await onCreateClub({
+      name: nameInput.trim(),
+      tag: tagInput.trim().toUpperCase(),
+      description: descInput.trim() || undefined,
+      isPrivate,
+    });
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setCreateError(res.error || 'Kulüp oluşturulamadı.');
+      return;
+    }
+    setCreateOpen(false);
+    setNameInput('');
+    setTagInput('');
+    setDescInput('');
+    setIsPrivate(false);
+    await loadList();
+    setSelectedId(res.club.id);
+    setDetail(res.club);
+  };
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) {
+      onOpenAccount();
+      return;
+    }
+    const code = inviteCodeInput.trim().toUpperCase();
+    if (!code) return;
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onJoinClub({ inviteCode: code });
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || 'Davet kodu geçersiz.');
+      return;
+    }
+    setInviteCodeInput('');
+    await loadList();
+    setSelectedId(res.club.id);
+    setDetail(res.club);
+  };
+
+  const handleJoinClub = async (clubId: string) => {
+    if (!profile) {
+      onOpenAccount();
+      return;
+    }
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onJoinClub({ clubId });
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || 'Kulübe katılınamadı.');
+      return;
+    }
+    await loadList();
+    if (selectedId === clubId) setDetail(res.club);
+  };
+
+  const handleLeaveClub = async (clubId: string) => {
+    setBusy(true);
+    const res = await onLeaveClub(clubId);
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Kulüpten ayrılınamadı.');
+      return;
+    }
+    await loadList();
+    await loadDetail(clubId);
+  };
+
+  const handleDeleteClub = async (clubId: string) => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy(true);
+    const res = await onDeleteClub(clubId);
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Kulüp silinemedi.');
+      return;
+    }
+    setSelectedId(null);
+    setDetail(null);
+    setConfirmDelete(false);
+    await loadList();
+  };
+
+  const handleCopyInvite = async (code: string) => {
+    if (await copyToClipboard(code)) {
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 1800);
+    }
+  };
+
+  const canDelete =
+    Boolean(detail && profile) &&
+    (detail!.ownerUserId === profile!.userId || profile!.role === 'admin');
+
+  return (
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => (selectedId ? setSelectedId(null) : onBack())}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={selectedId ? 'Kulüp listesine dön' : 'Lobiye dön'}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <Shield className="w-4 h-4 text-ana shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-sm font-extrabold truncate">
+              {selectedId && detail ? `[${detail.tag}] ${detail.name}` : 'Kulüpler & Takımlar'}
+            </h1>
+            <p className="text-[11px] text-metin-soluk truncate">
+              {selectedId && detail
+                ? `${detail.memberCount} üye • Ort. ${detail.avgRating} ELO • Kurucu: ${detail.ownerHandle}`
+                : 'Okul, arkadaş veya lig takımları oluştur ve takım turnuvaları düzenle'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!selectedId && (
+            <button
+              type="button"
+              onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Kulüp Oluştur</span>
+              <span className="sm:hidden">Oluştur</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => (selectedId ? loadDetail(selectedId) : loadList())}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            title="Yenile"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${loadingList || loadingDetail ? 'animate-spin text-ana' : ''}`}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            title="Ayarlar"
+          >
+            <Settings className="w-4 h-4 text-metin-soluk" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
+        {errorMsg && (
+          <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
+            {errorMsg}
+          </div>
+        )}
+
+        {selectedId ? (
+          loadingDetail && !detail ? (
+            <div className="kart p-8 text-center text-xs text-metin-soluk">Kulüp yükleniyor...</div>
+          ) : !detail ? (
+            <div className="kart p-6 text-center space-y-3">
+              <p className="text-xs text-tehlike">Kulüp yüklenemedi.</p>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold"
+              >
+                Kulüp Listesine Dön
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="kart p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-ana/15 border border-ana/35 font-mono text-[11px] font-bold text-ana">
+                        [{detail.tag}]
+                      </span>
+                      {detail.isPrivate && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-semibold">
+                          <Lock className="w-3 h-3" /> Özel Kulüp
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
+                        Ort. {detail.avgRating} ELO
+                      </span>
+                    </div>
+                    <h2 className="text-lg font-extrabold text-metin">{detail.name}</h2>
+                    {detail.description && (
+                      <p className="text-xs text-metin-soluk">{detail.description}</p>
+                    )}
+                  </div>
+
+                  {detail.inviteCode && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyInvite(detail.inviteCode!)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-xs font-mono text-metin"
+                      title="Davet kodunu kopyala"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-safran" />
+                      <span>{detail.inviteCode}</span>
+                      {copiedInvite ? (
+                        <Check className="w-3.5 h-3.5 text-ana" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-metin-soluk" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {detail.isMember ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onCreateClubTournament(detail.id)}
+                        className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
+                      >
+                        <Trophy className="w-3.5 h-3.5" /> Kulüp Turnuvası Aç
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleLeaveClub(detail.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin hover:text-tehlike transition-colors disabled:opacity-50"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Kulüpten Ayrıl
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleJoinClub(detail.id)}
+                      className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4 disabled:opacity-50"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      {profile ? 'Kulübe Katıl' : 'Katılmak İçin Hesap Aç'}
+                    </button>
+                  )}
+
+                  {canDelete && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleDeleteClub(detail.id)}
+                      className={`ml-auto inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        confirmDelete
+                          ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                          : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-tehlike'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {confirmDelete ? 'Silmeyi Onayla' : 'Kulübü Sil'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4 items-start">
+                {/* Üye Liderlik Tablosu */}
+                <div className="kart overflow-hidden">
+                  <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
+                    <span className="flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-ana" /> Üyeler ({detail.members.length}/50)
+                    </span>
+                    <span className="text-[11px] font-normal text-metin-soluk">ELO Sıralı</span>
+                  </div>
+                  <div className="divide-y divide-cizgi/60">
+                    {detail.members.map((m, idx) => (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        onClick={() => onSelectPlayer(m.userId)}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-yuzey-2/60 text-left transition-colors"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono font-bold text-metin-soluk w-5 tabular">
+                            {idx + 1}.
+                          </span>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              m.online ? 'bg-ana' : 'bg-cizgi'
+                            }`}
+                            title={m.online ? 'Çevrimiçi' : 'Çevrimdışı'}
+                          />
+                          <TitleBadge title={m.title} size="xs" />
+                          <span className="font-semibold text-metin truncate">{m.handle}</span>
+                          {m.role === 'owner' && (
+                            <Crown
+                              className="w-3.5 h-3.5 text-safran shrink-0"
+                              aria-label="Kulüp Kurucusu"
+                            />
+                          )}
+                        </span>
+                        <span className="font-mono font-bold text-ana tabular shrink-0">
+                          {m.rating}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Kulüp Turnuvaları */}
+                <div className="kart p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+                      <Trophy className="w-3.5 h-3.5 text-safran" /> Kulüp Turnuvaları
+                    </div>
+                  </div>
+                  {detail.tournaments.length === 0 ? (
+                    <div className="text-xs text-metin-soluk py-4 text-center">
+                      Bu kulübe bağlı henüz bir turnuva yok.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {detail.tournaments.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => onOpenTournament(t.id)}
+                          className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left flex items-center justify-between gap-2 text-xs transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-metin truncate">{t.name}</div>
+                            <div className="text-[11px] text-metin-soluk font-mono">
+                              {t.timeKey} • {t.format === 'swiss' ? 'İsviçre' : 'Arena'} •{' '}
+                              {t.playerCount} oyuncu
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-semibold text-ana shrink-0">
+                            Aç →
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        ) : (
+          <div className="space-y-4">
+            {/* Davet Kodu ile Katılım */}
+            <form
+              onSubmit={handleJoinByCode}
+              className="kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
+            >
+              <div className="text-xs">
+                <div className="font-semibold text-metin">Davet Koduyla Özel Kulübe Katıl</div>
+                <div className="text-[11px] text-metin-soluk">
+                  Okul veya arkadaş grubu kulübünden aldığın 6 haneli kodu gir.
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  type="text"
+                  value={inviteCodeInput}
+                  onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+                  maxLength={10}
+                  placeholder="DAVET KODU"
+                  className="w-32 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-center text-metin focus:outline-none focus:border-ana"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !inviteCodeInput.trim()}
+                  className="px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin disabled:opacity-45"
+                >
+                  Katıl
+                </button>
+              </div>
+            </form>
+
+            {/* Kulüp Listesi */}
+            {loadingList && clubs.length === 0 ? (
+              <div className="kart p-8 text-center text-xs text-metin-soluk">
+                Kulüpler yükleniyor...
+              </div>
+            ) : clubs.length === 0 ? (
+              <div className="kart p-8 text-center space-y-3">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-zemin border border-cizgi flex items-center justify-center text-2xl text-ana">
+                  ♛
+                </div>
+                <p className="text-xs text-metin-soluk">
+                  Henüz herkese açık bir kulüp yok. İlk kulübü oluşturup arkadaşlarını davet et!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
+                  className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Kulüp Oluştur
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {clubs.map((c) => (
+                  <div
+                    key={c.id}
+                    onClick={() => setSelectedId(c.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedId(c.id);
+                      }
+                    }}
+                    className="kart p-4 space-y-3 hover:border-ana/50 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 font-mono text-[10px] font-bold text-ana">
+                            [{c.tag}]
+                          </span>
+                          {c.isPrivate && <Lock className="w-3 h-3 text-safran" />}
+                          {c.isMember && (
+                            <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-[10px] font-bold text-safran">
+                              Üye
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-bold text-sm text-metin truncate">{c.name}</h3>
+                        {c.description && (
+                          <p className="text-[11px] text-metin-soluk line-clamp-2">
+                            {c.description}
+                          </p>
+                        )}
+                      </div>
+                      <span className="font-mono text-xs text-ana font-bold shrink-0 tabular">
+                        Ø {c.avgRating}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-metin-soluk pt-2 border-t border-cizgi/60">
+                      <span className="inline-flex items-center gap-1 font-mono tabular">
+                        <Users className="w-3.5 h-3.5 text-ana" /> {c.memberCount}/50 üye
+                      </span>
+                      {c.isMember ? (
+                        <span className="text-ana font-semibold">Detaya Gir →</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleJoinClub(c.id);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-ana/15 border border-ana/35 text-ana font-semibold hover:bg-ana/25"
+                        >
+                          Katıl
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Kulüp Oluşturma Modalı */}
+      {createOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Yeni Kulüp Oluştur"
+          onClick={() => setCreateOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCreateSubmit}
+            className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
+                <Shield className="w-4 h-4 text-ana" /> Kulüp Oluştur
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="p-1 rounded-lg text-metin-soluk hover:text-metin"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createError && (
+              <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
+                {createError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-[1fr_110px] gap-2.5">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-metin">Kulüp Adı *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={40}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Örn: Boğaziçi Satranç"
+                  className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-metin">Etiket *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={6}
+                  value={tagInput}
+                  onChange={(e) =>
+                    setTagInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                  }
+                  placeholder="BOUN"
+                  className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono uppercase text-xs text-metin focus:outline-none focus:border-ana"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-metin">Açıklama (İsteğe bağlı)</label>
+              <input
+                type="text"
+                maxLength={160}
+                value={descInput}
+                onChange={(e) => setDescInput(e.target.value)}
+                placeholder="Okul kulübü, arkadaş ligi vb."
+                className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-metin cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isPrivate}
+                onChange={(e) => setIsPrivate(e.target.checked)}
+                className="accent-[var(--ana)] w-4 h-4"
+              />
+              Özel kulüp (yalnızca davet koduyla katılım)
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold text-metin"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="btn-tok btn-tok-ana text-xs py-2 px-4 disabled:opacity-50"
+              >
+                {busy ? 'Oluşturuluyor...' : 'Oluştur'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

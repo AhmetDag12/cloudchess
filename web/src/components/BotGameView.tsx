@@ -33,6 +33,7 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -73,6 +74,7 @@ export function BotGameView({
   const botAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
   const savedIdRef = useRef<string | null>(null);
+  const moveInputRef = useRef<HTMLInputElement | null>(null);
 
   const [fen, setFen] = useState(() => chessRef.current.fen());
   const [pgn, setPgn] = useState(() => chessRef.current.pgn());
@@ -416,7 +418,10 @@ export function BotGameView({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
-      else if (e.key === 'ArrowLeft') setViewPly(Math.max(0, activePly - 1));
+      else if ((e.key === 'k' || e.key === 'K') && status === 'playing' && isViewingLive && !botThinking) {
+        e.preventDefault();
+        moveInputRef.current?.focus();
+      } else if (e.key === 'ArrowLeft') setViewPly(Math.max(0, activePly - 1));
       else if (e.key === 'ArrowRight') {
         const next = Math.min(totalPlies, activePly + 1);
         setViewPly(next === totalPlies && !analysis ? null : next);
@@ -430,10 +435,21 @@ export function BotGameView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePly, totalPlies, analysis, mistakeTrainerOpen]);
+  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, status, isViewingLive, botThinking]);
+
+  const liveAnnouncement = useMemo(() => {
+    if (status === 'finished' && result) {
+      return `Oyun bitti: ${result}${endReason ? ` (${endReason})` : ''}`;
+    }
+    const lastSan = replay.moves[replay.moves.length - 1];
+    return lastSan ? `Son hamle: ${lastSan}` : '';
+  }, [status, result, endReason, replay.moves]);
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -619,26 +635,45 @@ export function BotGameView({
             )}
 
             {status === 'playing' ? (
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  disabled={botThinking || totalPlies === 0}
-                  onClick={handleUndo}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
-                >
-                  <Undo2 className="w-3.5 h-3.5" /> Geri Al
-                </button>
-                <button
-                  onClick={handleRestart}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-ana" /> Yeniden
-                </button>
-                <button
-                  onClick={handleResign}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
-                >
-                  <Flag className="w-3.5 h-3.5" /> Terk Et
-                </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    disabled={botThinking || totalPlies === 0}
+                    onClick={handleUndo}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" /> Geri Al
+                  </button>
+                  <button
+                    onClick={handleRestart}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-ana" /> Yeniden
+                  </button>
+                  <button
+                    onClick={handleResign}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> Terk Et
+                  </button>
+                </div>
+                <KeyboardMoveInput
+                  fen={fen}
+                  disabled={!isViewingLive || botThinking || chessRef.current.turn() !== config.playerColor}
+                  inputRef={moveInputRef}
+                  onPlayMove={(from, to, promotion) => {
+                    try {
+                      const m = chessRef.current.move({
+                        from,
+                        to,
+                        ...(promotion ? { promotion } : {}),
+                      });
+                      syncFromChess(m);
+                    } catch {
+                      setResetSig((n) => n + 1);
+                    }
+                  }}
+                />
               </div>
             ) : (
               <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">

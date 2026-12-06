@@ -58,6 +58,7 @@ interface StoredRoom {
   hostTitle?: PlayerTitle;
   hostRating?: number;
   initialFen?: string;
+  chess960Index?: number;
   createdAt: number;
   finishedAt?: number;
   pgn: string;
@@ -71,6 +72,7 @@ interface StoredRoom {
   playerLagMs: { w: number; b: number };
   lagQuotaMs: { w: number; b: number };
   turnAckedPly: number;
+  moveDurationsMs?: { w: number[]; b: number[] };
   lastMove?: { from: string; to: string };
   tokens: { w?: PlayerTokenRecord; b?: PlayerTokenRecord };
   disconnectedAt: { w?: number; b?: number };
@@ -90,6 +92,7 @@ const MAX_LAG_COMP_MS = 250;
 const ALARM_LAG_BUFFER_MS = 600;
 const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
 const WAITING_TTL_MS = 30 * 60 * 1000;
+const CORRESPONDENCE_WAITING_TTL_MS = 7 * 86_400_000;
 const FINISHED_TTL_MS = 24 * 60 * 60 * 1000;
 const WS_AUTH_TIMEOUT_MS = 5_000;
 const VALID_PROMOTIONS = new Set<PromotionPiece>(['q', 'r', 'b', 'n']);
@@ -225,6 +228,7 @@ export class ChessRoom extends DurableObject<Env> {
     timeControl: TimeControl;
     colorPref?: ColorPreference;
     initialFen?: string;
+    chess960Index?: number;
     isPublic?: boolean;
     hostName?: string;
     hostHandle?: string;
@@ -280,6 +284,7 @@ export class ChessRoom extends DurableObject<Env> {
       hostTitle: opts.hostTitle,
       hostRating: opts.hostRating,
       initialFen: cleanFen,
+      chess960Index: opts.chess960Index,
       createdAt: now,
       pgn: '',
       status: 'waiting',
@@ -289,6 +294,7 @@ export class ChessRoom extends DurableObject<Env> {
       playerLagMs: { w: 80, b: 80 },
       lagQuotaMs: { w: 300, b: 300 },
       turnAckedPly: -1,
+      moveDurationsMs: { w: [], b: [] },
       tokens: {},
       disconnectedAt: {},
       tournamentId: opts.tournamentId,
@@ -305,6 +311,39 @@ export class ChessRoom extends DurableObject<Env> {
     await this.scheduleNextAlarm();
     await this.syncPublicListing();
     return { ok: true };
+  }
+
+  private isCorrespondenceRoom(room: StoredRoom): boolean {
+    return Boolean(room.timeControl.daysPerMove && room.timeControl.daysPerMove > 0);
+  }
+
+  private async pushCorrespondenceSync(remove = false, notifyTurnUser = false): Promise<void> {
+    const room = this.room;
+    if (!room || !this.isCorrespondenceRoom(room)) return;
+    const whiteId = room.tokens.w?.userId;
+    const blackId = room.tokens.b?.userId;
+    if (!whiteId && !blackId) return;
+    const turn = this.chess.turn() as Color;
+    const days = room.timeControl.daysPerMove || 1;
+    const deadlineAt = room.turnStartedAt + days * 86_400_000;
+    try {
+      await getHubStub(this.env).syncCorrespondenceGame({
+        roomCode: room.roomCode,
+        whiteUserId: whiteId,
+        blackUserId: blackId,
+        whiteHandle: room.tokens.w?.handle || room.tokens.w?.name || 'Beyaz',
+        blackHandle: room.tokens.b?.handle || room.tokens.b?.name || 'Siyah',
+        turn,
+        deadlineAt,
+        daysPerMove: days,
+        ply: this.chess.history().length,
+        lastMoveAt: Date.now(),
+        remove: remove || room.status === 'finished',
+        notifyTurnUser,
+      });
+    } catch {
+      // ignore
+    }
   }
 
   async checkAccess(opts: {
@@ -569,7 +608,8 @@ export class ChessRoom extends DurableObject<Env> {
   } {
     const room = this.room!;
     const ply = this.chess.history().length;
-    const clockRunning = room.status === 'playing' && ply >= 2;
+    const corr = this.isCorrespondenceRoom(room);
+    const clockRunning = room.status === 'playing' && (corr ? ply >= 1 : ply >= 2);
 
     if (!clockRunning) {
       const turn = this.chess.turn() as Color;
@@ -932,6 +972,9 @@ export class ChessRoom extends DurableObject<Env> {
       if (stateChanged) {
         await this.save();
         await this.scheduleNextAlarm();
+        if (room.status === 'playing' && this.isCorrespondenceRoom(room)) {
+          void this.pushCorrespondenceSync(false, false);
+        }
       }
 
       try {
@@ -1210,13 +1253,26 @@ export class ChessRoom extends DurableObject<Env> {
           ...(promo ? { promotion: promo } : {}),
         });
 
-        if (live.clockRunning) {
+        if (currentPly >= 2) {
+          if (!room.moveDurationsMs) room.moveDurationsMs = { w: [], b: [] };
+          if (room.moveDurationsMs[turn].length < 120) {
+            room.moveDurationsMs[turn].push(Math.round(live.serverElapsed));
+          }
+        }
+
+        const corr = this.isCorrespondenceRoom(room);
+        const nextTurn = this.chess.turn() as Color;
+
+        if (corr) {
+          const perMoveMs = (room.timeControl.daysPerMove || 1) * 86_400_000;
+          room.clocks[turn] = perMoveMs;
+          room.clocks[nextTurn] = perMoveMs;
+        } else if (live.clockRunning) {
           room.clocks[turn] = remainingAfterLag + room.timeControl.incrementMs;
           if (!room.lagQuotaMs) room.lagQuotaMs = { w: 300, b: 300 };
           room.lagQuotaMs[turn] = nextQuota;
         }
 
-        const nextTurn = this.chess.turn() as Color;
         room.turnStartedAt = now;
         room.turnStartClockMs = room.clocks[nextTurn];
         room.turnAckedPly = -1;
@@ -1238,6 +1294,8 @@ export class ChessRoom extends DurableObject<Env> {
           } else {
             await this.finishGame('1/2-1/2', 'fifty_move');
           }
+        } else if (corr) {
+          void this.pushCorrespondenceSync(false, true);
         }
 
         await this.save();
@@ -1496,7 +1554,7 @@ export class ChessRoom extends DurableObject<Env> {
 
     if (meta.role === 'w' || meta.role === 'b') {
       if (!this.isPlayerConnected(meta.role, ws)) {
-        if (room.status === 'playing') {
+        if (room.status === 'playing' && !this.isCorrespondenceRoom(room)) {
           room.disconnectedAt[meta.role] = Date.now();
           await this.save();
           await this.scheduleNextAlarm();
@@ -1524,7 +1582,13 @@ export class ChessRoom extends DurableObject<Env> {
 
     const now = Date.now();
     const emptyRoom = !room.tokens.w && !room.tokens.b;
-    const waitingTtl = emptyRoom ? EMPTY_ROOM_TTL_MS : WAITING_TTL_MS;
+    const corr = this.isCorrespondenceRoom(room);
+    const waitingTtl =
+      corr && !emptyRoom
+        ? CORRESPONDENCE_WAITING_TTL_MS
+        : emptyRoom
+          ? EMPTY_ROOM_TTL_MS
+          : WAITING_TTL_MS;
 
     if (room.status === 'waiting' && now - room.createdAt >= waitingTtl) {
       if (room.isPublic) {
@@ -1552,7 +1616,7 @@ export class ChessRoom extends DurableObject<Env> {
 
     const ply = this.chess.history().length;
 
-    if (ply < 2 && now >= room.turnStartedAt + FIRST_MOVE_ABORT_MS) {
+    if (!corr && ply < 2 && now >= room.turnStartedAt + FIRST_MOVE_ABORT_MS) {
       await this.finishGame('*', 'aborted');
       await this.save();
       await this.scheduleNextAlarm();
@@ -1572,7 +1636,7 @@ export class ChessRoom extends DurableObject<Env> {
       }
     }
 
-    if (room.status === 'playing') {
+    if (room.status === 'playing' && !corr) {
       for (const color of ['w', 'b'] as const) {
         const disc = room.disconnectedAt[color];
         if (disc && now - disc >= GRACE_PERIOD_MS) {
@@ -1622,32 +1686,40 @@ export class ChessRoom extends DurableObject<Env> {
       }
     }
 
+    if (this.isCorrespondenceRoom(room)) {
+      void this.pushCorrespondenceSync(true, false);
+    }
+
     if (termination !== 'aborted') {
       try {
-        const ratingRes = await getHubStub(this.env).recordFinishedGame({
-          id: room.gameId,
-          roomCode: room.roomCode,
-          date: new Date().toISOString(),
-          white: {
-            userId: room.tokens.w?.userId,
-            name: room.tokens.w?.name || 'Beyaz',
-            handle: room.tokens.w?.handle,
-            title: room.tokens.w?.title,
+        const ratingRes = await getHubStub(this.env).recordFinishedGame(
+          {
+            id: room.gameId,
+            roomCode: room.roomCode,
+            date: new Date().toISOString(),
+            white: {
+              userId: room.tokens.w?.userId,
+              name: room.tokens.w?.name || 'Beyaz',
+              handle: room.tokens.w?.handle,
+              title: room.tokens.w?.title,
+            },
+            black: {
+              userId: room.tokens.b?.userId,
+              name: room.tokens.b?.name || 'Siyah',
+              handle: room.tokens.b?.handle,
+              title: room.tokens.b?.title,
+            },
+            result,
+            termination,
+            timeControl: room.timeControl,
+            opening: '',
+            pgn: room.pgn,
+            initialFen: room.initialFen,
+            chess960Index: room.chess960Index,
+            tournamentId: room.tournamentId,
           },
-          black: {
-            userId: room.tokens.b?.userId,
-            name: room.tokens.b?.name || 'Siyah',
-            handle: room.tokens.b?.handle,
-            title: room.tokens.b?.title,
-          },
-          result,
-          termination,
-          timeControl: room.timeControl,
-          opening: '',
-          pgn: room.pgn,
-          initialFen: room.initialFen,
-          tournamentId: room.tournamentId,
-        });
+          { moveDurationsMs: room.moveDurationsMs }
+        );
 
         if (ratingRes.whiteDelta !== undefined || ratingRes.blackDelta !== undefined) {
           room.ratingDeltas = { w: ratingRes.whiteDelta, b: ratingRes.blackDelta };
@@ -1693,6 +1765,7 @@ export class ChessRoom extends DurableObject<Env> {
         colorPref: room.colorPref,
         status: room.status,
         customFen: Boolean(room.initialFen),
+        chess960Index: room.chess960Index,
         playerCount,
         spectatorCount: spectators,
         createdAt: room.createdAt,
@@ -1707,12 +1780,17 @@ export class ChessRoom extends DurableObject<Env> {
   private async scheduleNextAlarm() {
     const room = this.room;
     if (!room) return;
+    const corr = this.isCorrespondenceRoom(room);
 
     if (room.status === 'waiting') {
       const emptyRoom = !room.tokens.w && !room.tokens.b;
-      await this.ctx.storage.setAlarm(
-        room.createdAt + (emptyRoom ? EMPTY_ROOM_TTL_MS : WAITING_TTL_MS)
-      );
+      const ttl =
+        corr && !emptyRoom
+          ? CORRESPONDENCE_WAITING_TTL_MS
+          : emptyRoom
+            ? EMPTY_ROOM_TTL_MS
+            : WAITING_TTL_MS;
+      await this.ctx.storage.setAlarm(room.createdAt + ttl);
       return;
     }
 
@@ -1725,14 +1803,21 @@ export class ChessRoom extends DurableObject<Env> {
     const ply = this.chess.history().length;
     const candidates: number[] = [];
 
-    if (ply < 2) {
-      candidates.push(room.turnStartedAt + FIRST_MOVE_ABORT_MS + 100);
+    if (corr) {
+      if (ply >= 1) {
+        candidates.push(room.turnStartedAt + room.turnStartClockMs + ALARM_LAG_BUFFER_MS);
+      } else {
+        candidates.push(room.createdAt + CORRESPONDENCE_WAITING_TTL_MS);
+      }
     } else {
-      candidates.push(room.turnStartedAt + room.turnStartClockMs + ALARM_LAG_BUFFER_MS);
+      if (ply < 2) {
+        candidates.push(room.turnStartedAt + FIRST_MOVE_ABORT_MS + 100);
+      } else {
+        candidates.push(room.turnStartedAt + room.turnStartClockMs + ALARM_LAG_BUFFER_MS);
+      }
+      if (room.disconnectedAt.w) candidates.push(room.disconnectedAt.w + GRACE_PERIOD_MS);
+      if (room.disconnectedAt.b) candidates.push(room.disconnectedAt.b + GRACE_PERIOD_MS);
     }
-
-    if (room.disconnectedAt.w) candidates.push(room.disconnectedAt.w + GRACE_PERIOD_MS);
-    if (room.disconnectedAt.b) candidates.push(room.disconnectedAt.b + GRACE_PERIOD_MS);
 
     await this.ctx.storage.setAlarm(Math.min(...candidates));
   }
@@ -1781,6 +1866,7 @@ export class ChessRoom extends DurableObject<Env> {
       fen: this.chess.fen(),
       pgn: room.pgn,
       initialFen: room.initialFen,
+      chess960Index: room.chess960Index,
       isPublic: room.isPublic,
       rated,
       ratingDeltas: room.ratingDeltas,

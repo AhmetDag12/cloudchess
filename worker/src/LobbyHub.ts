@@ -7,8 +7,14 @@ import {
   type AdminUserDetail,
   type BlockedUserSummary,
   type CloudGameRecord,
+  type ClubDetail,
+  type ClubMember,
+  type ClubSummary,
   type Color,
   type ColorPreference,
+  type CorrespondenceGameSummary,
+  type FairPlayFlag,
+  type FairPlayStatus,
   type FriendRequestItem,
   type FriendSummary,
   type GameInvite,
@@ -26,6 +32,7 @@ import {
   type SiteConfig,
   type TimeControl,
   type TournamentDetail,
+  type TournamentFormat,
   type TournamentPairing,
   type TournamentPlayer,
   type TournamentStatus,
@@ -44,7 +51,9 @@ import {
   timingSafeEqualStr,
   type Env,
 } from './env';
+import { evaluateFairPlaySignals } from './fairPlay';
 import { DEFAULT_RATING, matchGlicko2, normalizeRating } from './glicko2';
+import { computeBuchholz, generateSwissRound } from './swiss';
 import { isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './webPush';
 
 interface StoredUser {
@@ -81,6 +90,11 @@ interface StoredTournament {
   timeKey: string;
   rated: boolean;
   status: TournamentStatus;
+  format?: TournamentFormat;
+  totalRounds?: number;
+  currentRound?: number;
+  roundStartedAt?: number;
+  clubId?: string;
   startsAt: number;
   endsAt: number;
   durationMinutes: number;
@@ -90,6 +104,32 @@ interface StoredTournament {
   createdAt: number;
   players: Record<string, TournamentPlayer>;
   pairings: TournamentPairing[];
+}
+
+interface StoredClub {
+  id: string;
+  name: string;
+  tag: string;
+  description?: string;
+  ownerUserId: string;
+  ownerHandle: string;
+  isPrivate: boolean;
+  inviteCode: string;
+  createdAt: number;
+  members: Array<{ userId: string; role: 'owner' | 'member'; joinedAt: number }>;
+}
+
+interface StoredCorrespondenceItem {
+  roomCode: string;
+  whiteUserId?: string;
+  blackUserId?: string;
+  whiteHandle: string;
+  blackHandle: string;
+  turn: Color;
+  deadlineAt: number;
+  daysPerMove: number;
+  ply: number;
+  lastMoveAt: number;
 }
 
 interface SessionRecord {
@@ -1884,7 +1924,52 @@ export class LobbyHub extends DurableObject<Env> {
     };
   }
 
-  async recordFinishedGame(game: CloudGameRecord): Promise<{
+  private async recordFairPlayCheck(opts: {
+    game: CloudGameRecord;
+    targetUserId: string;
+    targetHandle: string;
+    moveDurationsMs?: number[];
+    accuracy?: number;
+  }): Promise<void> {
+    const plyCount = (opts.game.pgn.match(/\S+/g) ?? []).filter((tok) => !/^\d+\./.test(tok) && !['1-0', '0-1', '1/2-1/2', '*'].includes(tok)).length;
+    const isCorr = Boolean(opts.game.timeControl.daysPerMove && opts.game.timeControl.daysPerMove > 0);
+    const sig = evaluateFairPlaySignals({
+      moveDurationsMs: opts.moveDurationsMs,
+      accuracy: opts.accuracy,
+      plyCount,
+      isCorrespondence: isCorr,
+    });
+    if (sig.score < 60 || sig.reasons.length === 0) return;
+
+    const flags = (await this.ctx.storage.get<FairPlayFlag[]>('fair_play_flags')) ?? [];
+    const idx = flags.findIndex(
+      (f) => f.gameId === opts.game.id && f.targetUserId === opts.targetUserId
+    );
+    const entry: FairPlayFlag = {
+      id: idx >= 0 ? flags[idx].id : crypto.randomUUID(),
+      targetUserId: opts.targetUserId,
+      targetHandle: opts.targetHandle,
+      gameId: opts.game.id,
+      roomCode: opts.game.roomCode,
+      pgn: opts.game.pgn,
+      score: Math.max(idx >= 0 ? flags[idx].score : 0, sig.score),
+      accuracy: opts.accuracy ?? (idx >= 0 ? flags[idx].accuracy : undefined),
+      timingCv: sig.cv ?? (idx >= 0 ? flags[idx].timingCv : undefined),
+      reasons: Array.from(new Set([...(idx >= 0 ? flags[idx].reasons : []), ...sig.reasons])),
+      status: idx >= 0 ? flags[idx].status : 'pending',
+      createdAt: idx >= 0 ? flags[idx].createdAt : Date.now(),
+      ...(idx >= 0 && flags[idx].reviewedBy
+        ? { reviewedBy: flags[idx].reviewedBy, reviewedAt: flags[idx].reviewedAt }
+        : {}),
+    };
+    const next = idx >= 0 ? flags.map((f, i) => (i === idx ? entry : f)) : [entry, ...flags].slice(0, 100);
+    await this.ctx.storage.put('fair_play_flags', next);
+  }
+
+  async recordFinishedGame(
+    game: CloudGameRecord,
+    extra?: { moveDurationsMs?: { w: number[]; b: number[] } }
+  ): Promise<{
     whiteDelta?: number;
     blackDelta?: number;
     whiteRating?: number;
@@ -1964,6 +2049,25 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     await this.ctx.storage.put(`game:${record.id}`, record);
+    if (extra?.moveDurationsMs) {
+      await this.ctx.storage.put(`fpmeta:${record.id}`, extra.moveDurationsMs);
+      if (wUser) {
+        await this.recordFairPlayCheck({
+          game: record,
+          targetUserId: wUser.userId,
+          targetHandle: wUser.handle,
+          moveDurationsMs: extra.moveDurationsMs.w,
+        });
+      }
+      if (bUser) {
+        await this.recordFairPlayCheck({
+          game: record,
+          targetUserId: bUser.userId,
+          targetHandle: bUser.handle,
+          moveDurationsMs: extra.moveDurationsMs.b,
+        });
+      }
+    }
 
     const online = this.getOnlineMap();
     const updatedFriendTargets: string[] = [];
@@ -2040,6 +2144,26 @@ export class LobbyHub extends DurableObject<Env> {
     game.blackAccuracy = bAcc;
     if (cleanOpening) game.opening = cleanOpening;
     await this.ctx.storage.put(`game:${gameId}`, game);
+
+    const fpMeta = await this.ctx.storage.get<{ w: number[]; b: number[] }>(`fpmeta:${gameId}`);
+    if (game.white.userId) {
+      await this.recordFairPlayCheck({
+        game,
+        targetUserId: game.white.userId,
+        targetHandle: game.white.handle || game.white.name,
+        moveDurationsMs: fpMeta?.w,
+        accuracy: wAcc,
+      });
+    }
+    if (game.black.userId) {
+      await this.recordFairPlayCheck({
+        game,
+        targetUserId: game.black.userId,
+        targetHandle: game.black.handle || game.black.name,
+        moveDurationsMs: fpMeta?.b,
+        accuracy: bAcc,
+      });
+    }
 
     const uids = new Set<string>();
     if (game.white.userId) uids.add(game.white.userId);
@@ -3366,6 +3490,11 @@ export class LobbyHub extends DurableObject<Env> {
       timeKey: t.timeKey,
       rated: t.rated,
       status: t.status,
+      format: t.format ?? 'arena',
+      totalRounds: t.totalRounds,
+      currentRound: t.currentRound,
+      roundStartedAt: t.roundStartedAt,
+      clubId: t.clubId,
       startsAt: t.startsAt,
       endsAt: t.endsAt,
       durationMinutes: t.durationMinutes,
@@ -3377,11 +3506,15 @@ export class LobbyHub extends DurableObject<Env> {
     };
   }
 
-  private sortTournamentPlayers(playersMap: Record<string, TournamentPlayer>): TournamentPlayer[] {
+  private sortTournamentPlayers(
+    playersMap: Record<string, TournamentPlayer>,
+    format?: TournamentFormat
+  ): TournamentPlayer[] {
     return Object.values(playersMap).sort(
       (a, b) =>
         Number(Boolean(a.withdrawn)) - Number(Boolean(b.withdrawn)) ||
         b.score - a.score ||
+        (format === 'swiss' ? (b.buchholz ?? 0) - (a.buchholz ?? 0) : 0) ||
         b.wins - a.wins ||
         b.rating - a.rating ||
         a.joinedAt - b.joinedAt
@@ -3389,7 +3522,7 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   private toTournamentDetail(t: StoredTournament, viewerUserId?: string): TournamentDetail {
-    const players = this.sortTournamentPlayers(t.players);
+    const players = this.sortTournamentPlayers(t.players, t.format);
     const activeGames = t.pairings.filter((p) => p.status === 'playing');
     const recentGames = t.pairings
       .filter((p) => p.status === 'finished')
@@ -3447,9 +3580,9 @@ export class LobbyHub extends DurableObject<Env> {
         changed = true;
       }
 
-      if (t.status === 'running' && now >= t.endsAt) {
+      if (t.status === 'running' && t.format !== 'swiss' && now >= t.endsAt) {
         t.status = 'finished';
-        const sorted = this.sortTournamentPlayers(t.players).filter((p) => !p.withdrawn);
+        const sorted = this.sortTournamentPlayers(t.players, t.format).filter((p) => !p.withdrawn);
         if (sorted.length > 0 && sorted[0].games > 0) {
           t.winnerHandle = sorted[0].handle;
         }
@@ -3474,6 +3607,114 @@ export class LobbyHub extends DurableObject<Env> {
           if (bp && bp.activeRoomCode === pairing.roomCode) bp.activeRoomCode = undefined;
           changed = true;
         }
+      }
+
+      if (t.format === 'swiss') {
+        const stillPlaying = t.pairings.some((p) => p.status === 'playing');
+        if (stillPlaying) continue;
+
+        const curRound = t.currentRound ?? 0;
+        const maxRounds = t.totalRounds ?? 5;
+        if (curRound >= maxRounds || now >= t.endsAt) {
+          t.status = 'finished';
+          const sorted = this.sortTournamentPlayers(t.players, 'swiss').filter((p) => !p.withdrawn);
+          if (sorted.length > 0 && sorted[0].games > 0) {
+            t.winnerHandle = sorted[0].handle;
+          }
+          for (const p of Object.values(t.players)) p.activeRoomCode = undefined;
+          changed = true;
+          continue;
+        }
+
+        const activePlayers = Object.values(t.players).filter((p) => !p.withdrawn);
+        if (activePlayers.length < 2) continue;
+
+        const nextRound = curRound + 1;
+        const { pairs, byePlayer } = generateSwissRound({
+          players: activePlayers,
+          existingPairings: t.pairings,
+          round: nextRound,
+        });
+
+        t.currentRound = nextRound;
+        t.roundStartedAt = now;
+        if (byePlayer) {
+          const bp = t.players[byePlayer.userId];
+          if (bp) {
+            bp.score += 1;
+            bp.byes = (bp.byes ?? 0) + 1;
+            bp.games += 1;
+          }
+        }
+
+        for (const pair of pairs) {
+          let roomCode = '';
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const candidate = generateCode(6);
+            const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(candidate));
+            const res = await stub.initRoom({
+              roomCode: candidate,
+              timeControl: t.timeControl,
+              colorPref: 'w',
+              isPublic: false,
+              hostName: pair.white.username,
+              hostHandle: pair.white.handle,
+              hostTitle: pair.white.title,
+              hostRating: pair.white.rating,
+              tournamentId: t.id,
+              rated: t.rated,
+              expectedPlayers: { w: pair.white.userId, b: pair.black.userId },
+            });
+            if (res.ok) {
+              roomCode = candidate;
+              break;
+            }
+          }
+          if (!roomCode) continue;
+
+          pair.white.activeRoomCode = roomCode;
+          pair.black.activeRoomCode = roomCode;
+          t.pairings = [
+            ...t.pairings.slice(-(MAX_TOURNAMENT_PAIRINGS - 1)),
+            {
+              id: crypto.randomUUID(),
+              roomCode,
+              whiteUserId: pair.white.userId,
+              whiteHandle: pair.white.handle,
+              blackUserId: pair.black.userId,
+              blackHandle: pair.black.handle,
+              status: 'playing',
+              startedAt: now,
+              round: nextRound,
+            },
+          ];
+
+          this.broadcastToUsers(
+            [pair.white.userId, pair.black.userId],
+            {
+              type: 'tournament_match',
+              tournamentId: t.id,
+              tournamentName: `${t.name} (Tur ${nextRound})`,
+              roomCode,
+              timeControl: t.timeControl,
+            },
+            online
+          );
+          void this.notifyUserPush(pair.white.userId, {
+            title: `Swiss Tur ${nextRound}`,
+            body: `${t.name} — Beyaz taşlarla oynuyorsun`,
+            url: `/?room=${roomCode}`,
+            tag: `tourn-${roomCode}`,
+          });
+          void this.notifyUserPush(pair.black.userId, {
+            title: `Swiss Tur ${nextRound}`,
+            body: `${t.name} — Siyah taşlarla oynuyorsun`,
+            url: `/?room=${roomCode}`,
+            tag: `tourn-${roomCode}`,
+          });
+        }
+        changed = true;
+        continue;
       }
 
       const eligible = Object.values(t.players).filter(
@@ -3631,15 +3872,16 @@ export class LobbyHub extends DurableObject<Env> {
       if (u) bp.rating = u.rating.rating;
     }
 
+    const isSwiss = t.format === 'swiss';
     if (record.result !== '*') {
       if (wp) {
         wp.games += 1;
         if (record.result === '1-0') {
-          wp.score += wp.streak >= 2 ? 4 : 2;
+          wp.score += isSwiss ? 1 : wp.streak >= 2 ? 4 : 2;
           wp.streak += 1;
           wp.wins += 1;
         } else if (record.result === '1/2-1/2') {
-          wp.score += 1;
+          wp.score += isSwiss ? 0.5 : 1;
           wp.streak = 0;
           wp.draws += 1;
         } else {
@@ -3650,17 +3892,24 @@ export class LobbyHub extends DurableObject<Env> {
       if (bp) {
         bp.games += 1;
         if (record.result === '0-1') {
-          bp.score += bp.streak >= 2 ? 4 : 2;
+          bp.score += isSwiss ? 1 : bp.streak >= 2 ? 4 : 2;
           bp.streak += 1;
           bp.wins += 1;
         } else if (record.result === '1/2-1/2') {
-          bp.score += 1;
+          bp.score += isSwiss ? 0.5 : 1;
           bp.streak = 0;
           bp.draws += 1;
         } else {
           bp.streak = 0;
           bp.losses += 1;
         }
+      }
+    }
+
+    if (isSwiss) {
+      const bh = computeBuchholz(t.players, t.pairings);
+      for (const [uid, val] of Object.entries(bh)) {
+        if (t.players[uid]) t.players[uid].buchholz = val;
       }
     }
 
@@ -3763,6 +4012,9 @@ export class LobbyHub extends DurableObject<Env> {
       rated?: boolean;
       maxPlayers?: number;
       password?: string;
+      format?: TournamentFormat;
+      totalRounds?: number;
+      clubId?: string;
     }
   ): Promise<{
     ok: boolean;
@@ -3802,12 +4054,17 @@ export class LobbyHub extends DurableObject<Env> {
       return { ok: false, status: 400, error: 'Turnuva adı en az 3 karakter olmalıdır.' };
     }
 
+    const format: TournamentFormat = opts.format === 'swiss' ? 'swiss' : 'arena';
+    const totalRounds =
+      format === 'swiss'
+        ? Math.max(3, Math.min(7, Math.round(Number(opts.totalRounds ?? 5) || 5)))
+        : undefined;
     const description = sanitizeText(opts.description || '', 200) || undefined;
     const { timeControl, timeKey } = normalizeTimeControl(opts.timeControl);
-    const durationMinutes = Math.max(
-      10,
-      Math.min(180, Math.round(Number(opts.durationMinutes ?? 30) || 30))
-    );
+    const durationMinutes =
+      format === 'swiss'
+        ? 240
+        : Math.max(10, Math.min(180, Math.round(Number(opts.durationMinutes ?? 30) || 30)));
     const startDelayMinutes = Math.max(
       0,
       Math.min(1440, Math.round(Number(opts.startDelayMinutes ?? 2) || 0))
@@ -3821,6 +4078,7 @@ export class LobbyHub extends DurableObject<Env> {
     const endsAt = startsAt + durationMinutes * 60_000;
     const passwordClean = (opts.password || '').trim();
     const passwordHash = passwordClean ? await sha256Hex(passwordClean) : undefined;
+    const clubId = opts.clubId ? sanitizeText(opts.clubId, 24) : undefined;
 
     const tournament: StoredTournament = {
       id: generateCode(8),
@@ -3832,6 +4090,10 @@ export class LobbyHub extends DurableObject<Env> {
       timeKey,
       rated: opts.rated !== false,
       status: startDelayMinutes === 0 ? 'running' : 'upcoming',
+      format,
+      totalRounds,
+      currentRound: format === 'swiss' ? 0 : undefined,
+      clubId,
       startsAt,
       endsAt,
       durationMinutes,
@@ -3852,6 +4114,8 @@ export class LobbyHub extends DurableObject<Env> {
           draws: 0,
           losses: 0,
           joinedAt: now,
+          buchholz: 0,
+          byes: 0,
         },
       },
       pairings: [],
@@ -4117,6 +4381,362 @@ export class LobbyHub extends DurableObject<Env> {
     await this.scheduleHubAlarm();
 
     return { ok: true, status: 200 };
+  }
+
+  // --- Yazışmalı Satranç Takibi ---
+
+  async syncCorrespondenceGame(opts: {
+    roomCode: string;
+    whiteUserId?: string;
+    blackUserId?: string;
+    whiteHandle: string;
+    blackHandle: string;
+    turn: Color;
+    deadlineAt: number;
+    daysPerMove: number;
+    ply: number;
+    lastMoveAt: number;
+    remove?: boolean;
+    notifyTurnUser?: boolean;
+  }): Promise<void> {
+    const uids = [opts.whiteUserId, opts.blackUserId].filter(
+      (x): x is string => Boolean(x)
+    );
+    const item: StoredCorrespondenceItem = {
+      roomCode: opts.roomCode,
+      whiteUserId: opts.whiteUserId,
+      blackUserId: opts.blackUserId,
+      whiteHandle: opts.whiteHandle,
+      blackHandle: opts.blackHandle,
+      turn: opts.turn,
+      deadlineAt: opts.deadlineAt,
+      daysPerMove: opts.daysPerMove,
+      ply: opts.ply,
+      lastMoveAt: opts.lastMoveAt,
+    };
+
+    for (const uid of new Set(uids)) {
+      const key = `corr:${uid}`;
+      const list = (await this.ctx.storage.get<StoredCorrespondenceItem[]>(key)) ?? [];
+      const next = opts.remove
+        ? list.filter((g) => g.roomCode !== opts.roomCode)
+        : [item, ...list.filter((g) => g.roomCode !== opts.roomCode)].slice(0, 20);
+      await this.ctx.storage.put(key, next);
+    }
+
+    if (!opts.remove && opts.notifyTurnUser) {
+      const targetUid = opts.turn === 'w' ? opts.whiteUserId : opts.blackUserId;
+      if (targetUid) {
+        void this.notifyUserPush(targetUid, {
+          title: 'Sıra Sende — Yazışmalı Maç',
+          body: `${opts.whiteHandle} vs ${opts.blackHandle} (Oda ${opts.roomCode})`,
+          url: `/?room=${opts.roomCode}`,
+          tag: `corr-${opts.roomCode}`,
+        });
+      }
+    }
+  }
+
+  async getMyCorrespondenceGames(authToken: string): Promise<{
+    ok: boolean;
+    status: number;
+    games?: CorrespondenceGameSummary[];
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const uid = auth.user.userId;
+
+    const list = (await this.ctx.storage.get<StoredCorrespondenceItem[]>(`corr:${uid}`)) ?? [];
+    const now = Date.now();
+    const active = list.filter((g) => g.deadlineAt > now - 3600_000);
+    if (active.length !== list.length) {
+      await this.ctx.storage.put(`corr:${uid}`, active);
+    }
+
+    const games: CorrespondenceGameSummary[] = active.map((g) => {
+      const myColor: Color = g.whiteUserId === uid ? 'w' : 'b';
+      return {
+        roomCode: g.roomCode,
+        whiteHandle: g.whiteHandle,
+        blackHandle: g.blackHandle,
+        turn: g.turn,
+        myColor,
+        isMyTurn: g.turn === myColor,
+        deadlineAt: g.deadlineAt,
+        daysPerMove: g.daysPerMove,
+        ply: g.ply,
+        lastMoveAt: g.lastMoveAt,
+      };
+    });
+    return { ok: true, status: 200, games };
+  }
+
+  // --- Kulüpler & Takımlar ---
+
+  private async getClubsList(): Promise<StoredClub[]> {
+    return (await this.ctx.storage.get<StoredClub[]>('clubs')) ?? [];
+  }
+
+  private async buildClubSummary(c: StoredClub, viewerUserId?: string): Promise<ClubSummary> {
+    let ratingSum = 0;
+    let count = 0;
+    for (const m of c.members) {
+      const u = await this.getUser(m.userId);
+      if (u) {
+        ratingSum += u.rating.rating;
+        count++;
+      }
+    }
+    return {
+      id: c.id,
+      name: c.name,
+      tag: c.tag,
+      description: c.description,
+      ownerUserId: c.ownerUserId,
+      ownerHandle: c.ownerHandle,
+      isPrivate: c.isPrivate,
+      memberCount: c.members.length,
+      avgRating: count > 0 ? Math.round(ratingSum / count) : 1500,
+      createdAt: c.createdAt,
+      isMember: viewerUserId ? c.members.some((m) => m.userId === viewerUserId) : false,
+    };
+  }
+
+  async listClubs(authToken?: string): Promise<{
+    ok: true;
+    status: number;
+    clubs: ClubSummary[];
+  }> {
+    let viewerUserId: string | undefined;
+    if (authToken) {
+      const verified = await this.requireUser(authToken);
+      if (verified.ok) viewerUserId = verified.user.userId;
+    }
+    const all = await this.getClubsList();
+    const visible = all.filter(
+      (c) => !c.isPrivate || (viewerUserId && c.members.some((m) => m.userId === viewerUserId))
+    );
+    const clubs = await Promise.all(visible.map((c) => this.buildClubSummary(c, viewerUserId)));
+    return { ok: true, status: 200, clubs };
+  }
+
+  async getClub(
+    clubId: string,
+    authToken?: string
+  ): Promise<{ ok: boolean; status: number; club?: ClubDetail; error?: string }> {
+    let viewerUserId: string | undefined;
+    if (authToken) {
+      const verified = await this.requireUser(authToken);
+      if (verified.ok) viewerUserId = verified.user.userId;
+    }
+    const clubs = await this.getClubsList();
+    const club = clubs.find((c) => c.id === clubId);
+    if (!club) return { ok: false, status: 404, error: 'Kulüp bulunamadı.' };
+    const isMember = Boolean(viewerUserId && club.members.some((m) => m.userId === viewerUserId));
+    if (club.isPrivate && !isMember) {
+      return { ok: false, status: 403, error: 'Bu özel kulübe erişim izniniz yok.' };
+    }
+
+    const online = this.getOnlineMap();
+    const members: ClubMember[] = [];
+    for (const m of club.members) {
+      const u = await this.getUser(m.userId);
+      if (!u) continue;
+      members.push({
+        userId: u.userId,
+        username: u.username,
+        handle: u.handle,
+        title: u.title,
+        rating: u.rating.rating,
+        online: online.has(u.userId),
+        role: m.role,
+        joinedAt: m.joinedAt,
+      });
+    }
+    members.sort((a, b) => b.rating - a.rating || a.joinedAt - b.joinedAt);
+
+    const tournaments = (await this.getTournamentsList())
+      .filter((t) => t.clubId === club.id)
+      .map((t) => this.toTournamentSummary(t));
+
+    const summary = await this.buildClubSummary(club, viewerUserId);
+    return {
+      ok: true,
+      status: 200,
+      club: {
+        ...summary,
+        inviteCode: isMember ? club.inviteCode : undefined,
+        members,
+        tournaments,
+      },
+    };
+  }
+
+  async createClub(
+    authToken: string,
+    opts: { name: string; tag: string; description?: string; isPrivate?: boolean }
+  ): Promise<{ ok: boolean; status: number; club?: ClubDetail; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const allowed = await this.checkRateLimit(`club_create:${caller.userId}`, 3, 60 * 60_000);
+    if (!allowed) {
+      return { ok: false, status: 429, error: 'Çok sık kulüp oluşturuyorsunuz.' };
+    }
+
+    const name = sanitizeText(opts.name || '', 40);
+    const tag = (opts.tag || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const description = sanitizeText(opts.description || '', 160) || undefined;
+    if (name.length < 3) return { ok: false, status: 400, error: 'Kulüp adı en az 3 karakter olmalı.' };
+    if (tag.length < 2) return { ok: false, status: 400, error: 'Kulüp etiketi 2-6 harf/rakam olmalı.' };
+
+    const clubs = await this.getClubsList();
+    if (clubs.length >= 100) {
+      return { ok: false, status: 400, error: 'Kulüp kapasitesi doldu.' };
+    }
+    const myCount = clubs.filter((c) => c.members.some((m) => m.userId === caller.userId)).length;
+    if (myCount >= 3 && caller.role !== 'admin') {
+      return { ok: false, status: 400, error: 'En fazla 3 kulübe üye olabilirsiniz.' };
+    }
+
+    const now = Date.now();
+    const club: StoredClub = {
+      id: generateCode(8),
+      name,
+      tag,
+      description,
+      ownerUserId: caller.userId,
+      ownerHandle: caller.handle,
+      isPrivate: Boolean(opts.isPrivate),
+      inviteCode: generateCode(6),
+      createdAt: now,
+      members: [{ userId: caller.userId, role: 'owner', joinedAt: now }],
+    };
+    clubs.unshift(club);
+    await this.ctx.storage.put('clubs', clubs);
+    return this.getClub(club.id, authToken);
+  }
+
+  async joinClub(
+    authToken: string,
+    opts: { clubId?: string; inviteCode?: string }
+  ): Promise<{ ok: boolean; status: number; club?: ClubDetail; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const clubs = await this.getClubsList();
+    const code = (opts.inviteCode || '').trim().toUpperCase();
+    const club = code
+      ? clubs.find((c) => c.inviteCode === code)
+      : clubs.find((c) => c.id === opts.clubId);
+
+    if (!club) return { ok: false, status: 404, error: 'Kulüp veya davet kodu bulunamadı.' };
+    if (club.isPrivate && !code) {
+      return { ok: false, status: 403, error: 'Özel kulübe davet koduyla katılabilirsiniz.' };
+    }
+    if (club.members.some((m) => m.userId === caller.userId)) {
+      return this.getClub(club.id, authToken);
+    }
+    if (club.members.length >= 50) {
+      return { ok: false, status: 400, error: 'Kulüp üye sınırı (50) doldu.' };
+    }
+    const myCount = clubs.filter((c) => c.members.some((m) => m.userId === caller.userId)).length;
+    if (myCount >= 3 && caller.role !== 'admin') {
+      return { ok: false, status: 400, error: 'En fazla 3 kulübe üye olabilirsiniz.' };
+    }
+
+    club.members.push({ userId: caller.userId, role: 'member', joinedAt: Date.now() });
+    await this.ctx.storage.put('clubs', clubs);
+    return this.getClub(club.id, authToken);
+  }
+
+  async leaveClub(
+    authToken: string,
+    clubId: string
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const clubs = await this.getClubsList();
+    const club = clubs.find((c) => c.id === clubId);
+    if (!club) return { ok: false, status: 404, error: 'Kulüp bulunamadı.' };
+
+    club.members = club.members.filter((m) => m.userId !== caller.userId);
+    const next = club.members.length === 0 ? clubs.filter((c) => c.id !== clubId) : clubs;
+    if (club.members.length > 0 && club.ownerUserId === caller.userId) {
+      club.ownerUserId = club.members[0].userId;
+      club.members[0].role = 'owner';
+      const nextOwner = await this.getUser(club.members[0].userId);
+      if (nextOwner) {
+        club.ownerHandle = nextOwner.handle;
+      }
+    }
+    await this.ctx.storage.put('clubs', next);
+    return { ok: true, status: 200 };
+  }
+
+  async deleteClub(
+    authToken: string,
+    clubId: string
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const caller = auth.user;
+
+    const clubs = await this.getClubsList();
+    const club = clubs.find((c) => c.id === clubId);
+    if (!club) return { ok: false, status: 404, error: 'Kulüp bulunamadı.' };
+    if (caller.role !== 'admin' && club.ownerUserId !== caller.userId) {
+      return { ok: false, status: 403, error: 'Kulübü silme yetkiniz yok.' };
+    }
+    await this.ctx.storage.put(
+      'clubs',
+      clubs.filter((c) => c.id !== clubId)
+    );
+    return { ok: true, status: 200 };
+  }
+
+  // --- Fair Play İnceleme Sırası (Sadece Yönetici, Otomatik Ban Yok) ---
+
+  async adminListFairPlayFlags(
+    authToken: string,
+    statusFilter?: FairPlayStatus | 'all'
+  ): Promise<{ ok: boolean; status: number; flags?: FairPlayFlag[]; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const flags = (await this.ctx.storage.get<FairPlayFlag[]>('fair_play_flags')) ?? [];
+    const filtered =
+      statusFilter && statusFilter !== 'all'
+        ? flags.filter((f) => f.status === statusFilter)
+        : flags;
+    return { ok: true, status: 200, flags: filtered };
+  }
+
+  async adminUpdateFairPlayFlag(
+    authToken: string,
+    flagId: string,
+    status: FairPlayStatus
+  ): Promise<{ ok: boolean; status: number; flag?: FairPlayFlag; error?: string }> {
+    const auth = await this.requireUser(authToken, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+
+    const flags = (await this.ctx.storage.get<FairPlayFlag[]>('fair_play_flags')) ?? [];
+    const idx = flags.findIndex((f) => f.id === flagId);
+    if (idx < 0) return { ok: false, status: 404, error: 'Kayıt bulunamadı.' };
+
+    flags[idx] = {
+      ...flags[idx],
+      status,
+      reviewedBy: auth.user.handle,
+      reviewedAt: Date.now(),
+    };
+    await this.ctx.storage.put('fair_play_flags', flags);
+    return { ok: true, status: 200, flag: flags[idx] };
   }
 
   // --- WebSocket Hub ---

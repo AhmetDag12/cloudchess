@@ -27,6 +27,7 @@ export type AppNavSection =
   | 'bot'
   | 'puzzles'
   | 'tournaments'
+  | 'clubs'
   | 'leaderboard'
   | 'analysis'
   | 'coordinates'
@@ -98,6 +99,7 @@ export function AppShell({
     { id: 'bot', label: t('nav.bot'), icon: Bot },
     { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
     { id: 'tournaments', label: t('nav.tournaments'), icon: Trophy },
+    { id: 'clubs', label: t('nav.clubs'), icon: Users },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
     { id: 'analysis', label: t('nav.analysis'), icon: BarChart3 },
     { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },

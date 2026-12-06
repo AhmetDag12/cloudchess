@@ -32,6 +32,7 @@ import {
 import type {
   Color,
   ColorPreference,
+  CorrespondenceGameSummary,
   OpenRoomListing,
   SiteConfig,
   TimeControl,
@@ -65,6 +66,7 @@ interface LobbyProps {
   onlineFriendsCount: number;
   pendingRequestsCount: number;
   openRooms: OpenRoomListing[];
+  correspondenceGames?: CorrespondenceGameSummary[];
   queueCounts: Record<string, number>;
   activeQueueKey: string | null;
   queueSearchRange: number | null;
@@ -76,6 +78,7 @@ interface LobbyProps {
   onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
   onOpenLeaderboard: () => void;
   onOpenTournaments: () => void;
+  onOpenClubs?: () => void;
   onOpenProfile?: () => void;
   onOpenAchievements?: () => void;
   achievementsUnlockedCount?: number;
@@ -107,6 +110,12 @@ const TIME_PRESETS = [
   { key: '15+10', label: '15 + 10', tag: 'Rapid', initialMs: 900_000, incrementMs: 10_000 },
 ];
 
+const CORRESPONDENCE_PRESETS: Array<{ key: string; label: string; days: 1 | 2 | 3 }> = [
+  { key: '1d', label: '1 Gün/Hamle', days: 1 },
+  { key: '2d', label: '2 Gün/Hamle', days: 2 },
+  { key: '3d', label: '3 Gün/Hamle', days: 3 },
+];
+
 export function Lobby({
   profile,
   authToken,
@@ -118,6 +127,7 @@ export function Lobby({
   onlineFriendsCount,
   pendingRequestsCount,
   openRooms,
+  correspondenceGames = [],
   queueCounts,
   activeQueueKey,
   queueSearchRange,
@@ -129,6 +139,7 @@ export function Lobby({
   onOpenPuzzles,
   onOpenLeaderboard,
   onOpenTournaments,
+  onOpenClubs,
   onOpenProfile,
   onOpenAchievements,
   achievementsUnlockedCount = 0,
@@ -159,6 +170,9 @@ export function Lobby({
   const [customMode, setCustomMode] = useState(false);
   const [customMin, setCustomMin] = useState(7);
   const [customInc, setCustomInc] = useState(3);
+  const [daysPerMove, setDaysPerMove] = useState<1 | 2 | 3 | null>(null);
+  const [chess960Mode, setChess960Mode] = useState(false);
+  const [chess960IndexInput, setChess960IndexInput] = useState('');
   const [colorPref, setColorPref] = useState<ColorPreference>('random');
   const [isPublic, setIsPublic] = useState(true);
   const [customFen, setCustomFen] = useState('');
@@ -206,6 +220,12 @@ export function Lobby({
   const displayName = profile?.username || localStorage.getItem('chess_username') || 'Oyuncu';
 
   const getSelectedTimeControl = (): { key: string; tc: TimeControl } => {
+    if (daysPerMove !== null) {
+      return {
+        key: `${daysPerMove}d`,
+        tc: { initialMs: daysPerMove * 86_400_000, incrementMs: 0, daysPerMove },
+      };
+    }
     if (customMode) {
       const m = Math.max(1, Math.min(120, Math.round(customMin || 5)));
       const inc = Math.max(0, Math.min(60, Math.round(customInc || 0)));
@@ -220,6 +240,10 @@ export function Lobby({
     setErr(null);
     try {
       const { tc } = getSelectedTimeControl();
+      const parsed960 =
+        chess960Mode && !customFen.trim() && chess960IndexInput.trim() !== ''
+          ? Math.max(0, Math.min(959, Math.round(Number(chess960IndexInput))))
+          : undefined;
       const res = await fetch(`${apiUrl}/api/rooms`, {
         method: 'POST',
         headers: {
@@ -229,6 +253,10 @@ export function Lobby({
         body: JSON.stringify({
           initialMs: tc.initialMs,
           incrementMs: tc.incrementMs,
+          daysPerMove: daysPerMove ?? undefined,
+          chess960: chess960Mode && !customFen.trim() ? true : undefined,
+          chess960Index:
+            parsed960 !== undefined && Number.isFinite(parsed960) ? parsed960 : undefined,
           colorPref,
           isPublic,
           initialFen: customFen.trim() || undefined,
@@ -291,6 +319,10 @@ export function Lobby({
   };
 
   const handleQuickQueue = () => {
+    if (daysPerMove !== null || chess960Mode) {
+      void handleCreateRoom();
+      return;
+    }
     const { key, tc } = getSelectedTimeControl();
     if (activeQueueKey === key) {
       onLeaveQueue();
@@ -556,6 +588,55 @@ export function Lobby({
             />
           </div>
         </section>
+
+        {/* Aktif Yazışmalı Maçların */}
+        {correspondenceGames.length > 0 && (
+          <section className="kart p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 text-metin">
+                <Calendar className="w-3.5 h-3.5 text-ana" />
+                {t('lobby.correspondenceHeading')} ({correspondenceGames.length})
+              </span>
+              <span className="text-[10px] font-mono text-metin-soluk">Yazışmalı</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {correspondenceGames.map((g) => {
+                const opp = g.myColor === 'w' ? g.blackHandle : g.whiteHandle;
+                return (
+                  <button
+                    key={g.roomCode}
+                    type="button"
+                    onClick={() =>
+                      onEnterRoom({ roomCode: g.roomCode, name: displayName, spectate: false })
+                    }
+                    className={`p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 text-xs ${
+                      g.isMyTurn
+                        ? 'bg-ana/10 border-ana/45 hover:border-ana'
+                        : 'bg-zemin border-cizgi hover:border-ana/40'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-metin truncate">vs {opp}</div>
+                      <div className="text-[10px] font-mono text-metin-soluk">
+                        {g.roomCode} • {g.daysPerMove}g/hamle • {g.ply} hamle
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                        g.isMyTurn
+                          ? 'bg-ana text-ana-ustu'
+                          : 'bg-yuzey-2 text-metin-soluk'
+                      }`}
+                    >
+                      {g.isMyTurn ? t('lobby.yourTurn') : t('lobby.waitingOpp')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Mod sekmeleri */}
         <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
@@ -622,7 +703,10 @@ export function Lobby({
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-metin">Süre & Oda Ayarları</h2>
                 <button
-                  onClick={() => setCustomMode((v) => !v)}
+                  onClick={() => {
+                    setDaysPerMove(null);
+                    setCustomMode((v) => !v);
+                  }}
                   className="inline-flex items-center gap-1 text-[11px] text-ana font-medium hover:underline"
                 >
                   <Clock className="w-3.5 h-3.5" />
@@ -631,36 +715,60 @@ export function Lobby({
               </div>
 
               {!customMode ? (
-                <div className="grid grid-cols-4 gap-1.5">
-                  {TIME_PRESETS.map((p, idx) => {
-                    const qCount = queueCounts[p.key] ?? 0;
-                    const active = presetIdx === idx;
-                    return (
-                      <button
-                        key={p.key}
-                        onClick={() => setPresetIdx(idx)}
-                        className={`relative py-2.5 px-1.5 rounded-xl border text-center transition-colors ${
-                          active
-                            ? 'bg-safran text-safran-ustu border-safran font-bold'
-                            : 'bg-zemin text-metin border-cizgi hover:border-ana/60'
-                        }`}
-                      >
-                        <div className="text-xs font-mono font-bold leading-none">{p.label}</div>
-                        <div
-                          className={`text-[10px] mt-1 ${
-                            active ? 'text-safran-ustu/80' : 'text-metin-soluk'
+                <div className="space-y-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {TIME_PRESETS.map((p, idx) => {
+                      const qCount = queueCounts[p.key] ?? 0;
+                      const active = daysPerMove === null && presetIdx === idx;
+                      return (
+                        <button
+                          key={p.key}
+                          onClick={() => {
+                            setDaysPerMove(null);
+                            setPresetIdx(idx);
+                          }}
+                          className={`relative py-2.5 px-1.5 rounded-xl border text-center transition-colors ${
+                            active
+                              ? 'bg-safran text-safran-ustu border-safran font-bold'
+                              : 'bg-zemin text-metin border-cizgi hover:border-ana/60'
                           }`}
                         >
-                          {p.tag}
-                        </div>
-                        {qCount > 0 && (
-                          <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
-                            {qCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                          <div className="text-xs font-mono font-bold leading-none">{p.label}</div>
+                          <div
+                            className={`text-[10px] mt-1 ${
+                              active ? 'text-safran-ustu/80' : 'text-metin-soluk'
+                            }`}
+                          >
+                            {p.tag}
+                          </div>
+                          {qCount > 0 && (
+                            <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
+                              {qCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {CORRESPONDENCE_PRESETS.map((cp) => {
+                      const active = daysPerMove === cp.days;
+                      return (
+                        <button
+                          key={cp.key}
+                          type="button"
+                          onClick={() => setDaysPerMove(cp.days)}
+                          className={`py-1.5 px-2 rounded-xl border text-[11px] font-mono transition-colors ${
+                            active
+                              ? 'bg-safran text-safran-ustu border-safran font-bold'
+                              : 'bg-zemin text-metin-soluk border-cizgi hover:border-ana/60 hover:text-metin'
+                          }`}
+                        >
+                          {cp.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5 bg-zemin p-3 rounded-xl border border-cizgi">
@@ -736,6 +844,46 @@ export function Lobby({
                 </div>
               </div>
 
+              {/* Varyant seçimi: Standart / Chess960 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zemin border border-cizgi">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-metin-soluk">Varyant:</span>
+                  <button
+                    type="button"
+                    onClick={() => setChess960Mode(false)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                      !chess960Mode
+                        ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                        : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    Standart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChess960Mode(true)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                      chess960Mode
+                        ? 'bg-safran/20 border-safran/55 text-safran font-semibold'
+                        : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    Chess960
+                  </button>
+                </div>
+                {chess960Mode && !customFen.trim() && (
+                  <input
+                    type="number"
+                    min={0}
+                    max={959}
+                    value={chess960IndexInput}
+                    onChange={(e) => setChess960IndexInput(e.target.value)}
+                    placeholder="Pozisyon # (0–959 / boş = rastgele)"
+                    className="w-52 max-w-full px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-[11px] text-metin focus:outline-none focus:border-ana"
+                  />
+                )}
+              </div>
+
               {/* İsteğe bağlı özel başlangıç FEN */}
               <details className="text-xs">
                 <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none">
@@ -753,14 +901,22 @@ export function Lobby({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <button
                   onClick={handleQuickQueue}
+                  disabled={daysPerMove !== null || chess960Mode}
+                  title={
+                    daysPerMove !== null || chess960Mode
+                      ? 'Yazışmalı ve Chess960 oyunlar Oda Oluştur ile başlatılır'
+                      : undefined
+                  }
                   className={`btn-tok ${
                     activeQueueKey === selectedTime.key ? 'btn-tehlike' : 'btn-tok-ana'
-                  } flex items-center justify-center gap-2 text-sm`}
+                  } flex items-center justify-center gap-2 text-sm disabled:opacity-45`}
                 >
                   <Zap className="w-4 h-4" />
                   {activeQueueKey === selectedTime.key
                     ? `Aranıyor (${queueSearchRange ? `±${queueSearchRange}` : 'Açık'}) — İptal`
-                    : `Reytingli Eşleştir (${selectedTime.key})`}
+                    : daysPerMove !== null || chess960Mode
+                      ? 'Oda ile Başlat'
+                      : `Reytingli Eşleştir (${selectedTime.key})`}
                 </button>
 
                 <button
@@ -855,9 +1011,18 @@ export function Lobby({
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-ana">{r.roomCode}</span>
                         <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk">
-                          {formatTimeControl(r.timeControl.initialMs, r.timeControl.incrementMs)}
+                          {formatTimeControl(
+                            r.timeControl.initialMs,
+                            r.timeControl.incrementMs,
+                            r.timeControl.daysPerMove
+                          )}
                         </span>
-                        {r.customFen && (
+                        {r.chess960Index !== undefined && (
+                          <span className="px-1.5 py-0.5 rounded bg-safran/20 border border-safran/40 text-safran text-[10px] font-mono font-bold">
+                            960 #{r.chess960Index}
+                          </span>
+                        )}
+                        {r.customFen && r.chess960Index === undefined && (
                           <span className="px-1.5 py-0.5 rounded bg-safran/25 text-metin text-[10px] font-medium">
                             FEN
                           </span>
@@ -1097,6 +1262,30 @@ export function Lobby({
                 Turnuva kur &amp; katıl →
               </div>
             </button>
+
+            {onOpenClubs && (
+              <button
+                type="button"
+                onClick={onOpenClubs}
+                className="group text-left p-3.5 kart hover:border-ana transition-colors space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-metin">
+                    <Shield className="w-4 h-4 text-ana" />
+                    Kulüpler &amp; Takımlar
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk font-semibold">
+                    Takım
+                  </span>
+                </div>
+                <p className="text-[11px] text-metin-soluk leading-snug">
+                  Okul veya arkadaş grubu kulübü aç, üyeleri sırala ve kulüp turnuvaları düzenle.
+                </p>
+                <div className="text-[11px] font-mono text-ana pt-0.5">
+                  Kulüplere göz at →
+                </div>
+              </button>
+            )}
 
             {/* Top 50 Lider Tablosu */}
             <button
