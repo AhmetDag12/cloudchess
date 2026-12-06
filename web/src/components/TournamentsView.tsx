@@ -25,6 +25,7 @@ import type {
   TournamentSummary,
   UserProfile,
 } from '../../../shared/protocol';
+import { useI18n } from '../i18n';
 import { TitleBadge } from './TitleBadge';
 
 interface TournamentsViewProps {
@@ -123,6 +124,7 @@ export function TournamentsView({
   onBack,
   onOpenSettings,
 }: TournamentsViewProps) {
+  const { t: tr } = useI18n();
   const [filter, setFilter] = useState<'active' | 'past'>('active');
   const [selectedId, setSelectedId] = useState<string | null>(initialTournamentId ?? null);
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
@@ -366,12 +368,12 @@ export function TournamentsView({
           <Trophy className="w-4 h-4 text-ana shrink-0" />
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold truncate">
-              {selectedId && detail ? detail.name : 'Arena Turnuvaları'}
+              {selectedId && detail ? detail.name : tr('tournaments.title')}
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               {selectedId && detail
-                ? `${detail.timeKey} • ${detail.durationMinutes} dk • Kurucu: ${detail.createdByHandle}`
-                : 'Otomatik eşleşmeli süreli Arena turnuvaları'}
+                ? `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`
+                : tr('tournaments.subtitle')}
             </p>
           </div>
         </div>
@@ -384,8 +386,7 @@ export function TournamentsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Turnuva Oluştur</span>
-              <span className="sm:hidden">Oluştur</span>
+              <span>{tr('tournaments.create')}</span>
             </button>
           )}
           <button
@@ -920,7 +921,7 @@ export function TournamentsView({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Format</label>
+                <label className="text-xs font-semibold text-metin">{tr('tournaments.format')}</label>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
@@ -942,14 +943,14 @@ export function TournamentsView({
                         : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
                     }`}
                   >
-                    İsviçre
+                    {tr('tournaments.swiss')}
                   </button>
                 </div>
               </div>
 
               {format === 'swiss' ? (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-metin">Tur Sayısı</label>
+                  <label className="text-xs font-semibold text-metin">{tr('tournaments.rounds')}</label>
                   <select
                     value={totalRounds}
                     onChange={(e) => setTotalRounds(Number(e.target.value))}
@@ -957,7 +958,7 @@ export function TournamentsView({
                   >
                     {[3, 4, 5, 7].map((r) => (
                       <option key={r} value={r}>
-                        {r} Tur
+                        {r}
                       </option>
                     ))}
                   </select>

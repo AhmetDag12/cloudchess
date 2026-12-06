@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { ClubDetail, ClubSummary, UserProfile } from '../../../shared/protocol';
+import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
 import { TitleBadge } from './TitleBadge';
 
@@ -59,6 +60,7 @@ export function ClubsView({
   onBack,
   onOpenSettings,
 }: ClubsViewProps) {
+  const { t } = useI18n();
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClubDetail | null>(null);
@@ -242,12 +244,12 @@ export function ClubsView({
           <Shield className="w-4 h-4 text-ana shrink-0" />
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold truncate">
-              {selectedId && detail ? `[${detail.tag}] ${detail.name}` : 'Kulüpler & Takımlar'}
+              {selectedId && detail ? `[${detail.tag}] ${detail.name}` : t('clubs.title')}
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               {selectedId && detail
-                ? `${detail.memberCount} üye • Ort. ${detail.avgRating} ELO • Kurucu: ${detail.ownerHandle}`
-                : 'Okul, arkadaş veya lig takımları oluştur ve takım turnuvaları düzenle'}
+                ? `${detail.memberCount} • Ø ${detail.avgRating} ELO • ${detail.ownerHandle}`
+                : t('clubs.subtitle')}
             </p>
           </div>
         </div>
@@ -260,8 +262,7 @@ export function ClubsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Kulüp Oluştur</span>
-              <span className="sm:hidden">Oluştur</span>
+              <span>{t('clubs.create')}</span>
             </button>
           )}
           <button
@@ -317,11 +318,11 @@ export function ClubsView({
                       </span>
                       {detail.isPrivate && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-semibold">
-                          <Lock className="w-3 h-3" /> Özel Kulüp
+                          <Lock className="w-3 h-3" /> {t('clubs.privateClub')}
                         </span>
                       )}
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
-                        Ort. {detail.avgRating} ELO
+                        Ø {detail.avgRating} ELO
                       </span>
                     </div>
                     <h2 className="text-lg font-extrabold text-metin">{detail.name}</h2>
@@ -356,7 +357,7 @@ export function ClubsView({
                         onClick={() => onCreateClubTournament(detail.id)}
                         className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
                       >
-                        <Trophy className="w-3.5 h-3.5" /> Kulüp Turnuvası Aç
+                        <Trophy className="w-3.5 h-3.5" /> {t('clubs.createTournament')}
                       </button>
                       <button
                         type="button"
@@ -364,7 +365,7 @@ export function ClubsView({
                         onClick={() => handleLeaveClub(detail.id)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin hover:text-tehlike transition-colors disabled:opacity-50"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Kulüpten Ayrıl
+                        <XCircle className="w-3.5 h-3.5" /> {t('clubs.leave')}
                       </button>
                     </>
                   ) : (
@@ -375,7 +376,7 @@ export function ClubsView({
                       className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4 disabled:opacity-50"
                     >
                       <Users className="w-3.5 h-3.5" />
-                      {profile ? 'Kulübe Katıl' : 'Katılmak İçin Hesap Aç'}
+                      {profile ? t('clubs.join') : 'Katılmak İçin Hesap Aç'}
                     </button>
                   )}
 
@@ -391,7 +392,7 @@ export function ClubsView({
                       }`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      {confirmDelete ? 'Silmeyi Onayla' : 'Kulübü Sil'}
+                      {confirmDelete ? '✓' : t('clubs.delete')}
                     </button>
                   )}
                 </div>
@@ -402,9 +403,10 @@ export function ClubsView({
                 <div className="kart overflow-hidden">
                   <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
                     <span className="flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-ana" /> Üyeler ({detail.members.length}/50)
+                      <Users className="w-3.5 h-3.5 text-ana" /> {t('clubs.members')} (
+                      {detail.members.length}/50)
                     </span>
-                    <span className="text-[11px] font-normal text-metin-soluk">ELO Sıralı</span>
+                    <span className="text-[11px] font-normal text-metin-soluk">ELO</span>
                   </div>
                   <div className="divide-y divide-cizgi/60">
                     {detail.members.map((m, idx) => (
@@ -445,12 +447,12 @@ export function ClubsView({
                 <div className="kart p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-                      <Trophy className="w-3.5 h-3.5 text-safran" /> Kulüp Turnuvaları
+                      <Trophy className="w-3.5 h-3.5 text-safran" /> {t('clubs.tournaments')}
                     </div>
                   </div>
                   {detail.tournaments.length === 0 ? (
                     <div className="text-xs text-metin-soluk py-4 text-center">
-                      Bu kulübe bağlı henüz bir turnuva yok.
+                      —
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -464,13 +466,11 @@ export function ClubsView({
                           <div className="min-w-0">
                             <div className="font-semibold text-metin truncate">{t.name}</div>
                             <div className="text-[11px] text-metin-soluk font-mono">
-                              {t.timeKey} • {t.format === 'swiss' ? 'İsviçre' : 'Arena'} •{' '}
-                              {t.playerCount} oyuncu
+                              {t.timeKey} • {t.format === 'swiss' ? 'Swiss' : 'Arena'} •{' '}
+                              {t.playerCount}
                             </div>
                           </div>
-                          <span className="text-[11px] font-semibold text-ana shrink-0">
-                            Aç →
-                          </span>
+                          <span className="text-[11px] font-semibold text-ana shrink-0">→</span>
                         </button>
                       ))}
                     </div>
@@ -487,10 +487,8 @@ export function ClubsView({
               className="kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
             >
               <div className="text-xs">
-                <div className="font-semibold text-metin">Davet Koduyla Özel Kulübe Katıl</div>
-                <div className="text-[11px] text-metin-soluk">
-                  Okul veya arkadaş grubu kulübünden aldığın 6 haneli kodu gir.
-                </div>
+                <div className="font-semibold text-metin">{t('clubs.joinByCodeTitle')}</div>
+                <div className="text-[11px] text-metin-soluk">{t('clubs.joinByCodeDesc')}</div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <input
@@ -498,7 +496,7 @@ export function ClubsView({
                   value={inviteCodeInput}
                   onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
                   maxLength={10}
-                  placeholder="DAVET KODU"
+                  placeholder="CODE"
                   className="w-32 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-center text-metin focus:outline-none focus:border-ana"
                 />
                 <button
@@ -506,30 +504,26 @@ export function ClubsView({
                   disabled={busy || !inviteCodeInput.trim()}
                   className="px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin disabled:opacity-45"
                 >
-                  Katıl
+                  {t('clubs.join')}
                 </button>
               </div>
             </form>
 
             {/* Kulüp Listesi */}
             {loadingList && clubs.length === 0 ? (
-              <div className="kart p-8 text-center text-xs text-metin-soluk">
-                Kulüpler yükleniyor...
-              </div>
+              <div className="kart p-8 text-center text-xs text-metin-soluk">...</div>
             ) : clubs.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
                 <div className="mx-auto w-12 h-12 rounded-2xl bg-zemin border border-cizgi flex items-center justify-center text-2xl text-ana">
                   ♛
                 </div>
-                <p className="text-xs text-metin-soluk">
-                  Henüz herkese açık bir kulüp yok. İlk kulübü oluşturup arkadaşlarını davet et!
-                </p>
+                <p className="text-xs text-metin-soluk">{t('clubs.empty')}</p>
                 <button
                   type="button"
                   onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
                   className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Kulüp Oluştur
+                  <Plus className="w-3.5 h-3.5" /> {t('clubs.create')}
                 </button>
               </div>
             ) : (
@@ -557,7 +551,7 @@ export function ClubsView({
                           {c.isPrivate && <Lock className="w-3 h-3 text-safran" />}
                           {c.isMember && (
                             <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-[10px] font-bold text-safran">
-                              Üye
+                              {t('clubs.memberBadge')}
                             </span>
                           )}
                         </div>

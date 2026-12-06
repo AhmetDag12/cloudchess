@@ -28,6 +28,15 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'cf-web-analytics',
+      transformIndexHtml(html: string) {
+        const token = process.env.VITE_CF_BEACON_TOKEN?.trim() || '';
+        if (!/^[a-f0-9]{16,64}$/i.test(token)) return html;
+        const snippet = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
+        return html.replace('</head>', `    ${snippet}\n  </head>`);
+      },
+    },
+    {
       name: 'onnx-mime',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
@@ -44,7 +53,7 @@ export default defineConfig({
           "object-src 'none'",
           "frame-ancestors 'none'",
           "form-action 'self'",
-          "script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
+          "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
@@ -52,7 +61,7 @@ export default defineConfig({
           "worker-src 'self' blob:",
           "frame-src https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
+          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
@@ -80,7 +89,7 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^v$/],
         importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,wasm,json}'],
-        globIgnores: ['models/**', 'ort/**', 'puzzles/**', 'og-image.png', 'queen-hero-*.webp'],
+        globIgnores: ['models/**', 'ort/**', 'puzzles/**', 'og-image.png'],
         navigateFallbackDenylist: [
           /^\/(models|ort|stockfish|puzzles|pieces)\//,
           /^\/(api|ws)\//,
@@ -88,15 +97,6 @@ export default defineConfig({
           /^\/favicon-(16|32)\.png$/,
         ],
         runtimeCaching: [
-          {
-            urlPattern: /\/queen-hero-\d+\.webp$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'chess-hero-v1',
-              cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
-            },
-          },
           {
             urlPattern: /\/(models|ort)\/.*\.(onnx|wasm|mjs)$/i,
             handler: 'CacheFirst',

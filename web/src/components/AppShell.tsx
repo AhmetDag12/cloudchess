@@ -250,10 +250,10 @@ export function AppShell({
         >
           <div className="grid grid-cols-5 h-14">
             {[
-              { id: 'play' as const, label: 'Oyna', icon: Swords },
-              { id: 'puzzles' as const, label: 'Bulmaca', icon: Puzzle },
-              { id: 'tournaments' as const, label: 'Turnuva', icon: Trophy },
-              { id: 'analysis' as const, label: 'Analiz', icon: BarChart3 },
+              { id: 'play' as const, label: t('nav.play'), icon: Swords },
+              { id: 'puzzles' as const, label: t('nav.puzzles'), icon: Puzzle },
+              { id: 'tournaments' as const, label: t('nav.tournaments'), icon: Trophy },
+              { id: 'analysis' as const, label: t('nav.analysis'), icon: BarChart3 },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
@@ -277,7 +277,7 @@ export function AppShell({
               className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-metin-soluk hover:text-metin transition-colors"
             >
               <User className="w-4 h-4" />
-              <span>Hesap</span>
+              <span>{t('nav.account')}</span>
               {pendingRequestsCount > 0 && (
                 <span className="absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">
                   {pendingRequestsCount}

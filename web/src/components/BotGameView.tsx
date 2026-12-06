@@ -25,6 +25,7 @@ import {
 } from '../engine/maia';
 import { StockfishClient } from '../engine/stockfish';
 import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
+import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
@@ -66,6 +67,7 @@ export function BotGameView({
   onOpenSettings,
   onToggleZen,
 }: BotGameViewProps) {
+  const { t } = useI18n();
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
@@ -642,19 +644,19 @@ export function BotGameView({
                     onClick={handleUndo}
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
                   >
-                    <Undo2 className="w-3.5 h-3.5" /> Geri Al
+                    <Undo2 className="w-3.5 h-3.5" /> {t('bot.undo')}
                   </button>
                   <button
                     onClick={handleRestart}
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-ana" /> Yeniden
+                    <RotateCcw className="w-3.5 h-3.5 text-ana" /> {t('bot.restart')}
                   </button>
                   <button
                     onClick={handleResign}
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
                   >
-                    <Flag className="w-3.5 h-3.5" /> Terk Et
+                    <Flag className="w-3.5 h-3.5" /> {t('bot.resign')}
                   </button>
                 </div>
                 <KeyboardMoveInput

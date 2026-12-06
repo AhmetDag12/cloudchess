@@ -45,7 +45,10 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!this.state.hata) return this.props.children;
     const isEn = getStoredLang() === 'en';
     return (
-      <div role="alert" className="min-h-screen flex items-center justify-center p-6 text-center">
+      <div
+        role="alert"
+        className="min-h-screen bg-zemin text-metin flex items-center justify-center p-6 text-center"
+      >
         <div className="max-w-sm space-y-4">
           <div className="text-5xl">♛</div>
           <h1 className="text-xl font-bold">{isEn ? 'New version available' : 'Yeni sürüm var'}</h1>
