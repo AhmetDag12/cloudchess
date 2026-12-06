@@ -71,7 +71,7 @@ const KEY = 'cloudchess_settings_v1';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   autoQueenPremove: true,
-  boardTheme: 'nane',
+  boardTheme: 'green',
   pieceSet: 'cburnett',
   analysisDepth: 12,
   confirmResign: true,

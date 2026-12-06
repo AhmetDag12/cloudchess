@@ -22,7 +22,7 @@
 - Theme runtime helper: `web/src/storage/tema.ts` (supports light Porselen `#f5f6f0`/`#ffffff`, dark Orman `#0f1411`/`#161d18`, and system preference).
 - CSS tokens in `web/src/index.css`: `--zemin`, `--yuzey`, `--yuzey-2`, `--cizgi`, `--metin`, `--metin-soluk`, `--ana`, `--safran`, `--tehlike`, plus `.saat` tabular numeric display.
 - Always prefer semantic tokens (`bg-zemin`, `bg-yuzey`, `bg-yuzey-2`, `border-cizgi`, `text-metin`, `text-metin-soluk`, `text-ana`, `text-safran`, `text-tehlike`) over raw slate/zinc/white classes so both light and dark modes maintain accessible contrast.
-- Fonts (`@fontsource-variable/bricolage-grotesque`, `@fontsource-variable/figtree`, `@fontsource/martian-mono`, `OFL-1.1`) are bundled locally via `web/src/main.tsx`.
+- Fonts (`@fontsource-variable/montserrat`, `@fontsource-variable/figtree`, `@fontsource/martian-mono`, `OFL-1.1`) are bundled locally via `web/src/main.tsx`.
 - Board & pieces: 9 board themes (`DEFAULT_SETTINGS.boardTheme = 'nane'` in `web/src/storage/settings.ts`) and 9 SVG piece sets under `web/public/pieces/`, precached cleanly by Workbox in `web/vite.config.ts`.
 - Move evaluations: `web/src/components/MoveBadge.tsx` renders crisp SVG badges (`!!`, `!`, `!?`, `?!`, `?`, `??`, book) with light/dark compatible pill & text contrast.
 - Engine & training: Maia-3 (`web/src/engine/maia.ts`), Stockfish WASM (`web/src/engine/stockfish.ts`, `analyzer.ts`), Lichess puzzles (`PuzzleView.tsx`), openings shown only in analysis (`AnalysisSandboxView.tsx` / `AnalysisPanel.tsx`), not leaked during live matches.

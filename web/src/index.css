@@ -1,62 +1,81 @@
 @import "tailwindcss";
 @import "./pieces.generated.css";
 
-/* ---------- Açık mod (Porselen) ---------- */
+/* ---------- Açık mod (Sıcak Keten) ---------- */
 :root {
-  --zemin: #f5f6f0;
+  --zemin: #f1efe9;
   --yuzey: #ffffff;
-  --yuzey-2: #ecefe4;
-  --cizgi: #d8dccb;
-  --metin: #16201a;
-  --metin-soluk: #5a675e;
+  --yuzey-2: #e6e3da;
+  --cizgi: #d5d0c4;
+  --metin: #262421;
+  --metin-soluk: #635f59;
 
-  --ana: #1f7f46;
-  --ana-hover: #186a3a;
+  --ana: #699b38;
+  --ana-hover: #79ad46;
+  --ana-kenar: #446b20;
   --ana-ustu: #ffffff;
+  --ikincil: #e6e3da;
+  --ikincil-hover: #dcd8cd;
+  --ikincil-kenar: #bfb9aa;
   --tehlike: #c93a2e;
   --tehlike-hover: #b03025;
+  --tehlike-kenar: #8e201d;
   --tehlike-ustu: #ffffff;
-  --safran: #f2b01e;
-  --safran-ustu: #2b1d00;
+  --safran: #e5a93c;
+  --safran-kenar: #ad7818;
+  --safran-ustu: #231800;
 
   --tahta-acik: #e9efe0;
   --tahta-koyu: #7fa88a;
+  --mv-teal: #0f766e; --mv-sky: #1d4ed8; --mv-amber: #92600a; --mv-orange: #b45309;
   color-scheme: light;
 }
 
-/* ---------- Koyu mod (Gece) ---------- */
+/* ---------- Koyu mod (Sıcak Kömür — varsayılan, halasyon azaltır) ---------- */
 [data-tema='koyu'] {
-  --zemin: #0f1411;
-  --yuzey: #161d18;
-  --yuzey-2: #1e2822;
-  --cizgi: #2c3a32;
-  --metin: #eef3ec;
-  --metin-soluk: #98a89d;
+  --zemin: #302e2b;
+  --yuzey: #262421;
+  --yuzey-2: #3c3a37;
+  --cizgi: #47443f;
+  --metin: #f1f0ee;
+  --metin-soluk: #bab7b2;
 
-  --ana: #4ccb7e;
-  --ana-hover: #6ad997;
-  --ana-ustu: #06210f;
-  --tehlike: #ff6b5c;
-  --tehlike-hover: #ff8576;
-  --tehlike-ustu: #2a0a07;
+  --ana: #81b64c;
+  --ana-hover: #95c95c;
+  --ana-kenar: #45753c;
+  --ana-ustu: #ffffff;
+  --ikincil: #3d3b38;
+  --ikincil-hover: #4a4743;
+  --ikincil-kenar: #24221f;
+  --tehlike: #ca3431;
+  --tehlike-hover: #e04743;
+  --tehlike-kenar: #8e201d;
+  --tehlike-ustu: #ffffff;
+  --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
   color-scheme: dark;
 }
 
 /* "Sistem" seçiliyse cihazın ayarını izle */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-tema='acik']) {
-    --zemin: #0f1411;
-    --yuzey: #161d18;
-    --yuzey-2: #1e2822;
-    --cizgi: #2c3a32;
-    --metin: #eef3ec;
-    --metin-soluk: #98a89d;
-    --ana: #4ccb7e;
-    --ana-hover: #6ad997;
-    --ana-ustu: #06210f;
-    --tehlike: #ff6b5c;
-    --tehlike-hover: #ff8576;
-    --tehlike-ustu: #2a0a07;
+  :root:not([data-tema]) {
+    --zemin: #302e2b;
+    --yuzey: #262421;
+    --yuzey-2: #3c3a37;
+    --cizgi: #47443f;
+    --metin: #f1f0ee;
+    --metin-soluk: #bab7b2;
+    --ana: #81b64c;
+    --ana-hover: #95c95c;
+    --ana-kenar: #45753c;
+    --ana-ustu: #ffffff;
+    --ikincil: #3d3b38;
+    --ikincil-hover: #4a4743;
+    --ikincil-kenar: #24221f;
+    --tehlike: #ca3431;
+    --tehlike-hover: #e04743;
+    --tehlike-kenar: #8e201d;
+    --tehlike-ustu: #ffffff;
+    --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
     color-scheme: dark;
   }
 }
@@ -80,7 +99,7 @@
   --color-tahta-acik: var(--tahta-acik);
   --color-tahta-koyu: var(--tahta-koyu);
 
-  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-display: 'Montserrat Variable', system-ui, sans-serif;
   --font-sans: 'Figtree Variable', system-ui, sans-serif;
   --font-mono: 'Martian Mono', ui-monospace, monospace;
 
@@ -105,32 +124,47 @@ h1, h2, h3, .logo {
   font-family: var(--font-mono);
 }
 
-/* Butonlar: düz dolgu, gölge ve gradyan yok; iki modda da aynı kod */
-.btn {
-  font: 600 15px/1 var(--font-sans);
-  padding: 11px 18px;
+/* Dokunsal 3B butonlar: basılabilir görünür (Norman signifier), basınca 3px çöker */
+.btn,
+.btn-tok {
+  --btn-bg: var(--ikincil);
+  --btn-bg-hover: var(--ikincil-hover);
+  --btn-edge: var(--ikincil-kenar);
+  --btn-fg: var(--metin);
+  font: 700 15px/1 var(--font-sans);
+  padding: 12px 18px;
   border-radius: var(--radius-kontrol);
-  border: 1px solid transparent;
+  border: 0;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
   cursor: pointer;
-  transition: background-color 120ms ease-out, transform 80ms ease-out;
+  box-shadow: 0 4px 0 var(--btn-edge), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 55ms ease-out, box-shadow 55ms ease-out, background-color 110ms ease-out;
 }
-.btn:active { transform: scale(0.98); }
-.btn:focus-visible { outline: 2px solid var(--safran); outline-offset: 2px; }
+.btn:hover:not(:disabled),
+.btn-tok:hover:not(:disabled) { background: var(--btn-bg-hover); }
+.btn:active:not(:disabled),
+.btn-tok:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--btn-edge), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.btn:disabled, .btn-tok:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:focus-visible, .btn-tok:focus-visible { outline: 2px solid var(--safran); outline-offset: 3px; }
 
-.btn-ana     { background: var(--ana); color: var(--ana-ustu); }
-.btn-ana:hover { background: var(--ana-hover); }
-.btn-ikincil { background: var(--yuzey); color: var(--metin); border-color: var(--cizgi); }
-.btn-ikincil:hover { background: var(--yuzey-2); }
-.btn-hayalet { background: transparent; color: var(--metin-soluk); }
-.btn-hayalet:hover { background: var(--yuzey-2); color: var(--metin); }
-.btn-tehlike { background: var(--tehlike); color: var(--tehlike-ustu); }
-.btn-tehlike:hover { background: var(--tehlike-hover); }
+.btn-ana, .btn-tok-ana {
+  --btn-bg: var(--ana); --btn-bg-hover: var(--ana-hover); --btn-edge: var(--ana-kenar); --btn-fg: var(--ana-ustu);
+  font-family: var(--font-display); letter-spacing: -0.01em;
+}
+.btn-ikincil { --btn-bg: var(--ikincil); --btn-bg-hover: var(--ikincil-hover); --btn-edge: var(--ikincil-kenar); }
+.btn-hayalet { --btn-bg: transparent; --btn-bg-hover: var(--yuzey-2); --btn-fg: var(--metin-soluk); box-shadow: none; }
+.btn-hayalet:active:not(:disabled) { transform: none; box-shadow: none; }
+.btn-tehlike { --btn-bg: var(--tehlike); --btn-bg-hover: var(--tehlike-hover); --btn-edge: var(--tehlike-kenar); --btn-fg: var(--tehlike-ustu); }
 
 .kart { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--radius-kart); }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn { transition: none; }
-  .btn:active { transform: none; }
+  .btn, .btn-tok { transition: none; }
+  .btn:active, .btn-tok:active { transform: none !important; }
 }
 
 html,
@@ -231,3 +265,21 @@ body {
 .zen-layout .board-shell {
   max-width: 560px;
 }
+
+/* Koordinatlar: karenin zıt rengi (Chess.com tarzı) — açık karede koyu, koyu karede açık */
+.board-theme-green { --sq-l: #eeeed2; --sq-d: #769656; }
+.board-theme-nane { --sq-l: #e9efe0; --sq-d: #7fa88a; }
+.board-theme-olive { --sq-l: #e8e4cf; --sq-d: #8b8f5a; }
+.board-theme-slate { --sq-l: #dee3e6; --sq-d: #8ca2ad; }
+.board-theme-blue { --sq-l: #e3e9f2; --sq-d: #5b7fa6; }
+.board-theme-walnut { --sq-l: #d7c3a8; --sq-d: #7c5338; }
+.board-theme-marble { --sq-l: #e9e4dc; --sq-d: #a39a8e; }
+.board-theme-obsidian { --sq-l: #8c96a3; --sq-d: #3d4654; }
+/* Koordinatlar: her iki kare renginde okunur (koyu mürekkep + ince açık hale) */
+.cg-wrap coords {
+  color: #2b2a27;
+  opacity: 0.9;
+  font-weight: 800;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.55) !important;
+}
+.saat, .tabular { font-variant-numeric: tabular-nums; }

@@ -56,7 +56,7 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     note: 'Kullanıcı arayüzü, PWA önbellekleme ve simgeler',
   },
   {
-    name: 'Bricolage Grotesque, Figtree & Martian Mono (@fontsource)',
+    name: 'Montserrat, Figtree & Martian Mono (@fontsource)',
     author: 'ATELIER ANCHOR, Erik Kennedy & Evil Martians',
     license: 'OFL-1.1',
     url: 'https://fontsource.org',

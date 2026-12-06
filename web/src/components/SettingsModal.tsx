@@ -1,3 +1,4 @@
+import { PieceIcon } from './PieceIcon';
 import { useState } from 'react';
 import {
   Focus,
@@ -37,8 +38,8 @@ interface SettingsModalProps {
 
 const TEMA_OPTIONS: Array<{ id: Tema; label: string; desc: string; icon: typeof Monitor }> = [
   { id: 'sistem', label: 'Sistem', desc: 'Cihaz ayarı', icon: Monitor },
-  { id: 'acik', label: 'Açık', desc: 'Porselen', icon: Sun },
-  { id: 'koyu', label: 'Koyu', desc: 'Gece', icon: Moon },
+  { id: 'acik', label: 'Açık', desc: 'Sıcak keten', icon: Sun },
+  { id: 'koyu', label: 'Koyu', desc: 'Sıcak kömür', icon: Moon },
 ];
 
 const ANIM_OPTIONS: Array<{ id: AnimationSpeed; label: string }> = [
@@ -51,9 +52,7 @@ const ANIM_OPTIONS: Array<{ id: AnimationSpeed; label: string }> = [
 function PiecePreview({ set }: { set: PieceSet }) {
   if (set === 'cburnett') {
     return (
-      <div className="w-7 h-7 flex items-center justify-center text-xl leading-none text-metin select-none">
-        ♞
-      </div>
+      <PieceIcon type="n" color="w" className="w-7 h-7 shrink-0" />
     );
   }
   return (
@@ -161,7 +160,7 @@ export function SettingsModal({
           {/* Tema (Açık / Koyu / Sistem) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-metin">Tema (Nane)</span>
+              <span className="font-medium text-metin">Tema</span>
               <span className="text-[11px] text-metin-soluk">Porselen & Gece</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">

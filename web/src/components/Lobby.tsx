@@ -377,6 +377,23 @@ export function Lobby({
       </header>
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-3.5 py-5 space-y-4">
+        {/* Vezir kapak */}
+        <section className="relative overflow-hidden rounded-kart border border-cizgi bg-yuzey">
+          <img
+            src="/queen-hero.jpg"
+            alt=""
+            width={1200}
+            height={896}
+            className="absolute inset-0 w-full h-full object-cover object-[70%_center]"
+            decoding="async"
+            fetchPriority="high"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-yuzey via-yuzey/70 to-transparent" />
+          <div className="relative px-5 py-8 sm:py-12 max-w-[20rem]">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight text-metin">Hamleni yap, vezirini koru.</h2>
+            <p className="mt-2 text-sm text-metin-soluk">Gerçek zamanlı satranç, bot ve ücretsiz analiz — hesap gerekmez.</p>
+          </div>
+        </section>
         {/* Mod sekmeleri */}
         <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
@@ -475,7 +492,7 @@ export function Lobby({
                           {p.tag}
                         </div>
                         {qCount > 0 && (
-                          <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.2 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
+                          <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
                             {qCount}
                           </span>
                         )}
@@ -574,11 +591,9 @@ export function Lobby({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <button
                   onClick={handleQuickQueue}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-sm transition-colors ${
-                    activeQueueKey === selectedTime.key
-                      ? 'bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu'
-                      : 'bg-safran hover:opacity-95 text-safran-ustu'
-                  }`}
+                  className={`btn-tok ${
+                    activeQueueKey === selectedTime.key ? 'btn-tehlike' : 'btn-tok-ana'
+                  } flex items-center justify-center gap-2 text-sm`}
                 >
                   <Zap className="w-4 h-4" />
                   {activeQueueKey === selectedTime.key
@@ -589,7 +604,7 @@ export function Lobby({
                 <button
                   disabled={loading}
                   onClick={handleCreateRoom}
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 font-semibold text-sm text-ana-ustu transition-colors"
+                  className="btn-tok btn-ikincil flex items-center justify-center gap-2 text-sm"
                 >
                   <Plus className="w-4 h-4" />
                   {loading ? 'Hazırlanıyor...' : 'Oda Oluştur'}

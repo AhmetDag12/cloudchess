@@ -6,7 +6,7 @@
     <meta name="description" content="CloudChess — Gerçek zamanlı satranç, arkadaş davetleri, hızlı eşleştirme, Stockfish WASM maç analizi ve bot modu." />
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
-    <meta name="theme-color" content="#0f1411" />
+    <meta name="theme-color" content="#302e2b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,10 +14,11 @@
     <script>
       try {
         var t = localStorage.getItem('cloudchess_tema_v1');
-        if (t === 'acik' || t === 'koyu') document.documentElement.setAttribute('data-tema', t);
-        var dark = t === 'koyu' || (t !== 'acik' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (t !== 'acik' && t !== 'sistem') t = 'koyu';
+        if (t !== 'sistem') document.documentElement.setAttribute('data-tema', t);
+        var dark = t === 'koyu' || (t === 'sistem' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#0f1411' : '#f5f6f0');
+        if (meta) meta.setAttribute('content', dark ? '#302e2b' : '#f1efe9');
       } catch (e) {}
     </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />

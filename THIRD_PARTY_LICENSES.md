@@ -40,5 +40,5 @@ Kaynak: https://github.com/lichess-org/lila/tree/master/public/piece
 - **Tailwind CSS** — Tailwind Labs, Inc. — **MIT**
 - **Vite & vite-plugin-pwa** — Evan You & Vite Contributors — **MIT**
 - **Lucide Icons** — Lucide Contributors — **ISC**
-- **Bricolage Grotesque, Figtree & Martian Mono (`@fontsource`)** — ATELIER ANCHOR, Erik Kennedy & Evil Martians — **OFL-1.1** (https://fontsource.org)
+- **Montserrat, Figtree & Martian Mono (`@fontsource`)** — ATELIER ANCHOR, Erik Kennedy & Evil Martians — **OFL-1.1** (https://fontsource.org)
 - **Cloudflare Workers & Wrangler** — Cloudflare, Inc. — **MIT / Apache-2.0** (https://github.com/cloudflare/workers-sdk)

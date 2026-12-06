@@ -17,7 +17,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#14b8a6',
     bgDark: '#0d9488',
     ring: '#5eead4',
-    textClass: 'text-teal-700',
+    textClass: 'text-[color:var(--mv-teal)]',
     pillClass: 'bg-teal-500/15 text-metin border-teal-500/45',
   },
   Great: {
@@ -26,7 +26,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#3b82f6',
     bgDark: '#2563eb',
     ring: '#93c5fd',
-    textClass: 'text-sky-700',
+    textClass: 'text-[color:var(--mv-sky)]',
     pillClass: 'bg-sky-500/15 text-metin border-sky-500/45',
   },
   Best: {
@@ -44,7 +44,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#c98a2e',
     bgDark: '#9c6618',
     ring: '#fcd34d',
-    textClass: 'text-amber-700',
+    textClass: 'text-[color:var(--mv-amber)]',
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
   Good: {
@@ -62,7 +62,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#ea580c',
     bgDark: '#c2410c',
     ring: '#fdba74',
-    textClass: 'text-orange-600',
+    textClass: 'text-[color:var(--mv-orange)]',
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
   Inaccuracy: {
@@ -71,7 +71,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#d99b26',
     bgDark: '#ad7916',
     ring: '#fde68a',
-    textClass: 'text-amber-600',
+    textClass: 'text-[color:var(--mv-amber)]',
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
   Mistake: {
@@ -80,7 +80,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     bg: '#e07020',
     bgDark: '#b85410',
     ring: '#fdba74',
-    textClass: 'text-orange-600',
+    textClass: 'text-[color:var(--mv-orange)]',
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
   Blunder: {

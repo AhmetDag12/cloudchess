@@ -10,7 +10,7 @@ export function TitleBadge({
   if (!title) return null;
   const cls =
     size === 'xs'
-      ? 'text-[9px] px-1 py-0.2 rounded'
+      ? 'text-[9px] px-1 py-0.5 rounded'
       : 'text-[10px] px-1.5 py-0.5 rounded-md';
 
   return (

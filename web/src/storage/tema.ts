@@ -1,16 +1,16 @@
-// Tema seçimi: 'sistem' (varsayılan) | 'acik' | 'koyu'
+// Tema seçimi: 'koyu' (varsayılan, sıcak kömür) | 'acik' | 'koyu'
 
 export type Tema = 'sistem' | 'acik' | 'koyu';
 const KEY = 'cloudchess_tema_v1';
 
-const TEMA_RENK = { acik: '#f5f6f0', koyu: '#0f1411' } as const;
+const TEMA_RENK = { acik: '#f1efe9', koyu: '#302e2b' } as const;
 
 export function temayiOku(): Tema {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'acik' || v === 'koyu' ? v : 'sistem';
+    return v === 'acik' || v === 'sistem' ? v : 'koyu';
   } catch {
-    return 'sistem';
+    return 'koyu';
   }
 }
 
@@ -25,8 +25,7 @@ export function temayiUygula(tema: Tema) {
   else root.setAttribute('data-tema', tema);
 
   try {
-    if (tema === 'sistem') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, tema);
+    localStorage.setItem(KEY, tema);
   } catch {
     // depolama dolu / gizli mod
   }
