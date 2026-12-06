@@ -17,6 +17,7 @@ import {
   getRateLimitStub,
   normalizeAccountCode,
   sanitizeGuestName,
+  verifyTurnstile,
   type Env,
 } from './env';
 
@@ -60,7 +61,7 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token, X-Turnstile-Token',
     'Access-Control-Expose-Headers': 'Retry-After',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -189,6 +190,15 @@ export default {
             request,
             env,
             { ok: false, error: 'Otomatik istemciler kayıt oluşturamaz.' },
+            403
+          );
+        }
+
+        if (!(await verifyTurnstile(env, request.headers.get('X-Turnstile-Token'), ip))) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Doğrulama başarısız. Sayfayı yenileyip tekrar deneyin.' },
             403
           );
         }

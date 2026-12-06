@@ -30,6 +30,7 @@ import {
   type UserStats,
 } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
+import { getTurnstileToken } from '../utils/turnstile';
 import { getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
 
 const AUTH_TOKEN_KEY = 'cloudchess_auth_token_v1';
@@ -954,9 +955,13 @@ export function useAuthAndSocial() {
     async (opts?: { silent?: boolean }): Promise<{ ok: boolean; authToken?: string; error?: string }> => {
       try {
         const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
+        const tsToken = await getTurnstileToken();
         const res = await fetch(`${apiUrl}/api/auth/register`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
+          },
           body: JSON.stringify({ username: preferredName }),
         });
         const data = (await res.json().catch(() => ({}))) as {

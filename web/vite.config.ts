@@ -44,14 +44,15 @@ export default defineConfig({
           "object-src 'none'",
           "frame-ancestors 'none'",
           "form-action 'self'",
-          "script-src 'self' 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
+          "script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
           "media-src 'self' data: blob:",
           "worker-src 'self' blob:",
+          "frame-src https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
+          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {

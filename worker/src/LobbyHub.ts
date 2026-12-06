@@ -223,6 +223,7 @@ export class LobbyHub extends DurableObject<Env> {
   private userCache = new Map<string, StoredUser>();
   private openRoomsCache: Record<string, OpenRoomListing> | null = null;
   private siteConfigCache: SiteConfig | null = null;
+  private adminStatsCache: { ts: number; stats: AdminDashboardStats } | null = null;
   private leaderboardCache: { ts: number; entries: LeaderboardEntry[] } | null = null;
 
   private setUserCache(user: StoredUser): void {
@@ -2238,6 +2239,11 @@ export class LobbyHub extends DurableObject<Env> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
 
+    // Tüm kullanıcıları taramak pahalı: yoğun admin paneli yenilemelerine 10 sn önbellek
+    if (this.adminStatsCache && Date.now() - this.adminStatsCache.ts < 10_000) {
+      return { ok: true, status: 200, stats: this.adminStatsCache.stats };
+    }
+
     const online = this.getOnlineMap();
     const userEntries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
 
@@ -2270,10 +2276,7 @@ export class LobbyHub extends DurableObject<Env> {
     const openReportsCount = reports.filter((r) => r.status === 'open').length;
     const siteCfg = await this.getPublicSiteConfig();
 
-    return {
-      ok: true,
-      status: 200,
-      stats: {
+    const stats: AdminDashboardStats = {
         totalUsers,
         onlineUsers: online.size,
         activeRoomsCount: activeCodes.size,
@@ -2293,8 +2296,9 @@ export class LobbyHub extends DurableObject<Env> {
           siteCfg.maintenance.disableMatchmaking ||
           siteCfg.maintenance.disableGuestPlay ||
           siteCfg.maintenance.disableChat,
-      },
     };
+    this.adminStatsCache = { ts: Date.now(), stats };
+    return { ok: true, status: 200, stats };
   }
 
   // --- Şikayet Yönetimi ---
