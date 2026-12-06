@@ -18,6 +18,7 @@ import {
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
+  type PushSubscriptionRecord,
   type RatingHistoryPoint,
   type ReportCategory,
   type ReportStatus,
@@ -44,6 +45,7 @@ import {
   type Env,
 } from './env';
 import { DEFAULT_RATING, matchGlicko2, normalizeRating } from './glicko2';
+import { isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './webPush';
 
 interface StoredUser {
   userId: string;
@@ -917,6 +919,120 @@ export class LobbyHub extends DurableObject<Env> {
     await this.tryMatchQueue();
     await this.tickTournaments();
     await this.scheduleHubAlarm();
+  }
+
+  /** Günlük Cloudflare Cron Trigger tarafından çağrılan bakım temizliği */
+  async runScheduledMaintenance(): Promise<{
+    prunedSessions: number;
+    prunedTickets: number;
+    prunedRooms: number;
+  }> {
+    const now = Date.now();
+    let prunedSessions = 0;
+    let prunedTickets = 0;
+
+    await this.pruneEphemeralKeys(now);
+
+    const wstEntries = await this.ctx.storage.list<WsTicketRecord>({ prefix: 'wst:' });
+    for (const [k, rec] of wstEntries.entries()) {
+      if (!rec || rec.expiresAt <= now) {
+        await this.ctx.storage.delete(k);
+        prunedTickets++;
+      }
+    }
+
+    const sessEntries = await this.ctx.storage.list<SessionRecord>({ prefix: 'sess:' });
+    for (const [k, rec] of sessEntries.entries()) {
+      if (!rec || rec.expiresAt <= now) {
+        await this.ctx.storage.delete(k);
+        prunedSessions++;
+      }
+    }
+
+    const beforeRooms = Object.keys(await this.getOpenRoomsMap()).length;
+    const afterRooms = (await this.getPrunedOpenRooms()).length;
+    const prunedRooms = Math.max(0, beforeRooms - afterRooms);
+
+    const invites = (await this.ctx.storage.get<Record<string, GameInvite>>('invites')) ?? {};
+    let invChanged = false;
+    for (const [k, v] of Object.entries(invites)) {
+      if (now - v.createdAt > INVITE_TTL_MS) {
+        delete invites[k];
+        invChanged = true;
+      }
+    }
+    if (invChanged) await this.ctx.storage.put('invites', invites);
+
+    await this.tickTournaments();
+    return { prunedSessions, prunedTickets, prunedRooms };
+  }
+
+  // --- Web Push Abonelik & Gönderim ---
+
+  async savePushSubscription(
+    authToken: string,
+    sub: { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+
+    const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint.trim() : '';
+    const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
+    const authKey = typeof sub?.keys?.auth === 'string' ? sub.keys.auth.trim() : '';
+
+    if (!isAllowedPushEndpoint(endpoint) || p256dh.length < 40 || authKey.length < 16) {
+      return { ok: false, status: 400, error: 'Geçersiz bildirim aboneliği.' };
+    }
+
+    const storageKey = `push:${auth.user.userId}`;
+    const list = (await this.ctx.storage.get<PushSubscriptionRecord[]>(storageKey)) ?? [];
+    const next: PushSubscriptionRecord[] = [
+      { endpoint, keys: { p256dh, auth: authKey }, createdAt: Date.now() },
+      ...list.filter((s) => s.endpoint !== endpoint),
+    ].slice(0, 5);
+    await this.ctx.storage.put(storageKey, next);
+    return { ok: true, status: 200 };
+  }
+
+  async removePushSubscription(
+    authToken: string,
+    endpointRaw?: string
+  ): Promise<{ ok: boolean; status: number; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+
+    const storageKey = `push:${auth.user.userId}`;
+    if (!endpointRaw) {
+      await this.ctx.storage.delete(storageKey);
+      return { ok: true, status: 200 };
+    }
+    const list = (await this.ctx.storage.get<PushSubscriptionRecord[]>(storageKey)) ?? [];
+    const next = list.filter((s) => s.endpoint !== endpointRaw.trim());
+    if (next.length === 0) await this.ctx.storage.delete(storageKey);
+    else await this.ctx.storage.put(storageKey, next);
+    return { ok: true, status: 200 };
+  }
+
+  async notifyUserPush(
+    userId: string,
+    payload: { title: string; body: string; url?: string; tag?: string }
+  ): Promise<void> {
+    if (!isWebPushConfigured(this.env)) return;
+    const storageKey = `push:${userId}`;
+    const subs = (await this.ctx.storage.get<PushSubscriptionRecord[]>(storageKey)) ?? [];
+    if (subs.length === 0) return;
+
+    const alive: PushSubscriptionRecord[] = [];
+    let pruned = false;
+    for (const sub of subs) {
+      const res = await sendWebPush(this.env, sub, payload);
+      if (res.expired) pruned = true;
+      else alive.push(sub);
+    }
+    if (pruned) {
+      if (alive.length === 0) await this.ctx.storage.delete(storageKey);
+      else await this.ctx.storage.put(storageKey, alive);
+    }
   }
 
   // --- RPC API ---
@@ -3452,6 +3568,18 @@ export class LobbyHub extends DurableObject<Env> {
           },
           online
         );
+        void this.notifyUserPush(whiteP.userId, {
+          title: 'Turnuva Maçı Başladı',
+          body: `${t.name} — Beyaz taşlarla oynuyorsun`,
+          url: `/?room=${roomCode}`,
+          tag: `tourn-${roomCode}`,
+        });
+        void this.notifyUserPush(blackP.userId, {
+          title: 'Turnuva Maçı Başladı',
+          body: `${t.name} — Siyah taşlarla oynuyorsun`,
+          url: `/?room=${roomCode}`,
+          tag: `tourn-${roomCode}`,
+        });
         changed = true;
       }
     }
@@ -4329,6 +4457,12 @@ export class LobbyHub extends DurableObject<Env> {
 
       const online = this.getOnlineMap();
       this.broadcastToUsers([target.userId], { type: 'game_invite', invite }, online);
+      void this.notifyUserPush(target.userId, {
+        title: 'Maç Daveti',
+        body: `${me.handle} seni satranç maçına davet etti!`,
+        url: `/?room=${roomCode}`,
+        tag: `invite-${invite.id}`,
+      });
       this.sendWs(ws, { type: 'invite_created', invite });
       return;
     }

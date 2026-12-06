@@ -8,6 +8,10 @@ export interface Env {
   ADMIN_ACCOUNT_CODES?: string;
   /** Cloudflare Turnstile gizli anahtarı (wrangler secret). Tanımsızsa doğrulama atlanır. */
   TURNSTILE_SECRET?: string;
+  /** Web Push VAPID anahtarları (opsiyonel). Tanımsızsa Web Push devre dışı kalır. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 /** Turnstile token'ını Cloudflare siteverify ile doğrular. Secret yoksa true döner (devre dışı). */

@@ -78,8 +78,9 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         ignoreURLParametersMatching: [/^v$/],
+        importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,wasm,json}'],
-        globIgnores: ['models/**', 'ort/**', 'puzzles/**'],
+        globIgnores: ['models/**', 'ort/**', 'puzzles/**', 'og-image.png', 'queen-hero-*.webp'],
         navigateFallbackDenylist: [
           /^\/(models|ort|stockfish|puzzles|pieces)\//,
           /^\/(api|ws)\//,
@@ -87,6 +88,15 @@ export default defineConfig({
           /^\/favicon-(16|32)\.png$/,
         ],
         runtimeCaching: [
+          {
+            urlPattern: /\/queen-hero-\d+\.webp$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-hero-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
           {
             urlPattern: /\/(models|ort)\/.*\.(onnx|wasm|mjs)$/i,
             handler: 'CacheFirst',

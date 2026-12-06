@@ -1209,6 +1209,8 @@ export function RoomView({
                       result={state.result}
                       whiteName={state.players.w?.handle || state.players.w?.name}
                       blackName={state.players.b?.handle || state.players.b?.name}
+                      finalFen={replay.fens[replay.fens.length - 1]}
+                      selectedPly={activePly}
                       onJumpToPly={(ply) => setViewPly(ply)}
                       onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
                     />

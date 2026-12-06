@@ -20,6 +20,8 @@ import {
   verifyTurnstile,
   type Env,
 } from './env';
+import { renderBoardSvg } from './shareBoard';
+import { isWebPushConfigured } from './webPush';
 
 export { ChessRoom, LobbyHub };
 
@@ -1106,6 +1108,69 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      // --- Paylaşım Tahtası (FEN -> SVG) ---
+
+      if (request.method === 'GET' && url.pathname === '/api/share/board.svg') {
+        const fen =
+          url.searchParams.get('fen') ||
+          'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const flip = url.searchParams.get('flip') === '1';
+        const lastMove = url.searchParams.get('last') || undefined;
+        const title = url.searchParams.get('title') || undefined;
+        const subtitle = url.searchParams.get('subtitle') || undefined;
+        const format = url.searchParams.get('format') === 'square' ? 'square' : 'og';
+        const rendered = renderBoardSvg({ fen, flip, lastMove, title, subtitle, format });
+        if (!rendered.ok) {
+          return jsonResponse(request, env, { ok: false, error: rendered.error }, 400);
+        }
+        return new Response(rendered.svg, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'public, max-age=86400, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
+      // --- Web Push Bildirimleri (VAPID) ---
+
+      if (request.method === 'GET' && url.pathname === '/api/push/vapid-key') {
+        const enabled = isWebPushConfigured(env);
+        return jsonResponse(
+          request,
+          env,
+          {
+            ok: true,
+            enabled,
+            ...(enabled ? { publicKey: env.VAPID_PUBLIC_KEY!.trim() } : {}),
+          },
+          200
+        );
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/push/subscribe') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { error: 'Yetkilendirme gerekiyor.' }, 401);
+        const parsed = await readJson<{
+          endpoint?: string;
+          keys?: { p256dh?: string; auth?: string };
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { error: parsed.error }, parsed.status);
+        const res = await getHubStub(env).savePushSubscription(token, parsed.data);
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/push/unsubscribe') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { error: 'Yetkilendirme gerekiyor.' }, 401);
+        const parsed = await readJson<{ endpoint?: string }>(request);
+        const endpoint = parsed.ok ? parsed.data.endpoint : undefined;
+        const res = await getHubStub(env).removePushSubscription(token, endpoint);
+        return jsonResponse(request, env, res, res.status);
+      }
+
       // --- WebSocket Bağlantıları ---
 
       const wsOrigin = request.headers.get('Origin') || '';
@@ -1143,5 +1208,9 @@ export default {
         500
       );
     }
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(getHubStub(env).runScheduledMaintenance());
   },
 };

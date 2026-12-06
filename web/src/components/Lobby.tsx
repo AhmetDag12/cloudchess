@@ -39,7 +39,9 @@ import type {
 } from '../../../shared/protocol';
 import { MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
+import { useI18n } from '../i18n';
 import {
+  getEffectiveDailyStreak,
   loadCoordBest,
   loadPuzzleStats,
   loadStormStats,
@@ -75,6 +77,9 @@ interface LobbyProps {
   onOpenLeaderboard: () => void;
   onOpenTournaments: () => void;
   onOpenProfile?: () => void;
+  onOpenAchievements?: () => void;
+  achievementsUnlockedCount?: number;
+  achievementsTotalCount?: number;
   activeTournamentsCount?: number;
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
@@ -125,6 +130,9 @@ export function Lobby({
   onOpenLeaderboard,
   onOpenTournaments,
   onOpenProfile,
+  onOpenAchievements,
+  achievementsUnlockedCount = 0,
+  achievementsTotalCount = 10,
   activeTournamentsCount = 0,
   onOpenCoordinates,
   onOpenTv,
@@ -140,6 +148,7 @@ export function Lobby({
   onOpenAdmin,
   onOpenLicenses,
 }: LobbyProps) {
+  const { t } = useI18n();
   const [localSection, setLocalSection] = useState<LobbySection>('play');
   const section = controlledSection ?? localSection;
   const setSection = (next: LobbySection) => {
@@ -172,6 +181,7 @@ export function Lobby({
   const coordBest = useMemo(() => loadCoordBest(), []);
   const bestCoordOverall = Math.max(coordBest.white, coordBest.black, coordBest.random);
   const dailyDoneToday = puzzleStats.dailySolvedDate === todayIsoDate();
+  const effectiveDailyStreak = getEffectiveDailyStreak(puzzleStats);
 
   useEffect(() => {
     if (initialError) setErr(initialError);
@@ -471,13 +481,43 @@ export function Lobby({
 
                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
                   <Globe className="w-3 h-3 text-ana" />
-                  {waitingRoomsCount} açık oda
+                  {waitingRoomsCount} {t('lobby.openRooms')}
                 </span>
 
                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
                   <Zap className="w-3 h-3 text-safran" />
-                  {totalQueued} kuyrukta
+                  {totalQueued} {t('lobby.inQueue')}
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenPuzzles('daily')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[11px] font-semibold transition-colors ${
+                    effectiveDailyStreak > 0
+                      ? 'bg-safran/15 border-safran/40 text-safran hover:bg-safran/25'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:border-ana/50 hover:text-metin'
+                  }`}
+                  title={t('lobby.dailyReady')}
+                >
+                  <Flame className="w-3 h-3" />
+                  {effectiveDailyStreak > 0
+                    ? `${effectiveDailyStreak} ${t('lobby.dailyStreak')}`
+                    : t('lobby.dailyReady')}
+                </button>
+
+                {onOpenAchievements && (
+                  <button
+                    type="button"
+                    onClick={onOpenAchievements}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 font-mono text-[11px] text-metin font-semibold transition-colors"
+                    title={t('lobby.achievements')}
+                  >
+                    <Award className="w-3 h-3 text-ana" />
+                    <span>
+                      {achievementsUnlockedCount}/{achievementsTotalCount}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -491,13 +531,13 @@ export function Lobby({
                 <Zap className="w-4 h-4" />
                 {activeQueueKey === selectedTime.key
                   ? `Aranıyor (${queueSearchRange ? `±${queueSearchRange}` : 'Açık'}) — İptal`
-                  : `Hızlı Eşleştir (${selectedTime.key})`}
+                  : `${t('lobby.quickMatch')} (${selectedTime.key})`}
               </button>
               <button
                 onClick={() => setSection('bot')}
                 className="btn-tok btn-ikincil inline-flex items-center justify-center gap-2 text-sm"
               >
-                <Bot className="w-4 h-4" /> Botla Oyna
+                <Bot className="w-4 h-4" /> {t('lobby.playBot')}
               </button>
             </div>
           </div>
@@ -526,7 +566,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Swords className="w-3.5 h-3.5" /> Oyna
+            <Swords className="w-3.5 h-3.5" /> {t('lobby.tabPlay')}
           </button>
           <button
             onClick={() => {
@@ -540,7 +580,7 @@ export function Lobby({
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
-            <span>Odalar</span>
+            <span>{t('lobby.tabOpen')}</span>
             {waitingRoomsCount > 0 && (
               <span
                 className={`px-1.5 rounded-full text-[10px] font-mono ${
@@ -561,7 +601,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Bot className="w-3.5 h-3.5" /> Maia Bot
+            <Bot className="w-3.5 h-3.5" /> {t('lobby.tabBot')}
           </button>
           <button
             onClick={() => setSection('analyze')}
@@ -571,7 +611,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Compass className="w-3.5 h-3.5" /> Analiz
+            <Compass className="w-3.5 h-3.5" /> {t('lobby.tabAnalyze')}
           </button>
         </div>
 
@@ -790,8 +830,19 @@ export function Lobby({
             </div>
 
             {openRooms.length === 0 ? (
-              <div className="py-10 text-center text-xs text-metin-soluk">
-                Şu anda açık oda yok. &quot;Oyna&quot; sekmesinden herkese açık bir oda oluşturabilirsin!
+              <div className="py-10 px-4 text-center space-y-3">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-zemin border border-cizgi flex items-center justify-center text-2xl text-ana">
+                  ♛
+                </div>
+                <p className="text-xs text-metin-soluk">{t('lobby.noOpenRooms')}</p>
+                <button
+                  type="button"
+                  onClick={() => setSection('play')}
+                  className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {t('lobby.createOpenRoomCta')}
+                </button>
               </div>
             ) : (
               <div className="divide-y divide-cizgi">
@@ -985,7 +1036,7 @@ export function Lobby({
         <section className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
-              Yarışma &amp; Antrenman
+              {t('lobby.competitionHeading')}
             </h2>
             <span className="text-[11px] text-metin-soluk">Arena • Fırtına • Liderlik</span>
           </div>
@@ -1102,6 +1153,11 @@ export function Lobby({
                 <span className="inline-flex items-center gap-1 text-ana">
                   <Flame className="w-3 h-3" /> Seri {puzzleStats.streak}
                 </span>
+                {effectiveDailyStreak > 0 && (
+                  <span className="inline-flex items-center gap-1 text-safran font-bold ml-auto">
+                    🔥 {effectiveDailyStreak}g
+                  </span>
+                )}
               </div>
             </button>
 

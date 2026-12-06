@@ -191,3 +191,146 @@ test('computePlayerAnalytics calculates color win rates, accuracy, and top openi
   assert.equal(stats.openings[1].eco, 'C44');
 });
 
+import {
+  shiftIsoDate,
+  computeNextDailyStreak,
+  getEffectiveDailyStreak,
+} from '../web/src/storage/training.ts';
+import { evaluateAchievements } from '../web/src/storage/achievements.ts';
+import { renderBoardSvg } from '../worker/src/shareBoard.ts';
+import {
+  base64UrlEncode,
+  createVapidAuthHeader,
+  encryptWebPushPayload,
+  isAllowedPushEndpoint,
+} from '../worker/src/webPush.ts';
+
+test('daily puzzle streak calculations track consecutive days, same day, and breaks', () => {
+  assert.equal(shiftIsoDate('2026-03-01', -1), '2026-02-28');
+  assert.equal(shiftIsoDate('2026-12-31', 1), '2027-01-01');
+
+  assert.equal(computeNextDailyStreak(null, '2026-12-06', 0), 1);
+  assert.equal(computeNextDailyStreak('2026-12-05', '2026-12-06', 4), 5);
+  assert.equal(computeNextDailyStreak('2026-12-06', '2026-12-06', 5), 5);
+  assert.equal(computeNextDailyStreak('2026-12-03', '2026-12-06', 5), 1);
+
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-06', dailyStreak: 4 }, '2026-12-06'),
+    4
+  );
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-05', dailyStreak: 4 }, '2026-12-06'),
+    4
+  );
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-04', dailyStreak: 4 }, '2026-12-06'),
+    0
+  );
+});
+
+test('evaluateAchievements unlocks badges and tracks newly unlocked once', () => {
+  const input = {
+    profile: {
+      userId: 'u1',
+      username: 'Hero',
+      tag: '1234',
+      handle: 'Hero#1234',
+      role: 'user',
+      rating: { rating: 1620, rd: 70, volatility: 0.06, ratedGames: 12 },
+      createdAt: 1000,
+      stats: { wins: 6, losses: 4, draws: 2, gamesPlayed: 12 },
+    },
+    savedGames: [
+      {
+        id: 'g1',
+        date: '2026-12-06',
+        roomCode: 'ABC123',
+        result: '1-0',
+        termination: 'checkmate',
+        opening: 'C50',
+        pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#',
+        whiteAccuracy: 94.2,
+        blackAccuracy: 70,
+      },
+    ],
+    puzzleStats: {
+      rating: 1580,
+      streak: 5,
+      bestStreak: 6,
+      solved: 12,
+      attempted: 15,
+      dailySolvedDate: '2026-12-06',
+      dailyStreak: 3,
+      bestDailyStreak: 3,
+      dailySolvedDates: ['2026-12-04', '2026-12-05', '2026-12-06'],
+      solvedIds: [],
+    },
+    stormStats: { bestScore: 18, bestStreak: 12, runs: 2 },
+    coordBest: { white: 20, black: 18, random: 22 },
+  };
+
+  const first = evaluateAchievements(input, {}, 9999);
+  assert.equal(first.newlyUnlocked.length, 10);
+  assert.ok(first.items.every((i) => i.unlocked));
+
+  const second = evaluateAchievements(input, first.nextPersisted, 10000);
+  assert.equal(second.newlyUnlocked.length, 0);
+});
+
+test('renderBoardSvg renders valid FEN with XML escaping and rejects invalid FEN', () => {
+  const good = renderBoardSvg({
+    fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    lastMove: 'e2e4',
+    title: '<script>alert(1)</script> & Test',
+  });
+  assert.equal(good.ok, true);
+  if (good.ok) {
+    assert.ok(good.svg.includes('<svg'));
+    assert.ok(good.svg.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; Test'));
+    assert.ok(!good.svg.includes('<script>'));
+  }
+
+  const bad = renderBoardSvg({ fen: 'invalid-fen-here' });
+  assert.equal(bad.ok, false);
+});
+
+test('webPush VAPID JWT and RFC 8291 aes128gcm encryption succeed with WebCrypto P-256 keys', async () => {
+  const vapidKeys = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const vapidJwk = await crypto.subtle.exportKey('jwk', vapidKeys.privateKey);
+  const vapidPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', vapidKeys.publicKey));
+  const vapidPrivRaw = Buffer.from(vapidJwk.d, 'base64url');
+
+  const auth = await createVapidAuthHeader({
+    audience: 'https://fcm.googleapis.com',
+    subject: 'mailto:test@cloudchess.is-a.dev',
+    publicKey: base64UrlEncode(vapidPubRaw),
+    privateKey: base64UrlEncode(new Uint8Array(vapidPrivRaw)),
+  });
+  assert.match(auth, /^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=[A-Za-z0-9_-]+$/);
+
+  const subKeys = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits']
+  );
+  const subPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', subKeys.publicKey));
+  const authSecret = crypto.getRandomValues(new Uint8Array(16));
+  const encrypted = await encryptWebPushPayload(
+    JSON.stringify({ title: 'Test', body: 'Sıra sende' }),
+    base64UrlEncode(subPubRaw),
+    base64UrlEncode(authSecret)
+  );
+  assert.ok(encrypted.byteLength > 86);
+  assert.equal(encrypted[20], 65);
+
+  assert.equal(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc'), true);
+  assert.equal(isAllowedPushEndpoint('http://fcm.googleapis.com/send'), false);
+  assert.equal(isAllowedPushEndpoint('https://127.0.0.1/push'), false);
+  assert.equal(isAllowedPushEndpoint('https://192.168.1.5/push'), false);
+});
+
+

@@ -18,12 +18,25 @@ export type TerminationReason =
 export interface TimeControl {
   initialMs: number;
   incrementMs: number;
+  /** Yazışmalı satrançta hamle başına gün (1-3) */
+  daysPerMove?: number;
 }
 
 export function normalizeTimeControl(raw?: Partial<TimeControl>): {
   timeControl: TimeControl;
   timeKey: string;
 } {
+  const rawDays = Number(raw?.daysPerMove);
+  if (Number.isFinite(rawDays) && rawDays > 0) {
+    const days = Math.max(1, Math.min(3, Math.round(rawDays)));
+    const timeControl: TimeControl = {
+      initialMs: days * 86_400_000,
+      incrementMs: 0,
+      daysPerMove: days,
+    };
+    return { timeControl, timeKey: `${days}g` };
+  }
+
   const rawInit = Number(raw?.initialMs ?? 300_000);
   const rawInc = Number(raw?.incrementMs ?? 3_000);
   const initSec = Math.max(
@@ -81,6 +94,7 @@ export interface RoomStatePayload {
   fen: string;
   pgn: string;
   initialFen?: string;
+  chess960Index?: number;
   isPublic?: boolean;
   rated?: boolean;
   ratingDeltas?: { w?: number; b?: number };
@@ -202,6 +216,7 @@ export interface OpenRoomListing {
   colorPref: ColorPreference;
   status: 'waiting' | 'playing';
   customFen: boolean;
+  chess960Index?: number;
   playerCount: number;
   spectatorCount: number;
   createdAt: number;
@@ -230,6 +245,7 @@ export interface CloudGameRecord {
   opening: string;
   pgn: string;
   initialFen?: string;
+  chess960Index?: number;
   whiteAccuracy?: number;
   blackAccuracy?: number;
   tournamentId?: string;
@@ -343,6 +359,7 @@ export interface LeaderboardEntry {
 }
 
 export type TournamentStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
+export type TournamentFormat = 'arena' | 'swiss';
 
 export interface TournamentPlayer {
   userId: string;
@@ -361,6 +378,8 @@ export interface TournamentPlayer {
   activeRoomCode?: string;
   lastOpponentId?: string;
   lastGameFinishedAt?: number;
+  buchholz?: number;
+  byes?: number;
 }
 
 export interface TournamentPairing {
@@ -374,6 +393,7 @@ export interface TournamentPairing {
   result?: '1-0' | '0-1' | '1/2-1/2' | '*';
   startedAt: number;
   finishedAt?: number;
+  round?: number;
 }
 
 export interface TournamentSummary {
@@ -386,6 +406,11 @@ export interface TournamentSummary {
   timeKey: string;
   rated: boolean;
   status: TournamentStatus;
+  format?: TournamentFormat;
+  totalRounds?: number;
+  currentRound?: number;
+  roundStartedAt?: number;
+  clubId?: string;
   startsAt: number;
   endsAt: number;
   durationMinutes: number;
@@ -482,4 +507,79 @@ export interface AdminLiveRoomItem {
   timeControl?: TimeControl;
   result?: '1-0' | '0-1' | '1/2-1/2' | '*';
 }
+
+// --- Web Push, Yazışmalı Satranç, Kulüpler & Fair Play ---
+
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  createdAt: number;
+}
+
+export interface CorrespondenceGameSummary {
+  roomCode: string;
+  whiteHandle: string;
+  blackHandle: string;
+  turn: Color;
+  myColor: Color;
+  isMyTurn: boolean;
+  deadlineAt: number;
+  daysPerMove: number;
+  ply: number;
+  lastMoveAt: number;
+}
+
+export interface ClubMember {
+  userId: string;
+  username: string;
+  handle: string;
+  title?: PlayerTitle;
+  rating: number;
+  online: boolean;
+  role: 'owner' | 'member';
+  joinedAt: number;
+}
+
+export interface ClubSummary {
+  id: string;
+  name: string;
+  tag: string;
+  description?: string;
+  ownerUserId: string;
+  ownerHandle: string;
+  isPrivate: boolean;
+  memberCount: number;
+  avgRating: number;
+  createdAt: number;
+  isMember?: boolean;
+}
+
+export interface ClubDetail extends ClubSummary {
+  inviteCode?: string;
+  members: ClubMember[];
+  tournaments: TournamentSummary[];
+}
+
+export type FairPlayStatus = 'pending' | 'reviewed' | 'cleared';
+
+export interface FairPlayFlag {
+  id: string;
+  targetUserId: string;
+  targetHandle: string;
+  gameId: string;
+  roomCode: string;
+  pgn: string;
+  score: number;
+  accuracy?: number;
+  timingCv?: number;
+  reasons: string[];
+  status: FairPlayStatus;
+  createdAt: number;
+  reviewedBy?: string;
+  reviewedAt?: number;
+}
+
 

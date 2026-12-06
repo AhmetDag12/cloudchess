@@ -23,6 +23,7 @@ import {
 import type { Color, PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import {
+  getEffectiveDailyStreak,
   loadPuzzleStats,
   recordPuzzleOutcome,
   todayIsoDate,
@@ -525,9 +526,9 @@ export function PuzzleView({
           </div>
 
           {/* İstatistik kartı */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Bulmaca Puanı</div>
+              <div className="text-[10px] text-metin-soluk">Puan</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5 flex items-center justify-center gap-1">
                 {stats.rating}
                 {ratingDelta !== null && (
@@ -539,6 +540,12 @@ export function PuzzleView({
                     {ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta}
                   </span>
                 )}
+              </div>
+            </div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">Günlük Seri</div>
+              <div className="font-mono text-base font-bold text-safran mt-0.5">
+                🔥 {getEffectiveDailyStreak(stats)}
               </div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
@@ -584,6 +591,14 @@ export function PuzzleView({
                   </span>
                 )}
               </div>
+              {puzzle?.isDaily && getEffectiveDailyStreak(stats) > 0 && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-safran/15 border border-safran/35 text-xs font-semibold text-safran flex items-center justify-between">
+                  <span>🔥 {getEffectiveDailyStreak(stats)} günlük seri!</span>
+                  <span className="text-[10px] font-mono text-metin-soluk">
+                    En iyi: {stats.bestDailyStreak ?? getEffectiveDailyStreak(stats)} gün
+                  </span>
+                </div>
+              )}
               <button
                 onClick={handleNext}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"

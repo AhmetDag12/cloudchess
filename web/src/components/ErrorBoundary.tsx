@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { getStoredLang } from '../i18n';
 
 type Props = { children: ReactNode };
 type State = { hata: boolean };
@@ -42,16 +43,19 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hata) return this.props.children;
+    const isEn = getStoredLang() === 'en';
     return (
       <div role="alert" className="min-h-screen flex items-center justify-center p-6 text-center">
         <div className="max-w-sm space-y-4">
           <div className="text-5xl">♛</div>
-          <h1 className="text-xl font-bold">Yeni sürüm var</h1>
+          <h1 className="text-xl font-bold">{isEn ? 'New version available' : 'Yeni sürüm var'}</h1>
           <p className="text-sm opacity-80">
-            Sayfa güncellendi ya da beklenmeyen bir sorun oluştu. Yenileyerek devam edebilirsin.
+            {isEn
+              ? 'The page was updated or hit an unexpected error. Refresh to continue.'
+              : 'Sayfa güncellendi ya da beklenmeyen bir sorun oluştu. Yenileyerek devam edebilirsin.'}
           </p>
           <button className="btn-tok btn-ana" onClick={this.yenile}>
-            Yenile
+            {isEn ? 'Refresh' : 'Yenile'}
           </button>
         </div>
       </div>

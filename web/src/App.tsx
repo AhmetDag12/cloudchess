@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CloudGameRecord, GameInvite, UserProfile } from '../../shared/protocol';
 import { soundEngine } from './audio/sounds';
 import { AboutLicensesModal } from './components/AboutLicensesModal';
 import { AccountFriendsDrawer } from './components/AccountFriendsDrawer';
+import { AchievementsModal } from './components/AchievementsModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import type { ReviewContext } from './components/AnalysisSandboxView';
 import { AppShell, type AppNavSection } from './components/AppShell';
@@ -20,6 +21,7 @@ import { SiteBanner } from './components/SiteBanner';
 import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { syncAchievements } from './storage/achievements';
 import {
   clearGameHistory,
   deleteGame,
@@ -33,6 +35,8 @@ import {
   type UserSettings,
 } from './storage/settings';
 import { temayiOku, temayiUygula, type Tema } from './storage/tema';
+import { loadCoordBest, loadPuzzleStats, loadStormStats } from './storage/training';
+import { showLocalNotificationIfHidden } from './utils/notifications';
 
 const BotGameView = lazy(() =>
   import('./components/BotGameView').then((m) => ({ default: m.BotGameView }))
@@ -102,6 +106,8 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [licensesOpen, setLicensesOpen] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [badgeToast, setBadgeToast] = useState<string | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<UserProfile | null>(null);
 
@@ -109,6 +115,42 @@ export default function App() {
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
+
+  const achievementState = useMemo(
+    () =>
+      syncAchievements({
+        profile: social.profile,
+        savedGames: historyList,
+        puzzleStats: loadPuzzleStats(),
+        stormStats: loadStormStats(),
+        coordBest: loadCoordBest(),
+      }),
+    [social.profile, historyList, screen.kind, achievementsOpen]
+  );
+
+  useEffect(() => {
+    if (achievementState.newlyUnlocked.length === 0) return;
+    const first = achievementState.newlyUnlocked[0];
+    setBadgeToast(`${first.icon} Yeni Rozet: ${first.titleTr}`);
+    const id = window.setTimeout(() => setBadgeToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [achievementState.newlyUnlocked]);
+
+  const prevInviteCountRef = useRef(0);
+  useEffect(() => {
+    const count = social.incomingInvites.length;
+    if (count > prevInviteCountRef.current) {
+      const latest = social.incomingInvites[0];
+      if (latest) {
+        showLocalNotificationIfHidden(
+          'CloudChess — Maç Daveti',
+          `${latest.fromHandle} seni maça davet etti!`,
+          `invite-${latest.id}`
+        );
+      }
+    }
+    prevInviteCountRef.current = count;
+  }, [social.incomingInvites]);
 
   useEffect(() => {
     document.title = social.siteConfig?.siteName || 'CloudChess';
@@ -166,6 +208,7 @@ export default function App() {
         setInstallOpen(false);
         setAdminOpen(false);
         setLicensesOpen(false);
+        setAchievementsOpen(false);
         setInspectUserId(null);
         setReportTarget(null);
         return;
@@ -263,6 +306,11 @@ export default function App() {
 
   useEffect(() => {
     if (!social.matchFound) return;
+    showLocalNotificationIfHidden(
+      'CloudChess — Rakip Bulundu!',
+      `Oda ${social.matchFound.roomCode} hazır.`,
+      `match-${social.matchFound.roomCode}`
+    );
     enterRoom({
       roomCode: social.matchFound.roomCode,
       name: playerName,
@@ -480,6 +528,9 @@ export default function App() {
             onOpenProfile={
               social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
             }
+            onOpenAchievements={() => setAchievementsOpen(true)}
+            achievementsUnlockedCount={achievementState.items.filter((i) => i.unlocked).length}
+            achievementsTotalCount={achievementState.items.length}
             activeTournamentsCount={
               social.tournaments.filter((t) => t.status === 'upcoming' || t.status === 'running')
                 .length
@@ -712,6 +763,10 @@ export default function App() {
         }
         onDeleteGame={(id) => setHistoryList(deleteGame(id))}
         onClearAll={() => setHistoryList(clearGameHistory())}
+        onStartPlay={() => {
+          setLobbySection('play');
+          setScreen({ kind: 'lobby' });
+        }}
       />
 
       <SettingsModal
@@ -719,6 +774,7 @@ export default function App() {
         settings={settings}
         tema={tema}
         muted={muted}
+        authToken={social.authToken}
         onClose={() => setSettingsOpen(false)}
         onChange={updateSettings}
         onChangeTema={updateTema}
@@ -729,6 +785,17 @@ export default function App() {
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <AboutLicensesModal open={licensesOpen} onClose={() => setLicensesOpen(false)} />
+      <AchievementsModal
+        open={achievementsOpen}
+        items={achievementState.items}
+        onClose={() => setAchievementsOpen(false)}
+      />
+
+      {badgeToast && (
+        <div className="fixed bottom-16 md:bottom-5 right-4 z-50 px-3.5 py-2 rounded-xl bg-yuzey border border-safran/60 text-xs font-semibold text-safran shadow-xl">
+          {badgeToast}
+        </div>
+      )}
 
       <InstallPwaModal
         open={installOpen}
