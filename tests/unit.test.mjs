@@ -9,6 +9,17 @@ import {
   timingSafeEqualStr,
 } from '../worker/src/env.ts';
 import { DEFAULT_RATING, matchGlicko2 } from '../worker/src/glicko2.ts';
+import {
+  buildLichessAnalysisPgn,
+  formatLichessStatus,
+  isLichessGameOver,
+  replayLichessMoves,
+} from '../web/src/lichess/replay.ts';
+import {
+  buildLichessAuthUrl,
+  computePkceChallenge,
+  generateRandomBase64Url,
+} from '../web/src/lichess/auth.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -489,6 +500,93 @@ test('evaluateFairPlaySignals excludes correspondence, flags robotic signals, ig
     isCorrespondence: false,
   });
   assert.ok(clean.score < 60);
+});
+
+test('replayLichessMoves handles opening, promotions, standard & king-on-rook castling, custom FEN, and invalid stops', () => {
+  const std = replayLichessMoves('startpos', 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1');
+  assert.equal(std.invalidCount, 0);
+  assert.deepEqual(std.sanMoves, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6', 'O-O']);
+  assert.equal(std.turn, 'b');
+  assert.deepEqual(std.lastMoves[std.lastMoves.length - 1], ['e1', 'g1']);
+  assert.equal(std.fens.length, 10);
+
+  // Lichess king-on-rook castling notation fallback
+  const kingRook = replayLichessMoves(undefined, 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1h1');
+  assert.equal(kingRook.invalidCount, 0);
+  assert.equal(kingRook.sanMoves[kingRook.sanMoves.length - 1], 'O-O');
+
+  // Pawn promotion + check detection from custom FEN
+  const promoFen = '6k1/4P3/8/8/8/8/8/4K3 w - - 0 1';
+  const promo = replayLichessMoves(promoFen, 'e7e8q');
+  assert.equal(promo.invalidCount, 0);
+  assert.deepEqual(promo.sanMoves, ['e8=Q+']);
+  assert.equal(promo.inCheck, true);
+
+  // Empty moves and graceful stop on invalid token
+  const empty = replayLichessMoves('startpos', '   ');
+  assert.equal(empty.sanMoves.length, 0);
+  assert.equal(empty.invalidCount, 0);
+
+  const broken = replayLichessMoves(undefined, 'e2e4 bogusmove e7e5');
+  assert.equal(broken.invalidCount, 1);
+  assert.deepEqual(broken.sanMoves, ['e4']);
+});
+
+test('formatLichessStatus, isLichessGameOver, and buildLichessAnalysisPgn format outcomes accurately', () => {
+  assert.equal(isLichessGameOver('started'), false);
+  assert.equal(isLichessGameOver('created'), false);
+  assert.equal(isLichessGameOver('mate'), true);
+
+  assert.deepEqual(formatLichessStatus('mate', 'white', 'tr'), {
+    headline: 'Şah Mat • Beyaz kazandı',
+    pgnResult: '1-0',
+  });
+  assert.deepEqual(formatLichessStatus('outoftime', 'black', 'en'), {
+    headline: 'Time out • Black wins',
+    pgnResult: '0-1',
+  });
+  assert.deepEqual(formatLichessStatus('draw', undefined, 'en'), {
+    headline: 'Draw',
+    pgnResult: '1/2-1/2',
+  });
+
+  const pgn = buildLichessAnalysisPgn({
+    moves: 'e2e4 c7c5 g1f3',
+    whiteName: 'Ahmet',
+    blackName: 'Magnus',
+    result: '1-0',
+    gameId: 'abcd1234',
+  });
+  assert.ok(pgn.includes('[Site "https://lichess.org/abcd1234"]'));
+  assert.ok(pgn.includes('[White "Ahmet"]'));
+  assert.ok(pgn.includes('[Result "1-0"]'));
+  assert.ok(pgn.includes('1. e4 c5 2. Nf3'));
+});
+
+test('Lichess PKCE S256 challenge matches RFC 7636 Appendix B test vector and builds valid OAuth URL', async () => {
+  // Official RFC 7636 Appendix B vector
+  const challenge = await computePkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk');
+  assert.equal(challenge, 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+
+  const rand = generateRandomBase64Url(32);
+  assert.ok(rand.length >= 42);
+  assert.equal(/[+/=]/.test(rand), false);
+
+  const authUrl = buildLichessAuthUrl({
+    clientId: 'CloudChess',
+    redirectUri: 'https://cloudchess-pages.pages.dev/',
+    codeChallenge: challenge,
+    state: 'abc123state',
+    scope: 'board:play challenge:read challenge:write',
+  });
+  const parsed = new URL(authUrl);
+  assert.equal(parsed.origin, 'https://lichess.org');
+  assert.equal(parsed.pathname, '/oauth');
+  assert.equal(parsed.searchParams.get('response_type'), 'code');
+  assert.equal(parsed.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(parsed.searchParams.get('code_challenge'), challenge);
+  assert.equal(parsed.searchParams.get('client_id'), 'CloudChess');
+  assert.equal(parsed.searchParams.get('scope'), 'board:play challenge:read challenge:write');
 });
 
 

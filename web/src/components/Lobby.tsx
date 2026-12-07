@@ -7,6 +7,7 @@ import {
   Clock,
   Compass,
   Crosshair,
+  Crown,
   Eye,
   Flame,
   Globe,
@@ -86,6 +87,7 @@ interface LobbyProps {
   activeTournamentsCount?: number;
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
+  onOpenLichess?: () => void;
   onJoinQueue: (timeKey: string, tc: TimeControl) => void;
   onLeaveQueue: () => void;
   onRefreshOpenRooms: () => void;
@@ -147,6 +149,7 @@ export function Lobby({
   activeTournamentsCount = 0,
   onOpenCoordinates,
   onOpenTv,
+  onOpenLichess,
   onJoinQueue,
   onLeaveQueue,
   onRefreshOpenRooms,
@@ -575,6 +578,15 @@ export function Lobby({
               >
                 <Bot className="w-4 h-4" /> {t('lobby.playBot')}
               </button>
+              {onOpenLichess && (
+                <button
+                  type="button"
+                  onClick={onOpenLichess}
+                  className="btn-tok btn-ikincil inline-flex items-center justify-center gap-2 text-sm"
+                >
+                  <Crown className="w-4 h-4 text-safran" /> {t('lobby.playLichess')}
+                </button>
+              )}
             </div>
           </div>
 

@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bot,
   Crosshair,
+  Crown,
   Globe,
   History,
   Monitor,
@@ -24,6 +25,7 @@ import type { Tema } from '../storage/tema';
 export type AppNavSection =
   | 'play'
   | 'open'
+  | 'lichess'
   | 'bot'
   | 'puzzles'
   | 'tournaments'
@@ -96,6 +98,7 @@ export function AppShell({
   }> = [
     { id: 'play', label: t('nav.play'), icon: Swords },
     { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
+    { id: 'lichess', label: t('nav.lichess'), icon: Crown },
     { id: 'bot', label: t('nav.bot'), icon: Bot },
     { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
     { id: 'tournaments', label: t('nav.tournaments'), icon: Trophy },

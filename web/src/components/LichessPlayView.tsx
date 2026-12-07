@@ -1,0 +1,2004 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Key } from '@lichess-org/chessground/types';
+import {
+  ArrowLeft,
+  ArrowUpDown,
+  BarChart3,
+  Bot,
+  Check,
+  Clock,
+  Crown,
+  ExternalLink,
+  Flag,
+  Handshake,
+  History,
+  KeyRound,
+  LogOut,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Swords,
+  Undo2,
+  X,
+} from 'lucide-react';
+import type { Color, PlayerTitle, PromotionPiece } from '../../../shared/protocol';
+import { soundEngine } from '../audio/sounds';
+import { useI18n } from '../i18n';
+import {
+  connectWithPersonalToken,
+  disconnectLichessSession,
+  fetchLichessAccount,
+  LICHESS_HOST,
+  LICHESS_PERSONAL_TOKEN_URL,
+  loadLichessSession,
+  saveLichessSession,
+  startLichessOAuth,
+  type LichessSession,
+} from '../lichess/auth';
+import {
+  abortLichessGame,
+  acceptLichessChallenge,
+  cancelLichessChallenge,
+  challengeLichessAi,
+  challengeLichessUser,
+  claimLichessVictory,
+  createLichessSeek,
+  declineLichessChallenge,
+  fetchNowPlaying,
+  fetchRecentLichessGames,
+  LichessApiError,
+  resignLichessGame,
+  respondLichessDraw,
+  respondLichessTakeback,
+  sendLichessChat,
+  sendLichessMove,
+  streamLichessEvents,
+  streamLichessGame,
+  type LichessChallengeInfo,
+  type LichessChatLine,
+  type LichessGameFull,
+  type LichessGameState,
+  type LichessNowPlaying,
+  type LichessRecentGame,
+} from '../lichess/boardApi';
+import {
+  buildLichessAnalysisPgn,
+  formatLichessStatus,
+  isLichessGameOver,
+  replayLichessMoves,
+} from '../lichess/replay';
+import type { UserSettings } from '../storage/settings';
+import { isLegalPromotion } from '../utils/chessHelpers';
+import type { ReviewContext } from './AnalysisSandboxView';
+import { Board } from './Board';
+import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
+import { MoveList } from './MoveList';
+import { PlayerBar } from './PlayerBar';
+import { PromotionModal } from './PromotionModal';
+
+export interface LichessPlayViewProps {
+  settings: UserSettings;
+  oauthConnecting?: boolean;
+  sessionVersion?: number;
+  initialNotice?: string | null;
+  onClearInitialNotice?: () => void;
+  onBack: () => void;
+  onOpenSettings: () => void;
+  onAnalyzeGame: (ctx: ReviewContext) => void;
+}
+
+const KNOWN_TITLES = new Set<string>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+function toKnownTitle(title?: string): PlayerTitle | undefined {
+  return title && KNOWN_TITLES.has(title) ? (title as PlayerTitle) : undefined;
+}
+
+const POOL_PRESETS: Array<{
+  key: string;
+  label: string;
+  labelEn: string;
+  speed: 'Rapid' | 'Klasik' | 'Günlük';
+  speedEn: 'Rapid' | 'Classical' | 'Daily';
+  time?: number;
+  increment?: number;
+  days?: 1 | 2 | 3;
+}> = [
+  { key: '10+0', label: '10 + 0', labelEn: '10 + 0', speed: 'Rapid', speedEn: 'Rapid', time: 10, increment: 0 },
+  { key: '10+5', label: '10 + 5', labelEn: '10 + 5', speed: 'Rapid', speedEn: 'Rapid', time: 10, increment: 5 },
+  { key: '15+10', label: '15 + 10', labelEn: '15 + 10', speed: 'Rapid', speedEn: 'Rapid', time: 15, increment: 10 },
+  { key: '30+0', label: '30 + 0', labelEn: '30 + 0', speed: 'Klasik', speedEn: 'Classical', time: 30, increment: 0 },
+  { key: '30+20', label: '30 + 20', labelEn: '30 + 20', speed: 'Klasik', speedEn: 'Classical', time: 30, increment: 20 },
+  { key: '1d', label: '1 Gün', labelEn: '1 Day', speed: 'Günlük', speedEn: 'Daily', days: 1 },
+  { key: '2d', label: '2 Gün', labelEn: '2 Days', speed: 'Günlük', speedEn: 'Daily', days: 2 },
+  { key: '3d', label: '3 Gün', labelEn: '3 Days', speed: 'Günlük', speedEn: 'Daily', days: 3 },
+];
+
+const CHALLENGE_PRESETS: Array<{
+  key: string;
+  label: string;
+  labelEn: string;
+  clockLimitSec?: number;
+  clockIncrementSec?: number;
+  days?: number;
+}> = [
+  { key: '3+2', label: '3 + 2', labelEn: '3 + 2', clockLimitSec: 180, clockIncrementSec: 2 },
+  { key: '5+0', label: '5 + 0', labelEn: '5 + 0', clockLimitSec: 300, clockIncrementSec: 0 },
+  { key: '5+3', label: '5 + 3', labelEn: '5 + 3', clockLimitSec: 300, clockIncrementSec: 3 },
+  { key: '10+0', label: '10 + 0', labelEn: '10 + 0', clockLimitSec: 600, clockIncrementSec: 0 },
+  { key: '15+10', label: '15 + 10', labelEn: '15 + 10', clockLimitSec: 900, clockIncrementSec: 10 },
+  { key: '1d', label: '1 Gün', labelEn: '1 Day', days: 1 },
+];
+
+const AI_PRESETS: Array<{
+  key: string;
+  label: string;
+  clockLimitSec?: number;
+  clockIncrementSec?: number;
+}> = [
+  { key: '3+2', label: '3 + 2', clockLimitSec: 180, clockIncrementSec: 2 },
+  { key: '5+0', label: '5 + 0', clockLimitSec: 300, clockIncrementSec: 0 },
+  { key: '10+0', label: '10 + 0', clockLimitSec: 600, clockIncrementSec: 0 },
+  { key: '15+10', label: '15 + 10', clockLimitSec: 900, clockIncrementSec: 10 },
+  { key: 'unlimited', label: '∞', clockLimitSec: undefined, clockIncrementSec: undefined },
+];
+
+function formatChallengeTime(tc: LichessChallengeInfo['timeControl'], unlimitedLabel: string): string {
+  if (tc.type === 'correspondence' && tc.daysPerTurn) return `${tc.daysPerTurn}g`;
+  if (tc.type === 'clock' && typeof tc.limit === 'number') {
+    const mins = Math.round(tc.limit / 60);
+    return `${mins}+${tc.increment ?? 0}`;
+  }
+  return unlimitedLabel;
+}
+
+export function LichessPlayView({
+  settings,
+  oauthConnecting = false,
+  sessionVersion = 0,
+  initialNotice = null,
+  onClearInitialNotice,
+  onBack,
+  onOpenSettings,
+  onAnalyzeGame,
+}: LichessPlayViewProps) {
+  const { t, lang } = useI18n();
+
+  const [session, setSession] = useState<LichessSession | null>(() => loadLichessSession());
+  const [errorMsg, setErrorMsg] = useState<string | null>(initialNotice);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  // Token login form
+  const [patInput, setPatInput] = useState('');
+  const [patLoading, setPatLoading] = useState(false);
+
+  // Connected lobby state
+  const [streamConnected, setStreamConnected] = useState(false);
+  const [nowPlaying, setNowPlaying] = useState<LichessNowPlaying[]>([]);
+  const [incomingChallenges, setIncomingChallenges] = useState<LichessChallengeInfo[]>([]);
+  const [outgoingChallenges, setOutgoingChallenges] = useState<LichessChallengeInfo[]>([]);
+  const [recentGames, setRecentGames] = useState<LichessRecentGame[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+
+  // Seek pool form
+  const [seekPresetKey, setSeekPresetKey] = useState<string>('10+0');
+  const [seekRated, setSeekRated] = useState(true);
+  const [seekVariant, setSeekVariant] = useState<'standard' | 'chess960'>('standard');
+  const [seekColor, setSeekColor] = useState<'random' | 'white' | 'black'>('random');
+  const [seeking, setSeeking] = useState(false);
+  const seekAbortRef = useRef<AbortController | null>(null);
+
+  // Direct challenge / AI form
+  const [sideTab, setSideTab] = useState<'challenge' | 'ai'>('challenge');
+  const [targetUser, setTargetUser] = useState('');
+  const [challengePresetKey, setChallengePresetKey] = useState('5+3');
+  const [challengeRated, setChallengeRated] = useState(false);
+  const [challengeVariant, setChallengeVariant] = useState<'standard' | 'chess960'>('standard');
+  const [challengeColor, setChallengeColor] = useState<'random' | 'white' | 'black'>('random');
+  const [sendingChallenge, setSendingChallenge] = useState(false);
+
+  const [aiLevel, setAiLevel] = useState(2);
+  const [aiPresetKey, setAiPresetKey] = useState('10+0');
+  const [aiVariant, setAiVariant] = useState<'standard' | 'chess960'>('standard');
+  const [aiColor, setAiColor] = useState<'random' | 'white' | 'black'>('random');
+  const [startingAi, setStartingAi] = useState(false);
+
+  // Active game board state
+  const [activeGameId, setActiveGameId] = useState<string | null>(null);
+  const [gameFull, setGameFull] = useState<LichessGameFull | null>(null);
+  const [gameState, setGameState] = useState<LichessGameState | null>(null);
+  const [clockSyncKey, setClockSyncKey] = useState(0);
+  const [chatLines, setChatLines] = useState<LichessChatLine[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const [goneRemainingSec, setGoneRemainingSec] = useState<number | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+  const [resignConfirm, setResignConfirm] = useState(false);
+  const [submittingMove, setSubmittingMove] = useState(false);
+
+  const moveInputRef = useRef<HTMLInputElement | null>(null);
+  const prevPliesRef = useRef(0);
+  const prevStatusRef = useRef<string | null>(null);
+  const goneDeadlineRef = useRef<number | null>(null);
+  const knownOngoingIdsRef = useRef<Set<string>>(new Set());
+  const expectingNewGameRef = useRef(false);
+
+  useEffect(() => {
+    setSession(loadLichessSession());
+  }, [sessionVersion]);
+
+  useEffect(() => {
+    if (initialNotice) {
+      setErrorMsg(initialNotice);
+      onClearInitialNotice?.();
+    }
+  }, [initialNotice, onClearInitialNotice]);
+
+  const handleUnauthorized = useCallback(async () => {
+    seekAbortRef.current?.abort();
+    seekAbortRef.current = null;
+    expectingNewGameRef.current = false;
+    setSeeking(false);
+    setActiveGameId(null);
+    await disconnectLichessSession(null);
+    setSession(null);
+    setErrorMsg(t('lichess.sessionExpired'));
+  }, [t]);
+
+  const loadLobbyData = useCallback(
+    async (tok: string, username: string) => {
+      setLoadingRecent(true);
+      try {
+        const [playing, recent, freshAccount] = await Promise.all([
+          fetchNowPlaying(tok),
+          fetchRecentLichessGames(tok, username, 10).catch(() => [] as LichessRecentGame[]),
+          fetchLichessAccount(tok).catch(() => null),
+        ]);
+        knownOngoingIdsRef.current = new Set(playing.map((g) => g.gameId));
+        setNowPlaying(playing);
+        setRecentGames(recent);
+        if (freshAccount) {
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated: LichessSession = { ...prev, account: freshAccount };
+            saveLichessSession(updated);
+            return updated;
+          });
+        }
+      } catch (err) {
+        if (
+          (err instanceof LichessApiError && err.status === 401) ||
+          (err instanceof Error && err.message === 'LICHESS_UNAUTHORIZED')
+        ) {
+          await handleUnauthorized();
+        }
+      } finally {
+        setLoadingRecent(false);
+      }
+    },
+    [handleUnauthorized]
+  );
+
+  // Permanent /api/stream/event listener while logged in
+  useEffect(() => {
+    if (!session) return;
+    let disposed = false;
+    let attempt = 0;
+    let retryTimer: number | undefined;
+    let currentController: AbortController | null = null;
+
+    loadLobbyData(session.accessToken, session.account.username);
+
+    const connectStream = async () => {
+      if (disposed) return;
+      const controller = new AbortController();
+      currentController = controller;
+      const streamOpenedAt = Date.now();
+      try {
+        setStreamConnected(true);
+        await streamLichessEvents(
+          session.accessToken,
+          (ev) => {
+            attempt = 0;
+            if (ev.type === 'gameStart') {
+              const gid = ev.game.gameId || ev.game.id;
+              seekAbortRef.current?.abort();
+              seekAbortRef.current = null;
+              setSeeking(false);
+              setOutgoingChallenges((prev) => prev.filter((c) => c.id !== gid));
+              setIncomingChallenges((prev) => prev.filter((c) => c.id !== gid));
+              fetchNowPlaying(session.accessToken)
+                .then(setNowPlaying)
+                .catch(() => {});
+
+              const shouldAutoEnter =
+                expectingNewGameRef.current ||
+                (Date.now() - streamOpenedAt > 2500 && !knownOngoingIdsRef.current.has(gid));
+              knownOngoingIdsRef.current.add(gid);
+
+              if (shouldAutoEnter) {
+                expectingNewGameRef.current = false;
+                setActiveGameId(gid);
+                soundEngine.play('gameStart');
+              }
+            } else if (ev.type === 'gameFinish') {
+              const gid = ev.game.gameId || ev.game.id;
+              knownOngoingIdsRef.current.delete(gid);
+              fetchNowPlaying(session.accessToken)
+                .then(setNowPlaying)
+                .catch(() => {});
+              fetchRecentLichessGames(session.accessToken, session.account.username, 10)
+                .then(setRecentGames)
+                .catch(() => {});
+            } else if (ev.type === 'challenge') {
+              const ch = ev.challenge;
+              const isMine =
+                ch.challenger.id.toLowerCase() === session.account.id.toLowerCase();
+              if (isMine) {
+                setOutgoingChallenges((prev) => [ch, ...prev.filter((x) => x.id !== ch.id)]);
+              } else {
+                setIncomingChallenges((prev) => [ch, ...prev.filter((x) => x.id !== ch.id)]);
+                soundEngine.play('notify');
+              }
+            } else if (ev.type === 'challengeCanceled' || ev.type === 'challengeDeclined') {
+              setIncomingChallenges((prev) => prev.filter((x) => x.id !== ev.challenge.id));
+              setOutgoingChallenges((prev) => prev.filter((x) => x.id !== ev.challenge.id));
+            }
+          },
+          controller.signal
+        );
+      } catch (err) {
+        if (disposed || controller.signal.aborted) return;
+        if (err instanceof LichessApiError && err.status === 401) {
+          await handleUnauthorized();
+          return;
+        }
+      } finally {
+        if (!disposed) {
+          setStreamConnected(false);
+          const delay = Math.min(10_000, 2_000 * 2 ** attempt);
+          attempt += 1;
+          retryTimer = window.setTimeout(connectStream, delay);
+        }
+      }
+    };
+
+    connectStream();
+
+    return () => {
+      disposed = true;
+      setStreamConnected(false);
+      if (retryTimer) window.clearTimeout(retryTimer);
+      currentController?.abort();
+    };
+  }, [session?.accessToken, session?.account.id, session?.account.username, loadLobbyData, handleUnauthorized]);
+
+  // Cancel seek if leaving component
+  useEffect(() => {
+    return () => {
+      seekAbortRef.current?.abort();
+      seekAbortRef.current = null;
+    };
+  }, []);
+
+  // Stream active game NDJSON when activeGameId is selected
+  useEffect(() => {
+    if (!session || !activeGameId) {
+      setGameFull(null);
+      setGameState(null);
+      setChatLines([]);
+      setViewPly(null);
+      setPendingPromo(null);
+      setResignConfirm(false);
+      setGoneRemainingSec(null);
+      goneDeadlineRef.current = null;
+      prevPliesRef.current = 0;
+      prevStatusRef.current = null;
+      return;
+    }
+
+    const controller = new AbortController();
+    let disposed = false;
+
+    setGameFull(null);
+    setGameState(null);
+    setChatLines([]);
+    setViewPly(null);
+    setPendingPromo(null);
+    setResignConfirm(false);
+    setGoneRemainingSec(null);
+    goneDeadlineRef.current = null;
+    prevPliesRef.current = 0;
+    prevStatusRef.current = null;
+
+    streamLichessGame(
+      session.accessToken,
+      activeGameId,
+      (ev) => {
+        if (disposed) return;
+        if (ev.type === 'gameFull') {
+          setGameFull(ev);
+          setGameState(ev.state);
+          setClockSyncKey((k) => k + 1);
+          const initReplay = replayLichessMoves(ev.initialFen, ev.state.moves);
+          prevPliesRef.current = initReplay.sanMoves.length;
+          prevStatusRef.current = ev.state.status;
+        } else if (ev.type === 'gameState') {
+          setGameState(ev);
+          setClockSyncKey((k) => k + 1);
+        } else if (ev.type === 'chatLine') {
+          if (ev.room === 'player') {
+            setChatLines((prev) => [...prev.slice(-80), ev]);
+          }
+        } else if (ev.type === 'opponentGone') {
+          if (ev.gone) {
+            const sec = Math.max(0, ev.claimWinInSeconds ?? 0);
+            goneDeadlineRef.current = Date.now() + sec * 1000;
+            setGoneRemainingSec(sec);
+          } else {
+            goneDeadlineRef.current = null;
+            setGoneRemainingSec(null);
+          }
+        }
+      },
+      controller.signal
+    ).catch((err) => {
+      if (disposed || controller.signal.aborted) return;
+      if (err instanceof LichessApiError && err.status === 401) {
+        handleUnauthorized();
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Lichess game stream error');
+      }
+    });
+
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [session?.accessToken, activeGameId, handleUnauthorized]);
+
+  // Countdown tick for claimWinInSeconds
+  useEffect(() => {
+    if (goneRemainingSec === null || goneRemainingSec <= 0) return;
+    const id = window.setInterval(() => {
+      if (!goneDeadlineRef.current) return;
+      const rem = Math.max(0, Math.ceil((goneDeadlineRef.current - Date.now()) / 1000));
+      setGoneRemainingSec(rem);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [goneRemainingSec]);
+
+  const replay = useMemo(() => {
+    return replayLichessMoves(gameFull?.initialFen, gameState?.moves || '');
+  }, [gameFull?.initialFen, gameState?.moves]);
+
+  const myColor: Color = useMemo(() => {
+    if (!gameFull || !session) return 'w';
+    const myId = session.account.id.toLowerCase();
+    const whiteId = (gameFull.white.id || gameFull.white.name || '').toLowerCase();
+    const blackId = (gameFull.black.id || gameFull.black.name || '').toLowerCase();
+    if (blackId === myId) return 'b';
+    if (whiteId === myId) return 'w';
+    return 'w';
+  }, [gameFull, session]);
+
+  // Move / end-of-game audio cues
+  useEffect(() => {
+    if (!gameFull || !gameState) return;
+    const totalPlies = replay.sanMoves.length;
+    if (totalPlies > prevPliesRef.current) {
+      const lastSan = replay.sanMoves[totalPlies - 1];
+      if (lastSan) {
+        soundEngine.playForMove({ san: lastSan }, replay.inCheck);
+      }
+    }
+    prevPliesRef.current = totalPlies;
+
+    const wasOver = isLichessGameOver(prevStatusRef.current ?? undefined);
+    const nowOver = isLichessGameOver(gameState.status);
+    if (!wasOver && nowOver) {
+      const mySideStr = myColor === 'w' ? 'white' : 'black';
+      if (gameState.winner === mySideStr) soundEngine.play('victory');
+      else if (gameState.winner) soundEngine.play('defeat');
+      else if (gameState.status === 'draw' || gameState.status === 'stalemate') soundEngine.play('draw');
+      else soundEngine.play('gameEnd');
+    }
+    prevStatusRef.current = gameState.status;
+  }, [gameFull, gameState, replay.sanMoves, replay.inCheck, myColor]);
+
+  const handlePatSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patInput.trim()) return;
+    setPatLoading(true);
+    setErrorMsg(null);
+    try {
+      const s = await connectWithPersonalToken(patInput);
+      setSession(s);
+      setPatInput('');
+      setInfoMsg(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message === 'LICHESS_UNAUTHORIZED'
+          ? t('lichess.sessionExpired')
+          : err instanceof Error
+            ? err.message
+            : 'Token error'
+      );
+    } finally {
+      setPatLoading(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    seekAbortRef.current?.abort();
+    seekAbortRef.current = null;
+    setSeeking(false);
+    setActiveGameId(null);
+    await disconnectLichessSession(session);
+    setSession(null);
+    setNowPlaying([]);
+    setIncomingChallenges([]);
+    setOutgoingChallenges([]);
+    setRecentGames([]);
+  };
+
+  const handleToggleSeek = async () => {
+    if (!session) return;
+    if (seeking) {
+      seekAbortRef.current?.abort();
+      seekAbortRef.current = null;
+      expectingNewGameRef.current = false;
+      setSeeking(false);
+      return;
+    }
+
+    const preset = POOL_PRESETS.find((p) => p.key === seekPresetKey) || POOL_PRESETS[0];
+    const controller = new AbortController();
+    seekAbortRef.current = controller;
+    expectingNewGameRef.current = true;
+    setSeeking(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    try {
+      await createLichessSeek(
+        session.accessToken,
+        {
+          time: preset.time,
+          increment: preset.increment,
+          days: preset.days,
+          rated: seekRated,
+          variant: seekVariant,
+          color: seekColor,
+        },
+        controller.signal
+      );
+      if (!controller.signal.aborted && preset.days) {
+        expectingNewGameRef.current = false;
+        setInfoMsg(
+          lang === 'en'
+            ? 'Correspondence seek created on Lichess!'
+            : 'Lichess yazışmalı araması oluşturuldu!'
+        );
+      }
+    } catch (err) {
+      expectingNewGameRef.current = false;
+      if (!controller.signal.aborted) {
+        if (err instanceof LichessApiError && err.status === 401) {
+          await handleUnauthorized();
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Lichess seek error');
+        }
+      }
+    } finally {
+      if (seekAbortRef.current === controller) {
+        seekAbortRef.current = null;
+      }
+      setSeeking(false);
+    }
+  };
+
+  const handleSendChallenge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session || !targetUser.trim()) return;
+    const preset =
+      CHALLENGE_PRESETS.find((p) => p.key === challengePresetKey) || CHALLENGE_PRESETS[2];
+    setSendingChallenge(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    expectingNewGameRef.current = true;
+    try {
+      const ch = await challengeLichessUser(session.accessToken, targetUser, {
+        clockLimitSec: preset.clockLimitSec,
+        clockIncrementSec: preset.clockIncrementSec,
+        days: preset.days,
+        rated: challengeRated,
+        variant: challengeVariant,
+        color: challengeColor,
+      });
+      setOutgoingChallenges((prev) => [ch, ...prev.filter((x) => x.id !== ch.id)]);
+      setTargetUser('');
+      setInfoMsg(
+        lang === 'en'
+          ? `Challenge sent to ${ch.destUser?.name || targetUser}!`
+          : `${ch.destUser?.name || targetUser} kullanıcısına davet gönderildi!`
+      );
+    } catch (err) {
+      expectingNewGameRef.current = false;
+      setErrorMsg(err instanceof Error ? err.message : 'Challenge failed');
+    } finally {
+      setSendingChallenge(false);
+    }
+  };
+
+  const handleStartAi = async () => {
+    if (!session) return;
+    const preset = AI_PRESETS.find((p) => p.key === aiPresetKey) || AI_PRESETS[2];
+    setStartingAi(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    expectingNewGameRef.current = true;
+    try {
+      const res = await challengeLichessAi(session.accessToken, {
+        level: aiLevel,
+        clockLimitSec: preset.clockLimitSec,
+        clockIncrementSec: preset.clockIncrementSec,
+        variant: aiVariant,
+        color: aiColor,
+      });
+      if (res.id) {
+        knownOngoingIdsRef.current.add(res.id);
+        expectingNewGameRef.current = false;
+        setActiveGameId(res.id);
+        soundEngine.play('gameStart');
+      }
+    } catch (err) {
+      expectingNewGameRef.current = false;
+      setErrorMsg(err instanceof Error ? err.message : 'Lichess AI start failed');
+    } finally {
+      setStartingAi(false);
+    }
+  };
+
+  const submitUciMove = useCallback(
+    async (from: string, to: string, promo?: PromotionPiece) => {
+      if (!session || !gameFull) return;
+      const uci = `${from}${to}${promo || ''}`;
+      setSubmittingMove(true);
+      setErrorMsg(null);
+      try {
+        await sendLichessMove(session.accessToken, gameFull.id, uci);
+      } catch (err) {
+        setResetSig((s) => s + 1);
+        if (err instanceof LichessApiError && err.status === 401) {
+          await handleUnauthorized();
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Move rejected');
+        }
+      } finally {
+        setSubmittingMove(false);
+      }
+    },
+    [session, gameFull, handleUnauthorized]
+  );
+
+  const handleBoardMove = useCallback(
+    (from: string, to: string, isPremove?: boolean) => {
+      if (!gameFull || !gameState || isLichessGameOver(gameState.status)) return;
+      if (isLegalPromotion(replay.currentFen, from, to)) {
+        if (settings.autoQueenPremove && isPremove) {
+          submitUciMove(from, to, 'q');
+          return;
+        }
+        setPendingPromo({ from, to });
+        return;
+      }
+      submitUciMove(from, to);
+    },
+    [gameFull, gameState, replay.currentFen, settings.autoQueenPremove, submitUciMove]
+  );
+
+  const handleKeyboardMove = useCallback(
+    (from: string, to: string, promo?: PromotionPiece) => {
+      if (!gameFull || !gameState || isLichessGameOver(gameState.status)) return;
+      if (!promo && isLegalPromotion(replay.currentFen, from, to)) {
+        setPendingPromo({ from, to });
+        return;
+      }
+      submitUciMove(from, to, promo);
+    },
+    [gameFull, gameState, replay.currentFen, submitUciMove]
+  );
+
+  const handleOpenRecentAnalysis = (g: LichessRecentGame) => {
+    const whiteName =
+      g.players.white.user?.name ||
+      (g.players.white.aiLevel ? `Stockfish Lv.${g.players.white.aiLevel}` : 'White');
+    const blackName =
+      g.players.black.user?.name ||
+      (g.players.black.aiLevel ? `Stockfish Lv.${g.players.black.aiLevel}` : 'Black');
+    const statusInfo = formatLichessStatus(g.status, g.winner, lang);
+    const pgn = buildLichessAnalysisPgn({
+      pgn: g.pgn,
+      moves: g.moves,
+      initialFen: g.initialFen,
+      whiteName,
+      blackName,
+      result: statusInfo.pgnResult,
+      gameId: g.id,
+    });
+    onAnalyzeGame({
+      id: `lichess_${g.id}`,
+      pgn,
+      initialFen: g.initialFen,
+      result: statusInfo.pgnResult,
+      whiteName,
+      blackName,
+      openingLabel: g.opening?.name,
+      autoAnalyze: true,
+    });
+  };
+
+  const handleAnalyzeFinishedActiveGame = () => {
+    if (!gameFull || !gameState) return;
+    const whiteName =
+      gameFull.white.name ||
+      (gameFull.white.aiLevel ? `Stockfish Lv.${gameFull.white.aiLevel}` : 'White');
+    const blackName =
+      gameFull.black.name ||
+      (gameFull.black.aiLevel ? `Stockfish Lv.${gameFull.black.aiLevel}` : 'Black');
+    const statusInfo = formatLichessStatus(gameState.status, gameState.winner, lang);
+    const pgn = buildLichessAnalysisPgn({
+      moves: gameState.moves,
+      initialFen: gameFull.initialFen,
+      whiteName,
+      blackName,
+      result: statusInfo.pgnResult,
+      gameId: gameFull.id,
+    });
+    onAnalyzeGame({
+      id: `lichess_${gameFull.id}`,
+      pgn,
+      initialFen: gameFull.initialFen === 'startpos' ? undefined : gameFull.initialFen,
+      result: statusInfo.pgnResult,
+      whiteName,
+      blackName,
+      autoAnalyze: true,
+    });
+  };
+
+  // Keyboard shortcuts during live Lichess game
+  const totalPlies = replay.sanMoves.length;
+  const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
+  const isViewingLive = viewPly === null || viewPly >= totalPlies;
+  const isOver = Boolean(gameState && isLichessGameOver(gameState.status));
+  const isMyTurnLive = Boolean(gameFull && gameState && !isOver && replay.turn === myColor);
+
+  useEffect(() => {
+    if (!activeGameId || !gameFull) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+      else if ((e.key === 'k' || e.key === 'K') && isMyTurnLive && isViewingLive) {
+        e.preventDefault();
+        moveInputRef.current?.focus();
+      } else if (e.key === 'ArrowLeft') setViewPly(Math.max(0, activePly - 1));
+      else if (e.key === 'ArrowRight') {
+        const next = Math.min(totalPlies, activePly + 1);
+        setViewPly(next === totalPlies ? null : next);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setViewPly(0);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setViewPly(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeGameId, gameFull, activePly, totalPlies, isMyTurnLive, isViewingLive]);
+
+  // ---------------------------------------------------------------------------
+  // State 1: OAuth callback verification screen
+  // ---------------------------------------------------------------------------
+  if (oauthConnecting) {
+    return (
+      <div className="min-h-full bg-zemin text-metin flex items-center justify-center p-6">
+        <div className="kart p-6 max-w-md w-full text-center space-y-3">
+          <Crown className="w-8 h-8 text-safran mx-auto animate-pulse" />
+          <div className="text-sm font-bold">{t('lichess.connecting')}</div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // State 2: Not Connected View
+  // ---------------------------------------------------------------------------
+  if (!session) {
+    return (
+      <div className="min-h-full bg-zemin text-metin flex flex-col">
+        <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              aria-label={t('bot.backToLobby')}
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <Crown className="w-4 h-4 text-safran shrink-0" />
+              <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={t('nav.settings')}
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </header>
+
+        <main className="max-w-2xl w-full mx-auto px-3 sm:px-5 py-6 space-y-4">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2"
+            >
+              <span>{errorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMsg(null)}
+                className="p-0.5 hover:opacity-75"
+                aria-label="Close"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <section className="kart p-5 sm:p-6 space-y-5">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safran/15 border border-safran/40 text-safran text-[11px] font-semibold">
+                <Crown className="w-3.5 h-3.5" />
+                Lichess Board API
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-metin">
+                {t('lichess.connectIntroTitle')}
+              </h2>
+              <p className="text-xs sm:text-sm text-metin-soluk leading-relaxed">
+                {t('lichess.connectIntroDesc')}
+              </p>
+            </div>
+
+            <ul className="space-y-2 text-xs text-metin-soluk">
+              <li className="flex items-start gap-2">
+                <Swords className="w-4 h-4 text-ana shrink-0 mt-0.5" />
+                <span>{t('lichess.featPool')}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <KeyRound className="w-4 h-4 text-ana shrink-0 mt-0.5" />
+                <span>{t('lichess.featDirect')}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-safran shrink-0 mt-0.5" />
+                <span>{t('lichess.featFairPlay')}</span>
+              </li>
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => startLichessOAuth()}
+              className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm"
+            >
+              <Crown className="w-4 h-4" />
+              {t('lichess.connectOAuth')}
+            </button>
+
+            <details className="pt-2 border-t border-cizgi">
+              <summary className="text-xs font-semibold text-metin-soluk hover:text-metin cursor-pointer select-none inline-flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5" />
+                {t('lichess.tokenSummary')}
+              </summary>
+              <form onSubmit={handlePatSubmit} className="mt-3 space-y-2.5">
+                <p className="text-[11px] text-metin-soluk leading-snug">
+                  {t('lichess.tokenHint')}{' '}
+                  <a
+                    href={LICHESS_PERSONAL_TOKEN_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-ana hover:underline inline-flex items-center gap-1 font-medium"
+                  >
+                    {t('lichess.tokenCreateLink')}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="password"
+                    value={patInput}
+                    onChange={(e) => setPatInput(e.target.value)}
+                    placeholder={t('lichess.tokenPlaceholder')}
+                    autoComplete="off"
+                    className="flex-1 h-9 px-3 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                  />
+                  <button
+                    type="submit"
+                    disabled={patLoading || !patInput.trim()}
+                    className="btn-tok btn-ikincil h-9 px-4 text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    {t('lichess.tokenConnect')}
+                  </button>
+                </div>
+              </form>
+            </details>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // State 4: Live Lichess Game Board View
+  // ---------------------------------------------------------------------------
+  if (activeGameId) {
+    const baseOrientation = myColor === 'b' ? 'black' : 'white';
+    const orientation = flipped
+      ? baseOrientation === 'white'
+        ? 'black'
+        : 'white'
+      : baseOrientation;
+    const topColor: Color = orientation === 'white' ? 'b' : 'w';
+    const bottomColor: Color = orientation === 'white' ? 'w' : 'b';
+
+    const displayFen = isViewingLive
+      ? replay.currentFen
+      : replay.fens[activePly] || replay.currentFen;
+    const displayLastMove = (
+      isViewingLive ? replay.lastMoves[totalPlies] : replay.lastMoves[activePly]
+    ) as [Key, Key] | undefined;
+
+    const getPlayerProps = (side: Color) => {
+      const info = side === 'w' ? gameFull?.white : gameFull?.black;
+      const name = info?.name || (info?.aiLevel ? `Stockfish Lv.${info.aiLevel}` : side === 'w' ? 'White' : 'Black');
+      const rating = info?.rating;
+      const title = toKnownTitle(info?.title);
+      const baseMs = side === 'w' ? (gameState?.wtime ?? 0) : (gameState?.btime ?? 0);
+      return { name, rating, title, baseMs };
+    };
+
+    const topP = getPlayerProps(topColor);
+    const botP = getPlayerProps(bottomColor);
+    const hasClock = Boolean(gameFull?.clock);
+    const clockRunning = Boolean(hasClock && !isOver && totalPlies >= 2);
+
+    const oppDrawOffered = Boolean(
+      gameState && (myColor === 'w' ? gameState.bdraw : gameState.wdraw)
+    );
+    const myDrawOffered = Boolean(
+      gameState && (myColor === 'w' ? gameState.wdraw : gameState.bdraw)
+    );
+    const oppTakebackOffered = Boolean(
+      gameState && (myColor === 'w' ? gameState.btakeback : gameState.wtakeback)
+    );
+    const canTakeback = Boolean(gameFull && !gameFull.rated && totalPlies > 0 && !isOver);
+    const canAbort = Boolean(gameFull && !isOver && totalPlies < 2);
+    const statusInfo = gameState
+      ? formatLichessStatus(gameState.status, gameState.winner, lang)
+      : null;
+
+    const sendChat = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!chatInput.trim() || !gameFull) return;
+      setSendingChat(true);
+      try {
+        await sendLichessChat(session.accessToken, gameFull.id, chatInput);
+        setChatInput('');
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Chat error');
+      } finally {
+        setSendingChat(false);
+      }
+    };
+
+    return (
+      <div className="min-h-full bg-zemin text-metin flex flex-col">
+        <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveGameId(null)}
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              aria-label={t('lichess.backToLichessLobby')}
+              title={t('lichess.backToLichessLobby')}
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <Crown className="w-4 h-4 text-safran shrink-0" />
+              <span className="text-sm font-bold truncate">
+                Lichess • {gameFull ? `${gameFull.speed.toUpperCase()} (${gameFull.variant.name})` : activeGameId}
+              </span>
+              {!isOver && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ana/10 border border-ana/30 text-[10px] font-semibold text-ana shrink-0">
+                  <ShieldCheck className="w-3 h-3" />
+                  {t('lichess.fairPlayBadge')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {gameFull && (
+              <a
+                href={`${LICHESS_HOST}/${gameFull.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+                title={t('lichess.openOnLichess')}
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setFlipped((f) => !f)}
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              title={t('bot.flipBoard')}
+              aria-label={t('bot.flipBoard')}
+            >
+              <ArrowUpDown className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              aria-label={t('nav.settings')}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-6xl w-full mx-auto px-2 sm:px-4 py-3 grid grid-cols-1 lg:grid-cols-[auto_320px] gap-4 items-start justify-center">
+          <div className="flex flex-col items-center w-full">
+            <BoardStage
+              statusBar={
+                errorMsg ? (
+                  <div className="px-2.5 py-1 rounded-lg bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
+                    <span className="truncate">{errorMsg}</span>
+                    <button type="button" onClick={() => setErrorMsg(null)}>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : !isViewingLive ? (
+                  <div className="px-2.5 py-1 rounded-lg bg-safran/15 border border-safran/40 text-xs flex items-center justify-between">
+                    <span className="text-safran font-medium">
+                      {activePly} / {totalPlies}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewPly(null)}
+                      className="text-xs font-bold text-safran hover:underline"
+                    >
+                      {t('bot.backToLive')}
+                    </button>
+                  </div>
+                ) : undefined
+              }
+              topBar={
+                <PlayerBar
+                  side={topColor}
+                  name={topP.name}
+                  title={topP.title}
+                  rating={topP.rating}
+                  baseMs={topP.baseMs}
+                  hideClock={!hasClock}
+                  active={!isOver && replay.turn === topColor}
+                  clockRunning={clockRunning}
+                  syncKey={clockSyncKey}
+                  fen={displayFen}
+                  onLowTime={() => soundEngine.play('lowTime')}
+                />
+              }
+              board={
+                <Board
+                  fen={displayFen}
+                  orientation={orientation}
+                  movableColor={
+                    !gameFull || isOver || !isViewingLive || submittingMove
+                      ? undefined
+                      : myColor === 'w'
+                        ? 'white'
+                        : 'black'
+                  }
+                  premoveEnabled={Boolean(gameFull) && !isOver && isViewingLive}
+                  lastMove={displayLastMove}
+                  resetSignal={resetSig}
+                  viewOnly={isOver || !isViewingLive}
+                  fill
+                  onMove={handleBoardMove}
+                  onPremoveSet={() => soundEngine.play('premove')}
+                />
+              }
+              overlay={
+                pendingPromo ? (
+                  <PromotionModal
+                    color={myColor}
+                    onSelect={(piece) => {
+                      const p = pendingPromo;
+                      setPendingPromo(null);
+                      submitUciMove(p.from, p.to, piece);
+                    }}
+                    onCancel={() => {
+                      setPendingPromo(null);
+                      setResetSig((s) => s + 1);
+                    }}
+                  />
+                ) : undefined
+              }
+              bottomBar={
+                <PlayerBar
+                  side={bottomColor}
+                  name={botP.name}
+                  title={botP.title}
+                  rating={botP.rating}
+                  baseMs={botP.baseMs}
+                  hideClock={!hasClock}
+                  active={!isOver && replay.turn === bottomColor}
+                  clockRunning={clockRunning}
+                  syncKey={clockSyncKey}
+                  fen={displayFen}
+                  onLowTime={() => soundEngine.play('lowTime')}
+                />
+              }
+              footer={
+                <div className="space-y-2 pt-1">
+                  {!isOver && isViewingLive && (
+                    <KeyboardMoveInput
+                      fen={replay.currentFen}
+                      disabled={!isMyTurnLive || submittingMove}
+                      inputRef={moveInputRef}
+                      onPlayMove={handleKeyboardMove}
+                    />
+                  )}
+                </div>
+              }
+            />
+          </div>
+
+          <aside className="w-full space-y-3">
+            {/* Result banner & post-game analysis CTA */}
+            {isOver && statusInfo && (
+              <div className="kart p-3.5 space-y-2.5 border-ana/50">
+                <div className="text-sm font-extrabold text-metin">{statusInfo.headline}</div>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAnalyzeFinishedActiveGame}
+                    className="btn-tok btn-tok-ana w-full inline-flex items-center justify-center gap-1.5 text-xs"
+                  >
+                    <BarChart3 className="w-4 h-4" />
+                    {t('lichess.analyzeStockfish')}
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <a
+                      href={`${LICHESS_HOST}/${gameFull?.id || activeGameId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      {t('lichess.openOnLichess')}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setActiveGameId(null)}
+                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      {t('lichess.backToLichessLobby')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Opponent gone notification & Claim Victory */}
+            {!isOver && goneRemainingSec !== null && gameFull && (
+              <div className="kart p-3 border-safran/60 bg-safran/10 space-y-2">
+                <div className="text-xs font-semibold text-safran">
+                  {t('lichess.opponentGone')}{' '}
+                  {goneRemainingSec > 0 ? `(${goneRemainingSec}s)` : ''}
+                </div>
+                <button
+                  type="button"
+                  disabled={goneRemainingSec > 0}
+                  onClick={() => claimLichessVictory(session.accessToken, gameFull.id)}
+                  className="btn-tok btn-tok-ana w-full text-xs disabled:opacity-50"
+                >
+                  {t('lichess.claimVictory')}
+                </button>
+              </div>
+            )}
+
+            {/* Incoming Draw or Takeback offers */}
+            {!isOver && oppDrawOffered && gameFull && (
+              <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-safran">{t('lichess.drawAccept')}?</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => respondLichessDraw(session.accessToken, gameFull.id, true)}
+                    className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => respondLichessDraw(session.accessToken, gameFull.id, false)}
+                    className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!isOver && oppTakebackOffered && gameFull && (
+              <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-safran">{t('lichess.takebackAccept')}?</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, true)}
+                    className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, false)}
+                    className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <MoveList
+              moves={replay.sanMoves}
+              activePly={activePly}
+              pgn={replay.pgn}
+              startTurn={replay.startTurn}
+              onSelectPly={(ply) => setViewPly(ply >= totalPlies ? null : ply)}
+            />
+
+            {/* Game action controls */}
+            {!isOver && gameFull && (
+              <div className="grid grid-cols-2 gap-2">
+                {canAbort ? (
+                  <button
+                    type="button"
+                    onClick={() => abortLichessGame(session.accessToken, gameFull.id)}
+                    className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    {t('lichess.abort')}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={myDrawOffered}
+                      onClick={() => respondLichessDraw(session.accessToken, gameFull.id, true)}
+                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1.5 text-xs disabled:opacity-50"
+                    >
+                      <Handshake className="w-3.5 h-3.5" />
+                      {myDrawOffered ? t('lichess.drawWaiting') : t('lichess.drawOffer')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (settings.confirmResign && !resignConfirm) {
+                          setResignConfirm(true);
+                          window.setTimeout(() => setResignConfirm(false), 3500);
+                        } else {
+                          resignLichessGame(session.accessToken, gameFull.id);
+                          setResignConfirm(false);
+                        }
+                      }}
+                      className={`btn-tok ${
+                        resignConfirm ? 'btn-tehlike' : 'btn-ikincil'
+                      } inline-flex items-center justify-center gap-1.5 text-xs`}
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      {resignConfirm ? t('lichess.resignConfirm') : t('lichess.resign')}
+                    </button>
+                    {canTakeback && (
+                      <button
+                        type="button"
+                        onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, true)}
+                        className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        {t('lichess.takeback')}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Player chat */}
+            {gameFull && (
+              <div className="kart overflow-hidden flex flex-col">
+                <div className="px-3 py-2 border-b border-cizgi flex items-center gap-1.5 text-xs font-semibold text-metin">
+                  <MessageSquare className="w-3.5 h-3.5 text-ana" />
+                  {t('lichess.chatTitle')}
+                </div>
+                <div className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
+                  {chatLines.length === 0 ? (
+                    <p className="text-metin-soluk text-[11px]">{t('lichess.chatEmpty')}</p>
+                  ) : (
+                    chatLines.map((c, idx) => (
+                      <div key={idx} className="leading-snug break-words">
+                        <span className="font-bold text-ana">{c.username}: </span>
+                        <span className="text-metin">{c.text}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <form onSubmit={sendChat} className="p-2 border-t border-cizgi flex gap-1.5">
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder={t('lichess.chatPlaceholder')}
+                    maxLength={140}
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChat || !chatInput.trim()}
+                    className="h-8 px-2.5 rounded-lg bg-ana text-ana-ustu text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                    aria-label={t('lichess.chatSend')}
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              </div>
+            )}
+          </aside>
+        </main>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // State 3: Connected Lichess Lobby View
+  // ---------------------------------------------------------------------------
+  const acct = session.account;
+  const ratingChips = [
+    { label: 'Rapid', r: acct.perfs?.rapid?.rating },
+    { label: 'Blitz', r: acct.perfs?.blitz?.rating },
+    { label: lang === 'en' ? 'Classical' : 'Klasik', r: acct.perfs?.classical?.rating },
+    { label: 'Bullet', r: acct.perfs?.bullet?.rating },
+  ].filter((x) => typeof x.r === 'number');
+
+  return (
+    <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={t('bot.backToLobby')}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            <Crown className="w-4 h-4 text-safran shrink-0" />
+            <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
+          </div>
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+              streamConnected
+                ? 'bg-ana/10 border-ana/30 text-ana'
+                : 'bg-yuzey-2 border-cizgi text-metin-soluk'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                streamConnected ? 'bg-ana animate-pulse' : 'bg-metin-soluk'
+              }`}
+            />
+            {streamConnected ? t('lichess.streamLive') : t('lichess.streamConnecting')}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+          aria-label={t('nav.settings')}
+        >
+          <Settings className="w-4 h-4" />
+        </button>
+      </header>
+
+      <main className="max-w-6xl w-full mx-auto px-3 sm:px-5 py-5 space-y-4">
+        {errorMsg && (
+          <div
+            role="alert"
+            className="px-3.5 py-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2"
+          >
+            <span>{errorMsg}</span>
+            <button type="button" onClick={() => setErrorMsg(null)}>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {infoMsg && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-ana/15 border border-ana/40 text-xs text-ana flex items-center justify-between gap-2">
+            <span>{infoMsg}</span>
+            <button type="button" onClick={() => setInfoMsg(null)}>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Connected account header */}
+        <section className="kart p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {acct.title && (
+                <span className="px-1.5 py-0.5 rounded bg-safran text-safran-ustu text-[10px] font-extrabold font-mono">
+                  {acct.title}
+                </span>
+              )}
+              <span className="text-base font-extrabold text-metin truncate">{acct.username}</span>
+              <span className="px-2 py-0.5 rounded-full bg-yuzey-2 border border-cizgi text-[10px] font-mono text-metin-soluk">
+                {session.authMethod === 'oauth'
+                  ? t('lichess.authMethodOAuth')
+                  : t('lichess.authMethodPat')}
+              </span>
+            </div>
+            {ratingChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ratingChips.map((chip) => (
+                  <span
+                    key={chip.label}
+                    className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi text-[11px] font-mono tabular"
+                  >
+                    <span className="text-metin-soluk">{chip.label}: </span>
+                    <span className="font-bold text-metin">{chip.r}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href={`${LICHESS_HOST}/@/${encodeURIComponent(acct.username)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-tok btn-ikincil h-8 px-3 text-xs inline-flex items-center gap-1.5"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              {t('lichess.openProfile')}
+            </a>
+            <button
+              type="button"
+              onClick={handleDisconnect}
+              className="btn-tok btn-ikincil h-8 px-3 text-xs inline-flex items-center gap-1.5 text-tehlike"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {t('lichess.disconnect')}
+            </button>
+          </div>
+        </section>
+
+        {/* Ongoing games strip */}
+        {nowPlaying.length > 0 && (
+          <section className="kart p-3.5 space-y-2.5">
+            <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+              <Swords className="w-3.5 h-3.5 text-ana" />
+              {t('lichess.ongoingGames')} ({nowPlaying.length})
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {nowPlaying.map((g) => (
+                <button
+                  key={g.gameId}
+                  type="button"
+                  onClick={() => setActiveGameId(g.gameId)}
+                  className={`p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 text-xs ${
+                    g.isMyTurn
+                      ? 'bg-ana/10 border-ana/50 hover:border-ana'
+                      : 'bg-zemin border-cizgi hover:border-ana/40'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-metin truncate">
+                      vs {g.opponent.username}
+                      {g.opponent.rating ? ` (${g.opponent.rating})` : ''}
+                    </div>
+                    <div className="text-[10px] font-mono text-metin-soluk">
+                      {g.speed} • {g.color === 'white' ? t('lobby.white') : t('lobby.black')}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                      g.isMyTurn ? 'bg-ana text-ana-ustu' : 'bg-yuzey-2 text-metin-soluk'
+                    }`}
+                  >
+                    {t('lichess.returnGame')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Incoming & Outgoing Challenges */}
+        {(incomingChallenges.length > 0 || outgoingChallenges.length > 0) && (
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {incomingChallenges.length > 0 && (
+              <div className="kart p-3.5 space-y-2">
+                <div className="text-xs font-bold text-safran">
+                  {t('lichess.incomingChallenges')} ({incomingChallenges.length})
+                </div>
+                {incomingChallenges.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-metin truncate">
+                        {c.challenger.name} {c.challenger.rating ? `(${c.challenger.rating})` : ''}
+                      </div>
+                      <div className="text-[10px] font-mono text-metin-soluk">
+                        {formatChallengeTime(c.timeControl, t('lichess.unlimited'))} •{' '}
+                        {c.rated ? t('lichess.rated') : t('lichess.casual')}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          expectingNewGameRef.current = true;
+                          acceptLichessChallenge(session.accessToken, c.id).catch((err) => {
+                            expectingNewGameRef.current = false;
+                            setErrorMsg(err instanceof Error ? err.message : 'Accept challenge failed');
+                          });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-bold"
+                      >
+                        {t('lichess.accept')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => declineLichessChallenge(session.accessToken, c.id)}
+                        className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold"
+                      >
+                        {t('lichess.decline')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {outgoingChallenges.length > 0 && (
+              <div className="kart p-3.5 space-y-2">
+                <div className="text-xs font-bold text-metin">
+                  {t('lichess.outgoingChallenges')} ({outgoingChallenges.length})
+                </div>
+                {outgoingChallenges.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-metin truncate">
+                        → {c.destUser?.name || c.id}
+                      </div>
+                      <div className="text-[10px] font-mono text-metin-soluk">
+                        {formatChallengeTime(c.timeControl, t('lichess.unlimited'))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => cancelLichessChallenge(session.accessToken, c.id)}
+                      className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold shrink-0"
+                    >
+                      {t('lichess.cancel')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Main Matchmaking + Challenge + Recent Games Grid */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Left 7 columns: Random Seek + Challenge/AI */}
+          <div className="lg:col-span-7 space-y-4">
+            {/* Random Seek Pool */}
+            <div className="kart p-4 space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-metin inline-flex items-center gap-1.5">
+                  <Search className="w-4 h-4 text-ana" />
+                  {t('lichess.seekTitle')}
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-yuzey-2 text-metin-soluk">
+                  Rapid • Classical • Daily
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {POOL_PRESETS.map((p) => {
+                  const selected = seekPresetKey === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      disabled={seeking}
+                      onClick={() => setSeekPresetKey(p.key)}
+                      className={`py-2 px-1 rounded-xl border text-center transition-colors disabled:opacity-60 ${
+                        selected
+                          ? 'bg-ana/15 border-ana text-metin font-bold'
+                          : 'bg-zemin border-cizgi hover:border-ana/40 text-metin-soluk'
+                      }`}
+                    >
+                      <div className="text-xs font-mono">{lang === 'en' ? p.labelEn : p.label}</div>
+                      <div className="text-[10px] opacity-80">
+                        {lang === 'en' ? p.speedEn : p.speed}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={seeking}
+                  onClick={() => setSeekRated((r) => !r)}
+                  className={`h-8 px-2.5 rounded-lg border font-semibold transition-colors ${
+                    seekRated
+                      ? 'bg-ana/15 border-ana text-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk'
+                  }`}
+                >
+                  {seekRated ? t('lichess.rated') : t('lichess.casual')}
+                </button>
+
+                <select
+                  value={seekVariant}
+                  disabled={seeking}
+                  onChange={(e) => setSeekVariant(e.target.value as 'standard' | 'chess960')}
+                  className="h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-metin font-medium"
+                >
+                  <option value="standard">{t('lobby.standard')}</option>
+                  <option value="chess960">Chess960</option>
+                </select>
+
+                <select
+                  value={seekColor}
+                  disabled={seeking}
+                  onChange={(e) => setSeekColor(e.target.value as 'random' | 'white' | 'black')}
+                  className="h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-metin font-medium"
+                >
+                  <option value="random">{t('lobby.random')}</option>
+                  <option value="white">{t('lobby.white')}</option>
+                  <option value="black">{t('lobby.black')}</option>
+                </select>
+              </div>
+
+              <p className="text-[11px] text-metin-soluk leading-snug">{t('lichess.seekRuleNote')}</p>
+
+              <button
+                type="button"
+                onClick={handleToggleSeek}
+                className={`btn-tok w-full inline-flex items-center justify-center gap-2 text-sm ${
+                  seeking ? 'btn-tehlike' : 'btn-tok-ana'
+                }`}
+              >
+                <Clock className="w-4 h-4" />
+                {seeking ? t('lichess.seekSearching') : t('lichess.seekStart')}
+              </button>
+            </div>
+
+            {/* Direct Challenge & Stockfish AI */}
+            <div className="kart overflow-hidden">
+              <div className="grid grid-cols-2 border-b border-cizgi bg-yuzey-2/60">
+                <button
+                  type="button"
+                  onClick={() => setSideTab('challenge')}
+                  className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    sideTab === 'challenge'
+                      ? 'bg-yuzey text-ana border-b-2 border-ana'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  {t('lichess.directTab')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSideTab('ai')}
+                  className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    sideTab === 'ai'
+                      ? 'bg-yuzey text-ana border-b-2 border-ana'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  {t('lichess.aiTab')}
+                </button>
+              </div>
+
+              {sideTab === 'challenge' ? (
+                <form onSubmit={handleSendChallenge} className="p-4 space-y-3">
+                  <div>
+                    <label
+                      htmlFor="lichess-target-user"
+                      className="block text-[11px] font-semibold text-metin-soluk mb-1"
+                    >
+                      {t('lichess.challengeUsername')}
+                    </label>
+                    <input
+                      id="lichess-target-user"
+                      type="text"
+                      value={targetUser}
+                      onChange={(e) => setTargetUser(e.target.value)}
+                      placeholder={t('lichess.challengeUsernamePlaceholder')}
+                      className="w-full h-9 px-3 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                    {CHALLENGE_PRESETS.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => setChallengePresetKey(p.key)}
+                        className={`py-1.5 rounded-lg border text-xs font-mono transition-colors ${
+                          challengePresetKey === p.key
+                            ? 'bg-ana/15 border-ana text-metin font-bold'
+                            : 'bg-zemin border-cizgi text-metin-soluk'
+                        }`}
+                      >
+                        {lang === 'en' ? p.labelEn : p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setChallengeRated((r) => !r)}
+                      className={`h-8 px-2 rounded-lg border font-semibold ${
+                        challengeRated
+                          ? 'bg-ana/15 border-ana text-ana'
+                          : 'bg-zemin border-cizgi text-metin-soluk'
+                      }`}
+                    >
+                      {challengeRated ? t('lichess.rated') : t('lichess.casual')}
+                    </button>
+                    <select
+                      value={challengeVariant}
+                      onChange={(e) =>
+                        setChallengeVariant(e.target.value as 'standard' | 'chess960')
+                      }
+                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
+                    >
+                      <option value="standard">{t('lobby.standard')}</option>
+                      <option value="chess960">Chess960</option>
+                    </select>
+                    <select
+                      value={challengeColor}
+                      onChange={(e) =>
+                        setChallengeColor(e.target.value as 'random' | 'white' | 'black')
+                      }
+                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
+                    >
+                      <option value="random">{t('lobby.random')}</option>
+                      <option value="white">{t('lobby.white')}</option>
+                      <option value="black">{t('lobby.black')}</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={sendingChallenge || !targetUser.trim()}
+                    className="btn-tok btn-ikincil w-full text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Swords className="w-3.5 h-3.5" />
+                    {t('lichess.sendChallenge')}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-4 space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold text-metin-soluk">
+                      {t('lichess.aiLevel')}: <span className="text-metin font-bold">{aiLevel}</span>
+                    </div>
+                    <div className="grid grid-cols-8 gap-1">
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setAiLevel(lvl)}
+                          className={`py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                            aiLevel === lvl
+                              ? 'bg-ana text-ana-ustu border-ana'
+                              : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {AI_PRESETS.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => setAiPresetKey(p.key)}
+                        className={`py-1.5 rounded-lg border text-xs font-mono transition-colors ${
+                          aiPresetKey === p.key
+                            ? 'bg-ana/15 border-ana text-metin font-bold'
+                            : 'bg-zemin border-cizgi text-metin-soluk'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <select
+                      value={aiVariant}
+                      onChange={(e) => setAiVariant(e.target.value as 'standard' | 'chess960')}
+                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
+                    >
+                      <option value="standard">{t('lobby.standard')}</option>
+                      <option value="chess960">Chess960</option>
+                    </select>
+                    <select
+                      value={aiColor}
+                      onChange={(e) =>
+                        setAiColor(e.target.value as 'random' | 'white' | 'black')
+                      }
+                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
+                    >
+                      <option value="random">{t('lobby.random')}</option>
+                      <option value="white">{t('lobby.white')}</option>
+                      <option value="black">{t('lobby.black')}</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={startingAi}
+                    onClick={handleStartAi}
+                    className="btn-tok btn-tok-ana w-full text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Bot className="w-4 h-4" />
+                    {t('lichess.startAi')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right 5 columns: Recent 10 Lichess Games + One-click Stockfish Review */}
+          <div className="lg:col-span-5 kart p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-metin inline-flex items-center gap-1.5">
+                <History className="w-4 h-4 text-safran" />
+                {t('lichess.recentGames')}
+              </span>
+              <button
+                type="button"
+                disabled={loadingRecent}
+                onClick={() => loadLobbyData(session.accessToken, acct.username)}
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin disabled:opacity-50"
+                title={t('lichess.refresh')}
+                aria-label={t('lichess.refresh')}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRecent ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            {recentGames.length === 0 ? (
+              <p className="text-xs text-metin-soluk py-6 text-center">{t('lichess.recentEmpty')}</p>
+            ) : (
+              <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+                {recentGames.map((g) => {
+                  const isWhite =
+                    g.players.white.user?.id?.toLowerCase() === acct.id.toLowerCase();
+                  const opp = isWhite ? g.players.black : g.players.white;
+                  const oppName =
+                    opp.user?.name || (opp.aiLevel ? `Stockfish Lv.${opp.aiLevel}` : 'Opponent');
+                  const myWon =
+                    (isWhite && g.winner === 'white') || (!isWhite && g.winner === 'black');
+                  const lost = Boolean(g.winner) && !myWon;
+                  const statusInfo = formatLichessStatus(g.status, g.winner, lang);
+
+                  return (
+                    <div
+                      key={g.id}
+                      className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-metin truncate">
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
+                              isWhite
+                                ? 'bg-white border-metin-soluk'
+                                : 'bg-zinc-900 border-zinc-500'
+                            }`}
+                          />
+                          <span className="truncate">
+                            vs {oppName} {opp.rating ? `(${opp.rating})` : ''}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono text-metin-soluk truncate">
+                          {g.speed} • {g.opening?.name || statusInfo.headline}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            myWon
+                              ? 'bg-ana/15 text-ana'
+                              : lost
+                                ? 'bg-tehlike/15 text-tehlike'
+                                : 'bg-yuzey-2 text-metin-soluk'
+                          }`}
+                        >
+                          {myWon ? 'W' : lost ? 'L' : '½'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRecentAnalysis(g)}
+                          className="px-2 py-1 rounded-lg bg-yuzey-2 hover:border-ana/50 border border-cizgi text-[11px] font-semibold text-metin inline-flex items-center gap-1"
+                        >
+                          <BarChart3 className="w-3 h-3 text-ana" />
+                          <span className="hidden sm:inline">{t('lichess.analyzeStockfish')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

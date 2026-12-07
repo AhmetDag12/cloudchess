@@ -17,6 +17,11 @@ import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useI18n } from './i18n';
+import {
+  clearPendingLichessOAuth,
+  completeLichessOAuthCallback,
+  hasPendingLichessOAuth,
+} from './lichess/auth';
 import { syncAchievements } from './storage/achievements';
 import {
   clearGameHistory,
@@ -51,6 +56,9 @@ const CoordinateTrainer = lazy(() =>
 );
 const LichessTvView = lazy(() =>
   import('./components/LichessTvView').then((m) => ({ default: m.LichessTvView }))
+);
+const LichessPlayView = lazy(() =>
+  import('./components/LichessPlayView').then((m) => ({ default: m.LichessPlayView }))
 );
 const LeaderboardView = lazy(() =>
   import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
@@ -113,6 +121,7 @@ type ActiveScreen =
   | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm' }
   | { kind: 'coordinates' }
   | { kind: 'tv' }
+  | { kind: 'lichess' }
   | { kind: 'leaderboard' }
   | { kind: 'tournaments'; tournamentId?: string }
   | { kind: 'clubs' };
@@ -148,6 +157,9 @@ export default function App() {
   const [pendingClubTournamentId, setPendingClubTournamentId] = useState<string | undefined>(
     undefined
   );
+  const [lichessConnecting, setLichessConnecting] = useState(false);
+  const [lichessAuthKey, setLichessAuthKey] = useState(0);
+  const [lichessNotice, setLichessNotice] = useState<string | null>(null);
 
   const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
@@ -291,6 +303,34 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const oauthCode = params.get('code');
+    const oauthState = params.get('state');
+    const oauthError = params.get('error');
+    if (hasPendingLichessOAuth() && ((oauthCode && oauthState) || oauthError)) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setScreen({ kind: 'lichess' });
+      if (oauthError) {
+        clearPendingLichessOAuth();
+        setLichessNotice(params.get('error_description') || oauthError);
+        return;
+      }
+      if (oauthCode && oauthState) {
+        setLichessConnecting(true);
+        setLichessNotice(null);
+        completeLichessOAuthCallback(oauthCode, oauthState)
+          .then(() => {
+            setLichessAuthKey((k) => k + 1);
+          })
+          .catch((err) => {
+            setLichessNotice(err instanceof Error ? err.message : 'Lichess OAuth error');
+          })
+          .finally(() => {
+            setLichessConnecting(false);
+          });
+        return;
+      }
+    }
+
     const rawCode = params.get('room');
     const rawTournament = params.get('tournament');
     if (!rawCode) {
@@ -490,6 +530,8 @@ export default function App() {
         setScreen({ kind: 'coordinates' });
       } else if (nav === 'tv') {
         setScreen({ kind: 'tv' });
+      } else if (nav === 'lichess') {
+        setScreen({ kind: 'lichess' });
       } else if (nav === 'tournaments') {
         setScreen({ kind: 'tournaments' });
       } else if (nav === 'clubs') {
@@ -596,6 +638,7 @@ export default function App() {
             }
             onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
             onOpenTv={() => setScreen({ kind: 'tv' })}
+            onOpenLichess={() => setScreen({ kind: 'lichess' })}
             onJoinQueue={social.joinQueue}
             onLeaveQueue={social.leaveQueue}
             onRefreshOpenRooms={social.refreshOpenRooms}
@@ -692,6 +735,19 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzePosition={handleAnalyzeFen}
+            />
+          )}
+
+          {screen.kind === 'lichess' && (
+            <LichessPlayView
+              settings={settings}
+              oauthConnecting={lichessConnecting}
+              sessionVersion={lichessAuthKey}
+              initialNotice={lichessNotice}
+              onClearInitialNotice={() => setLichessNotice(null)}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}
             />
           )}
 
