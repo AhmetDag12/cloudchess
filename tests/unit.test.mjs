@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { normalizeTimeControl } from '../shared/protocol.ts';
 import {
   isAdminAccountCode,
@@ -14,7 +15,10 @@ import {
   formatLichessStatus,
   isLichessGameOver,
   replayLichessMoves,
+  resolveEffectiveLichessMoves,
+  tryApplyLichessUciMove,
 } from '../web/src/lichess/replay.ts';
+import { LichessApiError, streamNdjson } from '../web/src/lichess/boardApi.ts';
 import {
   buildLichessAuthUrl,
   computePkceChallenge,
@@ -587,6 +591,122 @@ test('Lichess PKCE S256 challenge matches RFC 7636 Appendix B test vector and bu
   assert.equal(parsed.searchParams.get('code_challenge'), challenge);
   assert.equal(parsed.searchParams.get('client_id'), 'CloudChess');
   assert.equal(parsed.searchParams.get('scope'), 'board:play challenge:read challenge:write');
+});
+
+test('resolveEffectiveLichessMoves, tryApplyLichessUciMove, and invalidInitialFen handle optimistic updates & edge cases', () => {
+  const pending = { basePly: 2, uci: 'g1f3' };
+  assert.equal(
+    resolveEffectiveLichessMoves('e2e4 e7e5', 2, 'started', pending),
+    'e2e4 e7e5 g1f3'
+  );
+  // Yields immediately once server confirms move (basePly + 1) or AI replies fast (basePly + 2)
+  assert.equal(
+    resolveEffectiveLichessMoves('e2e4 e7e5 g1f3', 3, 'started', pending),
+    'e2e4 e7e5 g1f3'
+  );
+  assert.equal(
+    resolveEffectiveLichessMoves('e2e4 e7e5 g1f3 b8c6', 4, 'started', pending),
+    'e2e4 e7e5 g1f3 b8c6'
+  );
+  // Yields when game ends
+  assert.equal(
+    resolveEffectiveLichessMoves('e2e4 e7e5', 2, 'resign', pending),
+    'e2e4 e7e5'
+  );
+
+  // Legal move, promotion, and castling apply cleanly; illegal moves are rejected without throwing
+  const applied = tryApplyLichessUciMove('startpos', 'e2e4 e7e5', 'g1f3');
+  assert.equal(applied.ok, true);
+  if (applied.ok) {
+    assert.equal(applied.nextMoves, 'e2e4 e7e5 g1f3');
+    assert.equal(applied.replay.sanMoves[2], 'Nf3');
+    assert.equal(applied.replay.turn, 'b');
+  }
+
+  const promo = tryApplyLichessUciMove('6k1/4P3/8/8/8/8/8/4K3 w - - 0 1', '', 'e7e8q');
+  assert.equal(promo.ok, true);
+  if (promo.ok) {
+    assert.equal(promo.replay.sanMoves[0], 'e8=Q+');
+    assert.equal(promo.replay.inCheck, true);
+  }
+
+  const castle = tryApplyLichessUciMove('startpos', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5', 'e1g1');
+  assert.equal(castle.ok, true);
+  if (castle.ok) {
+    assert.equal(castle.replay.sanMoves[castle.replay.sanMoves.length - 1], 'O-O');
+  }
+
+  const illegal = tryApplyLichessUciMove('startpos', 'e2e4 e7e5', 'e1e8');
+  assert.equal(illegal.ok, false);
+
+  // Chess960 X-FEN sets invalidInitialFen cleanly
+  const bad960 = replayLichessMoves('rk2r3/pppppppp/8/8/8/8/PPPPPPPP/RK2R3 w AEae - 0 1', '');
+  assert.equal(bad960.invalidInitialFen, true);
+  assert.equal(tryApplyLichessUciMove('rk2r3/pppppppp/8/8/8/8/PPPPPPPP/RK2R3 w AEae - 0 1', '', 'b1c3').ok, false);
+});
+
+test('streamNdjson handles blank keep-alives, split TCP JSON chunks, 401 LichessApiError, and AbortController abort', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/unauth') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid token' }));
+      return;
+    }
+    if (req.url === '/slow') {
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+      res.write(JSON.stringify({ n: 1 }) + '\n');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    res.write('\n\n{"id":"g1","type":');
+    setTimeout(() => {
+      res.write('"gameFull"}\n\n{"id":"g2","type":"gameState"}\n');
+      res.end();
+    }, 15);
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+  try {
+    // 1) Chunked NDJSON + blank keep-alives
+    const events = [];
+    const ac1 = new AbortController();
+    await streamNdjson(`${baseUrl}/stream`, 'secret', (ev) => events.push(ev), ac1.signal);
+    assert.deepEqual(events, [
+      { id: 'g1', type: 'gameFull' },
+      { id: 'g2', type: 'gameState' },
+    ]);
+
+    // 2) HTTP 401 -> LichessApiError
+    const ac2 = new AbortController();
+    await assert.rejects(
+      () => streamNdjson(`${baseUrl}/unauth`, 'bad', () => {}, ac2.signal),
+      (err) => err instanceof LichessApiError && err.status === 401 && err.message === 'Invalid token'
+    );
+
+    // 3) AbortController cancels slow open stream cleanly
+    const ac3 = new AbortController();
+    const slowEvents = [];
+    await assert.rejects(
+      () =>
+        streamNdjson(
+          `${baseUrl}/slow`,
+          'secret',
+          (ev) => {
+            slowEvents.push(ev);
+            ac3.abort();
+          },
+          ac3.signal
+        ),
+      (err) => err && (err.name === 'AbortError' || ac3.signal.aborted)
+    );
+    assert.deepEqual(slowEvents, [{ n: 1 }]);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 

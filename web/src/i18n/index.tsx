@@ -254,6 +254,14 @@ const TR = {
   'lichess.sessionExpired': 'Lichess oturumun süresi doldu veya iptal edildi. Lütfen yeniden bağlan.',
   'lichess.authMethodOAuth': 'OAuth2 PKCE',
   'lichess.authMethodPat': 'Kişisel Token',
+  'lichess.connectingGame': 'Lichess masasına bağlanılıyor...',
+  'lichess.reconnectingGame': 'Bağlantı yenileniyor...',
+  'lichess.yourTurn': 'Sıra sende',
+  'lichess.opponentTurn': 'Rakip düşünüyor',
+  'lichess.waitingFirstMove': 'İlk hamle bekleniyor',
+  'lichess.drawCancel': 'Beraberlik Teklifini Çek',
+  'lichess.unsupportedVariant':
+    'Bu Lichess varyantı (ör. Chess960) şu an doğrudan Lichess üzerinden oynanabilir.',
 } as const;
 
 export type I18nKey = keyof typeof TR;
@@ -504,6 +512,14 @@ const EN: Record<I18nKey, string> = {
   'lichess.sessionExpired': 'Your Lichess session expired or was revoked. Please reconnect.',
   'lichess.authMethodOAuth': 'OAuth2 PKCE',
   'lichess.authMethodPat': 'Personal Token',
+  'lichess.connectingGame': 'Connecting to Lichess game...',
+  'lichess.reconnectingGame': 'Reconnecting...',
+  'lichess.yourTurn': 'Your turn',
+  'lichess.opponentTurn': 'Opponent turn',
+  'lichess.waitingFirstMove': 'Waiting for first move',
+  'lichess.drawCancel': 'Cancel Draw Offer',
+  'lichess.unsupportedVariant':
+    'This Lichess variant (e.g. Chess960) can currently be played directly on Lichess.',
 };
 
 export function getStoredLang(): Lang {

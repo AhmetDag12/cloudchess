@@ -1,4 +1,4 @@
-import { LICHESS_HOST } from './auth';
+import { LICHESS_HOST } from './auth.ts';
 
 export class LichessApiError extends Error {
   readonly status: number;

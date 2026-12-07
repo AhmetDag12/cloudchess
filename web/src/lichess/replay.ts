@@ -11,6 +11,12 @@ export interface LichessReplayResult {
   turn: 'w' | 'b';
   inCheck: boolean;
   invalidCount: number;
+  invalidInitialFen: boolean;
+}
+
+export interface OptimisticLichessMove {
+  basePly: number;
+  uci: string;
 }
 
 const CASTLE_ROOK_MAP: Record<string, Record<string, string>> = {
@@ -26,9 +32,15 @@ export function replayLichessMoves(
     initialFen && initialFen !== 'startpos' ? initialFen.trim() : '';
 
   let chess: Chess;
-  try {
-    chess = cleanInitial ? new Chess(cleanInitial) : new Chess();
-  } catch {
+  let invalidInitialFen = false;
+  if (cleanInitial) {
+    try {
+      chess = new Chess(cleanInitial);
+    } catch {
+      chess = new Chess();
+      invalidInitialFen = true;
+    }
+  } else {
     chess = new Chess();
   }
 
@@ -40,7 +52,7 @@ export function replayLichessMoves(
   let invalidCount = 0;
 
   const trimmed = uciMoves ? uciMoves.trim() : '';
-  if (trimmed) {
+  if (trimmed && !invalidInitialFen) {
     const tokens = trimmed.split(/\s+/);
     for (const uci of tokens) {
       if (!uci) continue;
@@ -96,11 +108,48 @@ export function replayLichessMoves(
     turn: chess.turn() as 'w' | 'b',
     inCheck: chess.inCheck(),
     invalidCount,
+    invalidInitialFen,
   };
 }
 
 export function isLichessGameOver(status: string | undefined): boolean {
   return Boolean(status && status !== 'created' && status !== 'started');
+}
+
+export function resolveEffectiveLichessMoves(
+  serverMoves: string,
+  serverPlyCount: number,
+  status: string | undefined,
+  pending: OptimisticLichessMove | null
+): string {
+  const base = serverMoves ? serverMoves.trim() : '';
+  if (!pending || isLichessGameOver(status) || serverPlyCount !== pending.basePly) {
+    return base;
+  }
+  return base ? `${base} ${pending.uci}` : pending.uci;
+}
+
+export function tryApplyLichessUciMove(
+  initialFen: string | undefined,
+  currentServerMoves: string,
+  uci: string
+): { ok: true; nextMoves: string; replay: LichessReplayResult } | { ok: false } {
+  const baseStr = currentServerMoves ? currentServerMoves.trim() : '';
+  const base = replayLichessMoves(initialFen, baseStr);
+  if (base.invalidInitialFen || base.invalidCount > 0) {
+    return { ok: false };
+  }
+  const cleanUci = uci.trim();
+  const nextMoves = baseStr ? `${baseStr} ${cleanUci}` : cleanUci;
+  const next = replayLichessMoves(initialFen, nextMoves);
+  if (
+    next.invalidInitialFen ||
+    next.invalidCount > 0 ||
+    next.sanMoves.length !== base.sanMoves.length + 1
+  ) {
+    return { ok: false };
+  }
+  return { ok: true, nextMoves, replay: next };
 }
 
 export function formatLichessStatus(

@@ -69,9 +69,13 @@ import {
   formatLichessStatus,
   isLichessGameOver,
   replayLichessMoves,
+  resolveEffectiveLichessMoves,
+  tryApplyLichessUciMove,
+  type OptimisticLichessMove,
 } from '../lichess/replay';
 import type { UserSettings } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
+import { showLocalNotificationIfHidden } from '../utils/notifications';
 import type { ReviewContext } from './AnalysisSandboxView';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
@@ -185,7 +189,6 @@ export function LichessPlayView({
   // Seek pool form
   const [seekPresetKey, setSeekPresetKey] = useState<string>('10+0');
   const [seekRated, setSeekRated] = useState(true);
-  const [seekVariant, setSeekVariant] = useState<'standard' | 'chess960'>('standard');
   const [seekColor, setSeekColor] = useState<'random' | 'white' | 'black'>('random');
   const [seeking, setSeeking] = useState(false);
   const seekAbortRef = useRef<AbortController | null>(null);
@@ -195,13 +198,11 @@ export function LichessPlayView({
   const [targetUser, setTargetUser] = useState('');
   const [challengePresetKey, setChallengePresetKey] = useState('5+3');
   const [challengeRated, setChallengeRated] = useState(false);
-  const [challengeVariant, setChallengeVariant] = useState<'standard' | 'chess960'>('standard');
   const [challengeColor, setChallengeColor] = useState<'random' | 'white' | 'black'>('random');
   const [sendingChallenge, setSendingChallenge] = useState(false);
 
   const [aiLevel, setAiLevel] = useState(2);
   const [aiPresetKey, setAiPresetKey] = useState('10+0');
-  const [aiVariant, setAiVariant] = useState<'standard' | 'chess960'>('standard');
   const [aiColor, setAiColor] = useState<'random' | 'white' | 'black'>('random');
   const [startingAi, setStartingAi] = useState(false);
 
@@ -219,14 +220,20 @@ export function LichessPlayView({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [resignConfirm, setResignConfirm] = useState(false);
-  const [submittingMove, setSubmittingMove] = useState(false);
+  const [pendingOptimistic, setPendingOptimistic] = useState<OptimisticLichessMove | null>(null);
+  const [gameStreamConnected, setGameStreamConnected] = useState(false);
 
   const moveInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevPliesRef = useRef(0);
   const prevStatusRef = useRef<string | null>(null);
+  const latestGameStatusRef = useRef<string | null>(null);
   const goneDeadlineRef = useRef<number | null>(null);
   const knownOngoingIdsRef = useRef<Set<string>>(new Set());
   const expectingNewGameRef = useRef(false);
+  const serverPlyRef = useRef(0);
+  const pendingOptimisticRef = useRef<OptimisticLichessMove | null>(null);
+  pendingOptimisticRef.current = pendingOptimistic;
 
   useEffect(() => {
     setSession(loadLichessSession());
@@ -386,7 +393,7 @@ export function LichessPlayView({
     };
   }, []);
 
-  // Stream active game NDJSON when activeGameId is selected
+  // Stream active game NDJSON with automatic reconnect while game is active
   useEffect(() => {
     if (!session || !activeGameId) {
       setGameFull(null);
@@ -395,15 +402,21 @@ export function LichessPlayView({
       setViewPly(null);
       setPendingPromo(null);
       setResignConfirm(false);
+      setPendingOptimistic(null);
+      setGameStreamConnected(false);
       setGoneRemainingSec(null);
       goneDeadlineRef.current = null;
       prevPliesRef.current = 0;
       prevStatusRef.current = null;
+      latestGameStatusRef.current = null;
       return;
     }
 
-    const controller = new AbortController();
     let disposed = false;
+    let ended = false;
+    let attempt = 0;
+    let retryTimer: number | undefined;
+    let currentController: AbortController | null = null;
 
     setGameFull(null);
     setGameState(null);
@@ -411,54 +424,83 @@ export function LichessPlayView({
     setViewPly(null);
     setPendingPromo(null);
     setResignConfirm(false);
+    setPendingOptimistic(null);
+    setGameStreamConnected(false);
     setGoneRemainingSec(null);
     goneDeadlineRef.current = null;
     prevPliesRef.current = 0;
     prevStatusRef.current = null;
+    latestGameStatusRef.current = null;
 
-    streamLichessGame(
-      session.accessToken,
-      activeGameId,
-      (ev) => {
-        if (disposed) return;
-        if (ev.type === 'gameFull') {
-          setGameFull(ev);
-          setGameState(ev.state);
-          setClockSyncKey((k) => k + 1);
-          const initReplay = replayLichessMoves(ev.initialFen, ev.state.moves);
-          prevPliesRef.current = initReplay.sanMoves.length;
-          prevStatusRef.current = ev.state.status;
-        } else if (ev.type === 'gameState') {
-          setGameState(ev);
-          setClockSyncKey((k) => k + 1);
-        } else if (ev.type === 'chatLine') {
-          if (ev.room === 'player') {
-            setChatLines((prev) => [...prev.slice(-80), ev]);
-          }
-        } else if (ev.type === 'opponentGone') {
-          if (ev.gone) {
-            const sec = Math.max(0, ev.claimWinInSeconds ?? 0);
-            goneDeadlineRef.current = Date.now() + sec * 1000;
-            setGoneRemainingSec(sec);
-          } else {
-            goneDeadlineRef.current = null;
-            setGoneRemainingSec(null);
+    const connectGameStream = async () => {
+      if (disposed || ended) return;
+      const controller = new AbortController();
+      currentController = controller;
+      try {
+        setGameStreamConnected(true);
+        await streamLichessGame(
+          session.accessToken,
+          activeGameId,
+          (ev) => {
+            if (disposed) return;
+            attempt = 0;
+            if (ev.type === 'gameFull') {
+              setGameFull(ev);
+              setGameState(ev.state);
+              setClockSyncKey((k) => k + 1);
+              latestGameStatusRef.current = ev.state.status;
+              if (isLichessGameOver(ev.state.status)) ended = true;
+              const initReplay = replayLichessMoves(ev.initialFen, ev.state.moves);
+              prevPliesRef.current = initReplay.sanMoves.length;
+              prevStatusRef.current = ev.state.status;
+            } else if (ev.type === 'gameState') {
+              setGameState(ev);
+              setClockSyncKey((k) => k + 1);
+              latestGameStatusRef.current = ev.status;
+              if (isLichessGameOver(ev.status)) ended = true;
+            } else if (ev.type === 'chatLine') {
+              if (ev.room === 'player') {
+                setChatLines((prev) => [...prev.slice(-80), ev]);
+              }
+            } else if (ev.type === 'opponentGone') {
+              if (ev.gone) {
+                const sec = Math.max(0, ev.claimWinInSeconds ?? 0);
+                goneDeadlineRef.current = Date.now() + sec * 1000;
+                setGoneRemainingSec(sec);
+              } else {
+                goneDeadlineRef.current = null;
+                setGoneRemainingSec(null);
+              }
+            }
+          },
+          controller.signal
+        );
+      } catch (err) {
+        if (disposed || controller.signal.aborted) return;
+        if (err instanceof LichessApiError && err.status === 401) {
+          ended = true;
+          await handleUnauthorized();
+          return;
+        }
+      } finally {
+        if (!disposed) {
+          setGameStreamConnected(false);
+          if (!ended && !isLichessGameOver(latestGameStatusRef.current ?? undefined)) {
+            const delay = Math.min(10_000, 1_500 * 2 ** attempt);
+            attempt += 1;
+            retryTimer = window.setTimeout(connectGameStream, delay);
           }
         }
-      },
-      controller.signal
-    ).catch((err) => {
-      if (disposed || controller.signal.aborted) return;
-      if (err instanceof LichessApiError && err.status === 401) {
-        handleUnauthorized();
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Lichess game stream error');
       }
-    });
+    };
+
+    connectGameStream();
 
     return () => {
       disposed = true;
-      controller.abort();
+      setGameStreamConnected(false);
+      if (retryTimer) window.clearTimeout(retryTimer);
+      currentController?.abort();
     };
   }, [session?.accessToken, activeGameId, handleUnauthorized]);
 
@@ -473,9 +515,36 @@ export function LichessPlayView({
     return () => window.clearInterval(id);
   }, [goneRemainingSec]);
 
-  const replay = useMemo(() => {
+  const serverReplay = useMemo(() => {
     return replayLichessMoves(gameFull?.initialFen, gameState?.moves || '');
   }, [gameFull?.initialFen, gameState?.moves]);
+
+  serverPlyRef.current = serverReplay.sanMoves.length;
+
+  useEffect(() => {
+    if (!pendingOptimistic) return;
+    if (
+      serverReplay.sanMoves.length !== pendingOptimistic.basePly ||
+      isLichessGameOver(gameState?.status)
+    ) {
+      setPendingOptimistic(null);
+    }
+  }, [pendingOptimistic, serverReplay.sanMoves.length, gameState?.status]);
+
+  const effectiveMoves = useMemo(
+    () =>
+      resolveEffectiveLichessMoves(
+        gameState?.moves || '',
+        serverReplay.sanMoves.length,
+        gameState?.status,
+        pendingOptimistic
+      ),
+    [gameState?.moves, serverReplay.sanMoves.length, gameState?.status, pendingOptimistic]
+  );
+
+  const replay = useMemo(() => {
+    return replayLichessMoves(gameFull?.initialFen, effectiveMoves);
+  }, [gameFull?.initialFen, effectiveMoves]);
 
   const myColor: Color = useMemo(() => {
     if (!gameFull || !session) return 'w';
@@ -487,20 +556,33 @@ export function LichessPlayView({
     return 'w';
   }, [gameFull, session]);
 
-  // Move / end-of-game audio cues
+  useEffect(() => {
+    if (chatLines.length > 0) {
+      chatEndRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [chatLines.length]);
+
+  // Move / end-of-game audio cues & hidden-tab turn notification
   useEffect(() => {
     if (!gameFull || !gameState) return;
     const totalPlies = replay.sanMoves.length;
+    const nowOver = isLichessGameOver(gameState.status);
     if (totalPlies > prevPliesRef.current) {
       const lastSan = replay.sanMoves[totalPlies - 1];
       if (lastSan) {
         soundEngine.playForMove({ san: lastSan }, replay.inCheck);
+        if (!nowOver && replay.turn === myColor) {
+          showLocalNotificationIfHidden(
+            'CloudChess • Lichess',
+            `${t('lichess.yourTurn')} (${lastSan})`,
+            `lichess-turn-${gameFull.id}`
+          );
+        }
       }
     }
     prevPliesRef.current = totalPlies;
 
     const wasOver = isLichessGameOver(prevStatusRef.current ?? undefined);
-    const nowOver = isLichessGameOver(gameState.status);
     if (!wasOver && nowOver) {
       const mySideStr = myColor === 'w' ? 'white' : 'black';
       if (gameState.winner === mySideStr) soundEngine.play('victory');
@@ -509,7 +591,7 @@ export function LichessPlayView({
       else soundEngine.play('gameEnd');
     }
     prevStatusRef.current = gameState.status;
-  }, [gameFull, gameState, replay.sanMoves, replay.inCheck, myColor]);
+  }, [gameFull, gameState, replay.sanMoves, replay.inCheck, replay.turn, myColor, t]);
 
   const handlePatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -537,8 +619,10 @@ export function LichessPlayView({
   const handleDisconnect = async () => {
     seekAbortRef.current?.abort();
     seekAbortRef.current = null;
+    expectingNewGameRef.current = false;
     setSeeking(false);
     setActiveGameId(null);
+    setPendingOptimistic(null);
     await disconnectLichessSession(session);
     setSession(null);
     setNowPlaying([]);
@@ -546,6 +630,30 @@ export function LichessPlayView({
     setOutgoingChallenges([]);
     setRecentGames([]);
   };
+
+  const handleBackToLichessLobby = useCallback(() => {
+    setActiveGameId(null);
+    setPendingOptimistic(null);
+    setErrorMsg(null);
+    if (session) {
+      loadLobbyData(session.accessToken, session.account.username);
+    }
+  }, [session, loadLobbyData]);
+
+  const runGameAction = useCallback(
+    async (action: () => Promise<unknown>) => {
+      try {
+        await action();
+      } catch (err) {
+        if (err instanceof LichessApiError && err.status === 401) {
+          await handleUnauthorized();
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Lichess action failed');
+        }
+      }
+    },
+    [handleUnauthorized]
+  );
 
   const handleToggleSeek = async () => {
     if (!session) return;
@@ -573,7 +681,7 @@ export function LichessPlayView({
           increment: preset.increment,
           days: preset.days,
           rated: seekRated,
-          variant: seekVariant,
+          variant: 'standard',
           color: seekColor,
         },
         controller.signal
@@ -618,7 +726,7 @@ export function LichessPlayView({
         clockIncrementSec: preset.clockIncrementSec,
         days: preset.days,
         rated: challengeRated,
-        variant: challengeVariant,
+        variant: 'standard',
         color: challengeColor,
       });
       setOutgoingChallenges((prev) => [ch, ...prev.filter((x) => x.id !== ch.id)]);
@@ -648,7 +756,7 @@ export function LichessPlayView({
         level: aiLevel,
         clockLimitSec: preset.clockLimitSec,
         clockIncrementSec: preset.clockIncrementSec,
-        variant: aiVariant,
+        variant: 'standard',
         color: aiColor,
       });
       if (res.id) {
@@ -667,24 +775,55 @@ export function LichessPlayView({
 
   const submitUciMove = useCallback(
     async (from: string, to: string, promo?: PromotionPiece) => {
-      if (!session || !gameFull) return;
+      if (
+        !session ||
+        !gameFull ||
+        !gameState ||
+        isLichessGameOver(gameState.status) ||
+        pendingOptimisticRef.current ||
+        serverReplay.turn !== myColor
+      ) {
+        setResetSig((s) => s + 1);
+        return;
+      }
+
       const uci = `${from}${to}${promo || ''}`;
-      setSubmittingMove(true);
+      const probe = tryApplyLichessUciMove(gameFull.initialFen, gameState.moves || '', uci);
+      if (!probe.ok) {
+        setResetSig((s) => s + 1);
+        return;
+      }
+
+      const opt: OptimisticLichessMove = {
+        basePly: serverPlyRef.current,
+        uci,
+      };
+      pendingOptimisticRef.current = opt;
+      setPendingOptimistic(opt);
       setErrorMsg(null);
+
       try {
         await sendLichessMove(session.accessToken, gameFull.id, uci);
       } catch (err) {
-        setResetSig((s) => s + 1);
+        if (
+          pendingOptimisticRef.current?.basePly === opt.basePly &&
+          pendingOptimisticRef.current?.uci === opt.uci
+        ) {
+          pendingOptimisticRef.current = null;
+          setPendingOptimistic(null);
+        }
+        prevPliesRef.current = serverPlyRef.current;
+        if (serverPlyRef.current === opt.basePly) {
+          setResetSig((s) => s + 1);
+        }
         if (err instanceof LichessApiError && err.status === 401) {
           await handleUnauthorized();
         } else {
           setErrorMsg(err instanceof Error ? err.message : 'Move rejected');
         }
-      } finally {
-        setSubmittingMove(false);
       }
     },
-    [session, gameFull, handleUnauthorized]
+    [session, gameFull, gameState, serverReplay.turn, myColor, handleUnauthorized]
   );
 
   const handleBoardMove = useCallback(
@@ -954,6 +1093,69 @@ export function LichessPlayView({
   // State 4: Live Lichess Game Board View
   // ---------------------------------------------------------------------------
   if (activeGameId) {
+    if (!gameFull || !gameState) {
+      return (
+        <div className="min-h-full bg-zemin text-metin flex flex-col">
+          <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={handleBackToLichessLobby}
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+                aria-label={t('lichess.backToLichessLobby')}
+                title={t('lichess.backToLichessLobby')}
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-2 min-w-0">
+                <Crown className="w-4 h-4 text-safran shrink-0" />
+                <span className="text-sm font-bold truncate">Lichess • {activeGameId}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <a
+                href={`${LICHESS_HOST}/${activeGameId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+                title={t('lichess.openOnLichess')}
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+                aria-label={t('nav.settings')}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 flex items-center justify-center p-4">
+            <div className="kart p-6 max-w-sm w-full text-center space-y-3">
+              <Crown className="w-8 h-8 text-safran mx-auto animate-pulse" />
+              <div className="text-sm font-bold">{t('lichess.connectingGame')}</div>
+              {errorMsg && (
+                <div role="alert" className="text-xs text-tehlike bg-tehlike/10 border border-tehlike/30 rounded-lg px-3 py-2">
+                  {errorMsg}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleBackToLichessLobby}
+                className="btn-tok btn-ikincil w-full text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t('lichess.backToLichessLobby')}
+              </button>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
     const baseOrientation = myColor === 'b' ? 'black' : 'white';
     const orientation = flipped
       ? baseOrientation === 'white'
@@ -971,43 +1173,45 @@ export function LichessPlayView({
     ) as [Key, Key] | undefined;
 
     const getPlayerProps = (side: Color) => {
-      const info = side === 'w' ? gameFull?.white : gameFull?.black;
-      const name = info?.name || (info?.aiLevel ? `Stockfish Lv.${info.aiLevel}` : side === 'w' ? 'White' : 'Black');
+      const info = side === 'w' ? gameFull.white : gameFull.black;
+      const name =
+        info?.name ||
+        (info?.aiLevel ? `Stockfish Lv.${info.aiLevel}` : side === 'w' ? 'White' : 'Black');
       const rating = info?.rating;
       const title = toKnownTitle(info?.title);
-      const baseMs = side === 'w' ? (gameState?.wtime ?? 0) : (gameState?.btime ?? 0);
+      const baseMs = side === 'w' ? gameState.wtime : gameState.btime;
       return { name, rating, title, baseMs };
     };
 
     const topP = getPlayerProps(topColor);
     const botP = getPlayerProps(bottomColor);
-    const hasClock = Boolean(gameFull?.clock);
+    const hasClock = Boolean(gameFull.clock);
     const clockRunning = Boolean(hasClock && !isOver && totalPlies >= 2);
+    const unsupportedVariant =
+      gameFull.variant.key !== 'standard' || serverReplay.invalidInitialFen;
 
-    const oppDrawOffered = Boolean(
-      gameState && (myColor === 'w' ? gameState.bdraw : gameState.wdraw)
-    );
-    const myDrawOffered = Boolean(
-      gameState && (myColor === 'w' ? gameState.wdraw : gameState.bdraw)
-    );
+    const oppDrawOffered = Boolean(myColor === 'w' ? gameState.bdraw : gameState.wdraw);
+    const myDrawOffered = Boolean(myColor === 'w' ? gameState.wdraw : gameState.bdraw);
     const oppTakebackOffered = Boolean(
-      gameState && (myColor === 'w' ? gameState.btakeback : gameState.wtakeback)
+      myColor === 'w' ? gameState.btakeback : gameState.wtakeback
     );
-    const canTakeback = Boolean(gameFull && !gameFull.rated && totalPlies > 0 && !isOver);
-    const canAbort = Boolean(gameFull && !isOver && totalPlies < 2);
-    const statusInfo = gameState
-      ? formatLichessStatus(gameState.status, gameState.winner, lang)
-      : null;
+    const canTakeback = Boolean(!gameFull.rated && totalPlies > 0 && !isOver);
+    const canAbort = Boolean(!isOver && totalPlies < 2);
+    const statusInfo = formatLichessStatus(gameState.status, gameState.winner, lang);
 
     const sendChat = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!chatInput.trim() || !gameFull) return;
+      if (!chatInput.trim()) return;
       setSendingChat(true);
       try {
         await sendLichessChat(session.accessToken, gameFull.id, chatInput);
         setChatInput('');
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Chat error');
+        if (err instanceof LichessApiError && err.status === 401) {
+          await handleUnauthorized();
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Chat error');
+        }
       } finally {
         setSendingChat(false);
       }
@@ -1019,7 +1223,7 @@ export function LichessPlayView({
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={() => setActiveGameId(null)}
+              onClick={handleBackToLichessLobby}
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
               aria-label={t('lichess.backToLichessLobby')}
               title={t('lichess.backToLichessLobby')}
@@ -1029,7 +1233,7 @@ export function LichessPlayView({
             <div className="flex items-center gap-2 min-w-0">
               <Crown className="w-4 h-4 text-safran shrink-0" />
               <span className="text-sm font-bold truncate">
-                Lichess • {gameFull ? `${gameFull.speed.toUpperCase()} (${gameFull.variant.name})` : activeGameId}
+                Lichess • {`${gameFull.speed.toUpperCase()} (${gameFull.variant.name})`}
               </span>
               {!isOver && (
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ana/10 border border-ana/30 text-[10px] font-semibold text-ana shrink-0">
@@ -1041,17 +1245,15 @@ export function LichessPlayView({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {gameFull && (
-              <a
-                href={`${LICHESS_HOST}/${gameFull.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-                title={t('lichess.openOnLichess')}
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            )}
+            <a
+              href={`${LICHESS_HOST}/${gameFull.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              title={t('lichess.openOnLichess')}
+            >
+              <ExternalLink className="w-4 h-4" />
+            </a>
             <button
               type="button"
               onClick={() => setFlipped((f) => !f)}
@@ -1072,130 +1274,166 @@ export function LichessPlayView({
           </div>
         </header>
 
-        <main className="flex-1 max-w-6xl w-full mx-auto px-2 sm:px-4 py-3 grid grid-cols-1 lg:grid-cols-[auto_320px] gap-4 items-start justify-center">
-          <div className="flex flex-col items-center w-full">
-            <BoardStage
-              statusBar={
-                errorMsg ? (
-                  <div className="px-2.5 py-1 rounded-lg bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
-                    <span className="truncate">{errorMsg}</span>
-                    <button type="button" onClick={() => setErrorMsg(null)}>
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : !isViewingLive ? (
-                  <div className="px-2.5 py-1 rounded-lg bg-safran/15 border border-safran/40 text-xs flex items-center justify-between">
-                    <span className="text-safran font-medium">
-                      {activePly} / {totalPlies}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setViewPly(null)}
-                      className="text-xs font-bold text-safran hover:underline"
-                    >
-                      {t('bot.backToLive')}
-                    </button>
-                  </div>
-                ) : undefined
-              }
-              topBar={
-                <PlayerBar
-                  side={topColor}
-                  name={topP.name}
-                  title={topP.title}
-                  rating={topP.rating}
-                  baseMs={topP.baseMs}
-                  hideClock={!hasClock}
-                  active={!isOver && replay.turn === topColor}
-                  clockRunning={clockRunning}
-                  syncKey={clockSyncKey}
-                  fen={displayFen}
-                  onLowTime={() => soundEngine.play('lowTime')}
-                />
-              }
-              board={
-                <Board
-                  fen={displayFen}
-                  orientation={orientation}
-                  movableColor={
-                    !gameFull || isOver || !isViewingLive || submittingMove
-                      ? undefined
-                      : myColor === 'w'
-                        ? 'white'
-                        : 'black'
-                  }
-                  premoveEnabled={Boolean(gameFull) && !isOver && isViewingLive}
-                  lastMove={displayLastMove}
-                  resetSignal={resetSig}
-                  viewOnly={isOver || !isViewingLive}
-                  fill
-                  onMove={handleBoardMove}
-                  onPremoveSet={() => soundEngine.play('premove')}
-                />
-              }
-              overlay={
-                pendingPromo ? (
-                  <PromotionModal
-                    color={myColor}
-                    onSelect={(piece) => {
-                      const p = pendingPromo;
-                      setPendingPromo(null);
-                      submitUciMove(p.from, p.to, piece);
-                    }}
-                    onCancel={() => {
-                      setPendingPromo(null);
-                      setResetSig((s) => s + 1);
-                    }}
-                  />
-                ) : undefined
-              }
-              bottomBar={
-                <PlayerBar
-                  side={bottomColor}
-                  name={botP.name}
-                  title={botP.title}
-                  rating={botP.rating}
-                  baseMs={botP.baseMs}
-                  hideClock={!hasClock}
-                  active={!isOver && replay.turn === bottomColor}
-                  clockRunning={clockRunning}
-                  syncKey={clockSyncKey}
-                  fen={displayFen}
-                  onLowTime={() => soundEngine.play('lowTime')}
-                />
-              }
-              footer={
-                <div className="space-y-2 pt-1">
-                  {!isOver && isViewingLive && (
-                    <KeyboardMoveInput
-                      fen={replay.currentFen}
-                      disabled={!isMyTurnLive || submittingMove}
-                      inputRef={moveInputRef}
-                      onPlayMove={handleKeyboardMove}
-                    />
-                  )}
+        <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-3.5 items-start">
+          <BoardStage
+            statusBar={
+              errorMsg ? (
+                <div className="w-full px-2.5 py-1.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
+                  <span className="truncate">{errorMsg}</span>
+                  <button type="button" onClick={() => setErrorMsg(null)}>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              }
-            />
-          </div>
+              ) : unsupportedVariant ? (
+                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
+                  <span className="text-safran font-medium truncate">
+                    {t('lichess.unsupportedVariant')}
+                  </span>
+                  <a
+                    href={`${LICHESS_HOST}/${gameFull.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-bold text-safran hover:underline shrink-0"
+                  >
+                    {t('lichess.openOnLichess')}
+                  </a>
+                </div>
+              ) : !gameStreamConnected && !isOver ? (
+                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs text-safran font-medium">
+                  {t('lichess.reconnectingGame')}
+                </div>
+              ) : !isViewingLive ? (
+                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
+                  <span className="text-safran font-medium">
+                    {activePly} / {totalPlies}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setViewPly(null)}
+                    className="text-xs font-bold text-safran hover:underline shrink-0"
+                  >
+                    {t('bot.backToLive')}
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs flex items-center justify-between gap-2">
+                  <span
+                    className={`font-medium truncate ${
+                      !isOver && replay.turn === myColor ? 'text-ana font-semibold' : 'text-metin'
+                    }`}
+                  >
+                    {isOver
+                      ? statusInfo.headline
+                      : totalPlies < 2
+                        ? t('lichess.waitingFirstMove')
+                        : replay.turn === myColor
+                          ? t('lichess.yourTurn')
+                          : t('lichess.opponentTurn')}
+                  </span>
+                </div>
+              )
+            }
+            topBar={
+              <PlayerBar
+                side={topColor}
+                name={topP.name}
+                title={topP.title}
+                rating={topP.rating}
+                connected={topColor === myColor ? true : goneRemainingSec === null}
+                baseMs={topP.baseMs}
+                hideClock={!hasClock}
+                active={!isOver && replay.turn === topColor}
+                clockRunning={clockRunning}
+                syncKey={clockSyncKey}
+                fen={displayFen}
+                onLowTime={() => soundEngine.play('lowTime')}
+              />
+            }
+            board={
+              <Board
+                fill
+                fen={displayFen}
+                orientation={orientation}
+                theme={settings.boardTheme}
+                movableColor={
+                  unsupportedVariant || isOver || !isViewingLive
+                    ? undefined
+                    : myColor === 'w'
+                      ? 'white'
+                      : 'black'
+                }
+                premoveEnabled={!unsupportedVariant && !isOver && isViewingLive}
+                lastMove={displayLastMove}
+                resetSignal={resetSig}
+                onMove={handleBoardMove}
+                onPremoveSet={() => soundEngine.play('premove')}
+              />
+            }
+            overlay={
+              pendingPromo ? (
+                <PromotionModal
+                  color={myColor}
+                  onSelect={(piece) => {
+                    const p = pendingPromo;
+                    setPendingPromo(null);
+                    submitUciMove(p.from, p.to, piece);
+                  }}
+                  onCancel={() => {
+                    setPendingPromo(null);
+                    setResetSig((s) => s + 1);
+                  }}
+                />
+              ) : undefined
+            }
+            bottomBar={
+              <PlayerBar
+                side={bottomColor}
+                name={botP.name}
+                title={botP.title}
+                rating={botP.rating}
+                connected={bottomColor === myColor ? true : goneRemainingSec === null}
+                baseMs={botP.baseMs}
+                hideClock={!hasClock}
+                active={!isOver && replay.turn === bottomColor}
+                clockRunning={clockRunning}
+                syncKey={clockSyncKey}
+                fen={displayFen}
+                onLowTime={() => soundEngine.play('lowTime')}
+              />
+            }
+            footer={
+              <div className="space-y-2 pt-1">
+                {!isOver && isViewingLive && (
+                  <KeyboardMoveInput
+                    fen={replay.currentFen}
+                    disabled={unsupportedVariant || !isMyTurnLive || Boolean(pendingOptimistic)}
+                    inputRef={moveInputRef}
+                    onPlayMove={handleKeyboardMove}
+                  />
+                )}
+              </div>
+            }
+          />
 
-          <aside className="w-full space-y-3">
+          <aside className="space-y-3 min-w-0">
             {/* Result banner & post-game analysis CTA */}
-            {isOver && statusInfo && (
+            {isOver && (
               <div className="kart p-3.5 space-y-2.5 border-ana/50">
                 <div className="text-sm font-extrabold text-metin">{statusInfo.headline}</div>
                 <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleAnalyzeFinishedActiveGame}
-                    className="btn-tok btn-tok-ana w-full inline-flex items-center justify-center gap-1.5 text-xs"
-                  >
-                    <BarChart3 className="w-4 h-4" />
-                    {t('lichess.analyzeStockfish')}
-                  </button>
+                  {!unsupportedVariant && (
+                    <button
+                      type="button"
+                      onClick={handleAnalyzeFinishedActiveGame}
+                      className="btn-tok btn-tok-ana w-full inline-flex items-center justify-center gap-1.5 text-xs"
+                    >
+                      <BarChart3 className="w-4 h-4" />
+                      {t('lichess.analyzeStockfish')}
+                    </button>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <a
-                      href={`${LICHESS_HOST}/${gameFull?.id || activeGameId}`}
+                      href={`${LICHESS_HOST}/${gameFull.id}`}
                       target="_blank"
                       rel="noreferrer"
                       className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
@@ -1205,7 +1443,7 @@ export function LichessPlayView({
                     </a>
                     <button
                       type="button"
-                      onClick={() => setActiveGameId(null)}
+                      onClick={handleBackToLichessLobby}
                       className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
@@ -1217,7 +1455,7 @@ export function LichessPlayView({
             )}
 
             {/* Opponent gone notification & Claim Victory */}
-            {!isOver && goneRemainingSec !== null && gameFull && (
+            {!isOver && goneRemainingSec !== null && (
               <div className="kart p-3 border-safran/60 bg-safran/10 space-y-2">
                 <div className="text-xs font-semibold text-safran">
                   {t('lichess.opponentGone')}{' '}
@@ -1226,7 +1464,7 @@ export function LichessPlayView({
                 <button
                   type="button"
                   disabled={goneRemainingSec > 0}
-                  onClick={() => claimLichessVictory(session.accessToken, gameFull.id)}
+                  onClick={() => runGameAction(() => claimLichessVictory(session.accessToken, gameFull.id))}
                   className="btn-tok btn-tok-ana w-full text-xs disabled:opacity-50"
                 >
                   {t('lichess.claimVictory')}
@@ -1235,20 +1473,20 @@ export function LichessPlayView({
             )}
 
             {/* Incoming Draw or Takeback offers */}
-            {!isOver && oppDrawOffered && gameFull && (
+            {!isOver && oppDrawOffered && (
               <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-safran">{t('lichess.drawAccept')}?</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => respondLichessDraw(session.accessToken, gameFull.id, true)}
+                    onClick={() => runGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, true))}
                     className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => respondLichessDraw(session.accessToken, gameFull.id, false)}
+                    onClick={() => runGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, false))}
                     className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1257,20 +1495,24 @@ export function LichessPlayView({
               </div>
             )}
 
-            {!isOver && oppTakebackOffered && gameFull && (
+            {!isOver && oppTakebackOffered && (
               <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-safran">{t('lichess.takebackAccept')}?</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, true)}
+                    onClick={() =>
+                      runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, true))
+                    }
                     className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, false)}
+                    onClick={() =>
+                      runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, false))
+                    }
                     className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1288,12 +1530,12 @@ export function LichessPlayView({
             />
 
             {/* Game action controls */}
-            {!isOver && gameFull && (
+            {!isOver && (
               <div className="grid grid-cols-2 gap-2">
                 {canAbort ? (
                   <button
                     type="button"
-                    onClick={() => abortLichessGame(session.accessToken, gameFull.id)}
+                    onClick={() => runGameAction(() => abortLichessGame(session.accessToken, gameFull.id))}
                     className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1303,12 +1545,19 @@ export function LichessPlayView({
                   <>
                     <button
                       type="button"
-                      disabled={myDrawOffered}
-                      onClick={() => respondLichessDraw(session.accessToken, gameFull.id, true)}
-                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1.5 text-xs disabled:opacity-50"
+                      onClick={() =>
+                        runGameAction(() =>
+                          respondLichessDraw(session.accessToken, gameFull.id, !myDrawOffered)
+                        )
+                      }
+                      className={`btn-tok inline-flex items-center justify-center gap-1.5 text-xs ${
+                        myDrawOffered
+                          ? 'bg-safran/25 border border-safran/60 text-metin font-semibold'
+                          : 'btn-ikincil'
+                      }`}
                     >
                       <Handshake className="w-3.5 h-3.5" />
-                      {myDrawOffered ? t('lichess.drawWaiting') : t('lichess.drawOffer')}
+                      {myDrawOffered ? t('lichess.drawCancel') : t('lichess.drawOffer')}
                     </button>
                     <button
                       type="button"
@@ -1317,7 +1566,7 @@ export function LichessPlayView({
                           setResignConfirm(true);
                           window.setTimeout(() => setResignConfirm(false), 3500);
                         } else {
-                          resignLichessGame(session.accessToken, gameFull.id);
+                          runGameAction(() => resignLichessGame(session.accessToken, gameFull.id));
                           setResignConfirm(false);
                         }
                       }}
@@ -1331,7 +1580,9 @@ export function LichessPlayView({
                     {canTakeback && (
                       <button
                         type="button"
-                        onClick={() => respondLichessTakeback(session.accessToken, gameFull.id, true)}
+                        onClick={() =>
+                          runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, true))
+                        }
                         className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
                       >
                         <Undo2 className="w-3.5 h-3.5" />
@@ -1344,44 +1595,43 @@ export function LichessPlayView({
             )}
 
             {/* Player chat */}
-            {gameFull && (
-              <div className="kart overflow-hidden flex flex-col">
-                <div className="px-3 py-2 border-b border-cizgi flex items-center gap-1.5 text-xs font-semibold text-metin">
-                  <MessageSquare className="w-3.5 h-3.5 text-ana" />
-                  {t('lichess.chatTitle')}
-                </div>
-                <div className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
-                  {chatLines.length === 0 ? (
-                    <p className="text-metin-soluk text-[11px]">{t('lichess.chatEmpty')}</p>
-                  ) : (
-                    chatLines.map((c, idx) => (
-                      <div key={idx} className="leading-snug break-words">
-                        <span className="font-bold text-ana">{c.username}: </span>
-                        <span className="text-metin">{c.text}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <form onSubmit={sendChat} className="p-2 border-t border-cizgi flex gap-1.5">
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder={t('lichess.chatPlaceholder')}
-                    maxLength={140}
-                    className="flex-1 h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingChat || !chatInput.trim()}
-                    className="h-8 px-2.5 rounded-lg bg-ana text-ana-ustu text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
-                    aria-label={t('lichess.chatSend')}
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </form>
+            <div className="kart overflow-hidden flex flex-col">
+              <div className="px-3 py-2 border-b border-cizgi flex items-center gap-1.5 text-xs font-semibold text-metin">
+                <MessageSquare className="w-3.5 h-3.5 text-ana" />
+                {t('lichess.chatTitle')}
               </div>
-            )}
+              <div className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
+                {chatLines.length === 0 ? (
+                  <p className="text-metin-soluk text-[11px]">{t('lichess.chatEmpty')}</p>
+                ) : (
+                  chatLines.map((c, idx) => (
+                    <div key={idx} className="leading-snug break-words">
+                      <span className="font-bold text-ana">{c.username}: </span>
+                      <span className="text-metin">{c.text}</span>
+                    </div>
+                  ))
+                )}
+                <div ref={chatEndRef} />
+              </div>
+              <form onSubmit={sendChat} className="p-2 border-t border-cizgi flex gap-1.5">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={t('lichess.chatPlaceholder')}
+                  maxLength={140}
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingChat || !chatInput.trim()}
+                  className="h-8 px-2.5 rounded-lg bg-ana text-ana-ustu text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                  aria-label={t('lichess.chatSend')}
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            </div>
           </aside>
         </main>
       </div>
@@ -1594,7 +1844,9 @@ export function LichessPlayView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => declineLichessChallenge(session.accessToken, c.id)}
+                        onClick={() =>
+                          runGameAction(() => declineLichessChallenge(session.accessToken, c.id))
+                        }
                         className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold"
                       >
                         {t('lichess.decline')}
@@ -1625,7 +1877,9 @@ export function LichessPlayView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => cancelLichessChallenge(session.accessToken, c.id)}
+                      onClick={() =>
+                        runGameAction(() => cancelLichessChallenge(session.accessToken, c.id))
+                      }
                       className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold shrink-0"
                     >
                       {t('lichess.cancel')}
@@ -1677,7 +1931,7 @@ export function LichessPlayView({
                 })}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
                   disabled={seeking}
@@ -1690,16 +1944,6 @@ export function LichessPlayView({
                 >
                   {seekRated ? t('lichess.rated') : t('lichess.casual')}
                 </button>
-
-                <select
-                  value={seekVariant}
-                  disabled={seeking}
-                  onChange={(e) => setSeekVariant(e.target.value as 'standard' | 'chess960')}
-                  className="h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-metin font-medium"
-                >
-                  <option value="standard">{t('lobby.standard')}</option>
-                  <option value="chess960">Chess960</option>
-                </select>
 
                 <select
                   value={seekColor}
@@ -1792,7 +2036,7 @@ export function LichessPlayView({
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => setChallengeRated((r) => !r)}
@@ -1804,16 +2048,6 @@ export function LichessPlayView({
                     >
                       {challengeRated ? t('lichess.rated') : t('lichess.casual')}
                     </button>
-                    <select
-                      value={challengeVariant}
-                      onChange={(e) =>
-                        setChallengeVariant(e.target.value as 'standard' | 'chess960')
-                      }
-                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
-                    >
-                      <option value="standard">{t('lobby.standard')}</option>
-                      <option value="chess960">Chess960</option>
-                    </select>
                     <select
                       value={challengeColor}
                       onChange={(e) =>
@@ -1877,15 +2111,7 @@ export function LichessPlayView({
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <select
-                      value={aiVariant}
-                      onChange={(e) => setAiVariant(e.target.value as 'standard' | 'chess960')}
-                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
-                    >
-                      <option value="standard">{t('lobby.standard')}</option>
-                      <option value="chess960">Chess960</option>
-                    </select>
+                  <div className="grid grid-cols-1 text-xs">
                     <select
                       value={aiColor}
                       onChange={(e) =>
