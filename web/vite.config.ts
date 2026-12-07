@@ -1,7 +1,15 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { defaultClientConditions, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+function hasStaticAsset(dir: 'public' | 'dist', rawUrl: string | undefined): boolean {
+  const clean = (rawUrl ?? '').split('?')[0].replace(/^\/+/, '');
+  if (!clean || clean.includes('..')) return false;
+  return existsSync(path.resolve(__dirname, dir, clean));
+}
 
 export default defineConfig({
   resolve: {
@@ -40,7 +48,7 @@ export default defineConfig({
       name: 'onnx-mime',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
+          if ((req.url ?? '').split('?')[0].endsWith('.onnx') && hasStaticAsset('public', req.url)) {
             res.setHeader('Content-Type', 'application/octet-stream');
           }
           next();
@@ -64,7 +72,7 @@ export default defineConfig({
           "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
-          if ((req.url ?? '').split('?')[0].endsWith('.onnx')) {
+          if ((req.url ?? '').split('?')[0].endsWith('.onnx') && hasStaticAsset('dist', req.url)) {
             res.setHeader('Content-Type', 'application/octet-stream');
           }
           res.setHeader('Content-Security-Policy', previewCsp);
@@ -89,7 +97,17 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^v$/],
         importScripts: ['/push-sw.js'],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,wasm,json}'],
-        globIgnores: ['models/**', 'ort/**', 'puzzles/**', 'og-image.png'],
+        globIgnores: [
+          'models/**',
+          'ort/**',
+          'puzzles/**',
+          'stockfish/**',
+          'openings.json',
+          'og-image.png',
+          '**/*.woff',
+          '**/*cyrillic*',
+          '**/*vietnamese*',
+        ],
         navigateFallbackDenylist: [
           /^\/(models|ort|stockfish|puzzles|pieces)\//,
           /^\/(api|ws)\//,
@@ -101,9 +119,40 @@ export default defineConfig({
             urlPattern: /\/(models|ort)\/.*\.(onnx|wasm|mjs)$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'chess-maia-ort-v1',
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: 'chess-maia-ort-v2',
+              cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ request, response }) => {
+                    const ct = response.headers.get('content-type') || '';
+                    if (ct.includes('text/html')) return null;
+                    if (request.url.endsWith('.onnx')) {
+                      const len = Number(response.headers.get('content-length') || 0);
+                      if (len > 0 && len < 1_000_000) return null;
+                    }
+                    return response;
+                  },
+                },
+              ],
+            },
+          },
+          {
+            urlPattern: /\/stockfish\/.*\.(wasm|js|json)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-stockfish-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            urlPattern: /\/openings\.json$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-openings-v1',
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 2, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
           {

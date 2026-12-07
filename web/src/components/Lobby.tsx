@@ -1425,7 +1425,7 @@ export function Lobby({
       <footer className="border-t border-cizgi py-3 px-4">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
-            {siteName} v3 • {t('lobby.footerLicense')}
+            {siteName} v4 • {t('lobby.footerLicense')}
           </span>
           <button
             onClick={onOpenLicenses}

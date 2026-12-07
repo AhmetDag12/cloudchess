@@ -168,6 +168,23 @@ const TR = {
 
   'summary.keyMoments': 'Kilit Anlar',
   'summary.downloadCard': 'Maç Kartı (PNG)',
+
+  'app.loadingBoard': 'Tahta hazırlanıyor...',
+  'nav.mainMenu': 'Ana Menü',
+  'moves.first': 'İlk konum',
+  'moves.prev': 'Önceki hamle',
+  'moves.next': 'Sonraki hamle',
+  'moves.last': 'Son konum',
+  'moves.download': 'İndir',
+  'moves.empty': 'Henüz hamle yapılmadı.',
+  'bot.backToLobby': 'Lobiye dön',
+  'bot.zenMode': 'Zen Modu (Z)',
+  'bot.flipBoard': 'Tahtayı Çevir (F)',
+  'bot.loadingMaia': 'Maia-3 Sinir Ağı Yükleniyor',
+  'bot.thinking': 'düşünüyor...',
+  'bot.fallbackEngine': ' (Yedek Motor)',
+  'bot.maiaStyle': ' • Maia-3 İnsan Stili',
+  'bot.backToLive': 'Canlıya Dön',
 } as const;
 
 export type I18nKey = keyof typeof TR;
@@ -332,6 +349,23 @@ const EN: Record<I18nKey, string> = {
 
   'summary.keyMoments': 'Key Moments',
   'summary.downloadCard': 'Match Card (PNG)',
+
+  'app.loadingBoard': 'Preparing board...',
+  'nav.mainMenu': 'Main Menu',
+  'moves.first': 'First position',
+  'moves.prev': 'Previous move',
+  'moves.next': 'Next move',
+  'moves.last': 'Final position',
+  'moves.download': 'Download',
+  'moves.empty': 'No moves played yet.',
+  'bot.backToLobby': 'Back to lobby',
+  'bot.zenMode': 'Zen Mode (Z)',
+  'bot.flipBoard': 'Flip Board (F)',
+  'bot.loadingMaia': 'Loading Maia-3 Neural Net',
+  'bot.thinking': 'is thinking...',
+  'bot.fallbackEngine': ' (Fallback Engine)',
+  'bot.maiaStyle': ' • Maia-3 Human Style',
+  'bot.backToLive': 'Back to Live',
 };
 
 export function getStoredLang(): Lang {

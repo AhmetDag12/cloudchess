@@ -1300,7 +1300,8 @@ export default {
             enabled,
             ...(enabled ? { publicKey: env.VAPID_PUBLIC_KEY!.trim() } : {}),
           },
-          200
+          200,
+          { 'Cache-Control': 'public, max-age=300' }
         );
       }
 

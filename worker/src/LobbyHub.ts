@@ -258,6 +258,17 @@ function getQueueWindow(waitMs: number): number {
 }
 
 export class LobbyHub extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    try {
+      this.ctx.setWebSocketAutoResponse(
+        new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}')
+      );
+    } catch {
+      // Fallback to webSocketMessage ping handler if runtime lacks auto-response
+    }
+  }
+
   private rateMap = new Map<string, number[]>();
   private wsMsgRateMap = new WeakMap<WebSocket, number[]>();
   private wsActionRateMap = new WeakMap<WebSocket, Map<string, number[]>>();
@@ -1671,16 +1682,21 @@ export class LobbyHub extends DurableObject<Env> {
 
       // Eski hesaplar için tek seferlik indeks doldurma yedeği
       if (ids.length === 0) {
-        const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
-        const foundIds: string[] = [];
-        for (const u of entries.values()) {
-          if (u.username.toLowerCase() === lower) {
-            foundIds.push(u.userId);
+        const backfilled = await this.ctx.storage.get<boolean>('meta:uname_backfilled_v1');
+        if (!backfilled) {
+          const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
+          const byLower = new Map<string, string[]>();
+          for (const u of entries.values()) {
+            const k = u.username.toLowerCase();
+            const arr = byLower.get(k) ?? [];
+            arr.push(u.userId);
+            byLower.set(k, arr);
           }
-        }
-        if (foundIds.length > 0) {
-          await this.ctx.storage.put(`idx:uname:${lower}`, foundIds);
-          ids = foundIds;
+          for (const [k, arr] of byLower.entries()) {
+            await this.ctx.storage.put(`idx:uname:${k}`, arr);
+          }
+          await this.ctx.storage.put('meta:uname_backfilled_v1', true);
+          ids = byLower.get(lower) ?? [];
         }
       }
 

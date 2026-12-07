@@ -22,3 +22,5 @@ ALLOWED_ORIGINS = "https://cloudchess.is-a.dev,https://cloudchess-pages.pages.de
 
 [triggers]
 crons = ["0 3 * * *"]
+
+[previews]

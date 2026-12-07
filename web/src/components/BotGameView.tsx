@@ -457,7 +457,7 @@ export function BotGameView({
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Lobiye dön"
+            aria-label={t('bot.backToLobby')}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -475,21 +475,21 @@ export function BotGameView({
           <button
             onClick={onToggleZen}
             className={`p-1.5 rounded-lg hover:bg-yuzey-2 ${zen ? 'bg-safran text-safran-ustu' : 'bg-yuzey-2 text-metin-soluk'}`}
-            title="Zen Modu (Z)"
+            title={t('bot.zenMode')}
           >
             <Focus className="w-4 h-4" />
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Tahtayı Çevir (F)"
+            title={t('bot.flipBoard')}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={t('nav.settings')}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -521,12 +521,12 @@ export function BotGameView({
                     data-maia-error={usingFallback ? (maiaError ?? '') : ''}
                   >
                     {maiaProgress !== null
-                      ? `Maia-3 Sinir Ağı Yükleniyor (%${maiaProgress})...`
+                      ? `${t('bot.loadingMaia')} (%${maiaProgress})...`
                       : botThinking
-                        ? `${botMeta.name} düşünüyor...`
+                        ? `${botMeta.name} ${t('bot.thinking')}`
                         : status === 'finished' && opening
                           ? `${opening.eco} — ${opening.name}`
-                          : `${botMeta.styleLabel}${usingFallback ? ' (Yedek Motor)' : ' • Maia-3 İnsan Stili'}`}
+                          : `${botMeta.styleLabel}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
                   </span>
                 </div>
                 {!isViewingLive && !analysis && (
@@ -534,7 +534,7 @@ export function BotGameView({
                     onClick={() => setViewPly(null)}
                     className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
                   >
-                    Canlıya Dön
+                    {t('bot.backToLive')}
                   </button>
                 )}
               </div>

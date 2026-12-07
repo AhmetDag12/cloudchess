@@ -112,7 +112,7 @@ export function AppShell({
     <div className="min-h-dvh bg-zemin text-metin flex flex-col md:flex-row">
       {/* Masaüstü Sol Navigasyon Çubuğu (Chess.com stili) */}
       <aside
-        aria-label="Ana Menü"
+        aria-label={t('nav.mainMenu')}
         className="hidden md:flex md:flex-col w-[68px] xl:w-[212px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
       >
         {/* Marka */}

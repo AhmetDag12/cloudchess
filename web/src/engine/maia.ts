@@ -309,18 +309,37 @@ type Maia3Instance = {
 
 let sharedMaia: Maia3Instance | null = null;
 let sharedLoadPromise: Promise<boolean> | null = null;
-let sharedFailed = false;
 let sharedError: string | null = null;
 
 export function getMaiaLastError(): string | null {
   return sharedError;
 }
 
+async function evictCachedModel(url: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys.map(async (k) => {
+        if (k === 'chess-maia-ort-v1') {
+          await caches.delete(k);
+          return;
+        }
+        const cache = await caches.open(k);
+        await cache.delete(url);
+      })
+    );
+  } catch {
+    // ignore CacheStorage errors
+  }
+}
+
 async function fetchModelBytes(
   url: string,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  init?: RequestInit
 ): Promise<ArrayBuffer> {
-  const res = await fetch(url);
+  const res = await fetch(url, init);
   if (!res.ok) {
     throw new Error(`Maia-3 model indirilemedi (HTTP ${res.status})`);
   }
@@ -374,7 +393,6 @@ export async function ensureMaiaLoaded(
     onProgress?.(100);
     return true;
   }
-  if (sharedFailed) return false;
   if (sharedLoadPromise) return sharedLoadPromise;
 
   sharedError = null;
@@ -384,9 +402,18 @@ export async function ensureMaiaLoaded(
       const modelUrl = origin ? new URL('/models/maia3_5m.onnx', origin).href : '/models/maia3_5m.onnx';
       const wasmBaseUrl = origin ? new URL('/ort/', origin).href : '/ort/';
 
+      const loadBytesWithHeal = async () => {
+        try {
+          return await fetchModelBytes(modelUrl, onProgress);
+        } catch {
+          await evictCachedModel(modelUrl);
+          return await fetchModelBytes(modelUrl, onProgress, { cache: 'reload' });
+        }
+      };
+
       const [{ Maia3 }, modelBytes] = await Promise.all([
         import('maia3-js/web'),
-        fetchModelBytes(modelUrl, onProgress),
+        loadBytesWithHeal(),
       ]);
 
       const instance = new Maia3({
@@ -404,7 +431,6 @@ export async function ensureMaiaLoaded(
     } catch (err) {
       sharedError = err instanceof Error ? err.message : String(err);
       console.warn('[Maia-3] yüklenemedi, Stockfish yedek motoru kullanılacak:', err);
-      sharedFailed = true;
       return false;
     } finally {
       sharedLoadPromise = null;
