@@ -21,15 +21,19 @@ import {
 import type {
   TimeControl,
   TournamentDetail,
+  TournamentFormat,
   TournamentSummary,
   UserProfile,
 } from '../../../shared/protocol';
+import { useI18n } from '../i18n';
 import { TitleBadge } from './TitleBadge';
 
 interface TournamentsViewProps {
   profile: UserProfile | null;
   tournaments: TournamentSummary[];
   initialTournamentId?: string;
+  defaultClubId?: string;
+  onClearDefaultClub?: () => void;
   fetchTournaments: () => Promise<{ ok: boolean; tournaments?: TournamentSummary[]; error?: string }>;
   fetchTournamentDetail: (
     id: string
@@ -43,6 +47,9 @@ interface TournamentsViewProps {
     maxPlayers: number;
     rated: boolean;
     password?: string;
+    format?: TournamentFormat;
+    totalRounds?: number;
+    clubId?: string;
   }) => Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }>;
   onJoinTournament: (
     id: string,
@@ -101,6 +108,8 @@ export function TournamentsView({
   profile,
   tournaments,
   initialTournamentId,
+  defaultClubId,
+  onClearDefaultClub,
   fetchTournaments,
   fetchTournamentDetail,
   onCreateTournament,
@@ -115,6 +124,7 @@ export function TournamentsView({
   onBack,
   onOpenSettings,
 }: TournamentsViewProps) {
+  const { t: tr } = useI18n();
   const [filter, setFilter] = useState<'active' | 'past'>('active');
   const [selectedId, setSelectedId] = useState<string | null>(initialTournamentId ?? null);
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
@@ -137,7 +147,19 @@ export function TournamentsView({
   const [maxPlayers, setMaxPlayers] = useState(32);
   const [rated, setRated] = useState(true);
   const [passwordInput, setPasswordInput] = useState('');
+  const [format, setFormat] = useState<TournamentFormat>('arena');
+  const [totalRounds, setTotalRounds] = useState(5);
+  const [clubId, setClubId] = useState<string | undefined>(defaultClubId);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultClubId) {
+      setClubId(defaultClubId);
+      setSelectedId(null);
+      setCreateOpen(true);
+      onClearDefaultClub?.();
+    }
+  }, [defaultClubId, onClearDefaultClub]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -225,6 +247,9 @@ export function TournamentsView({
       maxPlayers,
       rated,
       password: passwordInput.trim() || undefined,
+      format,
+      totalRounds: format === 'swiss' ? totalRounds : undefined,
+      clubId,
     });
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
@@ -235,6 +260,7 @@ export function TournamentsView({
     setNameInput('');
     setDescInput('');
     setPasswordInput('');
+    setClubId(undefined);
     setSelectedId(res.tournament.id);
     setDetail(res.tournament);
   };
@@ -342,12 +368,12 @@ export function TournamentsView({
           <Trophy className="w-4 h-4 text-ana shrink-0" />
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold truncate">
-              {selectedId && detail ? detail.name : 'Arena Turnuvaları'}
+              {selectedId && detail ? detail.name : tr('tournaments.title')}
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               {selectedId && detail
-                ? `${detail.timeKey} • ${detail.durationMinutes} dk • Kurucu: ${detail.createdByHandle}`
-                : 'Otomatik eşleşmeli süreli Arena turnuvaları'}
+                ? `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`
+                : tr('tournaments.subtitle')}
             </p>
           </div>
         </div>
@@ -360,8 +386,7 @@ export function TournamentsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Turnuva Oluştur</span>
-              <span className="sm:hidden">Oluştur</span>
+              <span>{tr('tournaments.create')}</span>
             </button>
           )}
           <button
@@ -421,6 +446,11 @@ export function TournamentsView({
                       })()}
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi font-mono text-[11px] font-semibold">
                         {detail.timeKey}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] font-semibold text-metin">
+                        {detail.format === 'swiss'
+                          ? `Swiss • Tur ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}`
+                          : 'Arena'}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] text-metin-soluk">
                         {detail.rated ? 'Puanlı' : 'Dostluk'}
@@ -575,7 +605,9 @@ export function TournamentsView({
                       <Trophy className="w-3.5 h-3.5 text-safran" />
                       Puan Durumu ({detail.playerCount}/{detail.maxPlayers})
                     </span>
-                    <span className="text-[11px] font-normal text-metin-soluk">Arena Puanlama</span>
+                    <span className="text-[11px] font-normal text-metin-soluk">
+                      {detail.format === 'swiss' ? 'İsviçre (Buchholz)' : 'Arena Puanlama'}
+                    </span>
                   </div>
                   {detail.players.length === 0 ? (
                     <div className="p-6 text-center text-xs text-metin-soluk">
@@ -617,6 +649,14 @@ export function TournamentsView({
                             <span className="text-[11px] text-metin-soluk">
                               {p.wins}/{p.draws}/{p.losses}
                             </span>
+                            {detail.format === 'swiss' && (
+                              <span
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk"
+                                title="Buchholz Eşitlik Bozma"
+                              >
+                                BH {(p.buchholz ?? 0).toFixed(1)}
+                              </span>
+                            )}
                             <span className="px-2 py-0.5 rounded bg-zemin border border-cizgi font-extrabold text-ana">
                               {p.score}
                             </span>
@@ -765,6 +805,11 @@ export function TournamentsView({
                             <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi font-mono text-[10px] font-bold">
                               {t.timeKey}
                             </span>
+                            {t.format === 'swiss' && (
+                              <span className="px-2 py-0.5 rounded-full bg-safran/15 border border-safran/35 text-safran text-[10px] font-bold">
+                                Swiss {t.currentRound ?? 0}/{t.totalRounds ?? 5}
+                              </span>
+                            )}
                             {t.isPrivate && <Lock className="w-3 h-3 text-safran" />}
                           </div>
                           <h3 className="font-bold text-sm text-metin truncate">{t.name}</h3>
@@ -807,7 +852,7 @@ export function TournamentsView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Yeni Arena Turnuvası Oluştur"
+          aria-label="Yeni Turnuva Oluştur"
           onClick={() => setCreateOpen(false)}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
         >
@@ -818,7 +863,7 @@ export function TournamentsView({
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-ana" /> Arena Turnuvası Oluştur
+                <Trophy className="w-4 h-4 text-ana" /> Turnuva Oluştur
               </h2>
               <button
                 type="button"
@@ -828,6 +873,19 @@ export function TournamentsView({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {clubId && (
+              <div className="px-3 py-2 rounded-xl bg-ana/10 border border-ana/35 text-xs text-ana font-medium flex items-center justify-between">
+                <span>Seçili kulüp için kulüp turnuvası açılıyor.</span>
+                <button
+                  type="button"
+                  onClick={() => setClubId(undefined)}
+                  className="underline text-[11px]"
+                >
+                  Kaldır
+                </button>
+              </div>
+            )}
 
             {createError && (
               <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
@@ -863,6 +921,66 @@ export function TournamentsView({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
+                <label className="text-xs font-semibold text-metin">{tr('tournaments.format')}</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFormat('arena')}
+                    className={`py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                      format === 'arena'
+                        ? 'bg-ana text-ana-ustu border-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    Arena
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormat('swiss')}
+                    className={`py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                      format === 'swiss'
+                        ? 'bg-safran text-safran-ustu border-safran'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {tr('tournaments.swiss')}
+                  </button>
+                </div>
+              </div>
+
+              {format === 'swiss' ? (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-metin">{tr('tournaments.rounds')}</label>
+                  <select
+                    value={totalRounds}
+                    onChange={(e) => setTotalRounds(Number(e.target.value))}
+                    className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                  >
+                    {[3, 4, 5, 7].map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-metin">Turnuva Süresi</label>
+                  <select
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                    className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                  >
+                    {[15, 30, 45, 60, 90].map((d) => (
+                      <option key={d} value={d}>
+                        {d} dakika
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1">
                 <label className="text-xs font-semibold text-metin">Tempo</label>
                 <select
                   value={timePresetKey}
@@ -872,21 +990,6 @@ export function TournamentsView({
                   {TOURNAMENT_TIME_PRESETS.map((p) => (
                     <option key={p.key} value={p.key}>
                       {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Turnuva Süresi</label>
-                <select
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                >
-                  {[15, 30, 45, 60, 90].map((d) => (
-                    <option key={d} value={d}>
-                      {d} dakika
                     </option>
                   ))}
                 </select>
@@ -908,7 +1011,7 @@ export function TournamentsView({
                 </select>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1 col-span-2">
                 <label className="text-xs font-semibold text-metin">Maks. Oyuncu</label>
                 <select
                   value={maxPlayers}

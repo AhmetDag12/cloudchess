@@ -1,25 +1,23 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CloudGameRecord, GameInvite, UserProfile } from '../../shared/protocol';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  CloudGameRecord,
+  CorrespondenceGameSummary,
+  GameInvite,
+  UserProfile,
+} from '../../shared/protocol';
 import { soundEngine } from './audio/sounds';
-import { AboutLicensesModal } from './components/AboutLicensesModal';
-import { AccountFriendsDrawer } from './components/AccountFriendsDrawer';
-import { AdminPanelModal } from './components/AdminPanelModal';
 import type { ReviewContext } from './components/AnalysisSandboxView';
 import { AppShell, type AppNavSection } from './components/AppShell';
 import type { BotConfig } from './components/BotGameView';
-import { FriendProfileModal } from './components/FriendProfileModal';
-import { HistoryDrawer } from './components/HistoryDrawer';
-import { InstallPwaModal } from './components/InstallPwaModal';
 import { InviteToast } from './components/InviteToast';
 import { Lobby, type LobbySection } from './components/Lobby';
-import { ReportModal } from './components/ReportModal';
-import { RoomView, type SessionConfig } from './components/RoomView';
-import { SettingsModal } from './components/SettingsModal';
-import { ShortcutsModal } from './components/ShortcutsModal';
+import type { SessionConfig } from './components/RoomView';
 import { SiteBanner } from './components/SiteBanner';
 import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useI18n } from './i18n';
+import { syncAchievements } from './storage/achievements';
 import {
   clearGameHistory,
   deleteGame,
@@ -33,7 +31,12 @@ import {
   type UserSettings,
 } from './storage/settings';
 import { temayiOku, temayiUygula, type Tema } from './storage/tema';
+import { loadCoordBest, loadPuzzleStats, loadStormStats } from './storage/training';
+import { showLocalNotificationIfHidden } from './utils/notifications';
 
+const RoomView = lazy(() =>
+  import('./components/RoomView').then((m) => ({ default: m.RoomView }))
+);
 const BotGameView = lazy(() =>
   import('./components/BotGameView').then((m) => ({ default: m.BotGameView }))
 );
@@ -54,6 +57,39 @@ const LeaderboardView = lazy(() =>
 );
 const TournamentsView = lazy(() =>
   import('./components/TournamentsView').then((m) => ({ default: m.TournamentsView }))
+);
+const ClubsView = lazy(() =>
+  import('./components/ClubsView').then((m) => ({ default: m.ClubsView }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const AccountFriendsDrawer = lazy(() =>
+  import('./components/AccountFriendsDrawer').then((m) => ({ default: m.AccountFriendsDrawer }))
+);
+const FriendProfileModal = lazy(() =>
+  import('./components/FriendProfileModal').then((m) => ({ default: m.FriendProfileModal }))
+);
+const ReportModal = lazy(() =>
+  import('./components/ReportModal').then((m) => ({ default: m.ReportModal }))
+);
+const HistoryDrawer = lazy(() =>
+  import('./components/HistoryDrawer').then((m) => ({ default: m.HistoryDrawer }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
+);
+const AboutLicensesModal = lazy(() =>
+  import('./components/AboutLicensesModal').then((m) => ({ default: m.AboutLicensesModal }))
+);
+const AchievementsModal = lazy(() =>
+  import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
+);
+const InstallPwaModal = lazy(() =>
+  import('./components/InstallPwaModal').then((m) => ({ default: m.InstallPwaModal }))
 );
 
 function savedGameToReviewContext(g: SavedGame): ReviewContext {
@@ -78,12 +114,14 @@ type ActiveScreen =
   | { kind: 'coordinates' }
   | { kind: 'tv' }
   | { kind: 'leaderboard' }
-  | { kind: 'tournaments'; tournamentId?: string };
+  | { kind: 'tournaments'; tournamentId?: string }
+  | { kind: 'clubs' };
 
 function ScreenFallback() {
+  const { t } = useI18n();
   return (
     <div className="min-h-[60vh] bg-zemin text-metin-soluk flex items-center justify-center text-xs font-medium">
-      Tahta hazırlanıyor...
+      {t('app.loadingBoard')}
     </div>
   );
 }
@@ -102,13 +140,55 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [licensesOpen, setLicensesOpen] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [badgeToast, setBadgeToast] = useState<string | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<UserProfile | null>(null);
+  const [correspondenceGames, setCorrespondenceGames] = useState<CorrespondenceGameSummary[]>([]);
+  const [pendingClubTournamentId, setPendingClubTournamentId] = useState<string | undefined>(
+    undefined
+  );
 
   const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
+
+  const achievementState = useMemo(
+    () =>
+      syncAchievements({
+        profile: social.profile,
+        savedGames: historyList,
+        puzzleStats: loadPuzzleStats(),
+        stormStats: loadStormStats(),
+        coordBest: loadCoordBest(),
+      }),
+    [social.profile, historyList, screen.kind, achievementsOpen]
+  );
+
+  useEffect(() => {
+    if (achievementState.newlyUnlocked.length === 0) return;
+    const first = achievementState.newlyUnlocked[0];
+    setBadgeToast(`${first.icon} Yeni Rozet: ${first.titleTr}`);
+    const id = window.setTimeout(() => setBadgeToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [achievementState.newlyUnlocked]);
+
+  const prevInviteCountRef = useRef(0);
+  useEffect(() => {
+    const count = social.incomingInvites.length;
+    if (count > prevInviteCountRef.current) {
+      const latest = social.incomingInvites[0];
+      if (latest) {
+        showLocalNotificationIfHidden(
+          'CloudChess — Maç Daveti',
+          `${latest.fromHandle} seni maça davet etti!`,
+          `invite-${latest.id}`
+        );
+      }
+    }
+    prevInviteCountRef.current = count;
+  }, [social.incomingInvites]);
 
   useEffect(() => {
     document.title = social.siteConfig?.siteName || 'CloudChess';
@@ -166,6 +246,7 @@ export default function App() {
         setInstallOpen(false);
         setAdminOpen(false);
         setLicensesOpen(false);
+        setAchievementsOpen(false);
         setInspectUserId(null);
         setReportTarget(null);
         return;
@@ -263,6 +344,11 @@ export default function App() {
 
   useEffect(() => {
     if (!social.matchFound) return;
+    showLocalNotificationIfHidden(
+      'CloudChess — Rakip Bulundu!',
+      `Oda ${social.matchFound.roomCode} hazır.`,
+      `match-${social.matchFound.roomCode}`
+    );
     enterRoom({
       roomCode: social.matchFound.roomCode,
       name: playerName,
@@ -360,6 +446,23 @@ export default function App() {
     return screen.kind;
   }, [screen.kind, lobbySection]);
 
+  useEffect(() => {
+    if (!social.authToken) {
+      setCorrespondenceGames([]);
+      return;
+    }
+    if (screen.kind !== 'lobby') return;
+    let cancelled = false;
+    social.fetchCorrespondenceGames().then((res) => {
+      if (!cancelled && res.ok && res.games) {
+        setCorrespondenceGames(res.games);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [social.authToken, screen.kind, social.fetchCorrespondenceGames]);
+
   const handleShellNavigate = useCallback(
     (nav: Exclude<AppNavSection, 'room'>) => {
       if (
@@ -389,6 +492,8 @@ export default function App() {
         setScreen({ kind: 'tv' });
       } else if (nav === 'tournaments') {
         setScreen({ kind: 'tournaments' });
+      } else if (nav === 'clubs') {
+        setScreen({ kind: 'clubs' });
       } else if (nav === 'leaderboard') {
         setScreen({ kind: 'leaderboard' });
       }
@@ -455,6 +560,7 @@ export default function App() {
             onlineFriendsCount={onlineFriendsCount}
             pendingRequestsCount={social.incomingRequests.length}
             openRooms={social.openRooms}
+            correspondenceGames={correspondenceGames}
             queueCounts={social.queueCounts}
             activeQueueKey={social.activeQueueKey}
             queueSearchRange={social.queueSearchRange}
@@ -477,9 +583,13 @@ export default function App() {
             onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
             onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
             onOpenTournaments={() => setScreen({ kind: 'tournaments' })}
+            onOpenClubs={() => setScreen({ kind: 'clubs' })}
             onOpenProfile={
               social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
             }
+            onOpenAchievements={() => setAchievementsOpen(true)}
+            achievementsUnlockedCount={achievementState.items.filter((i) => i.unlocked).length}
+            achievementsTotalCount={achievementState.items.length}
             activeTournamentsCount={
               social.tournaments.filter((t) => t.status === 'upcoming' || t.status === 'running')
                 .length
@@ -503,34 +613,34 @@ export default function App() {
           />
         )}
 
-        {screen.kind === 'room' && (
-          <RoomView
-            session={screen.session}
-            authToken={social.authToken}
-            myUserId={social.profile?.userId}
-            myRole={social.profile?.role}
-            friendIds={friendIds}
-            blockedUserIds={blockedUserIds}
-            settings={settings}
-            onLeave={leaveToLobby}
-            onOpenHistory={() => {
-              setHistoryList(getGameHistory());
-              setHistoryOpen(true);
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onToggleZen={toggleZenMode}
-            onOpenFriends={() => setFriendsOpen(true)}
-            onAddFriendByHandle={social.sendFriendRequest}
-            onPresenceChange={social.setPresenceRoom}
-            onBlockUser={social.blockUser}
-            onSubmitReport={social.submitReport}
-            onAdminModerateUser={
-              social.profile?.role === 'admin' ? social.adminModerateUser : undefined
-            }
-          />
-        )}
-
         <Suspense fallback={<ScreenFallback />}>
+          {screen.kind === 'room' && (
+            <RoomView
+              session={screen.session}
+              authToken={social.authToken}
+              myUserId={social.profile?.userId}
+              myRole={social.profile?.role}
+              friendIds={friendIds}
+              blockedUserIds={blockedUserIds}
+              settings={settings}
+              onLeave={leaveToLobby}
+              onOpenHistory={() => {
+                setHistoryList(getGameHistory());
+                setHistoryOpen(true);
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onToggleZen={toggleZenMode}
+              onOpenFriends={() => setFriendsOpen(true)}
+              onAddFriendByHandle={social.sendFriendRequest}
+              onPresenceChange={social.setPresenceRoom}
+              onBlockUser={social.blockUser}
+              onSubmitReport={social.submitReport}
+              onAdminModerateUser={
+                social.profile?.role === 'admin' ? social.adminModerateUser : undefined
+              }
+            />
+          )}
+
           {screen.kind === 'bot' && (
             <BotGameView
               config={screen.config}
@@ -600,6 +710,8 @@ export default function App() {
               profile={social.profile}
               tournaments={social.tournaments}
               initialTournamentId={screen.tournamentId}
+              defaultClubId={pendingClubTournamentId}
+              onClearDefaultClub={() => setPendingClubTournamentId(undefined)}
               fetchTournaments={social.fetchTournaments}
               fetchTournamentDetail={social.fetchTournamentDetail}
               onCreateTournament={social.createTournament}
@@ -622,124 +734,183 @@ export default function App() {
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
+
+          {screen.kind === 'clubs' && (
+            <ClubsView
+              profile={social.profile}
+              fetchClubs={social.fetchClubs}
+              fetchClubDetail={social.fetchClubDetail}
+              onCreateClub={social.createClub}
+              onJoinClub={social.joinClub}
+              onLeaveClub={social.leaveClub}
+              onDeleteClub={social.deleteClub}
+              onCreateClubTournament={(cid) => {
+                setPendingClubTournamentId(cid);
+                setScreen({ kind: 'tournaments' });
+              }}
+              onOpenTournament={(tid) => setScreen({ kind: 'tournaments', tournamentId: tid })}
+              onSelectPlayer={(uid) => setInspectUserId(uid)}
+              onOpenAccount={() => setFriendsOpen(true)}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
         </Suspense>
       </AppShell>
 
-      <AccountFriendsDrawer
-        open={friendsOpen}
-        profile={social.profile}
-        accountCode={social.accountCode}
-        hubConnected={social.hubConnected}
-        friends={social.friends}
-        incomingRequests={social.incomingRequests}
-        blockedUsers={social.blockedUsers}
-        activeSessions={social.activeSessions}
-        onClose={() => setFriendsOpen(false)}
-        onUpdateUsername={social.updateUsername}
-        onLoginWithCode={social.loginWithCode}
-        onLogoutAllDevices={social.logoutAllDevices}
-        onCreateFreshAccount={social.createFreshAccount}
-        onUnblockUser={social.unblockUser}
-        onSendFriendRequest={social.sendFriendRequest}
-        onRespondRequest={social.respondFriendRequest}
-        onRemoveFriend={social.removeFriend}
-        onChallengeFriend={social.sendGameInvite}
-        onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
-        onOpenUserProfile={(uid) => setInspectUserId(uid)}
-      />
+      <Suspense fallback={null}>
+        {friendsOpen && (
+          <AccountFriendsDrawer
+            open={friendsOpen}
+            profile={social.profile}
+            accountCode={social.accountCode}
+            hubConnected={social.hubConnected}
+            friends={social.friends}
+            incomingRequests={social.incomingRequests}
+            blockedUsers={social.blockedUsers}
+            activeSessions={social.activeSessions}
+            onClose={() => setFriendsOpen(false)}
+            onUpdateUsername={social.updateUsername}
+            onLoginWithCode={social.loginWithCode}
+            onLogoutAllDevices={social.logoutAllDevices}
+            onCreateFreshAccount={social.createFreshAccount}
+            onUnblockUser={social.unblockUser}
+            onSendFriendRequest={social.sendFriendRequest}
+            onRespondRequest={social.respondFriendRequest}
+            onRemoveFriend={social.removeFriend}
+            onChallengeFriend={social.sendGameInvite}
+            onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+            onOpenUserProfile={(uid) => setInspectUserId(uid)}
+          />
+        )}
 
-      <FriendProfileModal
-        userId={inspectUserId}
-        myUserId={social.profile?.userId}
-        isBlocked={inspectUserId ? blockedUserIds.has(inspectUserId) : false}
-        fetchUserGames={social.fetchUserGames}
-        onClose={() => setInspectUserId(null)}
-        onAnalyzeCloudGame={handleAnalyzeCloudGame}
-        onChallenge={(toUid, tc) => social.sendGameInvite(toUid, tc, 'random')}
-        onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
-        onReportUser={(target) => setReportTarget(target)}
-        onBlockUser={social.blockUser}
-        onUnblockUser={social.unblockUser}
-      />
+        {inspectUserId && (
+          <FriendProfileModal
+            userId={inspectUserId}
+            myUserId={social.profile?.userId}
+            isBlocked={blockedUserIds.has(inspectUserId)}
+            fetchUserGames={social.fetchUserGames}
+            onClose={() => setInspectUserId(null)}
+            onAnalyzeCloudGame={handleAnalyzeCloudGame}
+            onChallenge={(toUid, tc) => social.sendGameInvite(toUid, tc, 'random')}
+            onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+            onReportUser={(target) => setReportTarget(target)}
+            onBlockUser={social.blockUser}
+            onUnblockUser={social.unblockUser}
+          />
+        )}
 
-      <ReportModal
-        open={Boolean(reportTarget)}
-        targetName={reportTarget?.username || 'Oyuncu'}
-        targetUserId={reportTarget?.userId}
-        targetHandle={reportTarget?.handle}
-        onClose={() => setReportTarget(null)}
-        onSubmit={social.submitReport}
-      />
+        {reportTarget && (
+          <ReportModal
+            open={true}
+            targetName={reportTarget?.username || playerName}
+            targetUserId={reportTarget?.userId}
+            targetHandle={reportTarget?.handle}
+            onClose={() => setReportTarget(null)}
+            onSubmit={social.submitReport}
+          />
+        )}
 
-      {social.profile?.role === 'admin' && (
-        <AdminPanelModal
-          open={adminOpen}
-          onClose={() => setAdminOpen(false)}
-          siteConfig={social.siteConfig}
-          fetchStats={social.adminGetStats}
-          fetchReports={social.adminListReports}
-          updateReport={social.adminUpdateReport}
-          deleteReport={social.adminDeleteReport}
-          bulkUpdateReports={social.adminBulkUpdateReports}
-          searchUsers={social.adminSearchUsers}
-          getUserDetail={social.adminGetUserDetail}
-          createUser={social.adminCreateUser}
-          editUser={social.adminEditUser}
-          moderateUser={social.adminModerateUser}
-          fetchLiveRooms={social.adminGetLiveRooms}
-          roomAction={social.adminRoomAction}
-          clearQueue={social.adminClearQueue}
-          purgeOpenRooms={social.adminPurgeOpenRooms}
-          updateSiteConfig={social.adminUpdateSiteConfig}
-          broadcastNotice={social.adminBroadcastNotice}
-          fetchAuditLog={social.adminGetAuditLog}
-          onInspectPgn={(pgn, openingLabel) =>
-            setScreen({
-              kind: 'analysis',
-              ctx: { pgn, openingLabel, autoAnalyze: true },
-            })
-          }
-          onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
-        />
-      )}
+        {adminOpen && social.profile?.role === 'admin' && (
+          <AdminPanelModal
+            open={adminOpen}
+            onClose={() => setAdminOpen(false)}
+            siteConfig={social.siteConfig}
+            fetchStats={social.adminGetStats}
+            fetchReports={social.adminListReports}
+            updateReport={social.adminUpdateReport}
+            deleteReport={social.adminDeleteReport}
+            bulkUpdateReports={social.adminBulkUpdateReports}
+            searchUsers={social.adminSearchUsers}
+            getUserDetail={social.adminGetUserDetail}
+            createUser={social.adminCreateUser}
+            editUser={social.adminEditUser}
+            moderateUser={social.adminModerateUser}
+            fetchLiveRooms={social.adminGetLiveRooms}
+            roomAction={social.adminRoomAction}
+            clearQueue={social.adminClearQueue}
+            purgeOpenRooms={social.adminPurgeOpenRooms}
+            updateSiteConfig={social.adminUpdateSiteConfig}
+            broadcastNotice={social.adminBroadcastNotice}
+            fetchAuditLog={social.adminGetAuditLog}
+            onFetchFairPlayFlags={social.adminFetchFairPlayFlags}
+            onUpdateFairPlayFlag={social.adminUpdateFairPlayFlag}
+            onInspectPgn={(pgn, openingLabel) =>
+              setScreen({
+                kind: 'analysis',
+                ctx: { pgn, openingLabel, autoAnalyze: true },
+              })
+            }
+            onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+          />
+        )}
 
-      <HistoryDrawer
-        open={historyOpen}
-        games={historyList}
-        onClose={() => setHistoryOpen(false)}
-        onInspectGame={(g) =>
-          setScreen({ kind: 'analysis', ctx: savedGameToReviewContext(g) })
-        }
-        onDeleteGame={(id) => setHistoryList(deleteGame(id))}
-        onClearAll={() => setHistoryList(clearGameHistory())}
-      />
+        {historyOpen && (
+          <HistoryDrawer
+            open={historyOpen}
+            games={historyList}
+            onClose={() => setHistoryOpen(false)}
+            onInspectGame={(g) =>
+              setScreen({ kind: 'analysis', ctx: savedGameToReviewContext(g) })
+            }
+            onDeleteGame={(id) => setHistoryList(deleteGame(id))}
+            onClearAll={() => setHistoryList(clearGameHistory())}
+            onStartPlay={() => {
+              setLobbySection('play');
+              setScreen({ kind: 'lobby' });
+            }}
+          />
+        )}
 
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        tema={tema}
-        muted={muted}
-        onClose={() => setSettingsOpen(false)}
-        onChange={updateSettings}
-        onChangeTema={updateTema}
-        onToggleMute={toggleMute}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenLicenses={() => setLicensesOpen(true)}
-      />
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            tema={tema}
+            muted={muted}
+            authToken={social.authToken}
+            onClose={() => setSettingsOpen(false)}
+            onChange={updateSettings}
+            onChangeTema={updateTema}
+            onToggleMute={toggleMute}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenLicenses={() => setLicensesOpen(true)}
+          />
+        )}
 
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <AboutLicensesModal open={licensesOpen} onClose={() => setLicensesOpen(false)} />
+        {shortcutsOpen && (
+          <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        )}
+        {licensesOpen && (
+          <AboutLicensesModal open={licensesOpen} onClose={() => setLicensesOpen(false)} />
+        )}
+        {achievementsOpen && (
+          <AchievementsModal
+            open={achievementsOpen}
+            items={achievementState.items}
+            onClose={() => setAchievementsOpen(false)}
+          />
+        )}
 
-      <InstallPwaModal
-        open={installOpen}
-        isIos={pwa.isIos}
-        canPromptNative={pwa.canPromptNative}
-        onInstall={async () => {
-          const accepted = await pwa.promptInstall();
-          if (accepted) setInstallOpen(false);
-        }}
-        onClose={() => setInstallOpen(false)}
-      />
+        {badgeToast && (
+          <div className="fixed bottom-16 md:bottom-5 right-4 z-50 px-3.5 py-2 rounded-xl bg-yuzey border border-safran/60 text-xs font-semibold text-safran shadow-xl">
+            {badgeToast}
+          </div>
+        )}
+
+        {installOpen && (
+          <InstallPwaModal
+            open={installOpen}
+            isIos={pwa.isIos}
+            canPromptNative={pwa.canPromptNative}
+            onInstall={async () => {
+              const accepted = await pwa.promptInstall();
+              if (accepted) setInstallOpen(false);
+            }}
+            onClose={() => setInstallOpen(false)}
+          />
+        )}
+      </Suspense>
     </SettingsContext.Provider>
   );
 }

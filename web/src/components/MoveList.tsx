@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
 
 interface MoveListProps {
@@ -25,6 +26,7 @@ export function MoveList({
   startTurn = 'w',
   onSelectPly,
 }: MoveListProps) {
+  const { t } = useI18n();
   const bottomRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -89,28 +91,28 @@ export function MoveList({
           <button
             onClick={() => onSelectPly(0)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="İlk konum"
+            aria-label={t('moves.first')}
           >
             <ChevronFirst className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onSelectPly(Math.max(0, activePly - 1))}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Önceki hamle"
+            aria-label={t('moves.prev')}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onSelectPly(Math.min(moves.length, activePly + 1))}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Sonraki hamle"
+            aria-label={t('moves.next')}
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onSelectPly(moves.length)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Son konum"
+            aria-label={t('moves.last')}
           >
             <ChevronLast className="w-3.5 h-3.5" />
           </button>
@@ -133,7 +135,7 @@ export function MoveList({
               onClick={downloadPgn}
               className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             >
-              <Download className="w-3 h-3" /> İndir
+              <Download className="w-3 h-3" /> {t('moves.download')}
             </button>
           </div>
         )}
@@ -141,7 +143,7 @@ export function MoveList({
 
       <div className="h-48 overflow-y-auto divide-y divide-cizgi text-xs">
         {pairs.length === 0 ? (
-          <p className="text-center text-metin-soluk py-8">Henüz hamle yapılmadı.</p>
+          <p className="text-center text-metin-soluk py-8">{t('moves.empty')}</p>
         ) : (
           pairs.map((p) => (
             <div key={p.num} className="grid grid-cols-[36px_1fr_1fr] items-center">

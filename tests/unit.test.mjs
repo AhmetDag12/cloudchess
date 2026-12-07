@@ -191,3 +191,305 @@ test('computePlayerAnalytics calculates color win rates, accuracy, and top openi
   assert.equal(stats.openings[1].eco, 'C44');
 });
 
+import {
+  shiftIsoDate,
+  computeNextDailyStreak,
+  getEffectiveDailyStreak,
+} from '../web/src/storage/training.ts';
+import { evaluateAchievements } from '../web/src/storage/achievements.ts';
+import { renderBoardSvg } from '../worker/src/shareBoard.ts';
+import {
+  base64UrlEncode,
+  createVapidAuthHeader,
+  encryptWebPushPayload,
+  isAllowedPushEndpoint,
+} from '../worker/src/webPush.ts';
+
+test('daily puzzle streak calculations track consecutive days, same day, and breaks', () => {
+  assert.equal(shiftIsoDate('2026-03-01', -1), '2026-02-28');
+  assert.equal(shiftIsoDate('2026-12-31', 1), '2027-01-01');
+
+  assert.equal(computeNextDailyStreak(null, '2026-12-06', 0), 1);
+  assert.equal(computeNextDailyStreak('2026-12-05', '2026-12-06', 4), 5);
+  assert.equal(computeNextDailyStreak('2026-12-06', '2026-12-06', 5), 5);
+  assert.equal(computeNextDailyStreak('2026-12-03', '2026-12-06', 5), 1);
+
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-06', dailyStreak: 4 }, '2026-12-06'),
+    4
+  );
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-05', dailyStreak: 4 }, '2026-12-06'),
+    4
+  );
+  assert.equal(
+    getEffectiveDailyStreak({ dailySolvedDate: '2026-12-04', dailyStreak: 4 }, '2026-12-06'),
+    0
+  );
+});
+
+test('evaluateAchievements unlocks badges and tracks newly unlocked once', () => {
+  const input = {
+    profile: {
+      userId: 'u1',
+      username: 'Hero',
+      tag: '1234',
+      handle: 'Hero#1234',
+      role: 'user',
+      rating: { rating: 1620, rd: 70, volatility: 0.06, ratedGames: 12 },
+      createdAt: 1000,
+      stats: { wins: 6, losses: 4, draws: 2, gamesPlayed: 12 },
+    },
+    savedGames: [
+      {
+        id: 'g1',
+        date: '2026-12-06',
+        roomCode: 'ABC123',
+        result: '1-0',
+        termination: 'checkmate',
+        opening: 'C50',
+        pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#',
+        whiteAccuracy: 94.2,
+        blackAccuracy: 70,
+      },
+    ],
+    puzzleStats: {
+      rating: 1580,
+      streak: 5,
+      bestStreak: 6,
+      solved: 12,
+      attempted: 15,
+      dailySolvedDate: '2026-12-06',
+      dailyStreak: 3,
+      bestDailyStreak: 3,
+      dailySolvedDates: ['2026-12-04', '2026-12-05', '2026-12-06'],
+      solvedIds: [],
+    },
+    stormStats: { bestScore: 18, bestStreak: 12, runs: 2 },
+    coordBest: { white: 20, black: 18, random: 22 },
+  };
+
+  const first = evaluateAchievements(input, {}, 9999);
+  assert.equal(first.newlyUnlocked.length, 10);
+  assert.ok(first.items.every((i) => i.unlocked));
+
+  const second = evaluateAchievements(input, first.nextPersisted, 10000);
+  assert.equal(second.newlyUnlocked.length, 0);
+});
+
+test('renderBoardSvg renders valid FEN with XML escaping and rejects invalid FEN', () => {
+  const good = renderBoardSvg({
+    fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    lastMove: 'e2e4',
+    title: '<script>alert(1)</script> & Test',
+  });
+  assert.equal(good.ok, true);
+  if (good.ok) {
+    assert.ok(good.svg.includes('<svg'));
+    assert.ok(good.svg.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; Test'));
+    assert.ok(!good.svg.includes('<script>'));
+  }
+
+  const bad = renderBoardSvg({ fen: 'invalid-fen-here' });
+  assert.equal(bad.ok, false);
+});
+
+test('webPush VAPID JWT and RFC 8291 aes128gcm encryption succeed with WebCrypto P-256 keys', async () => {
+  const vapidKeys = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const vapidJwk = await crypto.subtle.exportKey('jwk', vapidKeys.privateKey);
+  const vapidPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', vapidKeys.publicKey));
+  const vapidPrivRaw = Buffer.from(vapidJwk.d, 'base64url');
+
+  const auth = await createVapidAuthHeader({
+    audience: 'https://fcm.googleapis.com',
+    subject: 'mailto:test@cloudchess.is-a.dev',
+    publicKey: base64UrlEncode(vapidPubRaw),
+    privateKey: base64UrlEncode(new Uint8Array(vapidPrivRaw)),
+  });
+  assert.match(auth, /^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=[A-Za-z0-9_-]+$/);
+
+  const subKeys = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits']
+  );
+  const subPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', subKeys.publicKey));
+  const authSecret = crypto.getRandomValues(new Uint8Array(16));
+  const encrypted = await encryptWebPushPayload(
+    JSON.stringify({ title: 'Test', body: 'Sıra sende' }),
+    base64UrlEncode(subPubRaw),
+    base64UrlEncode(authSecret)
+  );
+  assert.ok(encrypted.byteLength > 86);
+  assert.equal(encrypted[20], 65);
+
+  assert.equal(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc'), true);
+  assert.equal(isAllowedPushEndpoint('http://fcm.googleapis.com/send'), false);
+  assert.equal(isAllowedPushEndpoint('https://127.0.0.1/push'), false);
+  assert.equal(isAllowedPushEndpoint('https://192.168.1.5/push'), false);
+});
+
+import { Chess } from 'chess.js';
+import { generateChess960Position } from '../shared/chess960.ts';
+import { computeBuchholz, generateSwissRound } from '../worker/src/swiss.ts';
+import { evaluateFairPlaySignals } from '../worker/src/fairPlay.ts';
+
+test('generateChess960Position generates all 960 valid positions compatible with chess.js', () => {
+  const seen = new Set();
+  for (let i = 0; i < 960; i++) {
+    const pos = generateChess960Position(i);
+    assert.equal(pos.index, i);
+    assert.equal(pos.backRank.length, 8);
+    assert.equal(pos.backRank.split('').sort().join(''), 'BBKNNQRR');
+
+    const b1 = pos.backRank.indexOf('B');
+    const b2 = pos.backRank.lastIndexOf('B');
+    assert.notEqual(b1 % 2, b2 % 2, `Bishops must have opposite colors for #${i}`);
+
+    const r1 = pos.backRank.indexOf('R');
+    const r2 = pos.backRank.lastIndexOf('R');
+    const k = pos.backRank.indexOf('K');
+    assert.ok(r1 < k && k < r2, `King must sit between rooks for #${i}`);
+
+    seen.add(pos.backRank);
+    // Spot-check loading into chess.js across 120 sample positions + boundaries
+    if (i % 8 === 0 || i === 518) {
+      const c = new Chess(pos.fen);
+      assert.ok(c.moves().length > 0);
+    }
+  }
+  assert.equal(seen.size, 960);
+
+  const std = generateChess960Position(518);
+  assert.equal(std.backRank, 'RNBQKBNR');
+  assert.equal(std.castlingEnabled, true);
+  assert.ok(std.fen.endsWith('w KQkq - 0 1'));
+
+  const zero = generateChess960Position(0);
+  assert.equal(zero.backRank, 'BBQNNRKR');
+  assert.equal(zero.castlingEnabled, false);
+  assert.ok(zero.fen.endsWith('w - - 0 1'));
+});
+
+test('normalizeTimeControl handles correspondence daysPerMove controls', () => {
+  assert.deepEqual(normalizeTimeControl({ daysPerMove: 2 }), {
+    timeControl: { initialMs: 2 * 86_400_000, incrementMs: 0, daysPerMove: 2 },
+    timeKey: '2g',
+  });
+  assert.deepEqual(normalizeTimeControl({ daysPerMove: 10 }), {
+    timeControl: { initialMs: 3 * 86_400_000, incrementMs: 0, daysPerMove: 3 },
+    timeKey: '3g',
+  });
+});
+
+test('Swiss pairing and Buchholz avoid rematches, grant byes fairly, and compute tiebreaks', () => {
+  const mkPlayer = (userId, score, rating, byes = 0) => ({
+    userId,
+    handle: `${userId}#1000`,
+    rating,
+    score,
+    games: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    streak: 0,
+    joinedAt: 1000,
+    byes,
+    buchholz: 0,
+  });
+
+  // Odd count -> bye goes to lowest ranked player without prior bye
+  const three = [mkPlayer('u1', 1, 1800), mkPlayer('u2', 1, 1600), mkPlayer('u3', 0, 1400)];
+  const oddRound = generateSwissRound({ players: three, existingPairings: [], round: 1 });
+  assert.equal(oddRound.pairs.length, 1);
+  assert.equal(oddRound.byePlayer?.userId, 'u3');
+
+  // Four players: round 1 then finished round 1 -> Buchholz + rematch avoidance in round 2
+  const fourMap = {
+    u1: mkPlayer('u1', 1, 1900),
+    u2: mkPlayer('u2', 0, 1800),
+    u3: mkPlayer('u3', 1, 1700),
+    u4: mkPlayer('u4', 0, 1600),
+  };
+  const round1Pairings = [
+    {
+      id: 'p1',
+      round: 1,
+      roomCode: 'AAA111',
+      whiteUserId: 'u1',
+      blackUserId: 'u2',
+      whiteHandle: 'u1#1000',
+      blackHandle: 'u2#1000',
+      startedAt: 1000,
+      status: 'finished',
+      result: '1-0',
+    },
+    {
+      id: 'p2',
+      round: 1,
+      roomCode: 'BBB222',
+      whiteUserId: 'u3',
+      blackUserId: 'u4',
+      whiteHandle: 'u3#1000',
+      blackHandle: 'u4#1000',
+      startedAt: 1000,
+      status: 'finished',
+      result: '1-0',
+    },
+  ];
+
+  const bh = computeBuchholz(fourMap, round1Pairings);
+  assert.equal(bh.u1, 0);
+  assert.equal(bh.u2, 1);
+
+  const round2 = generateSwissRound({
+    players: Object.values(fourMap),
+    existingPairings: round1Pairings,
+    round: 2,
+  });
+  assert.equal(round2.pairs.length, 2);
+  for (const pair of round2.pairs) {
+    const pairKey = [pair.white.userId, pair.black.userId].sort().join(':');
+    assert.notEqual(pairKey, 'u1:u2');
+    assert.notEqual(pairKey, 'u3:u4');
+  }
+});
+
+test('evaluateFairPlaySignals excludes correspondence, flags robotic signals, ignores natural play', () => {
+  const flatDurations = Array.from({ length: 24 }, () => 4000);
+  const corrRes = evaluateFairPlaySignals({
+    moveDurationsMs: flatDurations,
+    accuracy: 99.5,
+    plyCount: 48,
+    isCorrespondence: true,
+  });
+  assert.equal(corrRes.score, 0);
+  assert.equal(corrRes.reasons.length, 0);
+
+  const flagged = evaluateFairPlaySignals({
+    moveDurationsMs: flatDurations,
+    accuracy: 98.4,
+    plyCount: 48,
+    isCorrespondence: false,
+  });
+  assert.ok(flagged.score >= 60);
+  assert.ok(flagged.reasons.length >= 2);
+
+  const naturalDurations = Array.from({ length: 24 }, (_, i) =>
+    i % 3 === 0 ? 900 : i % 3 === 1 ? 14_500 : 4_200
+  );
+  const clean = evaluateFairPlaySignals({
+    moveDurationsMs: naturalDurations,
+    accuracy: 84.0,
+    plyCount: 48,
+    isCorrespondence: false,
+  });
+  assert.ok(clean.score < 60);
+});
+
+
+

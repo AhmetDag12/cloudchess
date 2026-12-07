@@ -25,6 +25,7 @@ import {
 } from '../engine/maia';
 import { StockfishClient } from '../engine/stockfish';
 import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
+import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
@@ -33,6 +34,7 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -65,6 +67,7 @@ export function BotGameView({
   onOpenSettings,
   onToggleZen,
 }: BotGameViewProps) {
+  const { t } = useI18n();
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
@@ -73,6 +76,7 @@ export function BotGameView({
   const botAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
   const savedIdRef = useRef<string | null>(null);
+  const moveInputRef = useRef<HTMLInputElement | null>(null);
 
   const [fen, setFen] = useState(() => chessRef.current.fen());
   const [pgn, setPgn] = useState(() => chessRef.current.pgn());
@@ -416,7 +420,10 @@ export function BotGameView({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
-      else if (e.key === 'ArrowLeft') setViewPly(Math.max(0, activePly - 1));
+      else if ((e.key === 'k' || e.key === 'K') && status === 'playing' && isViewingLive && !botThinking) {
+        e.preventDefault();
+        moveInputRef.current?.focus();
+      } else if (e.key === 'ArrowLeft') setViewPly(Math.max(0, activePly - 1));
       else if (e.key === 'ArrowRight') {
         const next = Math.min(totalPlies, activePly + 1);
         setViewPly(next === totalPlies && !analysis ? null : next);
@@ -430,16 +437,27 @@ export function BotGameView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePly, totalPlies, analysis, mistakeTrainerOpen]);
+  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, status, isViewingLive, botThinking]);
+
+  const liveAnnouncement = useMemo(() => {
+    if (status === 'finished' && result) {
+      return `Oyun bitti: ${result}${endReason ? ` (${endReason})` : ''}`;
+    }
+    const lastSan = replay.moves[replay.moves.length - 1];
+    return lastSan ? `Son hamle: ${lastSan}` : '';
+  }, [status, result, endReason, replay.moves]);
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Lobiye dön"
+            aria-label={t('bot.backToLobby')}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -457,21 +475,21 @@ export function BotGameView({
           <button
             onClick={onToggleZen}
             className={`p-1.5 rounded-lg hover:bg-yuzey-2 ${zen ? 'bg-safran text-safran-ustu' : 'bg-yuzey-2 text-metin-soluk'}`}
-            title="Zen Modu (Z)"
+            title={t('bot.zenMode')}
           >
             <Focus className="w-4 h-4" />
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Tahtayı Çevir (F)"
+            title={t('bot.flipBoard')}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={t('nav.settings')}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -503,12 +521,12 @@ export function BotGameView({
                     data-maia-error={usingFallback ? (maiaError ?? '') : ''}
                   >
                     {maiaProgress !== null
-                      ? `Maia-3 Sinir Ağı Yükleniyor (%${maiaProgress})...`
+                      ? `${t('bot.loadingMaia')} (%${maiaProgress})...`
                       : botThinking
-                        ? `${botMeta.name} düşünüyor...`
+                        ? `${botMeta.name} ${t('bot.thinking')}`
                         : status === 'finished' && opening
                           ? `${opening.eco} — ${opening.name}`
-                          : `${botMeta.styleLabel}${usingFallback ? ' (Yedek Motor)' : ' • Maia-3 İnsan Stili'}`}
+                          : `${botMeta.styleLabel}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
                   </span>
                 </div>
                 {!isViewingLive && !analysis && (
@@ -516,7 +534,7 @@ export function BotGameView({
                     onClick={() => setViewPly(null)}
                     className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
                   >
-                    Canlıya Dön
+                    {t('bot.backToLive')}
                   </button>
                 )}
               </div>
@@ -619,26 +637,45 @@ export function BotGameView({
             )}
 
             {status === 'playing' ? (
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  disabled={botThinking || totalPlies === 0}
-                  onClick={handleUndo}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
-                >
-                  <Undo2 className="w-3.5 h-3.5" /> Geri Al
-                </button>
-                <button
-                  onClick={handleRestart}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-ana" /> Yeniden
-                </button>
-                <button
-                  onClick={handleResign}
-                  className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
-                >
-                  <Flag className="w-3.5 h-3.5" /> Terk Et
-                </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    disabled={botThinking || totalPlies === 0}
+                    onClick={handleUndo}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 text-xs font-medium"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" /> {t('bot.undo')}
+                  </button>
+                  <button
+                    onClick={handleRestart}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-ana" /> {t('bot.restart')}
+                  </button>
+                  <button
+                    onClick={handleResign}
+                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> {t('bot.resign')}
+                  </button>
+                </div>
+                <KeyboardMoveInput
+                  fen={fen}
+                  disabled={!isViewingLive || botThinking || chessRef.current.turn() !== config.playerColor}
+                  inputRef={moveInputRef}
+                  onPlayMove={(from, to, promotion) => {
+                    try {
+                      const m = chessRef.current.move({
+                        from,
+                        to,
+                        ...(promotion ? { promotion } : {}),
+                      });
+                      syncFromChess(m);
+                    } catch {
+                      setResetSig((n) => n + 1);
+                    }
+                  }}
+                />
               </div>
             ) : (
               <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">

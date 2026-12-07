@@ -1,4 +1,5 @@
-import { BarChart3, History, Trash2, X } from 'lucide-react';
+import { BarChart3, History, Swords, Trash2, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { SavedGame } from '../storage/history';
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
   onInspectGame: (game: SavedGame) => void;
   onDeleteGame: (id: string) => void;
   onClearAll: () => void;
+  onStartPlay?: () => void;
 }
 
 export function HistoryDrawer({
@@ -17,14 +19,16 @@ export function HistoryDrawer({
   onInspectGame,
   onDeleteGame,
   onClearAll,
+  onStartPlay,
 }: Props) {
+  const { lang, t } = useI18n();
   if (!open) return null;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Oyun Geçmişi"
+      aria-label={t('history.title')}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 flex justify-end"
     >
@@ -35,7 +39,7 @@ export function HistoryDrawer({
         <div className="flex items-center justify-between p-4 border-b border-cizgi bg-yuzey">
           <div className="flex items-center gap-2 font-semibold text-metin">
             <History className="w-4 h-4 text-ana" />
-            Oyun Geçmişi ({games.length})
+            {t('history.title')} ({games.length})
           </div>
           <div className="flex items-center gap-2">
             {games.length > 0 && (
@@ -43,7 +47,7 @@ export function HistoryDrawer({
                 onClick={onClearAll}
                 className="text-[11px] px-2 py-1 rounded-lg bg-tehlike/15 hover:bg-tehlike/25 text-tehlike border border-tehlike/40"
               >
-                Tümünü Sil
+                {t('history.clearAll')}
               </button>
             )}
             <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
@@ -54,7 +58,28 @@ export function HistoryDrawer({
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {games.length === 0 ? (
-            <p className="text-center text-sm text-metin-soluk py-10">Henüz tamamlanmış oyun yok.</p>
+            <div className="py-14 px-6 text-center space-y-4">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-yuzey border border-cizgi flex items-center justify-center text-3xl text-ana shadow-sm">
+                ♛
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-metin">{t('history.empty')}</p>
+                <p className="text-xs text-metin-soluk">{t('history.emptySub')}</p>
+              </div>
+              {onStartPlay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartPlay();
+                  }}
+                  className="btn-tok btn-tok-ana inline-flex items-center gap-2 text-xs"
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  {t('history.playNow')}
+                </button>
+              )}
+            </div>
           ) : (
             games.map((g) => (
               <div
@@ -71,17 +96,17 @@ export function HistoryDrawer({
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-metin-soluk">
-                  <span>{new Date(g.date).toLocaleString('tr-TR')}</span>
+                  <span>{new Date(g.date).toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR')}</span>
                   {g.roomCode && <span className="font-mono text-metin-soluk">{g.roomCode}</span>}
                 </div>
                 <div className="text-xs font-medium text-ana truncate">
-                  {g.opening || 'Açılış kaydı yok'}
+                  {g.opening || (lang === 'en' ? 'No opening recorded' : 'Açılış kaydı yok')}
                 </div>
                 <div className="flex items-center justify-between pt-1 gap-2">
                   <span className="text-[11px] text-metin-soluk font-mono">
                     {g.whiteAccuracy !== undefined
                       ? `B %${g.whiteAccuracy} / S %${g.blackAccuracy}`
-                      : 'Henüz analiz edilmedi'}
+                      : t('history.notAnalyzed')}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -98,7 +123,7 @@ export function HistoryDrawer({
                       }}
                       className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-safran/20 text-ana hover:bg-safran/30 font-medium"
                     >
-                      <BarChart3 className="w-3.5 h-3.5" /> Analiz Et
+                      <BarChart3 className="w-3.5 h-3.5" /> {t('history.analyze')}
                     </button>
                   </div>
                 </div>

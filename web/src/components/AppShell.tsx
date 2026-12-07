@@ -18,6 +18,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { Tema } from '../storage/tema';
 
 export type AppNavSection =
@@ -26,6 +27,7 @@ export type AppNavSection =
   | 'bot'
   | 'puzzles'
   | 'tournaments'
+  | 'clubs'
   | 'leaderboard'
   | 'analysis'
   | 'coordinates'
@@ -71,6 +73,8 @@ export function AppShell({
   bannerSlot,
   children,
 }: AppShellProps) {
+  const { t } = useI18n();
+
   if (zenMode) {
     return (
       <div className="min-h-dvh bg-zemin text-metin flex flex-col">
@@ -82,7 +86,7 @@ export function AppShell({
 
   const TemaIcon = tema === 'acik' ? Sun : tema === 'koyu' ? Moon : Monitor;
   const temaLabel =
-    tema === 'acik' ? 'Açık Tema' : tema === 'koyu' ? 'Koyu Tema' : 'Sistem Teması';
+    tema === 'acik' ? t('tema.acik') : tema === 'koyu' ? t('tema.koyu') : t('tema.sistem');
 
   const navItems: Array<{
     id: Exclude<AppNavSection, 'room'>;
@@ -90,15 +94,16 @@ export function AppShell({
     icon: typeof Swords;
     badge?: number;
   }> = [
-    { id: 'play', label: 'Oyna', icon: Swords },
-    { id: 'open', label: 'Odalar', icon: Globe, badge: openRoomsCount },
-    { id: 'bot', label: 'Botlar', icon: Bot },
-    { id: 'puzzles', label: 'Bulmaca', icon: Puzzle },
-    { id: 'tournaments', label: 'Turnuvalar', icon: Trophy },
-    { id: 'leaderboard', label: 'Liderlik', icon: Award },
-    { id: 'analysis', label: 'Analiz', icon: BarChart3 },
-    { id: 'coordinates', label: 'Koordinat', icon: Crosshair },
-    { id: 'tv', label: 'Canlı TV', icon: Tv },
+    { id: 'play', label: t('nav.play'), icon: Swords },
+    { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
+    { id: 'bot', label: t('nav.bot'), icon: Bot },
+    { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
+    { id: 'tournaments', label: t('nav.tournaments'), icon: Trophy },
+    { id: 'clubs', label: t('nav.clubs'), icon: Users },
+    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
+    { id: 'analysis', label: t('nav.analysis'), icon: BarChart3 },
+    { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },
+    { id: 'tv', label: t('nav.tv'), icon: Tv },
   ];
 
   const showMobileBar = !hideMobileNav;
@@ -107,7 +112,7 @@ export function AppShell({
     <div className="min-h-dvh bg-zemin text-metin flex flex-col md:flex-row">
       {/* Masaüstü Sol Navigasyon Çubuğu (Chess.com stili) */}
       <aside
-        aria-label="Ana Menü"
+        aria-label={t('nav.mainMenu')}
         className="hidden md:flex md:flex-col w-[68px] xl:w-[212px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
       >
         {/* Marka */}
@@ -168,22 +173,22 @@ export function AppShell({
               type="button"
               id="btn-rail-admin"
               onClick={onOpenAdmin}
-              title="Yönetim Merkezi"
+              title={t('nav.admin')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold bg-safran text-safran-ustu hover:opacity-95 transition-opacity"
             >
               <Shield className="w-4 h-4 shrink-0" />
-              <span className="hidden xl:inline truncate">Yönetim</span>
+              <span className="hidden xl:inline truncate">{t('nav.admin')}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={onOpenFriends}
-            title="Arkadaşlar ve Hesap"
+            title={t('nav.friends')}
             className="relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <Users className="w-4 h-4 text-ana shrink-0" />
-            <span className="hidden xl:inline truncate">Arkadaşlar</span>
+            <span className="hidden xl:inline truncate">{t('nav.friends')}</span>
             {pendingRequestsCount > 0 ? (
               <span className="xl:ml-auto px-1.5 py-0.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold tabular">
                 {pendingRequestsCount}
@@ -200,11 +205,11 @@ export function AppShell({
           <button
             type="button"
             onClick={onOpenHistory}
-            title="Oyun Geçmişi"
+            title={t('nav.history')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <History className="w-4 h-4 text-ana shrink-0" />
-            <span className="hidden xl:inline truncate">Geçmiş</span>
+            <span className="hidden xl:inline truncate">{t('nav.history')}</span>
           </button>
 
           <button
@@ -220,11 +225,11 @@ export function AppShell({
           <button
             type="button"
             onClick={onOpenSettings}
-            title="Ayarlar"
+            title={t('nav.settings')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <Settings className="w-4 h-4 shrink-0" />
-            <span className="hidden xl:inline truncate">Ayarlar</span>
+            <span className="hidden xl:inline truncate">{t('nav.settings')}</span>
           </button>
         </div>
       </aside>
@@ -245,10 +250,10 @@ export function AppShell({
         >
           <div className="grid grid-cols-5 h-14">
             {[
-              { id: 'play' as const, label: 'Oyna', icon: Swords },
-              { id: 'puzzles' as const, label: 'Bulmaca', icon: Puzzle },
-              { id: 'tournaments' as const, label: 'Turnuva', icon: Trophy },
-              { id: 'analysis' as const, label: 'Analiz', icon: BarChart3 },
+              { id: 'play' as const, label: t('nav.play'), icon: Swords },
+              { id: 'puzzles' as const, label: t('nav.puzzles'), icon: Puzzle },
+              { id: 'tournaments' as const, label: t('nav.tournaments'), icon: Trophy },
+              { id: 'analysis' as const, label: t('nav.analysis'), icon: BarChart3 },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
@@ -272,7 +277,7 @@ export function AppShell({
               className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-metin-soluk hover:text-metin transition-colors"
             >
               <User className="w-4 h-4" />
-              <span>Hesap</span>
+              <span>{t('nav.account')}</span>
               {pendingRequestsCount > 0 && (
                 <span className="absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">
                   {pendingRequestsCount}

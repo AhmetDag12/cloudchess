@@ -7,8 +7,13 @@ import {
   type AdminUserDetail,
   type BlockedUserSummary,
   type CloudGameRecord,
+  type ClubDetail,
+  type ClubSummary,
   type Color,
   type ColorPreference,
+  type CorrespondenceGameSummary,
+  type FairPlayFlag,
+  type FairPlayStatus,
   type FriendRequestItem,
   type FriendSummary,
   type GameInvite,
@@ -25,11 +30,13 @@ import {
   type SiteConfig,
   type TimeControl,
   type TournamentDetail,
+  type TournamentFormat,
   type TournamentSummary,
   type UserProfile,
   type UserStats,
 } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
+import { getTurnstileToken } from '../utils/turnstile';
 import { getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
 
 const AUTH_TOKEN_KEY = 'cloudchess_auth_token_v1';
@@ -954,9 +961,13 @@ export function useAuthAndSocial() {
     async (opts?: { silent?: boolean }): Promise<{ ok: boolean; authToken?: string; error?: string }> => {
       try {
         const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
+        const tsToken = await getTurnstileToken();
         const res = await fetch(`${apiUrl}/api/auth/register`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
+          },
           body: JSON.stringify({ username: preferredName }),
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -1235,6 +1246,9 @@ export function useAuthAndSocial() {
       maxPlayers: number;
       rated: boolean;
       password?: string;
+      format?: TournamentFormat;
+      totalRounds?: number;
+      clubId?: string;
     }): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
       if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
       try {
@@ -1342,6 +1356,242 @@ export function useAuthAndSocial() {
     [apiUrl, authToken, showNotice]
   );
 
+  const fetchCorrespondenceGames = useCallback(async (): Promise<{
+    ok: boolean;
+    games?: CorrespondenceGameSummary[];
+    error?: string;
+  }> => {
+    if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+    try {
+      const res = await fetch(`${apiUrl}/api/correspondence`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        games?: CorrespondenceGameSummary[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error || 'Yazışmalı maçlar yüklenemedi.' };
+      }
+      return { ok: true, games: data.games ?? [] };
+    } catch {
+      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+    }
+  }, [apiUrl, authToken]);
+
+  const fetchClubs = useCallback(async (): Promise<{
+    ok: boolean;
+    clubs?: ClubSummary[];
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch(`${apiUrl}/api/clubs`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        clubs?: ClubSummary[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error || 'Kulüpler yüklenemedi.' };
+      }
+      return { ok: true, clubs: data.clubs ?? [] };
+    } catch {
+      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+    }
+  }, [apiUrl, authToken]);
+
+  const fetchClubDetail = useCallback(
+    async (clubId: string): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> => {
+      try {
+        const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          club?: ClubDetail;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.club) {
+          return { ok: false, error: data.error || 'Kulüp detayı yüklenemedi.' };
+        }
+        return { ok: true, club: data.club };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const createClub = useCallback(
+    async (opts: {
+      name: string;
+      tag: string;
+      description?: string;
+      isPrivate?: boolean;
+    }): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/clubs`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(opts),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          club?: ClubDetail;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.club) {
+          return { ok: false, error: data.error || 'Kulüp oluşturulamadı.' };
+        }
+        showNotice(`"${data.club.name}" kulübü oluşturuldu.`);
+        return { ok: true, club: data.club };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const joinClub = useCallback(
+    async (opts: {
+      clubId?: string;
+      inviteCode?: string;
+    }): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/clubs/join`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify(opts),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          club?: ClubDetail;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.club) {
+          return { ok: false, error: data.error || 'Kulübe katılınamadı.' };
+        }
+        showNotice(`"${data.club.name}" kulübüne katıldın.`);
+        return { ok: true, club: data.club };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const leaveClub = useCallback(
+    async (clubId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/leave`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Kulüpten ayrılınamadı.' };
+        }
+        showNotice('Kulüpten ayrıldın.');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const deleteClub = useCallback(
+    async (clubId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Kulüp silinemedi.' };
+        }
+        showNotice('Kulüp silindi.');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const adminFetchFairPlayFlags = useCallback(
+    async (
+      status: FairPlayStatus | 'all' = 'all'
+    ): Promise<{ ok: boolean; flags?: FairPlayFlag[]; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/admin/fair-play?status=${encodeURIComponent(status)}`,
+          {
+            headers: { Authorization: `Bearer ${authToken}` },
+          }
+        );
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          flags?: FairPlayFlag[];
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Fair Play kayıtları alınamadı.' };
+        }
+        return { ok: true, flags: data.flags ?? [] };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const adminUpdateFairPlayFlag = useCallback(
+    async (
+      flagId: string,
+      status: FairPlayStatus
+    ): Promise<{ ok: boolean; flag?: FairPlayFlag; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/admin/fair-play/${encodeURIComponent(flagId)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ status }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          flag?: FairPlayFlag;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Durum güncellenemedi.' };
+        }
+        return { ok: true, flag: data.flag };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
   return {
     authToken,
     accountCode,
@@ -1383,6 +1633,13 @@ export function useAuthAndSocial() {
     startTournamentNow,
     cancelTournament,
     deleteTournament,
+    fetchCorrespondenceGames,
+    fetchClubs,
+    fetchClubDetail,
+    createClub,
+    joinClub,
+    leaveClub,
+    deleteClub,
     submitReport,
     adminGetStats,
     adminListReports,
@@ -1401,6 +1658,8 @@ export function useAuthAndSocial() {
     adminUpdateSiteConfig,
     adminBroadcastNotice,
     adminGetAuditLog,
+    adminFetchFairPlayFlags,
+    adminUpdateFairPlayFlag,
     sendGameInvite,
     declineInvite,
     dismissInvite,

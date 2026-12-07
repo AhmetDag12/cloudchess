@@ -6,6 +6,33 @@ export interface Env {
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
   ALLOWED_ORIGINS?: string;
   ADMIN_ACCOUNT_CODES?: string;
+  /** Cloudflare Turnstile gizli anahtarı (wrangler secret). Tanımsızsa doğrulama atlanır. */
+  TURNSTILE_SECRET?: string;
+  /** Web Push VAPID anahtarları (opsiyonel). Tanımsızsa Web Push devre dışı kalır. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+}
+
+/** Turnstile token'ını Cloudflare siteverify ile doğrular. Secret yoksa true döner (devre dışı). */
+export async function verifyTurnstile(env: Env, token: string | null, ip: string): Promise<boolean> {
+  if (!env.TURNSTILE_SECRET) return true;
+  if (!token || token.length > 2048) return false;
+  try {
+    const body = new FormData();
+    body.append('secret', env.TURNSTILE_SECRET);
+    body.append('response', token);
+    if (ip) body.append('remoteip', ip);
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body,
+    });
+    const data = (await res.json()) as { success?: boolean };
+    return data.success === true;
+  } catch {
+    // Doğrulama servisi erişilemezse gerçek kullanıcıyı engelleme (rate limit zaten var)
+    return true;
+  }
 }
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -1,6 +1,9 @@
-import { Sparkles } from 'lucide-react';
-import { MOVE_CLASSES, type GameAnalysis } from '../engine/analyzer';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, ImageDown, Sparkles } from 'lucide-react';
+import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
+import { useI18n } from '../i18n';
+import { downloadShareCardPng } from '../utils/shareCard';
 import { MOVE_CLASS_META, MoveBadge } from './MoveBadge';
 
 interface Props {
@@ -9,8 +12,30 @@ interface Props {
   result?: string;
   whiteName?: string;
   blackName?: string;
+  finalFen?: string;
+  selectedPly?: number;
   onJumpToPly: (ply: number) => void;
   onStartMistakeTrainer?: () => void;
+}
+
+function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
+  const scored = moves
+    .map((m) => {
+      let score = m.winDrop;
+      if (m.classification === 'Brilliant') score += 45;
+      else if (m.classification === 'Great') score += 28;
+      else if (m.classification === 'Blunder') score += 40;
+      else if (m.classification === 'Miss') score += 32;
+      else if (m.classification === 'Mistake') score += 16;
+      return { move: m, score };
+    })
+    .filter((x) => x.score >= 12);
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored
+    .slice(0, 5)
+    .map((x) => x.move)
+    .sort((a, b) => a.ply - b.ply);
 }
 
 export function SummaryCard({
@@ -19,9 +44,14 @@ export function SummaryCard({
   result,
   whiteName = 'Beyaz',
   blackName = 'Siyah',
+  finalFen,
+  selectedPly,
   onJumpToPly,
   onStartMistakeTrainer,
 }: Props) {
+  const { t } = useI18n();
+  const [exportingCard, setExportingCard] = useState(false);
+
   const summaryText = (() => {
     const diff = analysis.whiteAccuracy - analysis.blackAccuracy;
     if (Math.abs(diff) < 3.5) {
@@ -38,6 +68,47 @@ export function SummaryCard({
       m.classification === 'Mistake' ||
       m.classification === 'Miss'
   ).length;
+
+  const keyMoments = useMemo(() => extractKeyMoments(analysis.moves), [analysis.moves]);
+
+  const handleStepKeyMoment = (dir: -1 | 1) => {
+    if (keyMoments.length === 0) return;
+    const cur = selectedPly ?? 0;
+    if (dir === 1) {
+      const next = keyMoments.find((m) => m.ply > cur) ?? keyMoments[0];
+      onJumpToPly(next.ply);
+    } else {
+      const prev = [...keyMoments].reverse().find((m) => m.ply < cur) ?? keyMoments[keyMoments.length - 1];
+      onJumpToPly(prev.ply);
+    }
+  };
+
+  const handleDownloadCard = async () => {
+    const fen =
+      finalFen ||
+      analysis.moves[analysis.moves.length - 1]?.fenAfter ||
+      analysis.initialFen ||
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    setExportingCard(true);
+    try {
+      const evalSeries = analysis.moves.map((m) => {
+        if (m.evalAfter.mate !== undefined) return m.evalAfter.mate > 0 ? 700 : -700;
+        return m.evalAfter.cp ?? 0;
+      });
+      await downloadShareCardPng({
+        fen,
+        whiteName,
+        blackName,
+        result,
+        opening: opening ? `${opening.eco} ${opening.name}` : undefined,
+        whiteAccuracy: analysis.whiteAccuracy,
+        blackAccuracy: analysis.blackAccuracy,
+        evalSeries,
+      });
+    } finally {
+      setExportingCard(false);
+    }
+  };
 
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-3 text-sm text-metin">
@@ -91,6 +162,53 @@ export function SummaryCard({
         ))}
       </div>
 
+      {/* Kilit Anlar (Oyun İncelemesi) */}
+      {keyMoments.length > 0 && (
+        <div className="bg-zemin border border-cizgi rounded-xl p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-safran">{t('summary.keyMoments')}</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleStepKeyMoment(-1)}
+                className="p-1 rounded-md bg-yuzey border border-cizgi hover:border-ana/50 text-metin"
+                aria-label="Önceki kilit an"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStepKeyMoment(1)}
+                className="p-1 rounded-md bg-yuzey border border-cizgi hover:border-ana/50 text-metin"
+                aria-label="Sonraki kilit an"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {keyMoments.map((m) => (
+              <button
+                key={m.ply}
+                type="button"
+                onClick={() => onJumpToPly(m.ply)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-mono transition-colors ${
+                  selectedPly === m.ply
+                    ? 'bg-safran/25 border-safran text-metin font-bold'
+                    : 'bg-yuzey border-cizgi hover:border-ana/50 text-metin'
+                }`}
+              >
+                <MoveBadge classification={m.classification} size="xs" />
+                <span>
+                  {Math.ceil(m.ply / 2)}
+                  {m.color === 'w' ? '.' : '...'} {m.san}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Hamle sınıfı özet tablosu */}
       <div className="bg-zemin border border-cizgi rounded-xl overflow-hidden text-[11px]">
         <div className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 bg-yuzey text-metin-soluk font-semibold border-b border-cizgi">
@@ -123,7 +241,7 @@ export function SummaryCard({
 
       <p className="text-xs text-metin-soluk leading-relaxed">{summaryText}</p>
 
-      {/* Kritik anlara sıçrama & Hatalarımı Çöz */}
+      {/* Kritik anlara sıçrama, Paylaşım Kartı & Hatalarımı Çöz */}
       <div className="flex flex-wrap gap-2">
         {analysis.bestMove && (
           <button
@@ -147,6 +265,15 @@ export function SummaryCard({
             </span>
           </button>
         )}
+        <button
+          type="button"
+          disabled={exportingCard}
+          onClick={handleDownloadCard}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs font-medium transition-colors"
+        >
+          <ImageDown className="w-3.5 h-3.5 text-ana" />
+          {t('summary.downloadCard')}
+        </button>
         {onStartMistakeTrainer && trainableMistakes > 0 && (
           <button
             onClick={onStartMistakeTrainer}

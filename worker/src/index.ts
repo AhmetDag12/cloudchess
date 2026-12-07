@@ -1,13 +1,17 @@
-import type {
-  Color,
-  ColorPreference,
-  OpenRoomListing,
-  PlayerTitle,
-  ReportCategory,
-  ReportStatus,
-  SiteBannerTone,
-  SiteConfig,
-  UserStats,
+import { generateChess960Position } from '../../shared/chess960';
+import {
+  normalizeTimeControl,
+  type Color,
+  type ColorPreference,
+  type FairPlayStatus,
+  type OpenRoomListing,
+  type PlayerTitle,
+  type ReportCategory,
+  type ReportStatus,
+  type SiteBannerTone,
+  type SiteConfig,
+  type TournamentFormat,
+  type UserStats,
 } from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
@@ -17,8 +21,11 @@ import {
   getRateLimitStub,
   normalizeAccountCode,
   sanitizeGuestName,
+  verifyTurnstile,
   type Env,
 } from './env';
+import { renderBoardSvg } from './shareBoard';
+import { isWebPushConfigured } from './webPush';
 
 export { ChessRoom, LobbyHub };
 
@@ -60,7 +67,7 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token, X-Turnstile-Token',
     'Access-Control-Expose-Headers': 'Retry-After',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -189,6 +196,15 @@ export default {
             request,
             env,
             { ok: false, error: 'Otomatik istemciler kayıt oluşturamaz.' },
+            403
+          );
+        }
+
+        if (!(await verifyTurnstile(env, request.headers.get('X-Turnstile-Token'), ip))) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Doğrulama başarısız. Sayfayı yenileyip tekrar deneyin.' },
             403
           );
         }
@@ -820,6 +836,36 @@ export default {
         return jsonResponse(request, env, result, result.status);
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/admin/fair-play') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const statusParam = (url.searchParams.get('status') || 'all') as FairPlayStatus | 'all';
+        const result = await getHubStub(env).adminListFairPlayFlags(authToken, statusParam);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const fairPlayMatch = url.pathname.match(/^\/api\/admin\/fair-play\/([^/]+)$/);
+      if (request.method === 'PATCH' && fairPlayMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        }
+        const parsed = await readJson<{ status?: FairPlayStatus }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const st = parsed.data.status;
+        if (st !== 'pending' && st !== 'reviewed' && st !== 'cleared') {
+          return jsonResponse(request, env, { ok: false, error: 'Geçersiz durum.' }, 400);
+        }
+        const result = await getHubStub(env).adminUpdateFairPlayFlag(
+          authToken,
+          decodeURIComponent(fairPlayMatch[1]),
+          st
+        );
+        return jsonResponse(request, env, result, result.status);
+      }
+
       // --- Turnuvalar ---
 
       if (request.method === 'GET' && url.pathname === '/api/tournaments') {
@@ -841,6 +887,9 @@ export default {
           rated?: boolean;
           maxPlayers?: number;
           password?: string;
+          format?: TournamentFormat;
+          totalRounds?: number;
+          clubId?: string;
         }>(request);
         if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
         const result = await getHubStub(env).createTournament(authToken, {
@@ -852,6 +901,9 @@ export default {
           rated: parsed.data.rated,
           maxPlayers: parsed.data.maxPlayers,
           password: parsed.data.password,
+          format: parsed.data.format,
+          totalRounds: parsed.data.totalRounds,
+          clubId: parsed.data.clubId,
         });
         return jsonResponse(request, env, result, result.status);
       }
@@ -911,6 +963,88 @@ export default {
 
       // --- Odalar ---
 
+      // --- Yazışmalı Satranç & Kulüpler ---
+
+      if (request.method === 'GET' && url.pathname === '/api/correspondence') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const result = await getHubStub(env).getMyCorrespondenceGames(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/clubs') {
+        const authToken = extractAuthToken(request) || undefined;
+        const result = await getHubStub(env).listClubs(authToken);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/clubs') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const parsed = await readJson<{
+          name?: string;
+          tag?: string;
+          description?: string;
+          isPrivate?: boolean;
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).createClub(authToken, {
+          name: parsed.data.name || '',
+          tag: parsed.data.tag || '',
+          description: parsed.data.description,
+          isPrivate: parsed.data.isPrivate,
+        });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/clubs/join') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const parsed = await readJson<{ clubId?: string; inviteCode?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).joinClub(authToken, parsed.data);
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const clubLeaveMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)\/leave$/);
+      if (request.method === 'POST' && clubLeaveMatch) {
+        const authToken = extractAuthToken(request);
+        if (!authToken) {
+          return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+        }
+        const result = await getHubStub(env).leaveClub(
+          authToken,
+          decodeURIComponent(clubLeaveMatch[1])
+        );
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      const clubMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)$/);
+      if (clubMatch) {
+        const cid = decodeURIComponent(clubMatch[1]);
+        if (request.method === 'GET') {
+          const authToken = extractAuthToken(request) || undefined;
+          const result = await getHubStub(env).getClub(cid, authToken);
+          return jsonResponse(request, env, result, result.status);
+        }
+        if (request.method === 'DELETE') {
+          const authToken = extractAuthToken(request);
+          if (!authToken) {
+            return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+          }
+          const result = await getHubStub(env).deleteClub(authToken, cid);
+          return jsonResponse(request, env, result, result.status);
+        }
+      }
+
+      // --- Açık Odalar & Oda Oluşturma ---
+
       if (request.method === 'GET' && url.pathname === '/api/rooms/open') {
         const now = Date.now();
         if (cachedOpenRooms && now - cachedOpenRooms.ts < OPEN_ROOMS_CACHE_TTL_MS) {
@@ -956,6 +1090,9 @@ export default {
         const parsed = await readJson<{
           initialMs?: number;
           incrementMs?: number;
+          daysPerMove?: number;
+          chess960?: boolean;
+          chess960Index?: number;
           colorPref?: ColorPreference;
           initialFen?: string;
           isPublic?: boolean;
@@ -965,14 +1102,34 @@ export default {
         if (!parsed.ok) return jsonResponse(request, env, { error: parsed.error }, parsed.status);
 
         const body = parsed.data;
-        const rawInitial = Number(body.initialMs ?? 300_000);
-        const rawIncrement = Number(body.incrementMs ?? 3_000);
-        if (!Number.isFinite(rawInitial) || !Number.isFinite(rawIncrement)) {
-          return jsonResponse(request, env, { error: 'Geçersiz süre değerleri.' }, 400);
+        const rawDays = Number(body.daysPerMove ?? 0);
+        let timeControl = { initialMs: 300_000, incrementMs: 3_000 } as {
+          initialMs: number;
+          incrementMs: number;
+          daysPerMove?: number;
+        };
+        if (Number.isFinite(rawDays) && rawDays > 0) {
+          timeControl = normalizeTimeControl({ daysPerMove: rawDays }).timeControl;
+        } else {
+          const rawInitial = Number(body.initialMs ?? 300_000);
+          const rawIncrement = Number(body.incrementMs ?? 3_000);
+          if (!Number.isFinite(rawInitial) || !Number.isFinite(rawIncrement)) {
+            return jsonResponse(request, env, { error: 'Geçersiz süre değerleri.' }, 400);
+          }
+          timeControl = {
+            initialMs: Math.max(30_000, Math.min(7_200_000, Math.round(rawInitial))),
+            incrementMs: Math.max(0, Math.min(120_000, Math.round(rawIncrement))),
+          };
         }
 
-        const initialMs = Math.max(30_000, Math.min(7_200_000, Math.round(rawInitial)));
-        const incrementMs = Math.max(0, Math.min(120_000, Math.round(rawIncrement)));
+        let effectiveFen = body.initialFen;
+        let chess960Index: number | undefined;
+        if (body.chess960 && !effectiveFen?.trim()) {
+          const pos = generateChess960Position(body.chess960Index);
+          effectiveFen = pos.fen;
+          chess960Index = pos.index;
+        }
+
         const colorPref: ColorPreference =
           body.colorPref === 'w' || body.colorPref === 'b' ? body.colorPref : 'random';
 
@@ -1059,9 +1216,10 @@ export default {
 
           const created = await stub.initRoom({
             roomCode,
-            timeControl: { initialMs, incrementMs },
+            timeControl,
             colorPref,
-            initialFen: body.initialFen,
+            initialFen: effectiveFen,
+            chess960Index,
             isPublic: Boolean(body.isPublic),
             hostName,
             hostHandle,
@@ -1071,7 +1229,15 @@ export default {
 
           if (created.ok) {
             if (body.isPublic) cachedOpenRooms = null;
-            return jsonResponse(request, env, { roomCode }, 200);
+            return jsonResponse(
+              request,
+              env,
+              {
+                roomCode,
+                ...(chess960Index !== undefined ? { chess960Index } : {}),
+              },
+              200
+            );
           }
 
           await hub.releaseRoomCreation(roomCode).catch(() => {});
@@ -1094,6 +1260,70 @@ export default {
           spectate: url.searchParams.get('spectate') === '1',
         });
         return jsonResponse(request, env, result, result.status);
+      }
+
+      // --- Paylaşım Tahtası (FEN -> SVG) ---
+
+      if (request.method === 'GET' && url.pathname === '/api/share/board.svg') {
+        const fen =
+          url.searchParams.get('fen') ||
+          'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const flip = url.searchParams.get('flip') === '1';
+        const lastMove = url.searchParams.get('last') || undefined;
+        const title = url.searchParams.get('title') || undefined;
+        const subtitle = url.searchParams.get('subtitle') || undefined;
+        const format = url.searchParams.get('format') === 'square' ? 'square' : 'og';
+        const rendered = renderBoardSvg({ fen, flip, lastMove, title, subtitle, format });
+        if (!rendered.ok) {
+          return jsonResponse(request, env, { ok: false, error: rendered.error }, 400);
+        }
+        return new Response(rendered.svg, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'public, max-age=86400, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
+      // --- Web Push Bildirimleri (VAPID) ---
+
+      if (request.method === 'GET' && url.pathname === '/api/push/vapid-key') {
+        const enabled = isWebPushConfigured(env);
+        return jsonResponse(
+          request,
+          env,
+          {
+            ok: true,
+            enabled,
+            ...(enabled ? { publicKey: env.VAPID_PUBLIC_KEY!.trim() } : {}),
+          },
+          200,
+          { 'Cache-Control': 'public, max-age=300' }
+        );
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/push/subscribe') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { error: 'Yetkilendirme gerekiyor.' }, 401);
+        const parsed = await readJson<{
+          endpoint?: string;
+          keys?: { p256dh?: string; auth?: string };
+        }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { error: parsed.error }, parsed.status);
+        const res = await getHubStub(env).savePushSubscription(token, parsed.data);
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/push/unsubscribe') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { error: 'Yetkilendirme gerekiyor.' }, 401);
+        const parsed = await readJson<{ endpoint?: string }>(request);
+        const endpoint = parsed.ok ? parsed.data.endpoint : undefined;
+        const res = await getHubStub(env).removePushSubscription(token, endpoint);
+        return jsonResponse(request, env, res, res.status);
       }
 
       // --- WebSocket Bağlantıları ---
@@ -1133,5 +1363,9 @@ export default {
         500
       );
     }
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(getHubStub(env).runScheduledMaintenance());
   },
 };

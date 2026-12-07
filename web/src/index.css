@@ -176,7 +176,12 @@ h1, h2, h3, .logo {
 
 .kart { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--radius-kart); }
 
+/* Son 10 sn: sakin, yavaş nabız (yanıp sönme yok) */
+@keyframes saat-nabiz { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.saat-nabiz { animation: saat-nabiz 1s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  .saat-nabiz { animation: none; }
   .btn, .btn-tok { transition: none; }
   .btn:active, .btn-tok:active { transform: none !important; }
 }

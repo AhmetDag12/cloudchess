@@ -11,6 +11,7 @@ import {
   Copy,
   Cpu,
   FileText,
+  ImageDown,
   Layers,
   Play,
   RotateCcw,
@@ -32,6 +33,7 @@ import {
   copyToClipboard,
   isLegalPromotion,
 } from '../utils/chessHelpers';
+import { downloadShareCardPng } from '../utils/shareCard';
 import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
@@ -571,19 +573,55 @@ export function AnalysisSandboxView({
                 />
               }
               footer={
-                <div className="w-full grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    onClick={() => onCreateRoomFromFen(currentFen)}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
-                  >
-                    <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
-                  </button>
-                  <button
-                    onClick={() => onPlayBotFromFen(currentFen)}
-                    className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
-                  >
-                    <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
-                  </button>
+                <div className="w-full space-y-2 pt-0.5">
+                  <div className="w-full grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => onCreateRoomFromFen(currentFen)}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
+                    >
+                      <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
+                    </button>
+                    <button
+                      onClick={() => onPlayBotFromFen(currentFen)}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
+                    >
+                      <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
+                    </button>
+                  </div>
+                  <div className="w-full grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadShareCardPng({
+                          fen: currentFen,
+                          flip: flipped,
+                          lastMove: currentLastMove,
+                          opening: opening ? `${opening.eco} ${opening.name}` : undefined,
+                          whiteName,
+                          blackName,
+                          result: initial?.result,
+                        })
+                      }
+                      className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
+                    >
+                      <ImageDown className="w-3.5 h-3.5 text-ana" /> Konum Kartı (PNG)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const params = new URLSearchParams({
+                          fen: currentFen,
+                          ...(flipped ? { flip: '1' } : {}),
+                        });
+                        void copyToClipboard(
+                          `${getWorkerApiUrl()}/api/share/board.svg?${params.toString()}`
+                        );
+                      }}
+                      className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-safran" /> SVG Kart Linki Kopyala
+                    </button>
+                  </div>
                 </div>
               }
             />
@@ -839,6 +877,8 @@ export function AnalysisSandboxView({
                     result={initial?.result}
                     whiteName={whiteName}
                     blackName={blackName}
+                    finalFen={replay.fens[replay.fens.length - 1]}
+                    selectedPly={clampedPly}
                     onJumpToPly={setSelectedPly}
                     onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
                   />

@@ -314,7 +314,26 @@ class SoundEngine {
     return true;
   }
 
+  /** Mobilde kısa dokunsal geri bildirim (sessizdeyken ve hareket azaltma tercihinde kapalı). */
+  private haptic(event: SoundEvent) {
+    if (this.isMuted() || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const pattern: Partial<Record<SoundEvent, number | number[]>> = {
+      move: 8,
+      capture: 14,
+      castle: 10,
+      promote: [12, 30, 12],
+      check: [18, 40, 18],
+      victory: [20, 50, 20, 50, 40],
+      defeat: [40, 60, 40],
+      wrong: 25,
+    };
+    const p = pattern[event];
+    if (p) navigator.vibrate(p);
+  }
+
   play(event: SoundEvent) {
+    this.haptic(event);
     const ctx = this.ensureContext();
     if (!ctx || !this.master || !this.noise) return;
     // Aynı olay çok sık tetiklenirse (ör. yeniden bağlanma) sesleri üst üste bindirme

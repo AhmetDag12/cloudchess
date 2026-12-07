@@ -47,6 +47,7 @@ import { BoardStage } from './BoardStage';
 import { ChatBox } from './ChatBox';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -151,6 +152,7 @@ export function RoomView({
   const prevStatusRef = useRef<string | undefined>(undefined);
   const prevChatCountRef = useRef(0);
   const abortAnalysisRef = useRef<AbortController | null>(null);
+  const moveInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = myRole === 'admin';
 
@@ -207,6 +209,10 @@ export function RoomView({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+      if ((e.key === 'k' || e.key === 'K') && isViewingLive && state?.status === 'playing' && role !== 'spectator') {
+        e.preventDefault();
+        moveInputRef.current?.focus();
+      }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         setViewPly(0);
@@ -223,7 +229,7 @@ export function RoomView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, reportOpen]);
+  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, reportOpen, isViewingLive, state?.status, role]);
 
   useEffect(() => {
     if (state?.status === 'playing' && state.ply === 0) {
@@ -504,8 +510,19 @@ export function RoomView({
       !friendIds.has(bottomPlayer.userId)
   );
 
+  const liveAnnouncement = useMemo(() => {
+    if (state?.status === 'finished' && state.result) {
+      return `Maç bitti: ${state.result}${terminationLabel ? ` (${terminationLabel})` : ''}`;
+    }
+    const lastSan = replay.moves[replay.moves.length - 1];
+    return lastSan ? `Son hamle: ${lastSan}` : '';
+  }, [state?.status, state?.result, terminationLabel, replay.moves]);
+
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
       {/* Üst bar */}
       <header className="relative z-20 flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey/95 backdrop-blur">
         <div className="flex items-center gap-2 min-w-0">
@@ -519,6 +536,16 @@ export function RoomView({
           <span className="font-mono font-bold text-ana tracking-wider text-sm shrink-0">
             {session.roomCode}
           </span>
+          {state?.chess960Index !== undefined && (
+            <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran font-mono text-[10px] font-bold shrink-0">
+              960 #{state.chess960Index}
+            </span>
+          )}
+          {state?.timeControl.daysPerMove && state.timeControl.daysPerMove > 0 && (
+            <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-ana font-mono text-[10px] font-bold shrink-0">
+              {state.timeControl.daysPerMove}g/hamle
+            </span>
+          )}
           {!connected ? (
             <span className="text-[11px] text-tehlike truncate">Bağlanıyor...</span>
           ) : pingMs !== null ? (
@@ -940,6 +967,17 @@ export function RoomView({
               </div>
             )}
 
+            {state?.status === 'playing' && role !== 'spectator' && (
+              <KeyboardMoveInput
+                fen={state.fen}
+                disabled={!(isViewingLive && state.turn === role)}
+                inputRef={moveInputRef}
+                onPlayMove={(from, to, promotion) =>
+                  send({ type: 'move', from, to, ...(promotion ? { promotion } : {}) })
+                }
+              />
+            )}
+
             {/* GM / Admin Oda İçi Kontrol Çubuğu */}
             {isAdmin && state && (
               <div className="p-3 rounded-xl bg-yuzey border border-safran/45 space-y-2 text-[11px]">
@@ -1209,6 +1247,8 @@ export function RoomView({
                       result={state.result}
                       whiteName={state.players.w?.handle || state.players.w?.name}
                       blackName={state.players.b?.handle || state.players.b?.name}
+                      finalFen={replay.fens[replay.fens.length - 1]}
+                      selectedPly={activePly}
                       onJumpToPly={(ply) => setViewPly(ply)}
                       onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
                     />

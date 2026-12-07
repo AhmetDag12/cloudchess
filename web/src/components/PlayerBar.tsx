@@ -59,6 +59,18 @@ function materialDiff(fen: string, side: Color): { captured: Capturable[]; advan
 
 function formatClock(ms: number): string {
   const clamped = Math.max(0, ms);
+  if (clamped >= 86_400_000) {
+    const totalHours = Math.floor(clamped / 3_600_000);
+    const days = Math.floor(totalHours / 24);
+    const hours = totalHours % 24;
+    return `${days}g ${hours}s`;
+  }
+  if (clamped >= 3_600_000) {
+    const totalMins = Math.floor(clamped / 60_000);
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return `${hours}s ${mins}d`;
+  }
   const totalSec = Math.floor(clamped / 1000);
   const min = Math.floor(totalSec / 60);
   const sec = totalSec % 60;
@@ -232,7 +244,7 @@ export function PlayerBar({
           className={`saat text-base sm:text-lg font-bold px-2.5 py-1 rounded-lg tabular shrink-0 ${
             active && clockRunning
               ? lowTime
-                ? 'bg-tehlike text-tehlike-ustu shadow-md'
+                ? `bg-tehlike text-tehlike-ustu shadow-md ${displayMs < 10_000 ? 'saat-nabiz' : ''}`
                 : 'bg-metin text-zemin'
               : 'bg-yuzey-2 text-metin-soluk'
           }`}

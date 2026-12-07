@@ -1042,4 +1042,167 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
   }
 });
 
+test('8. Wave 3-4 endpoints: SVG board share, Push VAPID, Chess960/correspondence, Swiss, Clubs CRUD, and Fair Play RBAC', async () => {
+  // 1. SVG share card endpoint (valid + invalid FEN)
+  const svgOk = await apiFetch(
+    '/api/share/board.svg?fen=' +
+      encodeURIComponent('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1') +
+      '&lastMove=e2e4'
+  );
+  assert.equal(svgOk.status, 200);
+  assert.match(svgOk.headers.get('content-type') || '', /image\/svg\+xml/);
+  const svgBody = await svgOk.text();
+  assert.ok(svgBody.includes('<svg'));
+
+  const svgBad = await apiFetch('/api/share/board.svg?fen=not-a-valid-fen');
+  assert.equal(svgBad.status, 400);
+
+  // 2. Push VAPID public key config endpoint
+  const vapidRes = await apiFetch('/api/push/vapid-key');
+  assert.equal(vapidRes.status, 200);
+  const vapidData = await vapidRes.json();
+  assert.equal(vapidData.ok, true);
+  assert.equal(typeof vapidData.enabled, 'boolean');
+
+  // Register two users for rooms, Swiss, Clubs & Fair Play RBAC checks
+  const [u1, u2] = await Promise.all([
+    apiFetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Wave4Host' }),
+    }).then((r) => r.json()),
+    apiFetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Wave4Guest' }),
+    }).then((r) => r.json()),
+  ]);
+  assert.equal(u1.ok, true);
+  assert.equal(u2.ok, true);
+
+  // 3. Chess960 + Correspondence room creation
+  const corr960Res = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${u1.authToken}`,
+    },
+    body: JSON.stringify({
+      chess960: true,
+      chess960Index: 42,
+      daysPerMove: 2,
+      isPublic: false,
+      hostName: u1.profile.username,
+    }),
+  });
+  assert.equal(corr960Res.status, 200);
+  const corr960Data = await corr960Res.json();
+  assert.ok(corr960Data.roomCode);
+  assert.equal(corr960Data.chess960Index, 42);
+
+  const checkRoom = await apiFetch(`/api/rooms/${corr960Data.roomCode}/check`);
+  assert.equal(checkRoom.status, 200);
+
+  // 4. Swiss tournament creation & cleanup
+  const swissRes = await apiFetch('/api/tournaments', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${u1.authToken}`,
+    },
+    body: JSON.stringify({
+      name: 'E2E İsviçre Kupası',
+      timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      durationMinutes: 30,
+      startDelayMinutes: 10,
+      maxPlayers: 16,
+      rated: true,
+      format: 'swiss',
+      totalRounds: 4,
+    }),
+  });
+  assert.equal(swissRes.status, 200);
+  const swissData = await swissRes.json();
+  assert.equal(swissData.ok, true);
+  assert.equal(swissData.tournament.format, 'swiss');
+  assert.equal(swissData.tournament.totalRounds, 4);
+
+  const delSwiss = await apiFetch(`/api/tournaments/${swissData.tournament.id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${u1.authToken}` },
+  });
+  assert.equal(delSwiss.status, 200);
+
+  // 5. Clubs CRUD flow: create -> list -> join -> leave -> delete
+  const createClubRes = await apiFetch('/api/clubs', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${u1.authToken}`,
+    },
+    body: JSON.stringify({
+      name: 'E2E Test Kulübü',
+      tag: 'E2ETK',
+      description: 'E2E Test Açıklaması',
+      isPrivate: false,
+    }),
+  });
+  assert.equal(createClubRes.status, 200);
+  const createdClub = await createClubRes.json();
+  assert.equal(createdClub.ok, true);
+  const clubId = createdClub.club.id;
+  assert.equal(createdClub.club.tag, 'E2ETK');
+
+  const listClubsRes = await apiFetch('/api/clubs');
+  assert.equal(listClubsRes.status, 200);
+  const listClubsData = await listClubsRes.json();
+  assert.ok(listClubsData.clubs.some((c) => c.id === clubId));
+
+  const joinClubRes = await apiFetch('/api/clubs/join', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${u2.authToken}`,
+    },
+    body: JSON.stringify({ clubId }),
+  });
+  assert.equal(joinClubRes.status, 200);
+  const joinClubData = await joinClubRes.json();
+  assert.equal(joinClubData.club.memberCount, 2);
+
+  const leaveClubRes = await apiFetch(`/api/clubs/${clubId}/leave`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${u2.authToken}` },
+  });
+  assert.equal(leaveClubRes.status, 200);
+
+  const deleteClubRes = await apiFetch(`/api/clubs/${clubId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${u1.authToken}` },
+  });
+  assert.equal(deleteClubRes.status, 200);
+
+  // 6. Fair Play admin RBAC: regular user -> 403, admin -> 200
+  const userFairPlayRes = await apiFetch('/api/admin/fair-play', {
+    headers: { Authorization: `Bearer ${u1.authToken}` },
+  });
+  assert.equal(userFairPlayRes.status, 403);
+
+  const adminLogin = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountCode: TEST_ADMIN_CODE }),
+  }).then((r) => r.json());
+  assert.equal(adminLogin.ok, true);
+
+  const adminFairPlayRes = await apiFetch('/api/admin/fair-play', {
+    headers: { Authorization: `Bearer ${adminLogin.authToken}` },
+  });
+  assert.equal(adminFairPlayRes.status, 200);
+  const adminFairPlayData = await adminFairPlayRes.json();
+  assert.equal(adminFairPlayData.ok, true);
+  assert.ok(Array.isArray(adminFairPlayData.flags));
+});
+
+
 

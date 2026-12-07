@@ -5,6 +5,9 @@ export interface PuzzleStats {
   solved: number;
   attempted: number;
   dailySolvedDate: string | null;
+  dailyStreak: number;
+  bestDailyStreak: number;
+  dailySolvedDates: string[];
   solvedIds: string[];
 }
 
@@ -24,6 +27,9 @@ const DEFAULT_PUZZLE: PuzzleStats = {
   solved: 0,
   attempted: 0,
   dailySolvedDate: null,
+  dailyStreak: 0,
+  bestDailyStreak: 0,
+  dailySolvedDates: [],
   solvedIds: [],
 };
 
@@ -39,6 +45,46 @@ export function todayIsoDate(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/** ISO tarih dizesini (YYYY-MM-DD) belirtilen gün sayısı kadar kaydırır. */
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  const y = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+/** Günün bulmacası çözüldüğünde bir sonraki günlük seri değerini hesaplar. */
+export function computeNextDailyStreak(
+  prevDate: string | null,
+  today: string,
+  prevStreak: number
+): number {
+  if (prevDate === today) return Math.max(1, prevStreak);
+  if (prevDate && prevDate === shiftIsoDate(today, -1)) {
+    return Math.max(0, prevStreak) + 1;
+  }
+  return 1;
+}
+
+/** Bugün veya dün çözüldüyse aktif günlük seriyi döner; aksi halde seri kopmuş kabul edilir (0). */
+export function getEffectiveDailyStreak(
+  stats: Pick<PuzzleStats, 'dailySolvedDate' | 'dailyStreak'>,
+  today = todayIsoDate()
+): number {
+  if (!stats.dailySolvedDate || stats.dailyStreak <= 0) return 0;
+  if (
+    stats.dailySolvedDate === today ||
+    stats.dailySolvedDate === shiftIsoDate(today, -1)
+  ) {
+    return stats.dailyStreak;
+  }
+  return 0;
 }
 
 export function loadPuzzleStats(): PuzzleStats {
@@ -59,6 +105,24 @@ export function savePuzzleStats(next: PuzzleStats) {
   }
 }
 
+function applyDailySuccess(cur: PuzzleStats, today: string): {
+  dailySolvedDate: string;
+  dailyStreak: number;
+  bestDailyStreak: number;
+  dailySolvedDates: string[];
+} {
+  const nextDailyStreak = computeNextDailyStreak(cur.dailySolvedDate, today, cur.dailyStreak);
+  const nextDates = cur.dailySolvedDates.includes(today)
+    ? cur.dailySolvedDates
+    : [...cur.dailySolvedDates.slice(-29), today];
+  return {
+    dailySolvedDate: today,
+    dailyStreak: nextDailyStreak,
+    bestDailyStreak: Math.max(cur.bestDailyStreak, nextDailyStreak),
+    dailySolvedDates: nextDates,
+  };
+}
+
 /** Elo benzeri bulmaca puan güncellemesi (daha önce çözülen bulmacada mükerrer puan vermez) */
 export function recordPuzzleOutcome(
   puzzleId: string,
@@ -67,10 +131,12 @@ export function recordPuzzleOutcome(
   isDaily: boolean
 ): { stats: PuzzleStats; delta: number } {
   const cur = loadPuzzleStats();
+  const today = todayIsoDate();
+
   if (cur.solvedIds.includes(puzzleId)) {
     const stats: PuzzleStats =
-      isDaily && success && cur.dailySolvedDate !== todayIsoDate()
-        ? { ...cur, dailySolvedDate: todayIsoDate() }
+      isDaily && success && cur.dailySolvedDate !== today
+        ? { ...cur, ...applyDailySuccess(cur, today) }
         : cur;
     if (stats !== cur) savePuzzleStats(stats);
     return { stats, delta: 0 };
@@ -88,13 +154,23 @@ export function recordPuzzleOutcome(
       ? [...cur.solvedIds.slice(-300), puzzleId]
       : cur.solvedIds;
 
+  const dailyPatch =
+    isDaily && success
+      ? applyDailySuccess(cur, today)
+      : {
+          dailySolvedDate: cur.dailySolvedDate,
+          dailyStreak: cur.dailyStreak,
+          bestDailyStreak: cur.bestDailyStreak,
+          dailySolvedDates: cur.dailySolvedDates,
+        };
+
   const stats: PuzzleStats = {
     rating: nextRating,
     streak: nextStreak,
     bestStreak: Math.max(cur.bestStreak, nextStreak),
     solved: cur.solved + (success ? 1 : 0),
     attempted: cur.attempted + 1,
-    dailySolvedDate: isDaily && success ? todayIsoDate() : cur.dailySolvedDate,
+    ...dailyPatch,
     solvedIds: nextIds,
   };
   savePuzzleStats(stats);

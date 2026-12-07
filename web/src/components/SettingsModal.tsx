@@ -1,7 +1,10 @@
 import { PieceIcon } from './PieceIcon';
 import { useState } from 'react';
 import {
+  Bell,
+  BellOff,
   Focus,
+  Globe,
   Keyboard,
   Monitor,
   Moon,
@@ -14,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine, SOUND_THEMES, type SoundTheme } from '../audio/sounds';
+import { getWorkerApiUrl } from '../hooks/useChessRoom';
+import { useI18n } from '../i18n';
 import {
   BOARD_THEMES,
   PIECE_SETS,
@@ -22,12 +27,19 @@ import {
   type UserSettings,
 } from '../storage/settings';
 import type { Tema } from '../storage/tema';
+import {
+  disableNotifications,
+  enableNotifications,
+  getNotificationPref,
+  isNotificationSupported,
+} from '../utils/notifications';
 
 interface SettingsModalProps {
   open: boolean;
   settings: UserSettings;
   tema: Tema;
   muted: boolean;
+  authToken?: string;
   onClose: () => void;
   onChange: (next: UserSettings) => void;
   onChangeTema: (next: Tema) => void;
@@ -97,6 +109,7 @@ export function SettingsModal({
   settings,
   tema,
   muted,
+  authToken,
   onClose,
   onChange,
   onChangeTema,
@@ -104,10 +117,28 @@ export function SettingsModal({
   onOpenShortcuts,
   onOpenLicenses,
 }: SettingsModalProps) {
+  const { lang, setLang, t } = useI18n();
   const [soundTheme, setSoundTheme] = useState<SoundTheme>(() => soundEngine.getTheme());
   const [volume, setVolume] = useState<number>(() => Math.round(soundEngine.getVolume() * 100));
+  const [notifEnabled, setNotifEnabled] = useState<boolean>(() => getNotificationPref());
+  const [notifStatusMsg, setNotifStatusMsg] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const handleToggleNotif = async () => {
+    setNotifStatusMsg(null);
+    if (notifEnabled) {
+      await disableNotifications(getWorkerApiUrl(), authToken);
+      setNotifEnabled(false);
+    } else {
+      const res = await enableNotifications(getWorkerApiUrl(), authToken);
+      setNotifEnabled(res.ok);
+      if (!res.ok && res.error) setNotifStatusMsg(res.error);
+      else if (res.ok && res.pushRegistered) {
+        setNotifStatusMsg(lang === 'en' ? 'Web Push active' : 'Web Push aktif');
+      }
+    }
+  };
 
   const handleSelectSoundTheme = (t: SoundTheme) => {
     setSoundTheme(t);
@@ -124,7 +155,7 @@ export function SettingsModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Ayarlar"
+      aria-label={t('settings.title')}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
@@ -135,7 +166,7 @@ export function SettingsModal({
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
           <div className="flex items-center gap-2 text-sm font-semibold text-metin">
             <Settings className="w-4 h-4 text-ana" />
-            Görünüm, Ses & Oyun Ayarları
+            {t('settings.title')}
           </div>
           <div className="flex items-center gap-1">
             {onOpenShortcuts && (
@@ -145,7 +176,7 @@ export function SettingsModal({
                   onOpenShortcuts();
                 }}
                 className="p-1.5 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
-                title="Klavye Kısayolları (?)"
+                title={t('shortcuts.title')}
               >
                 <Keyboard className="w-4 h-4" />
               </button>
@@ -160,10 +191,41 @@ export function SettingsModal({
         </div>
 
         <div className="p-4 space-y-5 text-sm overflow-y-auto">
-          {/* Tema (Açık / Koyu / Sistem) */}
+          {/* Dil / Language */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-metin">Tema</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-metin">
+                <Globe className="w-4 h-4 text-ana" />
+                {t('settings.language')}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'tr', label: 'Türkçe' },
+                  { id: 'en', label: 'English' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLang(opt.id)}
+                  className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                    lang === opt.id
+                      ? 'bg-yuzey-2 border-ana text-metin'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:border-metin-soluk/50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tema (Açık / Koyu / Sistem) */}
+          <div className="space-y-2 pt-1 border-t border-cizgi">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-metin">{t('settings.theme')}</span>
               <span className="text-[11px] text-metin-soluk">Porselen & Gece</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -191,6 +253,31 @@ export function SettingsModal({
               })}
             </div>
           </div>
+
+          {/* Bildirimler (Web Push & Sekme) */}
+          {isNotificationSupported() && (
+            <div className="space-y-1.5 pt-1 border-t border-cizgi">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  {notifEnabled ? (
+                    <Bell className="w-4 h-4 text-ana" />
+                  ) : (
+                    <BellOff className="w-4 h-4 text-metin-soluk" />
+                  )}
+                  <div>
+                    <div className="font-medium text-metin">{t('settings.notifications')}</div>
+                    <div className="text-[11px] text-metin-soluk">
+                      {t('settings.notificationsDesc')}
+                    </div>
+                  </div>
+                </div>
+                <Switch checked={notifEnabled} onClick={() => void handleToggleNotif()} accent="green" />
+              </div>
+              {notifStatusMsg && (
+                <div className="text-[11px] text-ana pl-6">{notifStatusMsg}</div>
+              )}
+            </div>
+          )}
 
           {/* Ses efektleri & Ses paketi */}
           <div className="space-y-2.5 pt-1 border-t border-cizgi">
