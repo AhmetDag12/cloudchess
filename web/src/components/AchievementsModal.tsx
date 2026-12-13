@@ -81,7 +81,7 @@ export function AchievementsModal({ open, items, onClose }: AchievementsModalPro
                           aria-hidden="true"
                           width={40}
                           height={40}
-                          className={`w-10 h-10 rounded-xl object-cover border shrink-0 transition-all ${
+                          className={`w-10 h-10 rounded-xl object-cover object-center border shrink-0 transition-all ${
                             unlocked
                               ? 'border-ana/50 shadow-xs'
                               : 'border-cizgi grayscale opacity-60'

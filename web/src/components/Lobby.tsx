@@ -45,6 +45,7 @@ import {
 } from '../storage/training';
 import { formatTimeControl } from '../utils/chessHelpers';
 import { fetchDailyPuzzle, loadPuzzleIndex } from '../utils/lichessApi';
+import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
 export type LobbySection = 'play' | 'open' | 'bot';
@@ -342,7 +343,13 @@ export function Lobby({
       >
         <div className="max-w-4xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg?v=2" alt={siteName} className="w-8 h-8 rounded-xl shrink-0" />
+            <img
+              src="/art/app-icon.webp"
+              alt={siteName}
+              width={32}
+              height={32}
+              className="w-8 h-8 rounded-xl object-cover object-center shrink-0 shadow-xs"
+            />
             <div className="min-w-0">
               <span className="logo block text-sm font-extrabold tracking-tight leading-none text-metin truncate">
                 {siteName}
@@ -371,7 +378,7 @@ export function Lobby({
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran hover:opacity-90 text-safran-ustu font-bold touch-manipulation"
                 title="GM Yönetim Merkezi"
               >
-                <Shield className="w-3.5 h-3.5" />
+                <StudioMenuIcon name="admin" active className="w-4 h-4" />
                 <span className="hidden sm:inline">Yönetim</span>
               </button>
             )}
@@ -383,7 +390,7 @@ export function Lobby({
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran/20 border border-safran/50 text-metin hover:bg-safran/30 font-semibold touch-manipulation"
                 title="Ana Ekrana Ekle"
               >
-                <Smartphone className="w-3.5 h-3.5 text-ana" />
+                <StudioMenuIcon name="install" className="w-4 h-4 text-ana" />
                 <span className="hidden sm:inline">Yükle</span>
               </button>
             )}
@@ -394,7 +401,7 @@ export function Lobby({
               className="relative inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors touch-manipulation"
               title={t('nav.friends')}
             >
-              <Users className="w-3.5 h-3.5 text-ana" />
+              <StudioMenuIcon name="friends" className="w-4 h-4 text-metin" />
               {onlineFriendsCount > 0 && (
                 <span className="font-mono text-[10px] text-ana tabular">{onlineFriendsCount}</span>
               )}
@@ -412,7 +419,7 @@ export function Lobby({
               title={t('nav.settings')}
               aria-label={t('nav.settings')}
             >
-              <Settings className="w-4 h-4" />
+              <StudioMenuIcon name="settings" className="w-4 h-4 text-metin" />
             </button>
           </div>
         </div>
@@ -430,7 +437,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Swords className="w-3.5 h-3.5" />
+            <StudioMenuIcon name="play" active={section === 'play'} className="w-4 h-4" />
             <span>{t('lobby.tabQuick')}</span>
           </button>
           <button
@@ -445,7 +452,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Globe className="w-3.5 h-3.5" />
+            <StudioMenuIcon name="open" active={section === 'open'} className="w-4 h-4" />
             <span>{t('lobby.tabOpen')}</span>
             {waitingRoomsCount > 0 && (
               <span
@@ -468,7 +475,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <Bot className="w-3.5 h-3.5" />
+            <StudioMenuIcon name="bot" active={section === 'bot'} className="w-4 h-4" />
             <span>{t('lobby.tabBot')}</span>
           </button>
         </div>
@@ -717,9 +724,9 @@ export function Lobby({
                                   src={symbolSrc}
                                   alt=""
                                   aria-hidden="true"
-                                  width={14}
-                                  height={14}
-                                  className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
+                                  width={16}
+                                  height={16}
+                                  className="w-4 h-4 rounded-full object-cover object-center shrink-0"
                                 />
                               )}
                               <span>{p.tag}</span>
@@ -751,9 +758,9 @@ export function Lobby({
                               src="/art/symbols/symbol_daily.webp"
                               alt=""
                               aria-hidden="true"
-                              width={14}
-                              height={14}
-                              className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
+                              width={16}
+                              height={16}
+                              className="w-4 h-4 rounded-full object-cover object-center shrink-0"
                             />
                             <span>
                               {cp.days} {t('lobby.dayPerMove')}
@@ -980,14 +987,14 @@ export function Lobby({
                   onClick={onOpenTournaments}
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
-                  <div className="relative h-24 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_tournaments.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1004,7 +1011,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Trophy className="w-4 h-4 text-ana shrink-0" />
+                      <StudioMenuIcon name="tournaments" className="w-[18px] h-[18px] text-ana shrink-0" />
                       <span className="truncate">{t('lobby.tournamentsTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1022,14 +1029,14 @@ export function Lobby({
                     onClick={onOpenClubs}
                     className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                   >
-                    <div className="relative h-24 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                       <img
                         src="/art/modes/mode_clubs.webp"
                         alt=""
                         aria-hidden="true"
-                        width={480}
-                        height={270}
-                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        width={640}
+                        height={360}
+                        className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                         loading="lazy"
                         decoding="async"
                       />
@@ -1040,7 +1047,7 @@ export function Lobby({
                     </div>
                     <div className="p-3.5 space-y-1.5">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                        <Shield className="w-4 h-4 text-ana shrink-0" />
+                        <StudioMenuIcon name="clubs" className="w-[18px] h-[18px] text-ana shrink-0" />
                         <span className="truncate">{t('lobby.clubsTitle')}</span>
                       </div>
                       <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1058,14 +1065,14 @@ export function Lobby({
                   onClick={onOpenLeaderboard}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
-                  <div className="relative h-24 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_leaderboard.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1076,7 +1083,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Award className="w-4 h-4 text-safran shrink-0" />
+                      <StudioMenuIcon name="leaderboard" className="w-[18px] h-[18px] text-safran shrink-0" />
                       <span className="truncate">{t('lobby.leaderboardTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1105,14 +1112,14 @@ export function Lobby({
                   onClick={() => onOpenPuzzles('storm')}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
-                  <div className="relative h-20 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_storm.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1123,7 +1130,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Zap className="w-4 h-4 text-safran shrink-0" />
+                      <StudioMenuIcon name="storm" className="w-[18px] h-[18px] text-safran shrink-0" />
                       <span className="truncate">{t('lobby.stormTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1142,14 +1149,14 @@ export function Lobby({
                   onClick={() => onOpenPuzzles('daily')}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
-                  <div className="relative h-20 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_puzzles.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1167,7 +1174,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Puzzle className="w-4 h-4 text-ana shrink-0" />
+                      <StudioMenuIcon name="puzzles" className="w-[18px] h-[18px] text-ana shrink-0" />
                       <span className="truncate">{t('lobby.puzzlesTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1195,14 +1202,14 @@ export function Lobby({
                   onClick={onOpenCoordinates}
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
-                  <div className="relative h-20 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_coordinates.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1213,7 +1220,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Crosshair className="w-4 h-4 text-ana shrink-0" />
+                      <StudioMenuIcon name="coordinates" className="w-[18px] h-[18px] text-ana shrink-0" />
                       <span className="truncate">{t('lobby.coordTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1234,14 +1241,14 @@ export function Lobby({
                   onClick={onOpenTv}
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
-                  <div className="relative h-20 w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
                     <img
                       src="/art/modes/mode_tv.webp"
                       alt=""
                       aria-hidden="true"
-                      width={480}
-                      height={270}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
                     />
@@ -1252,7 +1259,7 @@ export function Lobby({
                   </div>
                   <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
-                      <Tv className="w-4 h-4 text-tehlike shrink-0" />
+                      <StudioMenuIcon name="tv" className="w-[18px] h-[18px] text-tehlike shrink-0" />
                       <span className="truncate">{t('lobby.tvTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
@@ -1279,11 +1286,11 @@ export function Lobby({
                   aria-hidden="true"
                   width={128}
                   height={72}
-                  className="w-14 h-10 rounded-lg object-cover border border-cizgi shrink-0"
+                  className="w-16 h-9 rounded-lg object-cover object-center border border-cizgi shrink-0"
                 />
                 <div className="min-w-0">
                   <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-ana shrink-0" />
+                    <StudioMenuIcon name="open" className="w-5 h-5 text-ana shrink-0" />
                     <span className="truncate">Açık Odalar & Canlı Maçlar</span>
                   </h1>
                   <p className="text-xs text-metin-soluk mt-0.5">
@@ -1349,9 +1356,9 @@ export function Lobby({
                     src="/art/modes/mode_rooms.webp"
                     alt=""
                     aria-hidden="true"
-                    width={480}
-                    height={270}
-                    className="mx-auto w-36 h-20 rounded-xl object-cover border border-cizgi shadow-xs"
+                    width={640}
+                    height={360}
+                    className="mx-auto w-44 aspect-[16/9] rounded-xl object-cover object-center border border-cizgi shadow-xs"
                   />
                   <p className="text-xs text-metin-soluk">{t('lobby.noOpenRooms')}</p>
                   <button
@@ -1439,7 +1446,7 @@ export function Lobby({
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
-                  <Bot className="w-5 h-5 text-ana shrink-0" />
+                  <StudioMenuIcon name="bot" className="w-5 h-5 text-ana shrink-0" />
                   <span>Maia-3 İnsan-Benzeri Kişilikli Botlar</span>
                 </h1>
                 <p className="text-xs text-metin-soluk mt-1">
@@ -1451,9 +1458,9 @@ export function Lobby({
                 src="/art/modes/mode_maia.webp"
                 alt=""
                 aria-hidden="true"
-                width={480}
-                height={270}
-                className="hidden sm:block w-36 h-20 rounded-xl object-cover border border-cizgi shrink-0 shadow-xs"
+                width={640}
+                height={360}
+                className="hidden sm:block w-40 aspect-[16/9] rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
               />
             </div>
 
@@ -1475,7 +1482,7 @@ export function Lobby({
                       alt={b.name}
                       width={44}
                       height={44}
-                      className="w-11 h-11 rounded-xl object-cover border border-cizgi shrink-0 shadow-xs"
+                      className="w-11 h-11 rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
                       loading="lazy"
                       decoding="async"
                     />

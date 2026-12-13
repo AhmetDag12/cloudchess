@@ -7,8 +7,8 @@ interface PieceIconProps {
 }
 
 export function PieceIcon({ type, color, className = 'w-4 h-4' }: PieceIconProps) {
-  const fill = color === 'w' ? '#f8fafc' : '#18181b';
-  const stroke = color === 'w' ? '#18181b' : '#e4e4e7';
+  const fill = color === 'w' ? '#f4efe3' : '#1d1b18';
+  const stroke = color === 'w' ? '#26231e' : '#d6cbb6';
 
   return (
     <svg

@@ -1,28 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  Award,
-  BarChart3,
-  Bot,
-  Crosshair,
-  Crown,
-  Globe,
-  History,
-  LayoutGrid,
-  Monitor,
-  Moon,
-  Puzzle,
-  Settings,
-  Shield,
-  Smartphone,
-  Sun,
-  Swords,
-  Trophy,
-  Tv,
-  Users,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Tema } from '../storage/tema';
+import { StudioMenuIcon, type StudioIconName } from './MenuIcons';
 
 export type AppNavSection =
   | 'play'
@@ -110,14 +90,15 @@ export function AppShell({
     );
   }
 
-  const TemaIcon = tema === 'acik' ? Sun : tema === 'koyu' ? Moon : Monitor;
+  const temaIconName: StudioIconName =
+    tema === 'acik' ? 'sun' : tema === 'koyu' ? 'moon' : 'monitor';
   const temaLabel =
     tema === 'acik' ? t('tema.acik') : tema === 'koyu' ? t('tema.koyu') : t('tema.sistem');
 
   type NavItem = {
     id: Exclude<AppNavSection, 'room'>;
     label: string;
-    icon: typeof Swords;
+    icon: StudioIconName;
     badge?: number;
   };
 
@@ -126,19 +107,19 @@ export function AppShell({
       key: 'play',
       title: t('nav.groupPlay'),
       items: [
-        { id: 'play', label: t('nav.play'), icon: Swords },
-        { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
-        { id: 'lichess', label: t('nav.lichess'), icon: Crown },
-        { id: 'bot', label: t('nav.bot'), icon: Bot },
+        { id: 'play', label: t('nav.play'), icon: 'play' },
+        { id: 'open', label: t('nav.open'), icon: 'open', badge: openRoomsCount },
+        { id: 'lichess', label: t('nav.lichess'), icon: 'lichess' },
+        { id: 'bot', label: t('nav.bot'), icon: 'bot' },
       ],
     },
     {
       key: 'learn',
       title: t('nav.groupLearn'),
       items: [
-        { id: 'analysis', label: t('nav.analysis'), icon: BarChart3 },
-        { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
-        { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },
+        { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
+        { id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' },
+        { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
       ],
     },
     {
@@ -148,29 +129,29 @@ export function AppShell({
         {
           id: 'tournaments',
           label: t('nav.tournaments'),
-          icon: Trophy,
+          icon: 'tournaments',
           badge: activeTournamentsCount,
         },
-        { id: 'clubs', label: t('nav.clubs'), icon: Users },
-        { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
-        { id: 'tv', label: t('nav.tv'), icon: Tv },
+        { id: 'clubs', label: t('nav.clubs'), icon: 'clubs' },
+        { id: 'leaderboard', label: t('nav.leaderboard'), icon: 'leaderboard' },
+        { id: 'tv', label: t('nav.tv'), icon: 'tv' },
       ],
     },
   ];
 
   const mobileMenuDestinations: NavItem[] = [
-    { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
-    { id: 'bot', label: t('nav.bot'), icon: Bot },
+    { id: 'open', label: t('nav.open'), icon: 'open', badge: openRoomsCount },
+    { id: 'bot', label: t('nav.bot'), icon: 'bot' },
     {
       id: 'tournaments',
       label: t('nav.tournaments'),
-      icon: Trophy,
+      icon: 'tournaments',
       badge: activeTournamentsCount,
     },
-    { id: 'clubs', label: t('nav.clubs'), icon: Users },
-    { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
-    { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },
-    { id: 'tv', label: t('nav.tv'), icon: Tv },
+    { id: 'clubs', label: t('nav.clubs'), icon: 'clubs' },
+    { id: 'leaderboard', label: t('nav.leaderboard'), icon: 'leaderboard' },
+    { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
+    { id: 'tv', label: t('nav.tv'), icon: 'tv' },
   ];
 
   const showMobileBar = !hideMobileNav;
@@ -198,9 +179,11 @@ export function AppShell({
           title={siteName}
         >
           <img
-            src="/icon.svg?v=2"
+            src="/art/app-icon.webp"
             alt={siteName}
-            className="w-9 h-9 rounded-xl shrink-0 mx-auto xl:mx-0"
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-xl object-cover object-center shrink-0 mx-auto xl:mx-0 shadow-xs"
           />
           <span className="hidden xl:inline logo text-base font-extrabold tracking-tight text-metin truncate">
             {siteName}
@@ -218,7 +201,6 @@ export function AppShell({
                 {group.title}
               </div>
               {group.items.map((item) => {
-                const Icon = item.icon;
                 const active = activeNav === item.id;
                 return (
                   <button
@@ -233,7 +215,11 @@ export function AppShell({
                         : 'text-metin-soluk hover:text-metin hover:bg-yuzey-2'
                     }`}
                   >
-                    <Icon className="w-[18px] h-[18px] shrink-0" />
+                    <StudioMenuIcon
+                      name={item.icon}
+                      active={active}
+                      className="w-[19px] h-[19px] shrink-0"
+                    />
                     <span className="hidden xl:inline truncate">{item.label}</span>
                     {item.badge !== undefined && item.badge > 0 && (
                       <span
@@ -261,7 +247,7 @@ export function AppShell({
               title={t('nav.admin')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold bg-safran text-safran-ustu hover:opacity-95 transition-opacity"
             >
-              <Shield className="w-4 h-4 shrink-0" />
+              <StudioMenuIcon name="admin" active className="w-[17px] h-[17px] shrink-0" />
               <span className="hidden xl:inline truncate">{t('nav.admin')}</span>
             </button>
           )}
@@ -273,7 +259,7 @@ export function AppShell({
               title={t('nav.installApp')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-semibold bg-safran/15 border border-safran/40 text-metin hover:bg-safran/25 transition-colors"
             >
-              <Smartphone className="w-4 h-4 text-ana shrink-0" />
+              <StudioMenuIcon name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
               <span className="hidden xl:inline truncate">{t('nav.installApp')}</span>
             </button>
           )}
@@ -284,7 +270,7 @@ export function AppShell({
             title={t('nav.friends')}
             className="relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <Users className="w-4 h-4 text-ana shrink-0" />
+            <StudioMenuIcon name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.friends')}</span>
             {pendingRequestsCount > 0 ? (
               <span className="xl:ml-auto px-1.5 py-0.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold tabular">
@@ -305,7 +291,7 @@ export function AppShell({
             title={t('nav.history')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <History className="w-4 h-4 text-ana shrink-0" />
+            <StudioMenuIcon name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.history')}</span>
           </button>
 
@@ -315,7 +301,7 @@ export function AppShell({
             title={temaLabel}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <TemaIcon className="w-4 h-4 shrink-0" />
+            <StudioMenuIcon name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{temaLabel}</span>
           </button>
 
@@ -325,7 +311,7 @@ export function AppShell({
             title={t('nav.settings')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <Settings className="w-4 h-4 shrink-0" />
+            <StudioMenuIcon name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.settings')}</span>
           </button>
         </div>
@@ -358,7 +344,13 @@ export function AppShell({
 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <img src="/icon.svg?v=2" alt={siteName} className="w-6 h-6 rounded-lg" />
+                <img
+                  src="/art/app-icon.webp"
+                  alt={siteName}
+                  width={28}
+                  height={28}
+                  className="w-7 h-7 rounded-lg object-cover object-center shrink-0 shadow-xs"
+                />
                 <span className="logo text-sm font-extrabold text-metin">{siteName}</span>
               </div>
               <button
@@ -373,7 +365,6 @@ export function AppShell({
 
             <div className="grid grid-cols-2 gap-2">
               {mobileMenuDestinations.map((item) => {
-                const Icon = item.icon;
                 const active = activeNav === item.id;
                 return (
                   <button
@@ -383,13 +374,25 @@ export function AppShell({
                       setMobileMenuOpen(false);
                       onNavigate(item.id);
                     }}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold transition-colors touch-manipulation ${
+                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left text-xs font-semibold transition-colors touch-manipulation ${
                       active
                         ? 'bg-ana/15 border-ana text-metin'
                         : 'bg-zemin border-cizgi text-metin hover:border-ana/50'
                     }`}
                   >
-                    <Icon className="w-4 h-4 text-ana shrink-0" />
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                        active
+                          ? 'bg-ana text-ana-ustu border-ana'
+                          : 'bg-yuzey border-cizgi text-metin'
+                      }`}
+                    >
+                      <StudioMenuIcon
+                        name={item.icon}
+                        active={active}
+                        className="w-[17px] h-[17px]"
+                      />
+                    </span>
                     <span className="truncate flex-1">{item.label}</span>
                     {item.badge !== undefined && item.badge > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-ana/20 text-ana text-[10px] font-mono font-bold tabular">
@@ -411,7 +414,7 @@ export function AppShell({
                 className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
                 <span className="inline-flex items-center gap-2 truncate">
-                  <Users className="w-4 h-4 text-ana shrink-0" />
+                  <StudioMenuIcon name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
                   <span className="truncate">{t('nav.friends')}</span>
                 </span>
                 {pendingRequestsCount > 0 ? (
@@ -433,7 +436,7 @@ export function AppShell({
                 }}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <History className="w-4 h-4 text-ana shrink-0" />
+                <StudioMenuIcon name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{t('nav.history')}</span>
               </button>
 
@@ -442,7 +445,7 @@ export function AppShell({
                 onClick={onCycleTema}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <TemaIcon className="w-4 h-4 text-ana shrink-0" />
+                <StudioMenuIcon name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{temaLabel}</span>
               </button>
 
@@ -454,7 +457,7 @@ export function AppShell({
                 }}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <Settings className="w-4 h-4 text-metin-soluk shrink-0" />
+                <StudioMenuIcon name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{t('nav.settings')}</span>
               </button>
 
@@ -467,7 +470,7 @@ export function AppShell({
                   }}
                   className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran/15 border border-safran/45 font-semibold text-metin touch-manipulation"
                 >
-                  <Smartphone className="w-4 h-4 text-ana shrink-0" />
+                  <StudioMenuIcon name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
                   <span>{t('nav.installApp')}</span>
                 </button>
               )}
@@ -481,7 +484,7 @@ export function AppShell({
                   }}
                   className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran text-safran-ustu font-bold touch-manipulation"
                 >
-                  <Shield className="w-4 h-4 shrink-0" />
+                  <StudioMenuIcon name="admin" active className="w-[17px] h-[17px] shrink-0" />
                   <span>{t('nav.admin')}</span>
                 </button>
               )}
@@ -504,7 +507,7 @@ export function AppShell({
                 isPlayGroupMobileActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <Swords className="w-4 h-4" />
+              <StudioMenuIcon name="play" className="w-[19px] h-[19px]" />
               <span>{t('nav.play')}</span>
             </button>
             <button
@@ -514,7 +517,7 @@ export function AppShell({
                 activeNav === 'lichess' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <Crown className="w-4 h-4" />
+              <StudioMenuIcon name="lichess" className="w-[19px] h-[19px]" />
               <span>Lichess</span>
             </button>
             <button
@@ -524,7 +527,7 @@ export function AppShell({
                 activeNav === 'puzzles' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <Puzzle className="w-4 h-4" />
+              <StudioMenuIcon name="puzzles" className="w-[19px] h-[19px]" />
               <span>{t('nav.puzzles')}</span>
             </button>
             <button
@@ -534,7 +537,7 @@ export function AppShell({
                 activeNav === 'analysis' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <BarChart3 className="w-4 h-4" />
+              <StudioMenuIcon name="analysis" className="w-[19px] h-[19px]" />
               <span>{t('nav.analysis')}</span>
             </button>
             <button
@@ -548,7 +551,7 @@ export function AppShell({
                   : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <LayoutGrid className="w-4 h-4" />
+              <StudioMenuIcon name="menu" className="w-[19px] h-[19px]" />
               <span>{t('nav.menu')}</span>
               {pendingRequestsCount > 0 && (
                 <span className="absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">

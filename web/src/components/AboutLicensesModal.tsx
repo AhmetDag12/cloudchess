@@ -112,9 +112,18 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-          <div className="p-3.5 rounded-xl bg-zemin border border-cizgi space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-metin">CloudChess v3</span>
+          <div className="p-3.5 rounded-xl bg-zemin border border-cizgi space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/art/app-icon.webp"
+                  alt="CloudChess"
+                  width={32}
+                  height={32}
+                  className="w-8 h-8 rounded-lg object-cover object-center shrink-0 shadow-xs"
+                />
+                <span className="font-bold text-metin">CloudChess v4.2</span>
+              </div>
               <span className="px-2 py-0.5 rounded bg-safran/20 text-ana font-mono font-bold text-[11px]">
                 GNU GPL-3.0
               </span>

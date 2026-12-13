@@ -647,7 +647,7 @@ export function BotGameView({
                   alt={botMeta.name}
                   width={44}
                   height={44}
-                  className="w-11 h-11 rounded-xl object-cover border border-cizgi shrink-0 shadow-xs"
+                  className="w-11 h-11 rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
                   loading="lazy"
                   decoding="async"
                 />

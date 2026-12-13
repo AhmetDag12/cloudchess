@@ -46,9 +46,9 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'Kitap / Teori',
     shortLabel: 'Teori',
     badgeImg: '/art/badges/badge_book.webp',
-    bg: '#c98a2e',
-    bgDark: '#9c6618',
-    ring: '#fcd34d',
+    bg: '#7c3518',
+    bgDark: '#56210c',
+    ring: '#e6b88a',
     textClass: 'text-[color:var(--mv-amber)]',
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
@@ -56,9 +56,9 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'İyi Hamle',
     shortLabel: 'İyi',
     badgeImg: '/art/badges/badge_good.webp',
-    bg: '#4d8b6f',
-    bgDark: '#386953',
-    ring: '#a7f3d0',
+    bg: '#2b6446',
+    bgDark: '#1c4630',
+    ring: '#8fd4ad',
     textClass: 'text-metin-soluk',
     pillClass: 'bg-yuzey-2 text-metin border-cizgi',
   },
@@ -66,9 +66,9 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'Kaçan Fırsat',
     shortLabel: 'Kaçan',
     badgeImg: '/art/badges/badge_miss.webp',
-    bg: '#ea580c',
-    bgDark: '#c2410c',
-    ring: '#fdba74',
+    bg: '#c8421a',
+    bgDark: '#962c0d',
+    ring: '#f7a685',
     textClass: 'text-[color:var(--mv-orange)]',
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
@@ -76,9 +76,9 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'Kusurlu Hamle',
     shortLabel: 'Hatalı',
     badgeImg: '/art/badges/badge_inaccuracy.webp',
-    bg: '#d99b26',
-    bgDark: '#ad7916',
-    ring: '#fde68a',
+    bg: '#be7d18',
+    bgDark: '#8a570b',
+    ring: '#f5d284',
     textClass: 'text-[color:var(--mv-amber)]',
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
@@ -86,9 +86,9 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'Hata',
     shortLabel: 'Hata',
     badgeImg: '/art/badges/badge_mistake.webp',
-    bg: '#e07020',
-    bgDark: '#b85410',
-    ring: '#fdba74',
+    bg: '#c24d18',
+    bgDark: '#8f330b',
+    ring: '#f5b085',
     textClass: 'text-[color:var(--mv-orange)]',
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
@@ -96,66 +96,69 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     label: 'Büyük Hata',
     shortLabel: 'Büyük Hata',
     badgeImg: '/art/badges/badge_blunder.webp',
-    bg: '#dc2626',
-    bgDark: '#991b1b',
-    ring: '#fca5a5',
+    bg: '#a11b20',
+    bgDark: '#700f14',
+    ring: '#f2999d',
     textClass: 'text-tehlike',
     pillClass: 'bg-tehlike/15 text-tehlike border-tehlike/45',
   },
 };
 
-function glyphPathsMarkup(classification: MoveClass): string {
+function glyphPathsMarkup(classification: MoveClass, color = '#fcf7ea'): string {
   switch (classification) {
     case 'Brilliant':
       return `
-        <path d="M13.5 11.5 L17.3 11.5 L16.4 23.2 L14.4 23.2 Z" fill="#ffffff" />
-        <circle cx="15.4" cy="27.3" r="2.0" fill="#ffffff" />
-        <path d="M22.7 11.5 L26.5 11.5 L25.6 23.2 L23.6 23.2 Z" fill="#ffffff" />
-        <circle cx="24.6" cy="27.3" r="2.0" fill="#ffffff" />
-        <path d="M9.5 6.8 L10.3 8.9 L12.4 9.7 L10.3 10.5 L9.5 12.6 L8.7 10.5 L6.6 9.7 L8.7 8.9 Z" fill="#ccfbf1" />
+        <path d="M13.6 12.0 L17.2 12.0 L16.4 23.0 L14.4 23.0 Z" fill="${color}" />
+        <circle cx="15.4" cy="26.9" r="1.9" fill="${color}" />
+        <path d="M22.8 12.0 L26.4 12.0 L25.6 23.0 L23.6 23.0 Z" fill="${color}" />
+        <circle cx="24.6" cy="26.9" r="1.9" fill="${color}" />
+        <path d="M10.2 8.2 L10.9 10.0 L12.7 10.7 L10.9 11.4 L10.2 13.2 L9.5 11.4 L7.7 10.7 L9.5 10.0 Z" fill="${color === '#fcf7ea' ? '#dffaf4' : color}" />
       `;
     case 'Great':
       return `
-        <path d="M17.8 9.8 L22.2 9.8 L21.2 23.8 L18.8 23.8 Z" fill="#ffffff" />
-        <circle cx="20" cy="28.4" r="2.3" fill="#ffffff" />
+        <path d="M17.9 10.6 L22.1 10.6 L21.1 23.6 L18.9 23.6 Z" fill="${color}" />
+        <circle cx="20" cy="27.9" r="2.2" fill="${color}" />
       `;
     case 'Best':
       return `
-        <polygon points="20,8.5 23.2,15.2 30.6,16.2 25.2,21.3 26.6,28.7 20,25.1 13.4,28.7 14.8,21.3 9.4,16.2 16.8,15.2" fill="#ffffff" />
+        <polygon points="20,9.4 23.0,15.6 29.8,16.5 24.8,21.2 26.1,28.0 20,24.7 13.9,28.0 15.2,21.2 10.2,16.5 17.0,15.6" fill="${color}" />
       `;
     case 'Book':
       return `
-        <path d="M9.5 12.2 Q14.8 10.3 19.6 13.0 L19.6 27.6 Q14.6 25.2 9.5 26.8 Z" fill="#fffbeb" fill-opacity="0.96" />
-        <path d="M30.5 12.2 Q25.2 10.3 20.4 13.0 L20.4 27.6 Q25.4 25.2 30.5 26.8 Z" fill="#ffffff" fill-opacity="0.96" />
-        <path d="M12.2 16.2 Q15.3 15.2 17.6 16.4 M12.2 20.0 Q15.3 19.0 17.6 20.2 M22.4 16.4 Q24.7 15.2 27.8 16.2 M22.4 20.2 Q24.7 19.0 27.8 20.0" stroke="#9c6618" stroke-width="1.45" stroke-linecap="round" fill="none" />
+        <path d="M10.4 13.0 Q15.0 11.2 19.5 13.7 L19.5 27.0 Q15.0 24.9 10.4 26.3 Z" fill="${color}" />
+        <path d="M29.6 13.0 Q25.0 11.2 20.5 13.7 L20.5 27.0 Q25.0 24.9 29.6 26.3 Z" fill="${color}" />
+        ${
+          color === '#fcf7ea'
+            ? '<path d="M12.6 16.6 Q15.4 15.7 17.6 16.8 M12.6 20.1 Q15.4 19.2 17.6 20.3 M22.4 16.8 Q24.6 15.7 27.4 16.6 M22.4 20.3 Q24.6 19.2 27.4 20.1" stroke="#6b2b12" stroke-width="1.3" stroke-linecap="round" fill="none" />'
+            : ''
+        }
       `;
     case 'Good':
       return `
-        <path d="M12.2 20.6 L17.6 26.0 L28.2 14.2" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12.6 20.5 L17.7 25.6 L27.6 14.8" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
       `;
     case 'Miss':
       return `
-        <circle cx="20" cy="20" r="8.8" fill="none" stroke="#ffffff" stroke-width="2.7" />
-        <path d="M14.2 25.8 L25.8 14.2" stroke="#ffffff" stroke-width="2.9" stroke-linecap="round" />
+        <path d="M13.5 13.5 L26.5 26.5 M26.5 13.5 L13.5 26.5" stroke="${color}" stroke-width="3.7" stroke-linecap="round" />
       `;
     case 'Inaccuracy':
       return `
-        <path d="M10.4 15.6 C10.4 12.5 12.8 10.8 15.6 10.8 C18.3 10.8 20.3 12.4 20.3 14.9 C20.3 17.3 17.5 18.2 16.9 20.2 L16.7 22.3 L14.2 22.3 L14.3 20.0 C14.6 17.6 17.4 16.7 17.4 14.9 C17.4 13.8 16.6 13.1 15.5 13.1 C14.2 13.1 13.4 14.0 13.2 15.6 Z" fill="#ffffff" />
-        <circle cx="15.4" cy="26.8" r="1.9" fill="#ffffff" />
-        <path d="M23.5 11.5 L27.3 11.5 L26.4 22.8 L24.4 22.8 Z" fill="#ffffff" />
-        <circle cx="25.4" cy="26.8" r="1.9" fill="#ffffff" />
+        <path d="M10.8 15.8 C10.8 12.9 13.0 11.3 15.7 11.3 C18.2 11.3 20.1 12.8 20.1 15.1 C20.1 17.4 17.5 18.2 16.9 20.1 L16.7 22.1 L14.4 22.1 L14.5 19.9 C14.8 17.7 17.4 16.8 17.4 15.1 C17.4 14.1 16.6 13.4 15.6 13.4 C14.4 13.4 13.6 14.3 13.4 15.8 Z" fill="${color}" />
+        <circle cx="15.5" cy="26.4" r="1.8" fill="${color}" />
+        <path d="M23.5 12.0 L27.1 12.0 L26.2 22.5 L24.4 22.5 Z" fill="${color}" />
+        <circle cx="25.3" cy="26.4" r="1.8" fill="${color}" />
       `;
     case 'Mistake':
       return `
-        <path d="M14.4 15.7 C14.4 12.2 17.0 10.2 20.2 10.2 C23.4 10.2 25.8 12.1 25.8 15.1 C25.8 18.0 22.4 19.1 21.7 21.4 L21.5 23.4 L18.4 23.4 L18.5 21.1 C18.9 18.2 22.4 17.2 22.4 15.1 C22.4 13.7 21.4 12.9 20.1 12.9 C18.6 12.9 17.6 14.0 17.4 15.7 Z" fill="#ffffff" />
-        <circle cx="20" cy="28.1" r="2.2" fill="#ffffff" />
+        <path d="M14.7 15.9 C14.7 12.6 17.1 10.8 20.2 10.8 C23.2 10.8 25.5 12.5 25.5 15.3 C25.5 18.0 22.3 19.1 21.6 21.3 L21.4 23.2 L18.5 23.2 L18.6 21.0 C19.0 18.3 22.3 17.3 22.3 15.3 C22.3 14.0 21.3 13.2 20.1 13.2 C18.7 13.2 17.7 14.3 17.5 15.9 Z" fill="${color}" />
+        <circle cx="20" cy="27.6" r="2.1" fill="${color}" />
       `;
     case 'Blunder':
       return `
-        <path d="M10.2 15.8 C10.2 12.7 12.3 11.0 14.9 11.0 C17.5 11.0 19.3 12.6 19.3 15.0 C19.3 17.3 16.7 18.3 16.1 20.3 L15.9 22.2 L13.5 22.2 L13.6 20.1 C13.9 17.7 16.5 16.8 16.5 15.0 C16.5 13.9 15.8 13.3 14.8 13.3 C13.6 13.3 12.9 14.1 12.7 15.8 Z" fill="#ffffff" />
-        <circle cx="14.7" cy="26.9" r="1.85" fill="#ffffff" />
-        <path d="M20.8 15.8 C20.8 12.7 22.9 11.0 25.5 11.0 C28.1 11.0 29.9 12.6 29.9 15.0 C29.9 17.3 27.3 18.3 26.7 20.3 L26.5 22.2 L24.1 22.2 L24.2 20.1 C24.5 17.7 27.1 16.8 27.1 15.0 C27.1 13.9 26.4 13.3 25.4 13.3 C24.2 13.3 23.5 14.1 23.3 15.8 Z" fill="#ffffff" />
-        <circle cx="25.3" cy="26.9" r="1.85" fill="#ffffff" />
+        <path d="M10.7 16.0 C10.7 13.1 12.7 11.5 15.1 11.5 C17.5 11.5 19.2 13.0 19.2 15.2 C19.2 17.4 16.8 18.3 16.2 20.2 L16.0 22.0 L13.8 22.0 L13.9 20.0 C14.2 17.8 16.6 16.9 16.6 15.2 C16.6 14.2 15.9 13.6 15.0 13.6 C13.9 13.6 13.2 14.4 13.0 16.0 Z" fill="${color}" />
+        <circle cx="14.9" cy="26.5" r="1.75" fill="${color}" />
+        <path d="M20.8 16.0 C20.8 13.1 22.8 11.5 25.2 11.5 C27.6 11.5 29.3 13.0 29.3 15.2 C29.3 17.4 26.9 18.3 26.3 20.2 L26.1 22.0 L23.9 22.0 L24.0 20.0 C24.3 17.8 26.7 16.9 26.7 15.2 C26.7 14.2 26.0 13.6 25.1 13.6 C24.0 13.6 23.3 14.4 23.1 16.0 Z" fill="${color}" />
+        <circle cx="25.0" cy="26.5" r="1.75" fill="${color}" />
       `;
   }
 }
@@ -163,9 +166,13 @@ function glyphPathsMarkup(classification: MoveClass): string {
 export function getMoveGlyphMarkup(classification: MoveClass): string {
   const m = MOVE_CLASS_META[classification];
   return `
-    <circle cx="20" cy="20" r="18.2" fill="${m.bgDark}" stroke="#0f1411" stroke-width="2.4" />
-    <circle cx="20" cy="19.2" r="16.4" fill="${m.bg}" />
-    <path d="M8.5 14.5 A13.5 13.5 0 0 1 31.5 14.5" fill="none" stroke="${m.ring}" stroke-opacity="0.45" stroke-width="1.3" stroke-linecap="round" />
+    <circle cx="20" cy="20" r="18.6" fill="#705118" stroke="#1a150b" stroke-width="1.4" />
+    <circle cx="20" cy="20" r="17.2" fill="#d5ae57" />
+    <path d="M6.8 14.2 A15.2 15.2 0 0 1 28.8 7.6" fill="none" stroke="#f8e5a7" stroke-opacity="0.72" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="20" cy="20" r="14.7" fill="${m.bgDark}" stroke="#593e0e" stroke-width="1.1" />
+    <circle cx="20" cy="19.5" r="13.7" fill="${m.bg}" />
+    <path d="M10.2 14.6 A11.6 11.6 0 0 1 29.8 14.6" fill="none" stroke="${m.ring}" stroke-opacity="0.38" stroke-width="1.2" stroke-linecap="round" />
+    <g transform="translate(0, 0.9)" opacity="0.38">${glyphPathsMarkup(classification, '#120d06')}</g>
     ${glyphPathsMarkup(classification)}
   `;
 }
@@ -174,7 +181,7 @@ export function getMoveGlyphMarkup(classification: MoveClass): string {
  * Chessground `customSvg` için kare içi [0..100, 0..100] koordinatlarında sağ-üst rozet SVG'si.
  */
 export function buildBoardBadgeSvg(classification: MoveClass): string {
-  return `<g transform="translate(61, 3) scale(0.9)"><circle cx="20.5" cy="21.5" r="18.5" fill="#000000" fill-opacity="0.35" />${getMoveGlyphMarkup(
+  return `<g transform="translate(61, 3) scale(0.9)"><circle cx="20.6" cy="21.6" r="18.8" fill="#000000" fill-opacity="0.42" />${getMoveGlyphMarkup(
     classification
   )}</g>`;
 }
@@ -213,7 +220,7 @@ export function MoveBadge({
           aria-hidden="true"
           width={px}
           height={px}
-          className="rounded-full object-cover shrink-0 shadow-xs"
+          className="rounded-full object-cover object-center shrink-0 shadow-xs"
           loading="lazy"
           decoding="async"
         />
@@ -229,7 +236,7 @@ export function MoveBadge({
         alt={meta.label}
         width={px}
         height={px}
-        className="rounded-full object-cover shrink-0 shadow-xs"
+        className="rounded-full object-cover object-center shrink-0 shadow-xs"
         loading="lazy"
         decoding="async"
       />

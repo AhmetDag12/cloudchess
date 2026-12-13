@@ -1,31 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="glow" cx="28%" cy="22%" r="86%">
-      <stop offset="0%" stop-color="#81b64c" stop-opacity="0.78"/>
-      <stop offset="55%" stop-color="#45753c" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#2b2926" stop-opacity="0"/>
+    <clipPath id="cardClip">
+      <rect width="512" height="512" rx="116"/>
+    </clipPath>
+    <radialGradient id="studioBg" cx="26%" cy="22%" r="86%">
+      <stop offset="0%" stop-color="#789c54"/>
+      <stop offset="46%" stop-color="#37402c"/>
+      <stop offset="100%" stop-color="#191815"/>
     </radialGradient>
-    <linearGradient id="ivory" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fffdf7"/>
-      <stop offset="100%" stop-color="#ded6c2"/>
+    <linearGradient id="tableGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1c1a16" stop-opacity="0"/>
+      <stop offset="40%" stop-color="#1a1815" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#11100e" stop-opacity="0.96"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffe18c"/>
-      <stop offset="55%" stop-color="#f5c542"/>
-      <stop offset="100%" stop-color="#b97716"/>
+    <linearGradient id="brassFrame" x1="10%" y1="6%" x2="90%" y2="94%">
+      <stop offset="0%" stop-color="#f7e3a4"/>
+      <stop offset="32%" stop-color="#d7ae56"/>
+      <stop offset="64%" stop-color="#9e7425"/>
+      <stop offset="100%" stop-color="#c9a049"/>
     </linearGradient>
+    <linearGradient id="porcelain" x1="16%" y1="0%" x2="88%" y2="0%">
+      <stop offset="0%" stop-color="#fbf7ee"/>
+      <stop offset="28%" stop-color="#eee7d8"/>
+      <stop offset="58%" stop-color="#ccc3b2"/>
+      <stop offset="84%" stop-color="#877e6f"/>
+      <stop offset="100%" stop-color="#a59b8a"/>
+    </linearGradient>
+    <linearGradient id="crownBrass" x1="10%" y1="0%" x2="90%" y2="0%">
+      <stop offset="0%" stop-color="#fae7ad"/>
+      <stop offset="30%" stop-color="#deb559"/>
+      <stop offset="65%" stop-color="#a67a27"/>
+      <stop offset="100%" stop-color="#725014"/>
+    </linearGradient>
+    <filter id="queenShadow" x="-20%" y="-10%" width="140%" height="135%">
+      <feDropShadow dx="10" dy="14" stdDeviation="12" flood-color="#090907" flood-opacity="0.56"/>
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#2b2926"/>
-  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <rect x="12" y="12" width="488" height="488" rx="100" fill="none" stroke="#81b64c" stroke-width="24"/>
-  <g transform="translate(256 264) scale(0.94) translate(-256 -294)">
-    <path d="M164 176 L200 264 L214 152 L240 262 L256 134 L272 262 L298 152 L312 264 L348 176 L326 314 C324 340 306 350 304 374 L304 396 L208 396 L208 374 C206 350 188 340 186 314 Z" fill="url(#ivory)" stroke="#1b1917" stroke-width="7" stroke-linejoin="round"/>
-    <circle cx="164" cy="166" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <circle cx="214" cy="144" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <circle cx="256" cy="126" r="17" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <circle cx="298" cy="144" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <circle cx="348" cy="166" r="15" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <rect x="190" y="394" width="132" height="24" rx="9" fill="url(#gold)" stroke="#1b1917" stroke-width="4"/>
-    <rect x="158" y="418" width="196" height="40" rx="14" fill="url(#ivory)" stroke="#1b1917" stroke-width="7"/>
+  <g clip-path="url(#cardClip)">
+    <rect width="512" height="512" fill="url(#studioBg)"/>
+    <rect y="378" width="512" height="134" fill="url(#tableGrad)"/>
+    <ellipse cx="268" cy="436" rx="108" ry="15" fill="#080806" fill-opacity="0.65"/>
+    <g filter="url(#queenShadow)">
+      <!-- Pedestal foot -->
+      <path d="M174 416 C174 401 190 392 212 389 H300 C322 392 338 401 338 416 C338 429 310 437 256 437 C202 437 174 429 174 416 Z" fill="url(#porcelain)"/>
+      <!-- Turned sculptural porcelain body -->
+      <path d="M192 389 C182 346 212 292 222 228 C218 214 202 204 202 195 C202 187 215 182 224 176 L210 136 H302 L288 176 C297 182 310 187 310 195 C310 204 294 214 290 228 C300 292 330 346 320 389 C304 398 208 398 192 389 Z" fill="url(#porcelain)"/>
+      <!-- Antique brass crown -->
+      <ellipse cx="256" cy="118" rx="34" ry="15" fill="url(#porcelain)"/>
+      <path d="M210 136 L203 102 L226 119 L238 94 L256 113 L274 94 L286 119 L309 102 L302 136 Z" fill="url(#crownBrass)"/>
+      <circle cx="203" cy="99" r="6.5" fill="url(#crownBrass)"/>
+      <circle cx="238" cy="91" r="7" fill="url(#crownBrass)"/>
+      <circle cx="256" cy="86" r="10" fill="url(#crownBrass)"/>
+      <circle cx="274" cy="91" r="7" fill="url(#crownBrass)"/>
+      <circle cx="309" cy="99" r="6.5" fill="url(#crownBrass)"/>
+      <rect x="208" y="131" width="96" height="9" rx="4.5" fill="#705116" fill-opacity="0.55"/>
+    </g>
   </g>
+  <rect x="9" y="9" width="494" height="494" rx="108" fill="none" stroke="url(#brassFrame)" stroke-width="18"/>
+  <rect x="20" y="20" width="472" height="472" rx="97" fill="none" stroke="#fff4cc" stroke-opacity="0.32" stroke-width="2.5"/>
 </svg>

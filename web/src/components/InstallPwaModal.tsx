@@ -1,4 +1,5 @@
-import { Download, Share, Smartphone, X } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
+import { StudioMenuIcon } from './MenuIcons';
 
 interface InstallPwaModalProps {
   open: boolean;
@@ -31,7 +32,7 @@ export function InstallPwaModal({
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
           <div className="flex items-center gap-2 text-sm font-semibold text-metin">
-            <Smartphone className="w-4 h-4 text-ana" />
+            <StudioMenuIcon name="install" className="w-[18px] h-[18px] text-ana" />
             Ana Ekrana Ekle
           </div>
           <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
@@ -41,7 +42,13 @@ export function InstallPwaModal({
 
         <div className="p-4 space-y-4 text-xs text-metin-soluk">
           <div className="flex items-center gap-3 p-3 rounded-xl bg-zemin border border-cizgi">
-            <img src="/icon-192.png" alt="CloudChess" className="w-12 h-12 rounded-xl shrink-0" />
+            <img
+              src="/art/app-icon.webp"
+              alt="CloudChess"
+              width={48}
+              height={48}
+              className="w-12 h-12 rounded-xl object-cover object-center shrink-0 shadow-xs"
+            />
             <div>
               <div className="text-sm font-bold text-metin">CloudChess Uygulaması</div>
               <p className="text-[11px] text-metin-soluk mt-0.5">
