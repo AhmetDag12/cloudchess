@@ -62,7 +62,7 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
     (env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())
-      .find((s) => s && s !== '*') || 'https://cloudchess-web.dagahmett1221.workers.dev';
+      .find((s) => s && s !== '*') || 'https://cloudchess.online';
   const allowOrigin = isOriginAllowed(origin, env) ? origin : defaultOrigin;
   return {
     'Access-Control-Allow-Origin': allowOrigin,
