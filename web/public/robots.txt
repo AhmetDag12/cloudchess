@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /ws/
-Sitemap: https://cloudchess-pages.pages.dev/sitemap.xml
+Sitemap: https://cloudchess.online/sitemap.xml

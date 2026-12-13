@@ -321,7 +321,7 @@ test('webPush VAPID JWT and RFC 8291 aes128gcm encryption succeed with WebCrypto
 
   const auth = await createVapidAuthHeader({
     audience: 'https://fcm.googleapis.com',
-    subject: 'mailto:test@cloudchess.is-a.dev',
+    subject: 'mailto:test@cloudchess.online',
     publicKey: base64UrlEncode(vapidPubRaw),
     privateKey: base64UrlEncode(new Uint8Array(vapidPrivRaw)),
   });
@@ -578,7 +578,7 @@ test('Lichess PKCE S256 challenge matches RFC 7636 Appendix B test vector and bu
 
   const authUrl = buildLichessAuthUrl({
     clientId: 'CloudChess',
-    redirectUri: 'https://cloudchess-pages.pages.dev/',
+    redirectUri: 'https://cloudchess.online/',
     codeChallenge: challenge,
     state: 'abc123state',
     scope: 'board:play challenge:read challenge:write',

@@ -43,5 +43,5 @@
 ## Cloudflare Deployment
 
 - Backend Worker (`cloudchess`, `worker/wrangler.toml`): `https://cloudchess.dagahmett1221.workers.dev` (Durable Objects: `CHESS_ROOM`, `LOBBY_HUB`; Cron `0 3 * * *`; `ALLOWED_ORIGINS` via `[vars]`; secrets via `wrangler secret put`). Deploy with `npm run deploy:worker`.
-- Frontend Cloudflare Pages (`cloudchess-pages`): `https://cloudchess-pages.pages.dev`, built with `VITE_WORKER_API_URL`, `VITE_WORKER_WS_URL`, optional `VITE_TURNSTILE_SITEKEY`, and optional `VITE_CF_BEACON_TOKEN`.
+- Frontend Cloudflare Pages (`cloudchess-pages`): `https://cloudchess.online` (`https://www.cloudchess.online`, `https://cloudchess-pages.pages.dev`), built with `VITE_WORKER_API_URL`, `VITE_WORKER_WS_URL`, optional `VITE_TURNSTILE_SITEKEY`, and optional `VITE_CF_BEACON_TOKEN`.
 - Frontend Static Assets Worker (`cloudchess-web`): `https://cloudchess-web.dagahmett1221.workers.dev`.

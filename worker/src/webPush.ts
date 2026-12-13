@@ -211,7 +211,7 @@ export async function sendWebPush(
     const origin = new URL(sub.endpoint).origin;
     const authHeader = await createVapidAuthHeader({
       audience: origin,
-      subject: env.VAPID_SUBJECT?.trim() || 'mailto:noreply@cloudchess.is-a.dev',
+      subject: env.VAPID_SUBJECT?.trim() || 'mailto:noreply@cloudchess.online',
       publicKey: env.VAPID_PUBLIC_KEY!,
       privateKey: env.VAPID_PRIVATE_KEY!,
     });

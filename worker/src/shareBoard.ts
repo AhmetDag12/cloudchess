@@ -151,7 +151,7 @@ export function renderBoardSvg(opts: {
       <foreignObject x="36" y="274" width="448" height="90">
         <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:monospace;font-size:15px;line-height:1.45;color:#d6d1c7;word-break:break-all;background:#1d1b19;padding:12px;border-radius:10px;border:1px solid #3c3934;">${safeFen}</div>
       </foreignObject>
-      <text x="36" y="422" font-size="16" font-weight="600" fill="#81b64c" font-family="system-ui, -apple-system, sans-serif">cloudchess.is-a.dev • Stockfish &amp; Canlı Satranç</text>
+      <text x="36" y="422" font-size="16" font-weight="600" fill="#81b64c" font-family="system-ui, -apple-system, sans-serif">cloudchess.online • Stockfish &amp; Canlı Satranç</text>
     </g>`
       : '';
 
