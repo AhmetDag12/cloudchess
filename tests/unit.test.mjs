@@ -5,6 +5,7 @@ import { normalizeTimeControl } from '../shared/protocol.ts';
 import {
   isAdminAccountCode,
   isReservedName,
+  resolveRoomLocationHint,
   sanitizeGuestName,
   sanitizeRegisteredUsername,
   timingSafeEqualStr,
@@ -969,5 +970,21 @@ test('classifyMove handles mate horizon, missed mates/wins, losing mate accelera
     ),
     'En İyi'
   );
+});
+
+test('resolveRoomLocationHint maps Cloudflare geo hints to closest Durable Object region', () => {
+  assert.equal(resolveRoomLocationHint({ country: 'TR', continent: 'AS' }), 'eeur');
+  assert.equal(resolveRoomLocationHint({ country: 'tr', continent: 'eu' }), 'eeur');
+  assert.equal(resolveRoomLocationHint({ country: 'DE', continent: 'EU' }), 'weur');
+  assert.equal(resolveRoomLocationHint({ country: 'US', continent: 'NA', longitude: -74.0 }), 'enam');
+  assert.equal(resolveRoomLocationHint({ country: 'US', continent: 'NA', longitude: '-122.4' }), 'wnam');
+  assert.equal(resolveRoomLocationHint({ country: 'AE', continent: 'AS' }), 'me');
+  assert.equal(resolveRoomLocationHint({ country: 'EG', continent: 'AF' }), 'me');
+  assert.equal(resolveRoomLocationHint({ country: 'JP', continent: 'AS' }), 'apac');
+  assert.equal(resolveRoomLocationHint({ country: 'AU', continent: 'OC' }), 'oc');
+  assert.equal(resolveRoomLocationHint({ country: 'BR', continent: 'SA' }), 'sam');
+  assert.equal(resolveRoomLocationHint({ country: 'ZA', continent: 'AF' }), 'afr');
+  assert.equal(resolveRoomLocationHint(undefined), undefined);
+  assert.equal(resolveRoomLocationHint({}), undefined);
 });
 

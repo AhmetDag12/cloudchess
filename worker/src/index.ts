@@ -17,11 +17,14 @@ import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
 import {
   generateCode,
+  getChessRoomStub,
   getHubStub,
   getRateLimitStub,
   normalizeAccountCode,
+  resolveRoomLocationHint,
   sanitizeGuestName,
   verifyTurnstile,
+  type CfGeoHintInput,
   type Env,
 } from './env';
 import { renderBoardSvg } from './shareBoard';
@@ -1211,8 +1214,10 @@ export default {
             );
           }
 
-          const id = env.CHESS_ROOM.idFromName(roomCode);
-          const stub = env.CHESS_ROOM.get(id);
+          const roomLocationHint = resolveRoomLocationHint(
+            (request as Request & { cf?: CfGeoHintInput }).cf
+          );
+          const stub = getChessRoomStub(env, roomCode, roomLocationHint);
 
           const created = await stub.initRoom({
             roomCode,
