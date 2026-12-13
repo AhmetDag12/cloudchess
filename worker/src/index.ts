@@ -15,6 +15,7 @@ import {
 } from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
+import type { LichessExportGame } from './lichessElo';
 import {
   generateCode,
   getChessRoomStub,
@@ -37,6 +38,24 @@ const OPEN_ROOMS_CACHE_TTL_MS = 2_000;
 const SITE_CONFIG_CACHE_TTL_MS = 15_000;
 let cachedOpenRooms: { ts: number; rooms: OpenRoomListing[] } | null = null;
 let cachedSiteConfig: { ts: number; config: SiteConfig } | null = null;
+
+function getLichessApiBase(env: Env): string {
+  return (env.LICHESS_API_BASE || 'https://lichess.org').replace(/\/+$/, '');
+}
+
+async function fetchWithTimeout(
+  targetUrl: string,
+  init: RequestInit,
+  timeoutMs = 8_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(targetUrl, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function isOriginAllowed(origin: string, env: Env): boolean {
   if (!origin) return false;
@@ -1291,6 +1310,223 @@ export default {
             'X-Content-Type-Options': 'nosniff',
           },
         });
+      }
+
+      // --- Lichess Hesap Bağlama & CloudChess ELO Eşitlemesi ---
+
+      if (request.method === 'POST' && url.pathname === '/api/lichess/link') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekiyor.' }, 401);
+
+        const rl = await getRateLimitStub(env, `ip:li_link:${ip}`).checkPersistentRateLimit(
+          `ip:li_link:${ip}`,
+          10,
+          5 * 60_000
+        );
+        if (!rl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok fazla Lichess bağlantı denemesi. Lütfen biraz bekleyin.',
+            rl.retryAfterSec
+          );
+        }
+
+        const parsed = await readJson<{ lichessAccessToken?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const lichessAccessToken =
+          typeof parsed.data.lichessAccessToken === 'string'
+            ? parsed.data.lichessAccessToken.trim()
+            : '';
+        if (!lichessAccessToken || lichessAccessToken.length > 512) {
+          return jsonResponse(request, env, { ok: false, error: 'Geçersiz Lichess erişim anahtarı.' }, 400);
+        }
+
+        let liRes: Response;
+        try {
+          liRes = await fetchWithTimeout(`${getLichessApiBase(env)}/api/account`, {
+            headers: {
+              Authorization: `Bearer ${lichessAccessToken}`,
+              Accept: 'application/json',
+            },
+          });
+        } catch {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Lichess sunucusuna şu an ulaşılamıyor.' },
+            502
+          );
+        }
+
+        if (liRes.status === 401 || liRes.status === 403) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Lichess oturumu doğrulanamadı. Lütfen yeniden bağlanın.' },
+            400
+          );
+        }
+        if (!liRes.ok) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, error: 'Lichess hesap bilgisi alınamadı.' },
+            502
+          );
+        }
+
+        let acct: { id?: string; username?: string };
+        try {
+          acct = (await liRes.json()) as { id?: string; username?: string };
+        } catch {
+          return jsonResponse(request, env, { ok: false, error: 'Geçersiz Lichess yanıtı.' }, 502);
+        }
+
+        const lid = typeof acct.id === 'string' ? acct.id.trim() : '';
+        const lusername = typeof acct.username === 'string' ? acct.username.trim() : lid;
+        if (!lid) {
+          return jsonResponse(request, env, { ok: false, error: 'Lichess hesap kimliği bulunamadı.' }, 502);
+        }
+
+        const res = await getHubStub(env).linkLichessAccount(token, { id: lid, username: lusername });
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/lichess/unlink') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekiyor.' }, 401);
+        const res = await getHubStub(env).unlinkLichessAccount(token);
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/lichess/session') {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme gerekiyor.' }, 401);
+
+        const rl = await getRateLimitStub(env, `ip:li_sess:${ip}`).checkPersistentRateLimit(
+          `ip:li_sess:${ip}`,
+          30,
+          5 * 60_000
+        );
+        if (!rl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok fazla Lichess oturum kaydı isteği.',
+            rl.retryAfterSec
+          );
+        }
+
+        const parsed = await readJson<{ gameId?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const gameId = typeof parsed.data.gameId === 'string' ? parsed.data.gameId : '';
+        const res = await getHubStub(env).registerLichessSession(token, gameId);
+        return jsonResponse(request, env, res, res.status);
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/lichess/claim-game') {
+        const token = extractAuthToken(request);
+        if (!token) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Yetkilendirme gerekiyor.' },
+            401
+          );
+        }
+
+        const rl = await getRateLimitStub(env, `ip:li_claim:${ip}`).checkPersistentRateLimit(
+          `ip:li_claim:${ip}`,
+          20,
+          5 * 60_000
+        );
+        if (!rl.allowed) {
+          return rateLimitResponse(
+            request,
+            env,
+            'Çok fazla maç eşitleme isteği. Lütfen biraz bekleyin.',
+            rl.retryAfterSec
+          );
+        }
+
+        const parsed = await readJson<{ gameId?: string }>(request);
+        if (!parsed.ok) {
+          return jsonResponse(request, env, { ok: false, applied: false, error: parsed.error }, parsed.status);
+        }
+        const rawGameId = typeof parsed.data.gameId === 'string' ? parsed.data.gameId : '';
+
+        const hub = getHubStub(env);
+        const prep = await hub.prepareLichessClaim(token, rawGameId);
+        if (!prep.ok) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: prep.error || 'Doğrulama başarısız.' },
+            prep.status || 400
+          );
+        }
+        if (prep.alreadyClaimed && prep.result) {
+          return jsonResponse(request, env, prep.result, 200);
+        }
+        if (!prep.gameId) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Geçersiz Lichess maç kimliği.' },
+            400
+          );
+        }
+
+        const gid = prep.gameId;
+        let expRes: Response;
+        try {
+          expRes = await fetchWithTimeout(
+            `${getLichessApiBase(env)}/game/export/${encodeURIComponent(gid)}?pgnInJson=true&opening=true&moves=true`,
+            {
+              headers: { Accept: 'application/json' },
+            }
+          );
+        } catch {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Lichess maç verisine şu an ulaşılamıyor.' },
+            502
+          );
+        }
+
+        if (expRes.status === 404) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Lichess maçı bulunamadı veya henüz yayınlanmadı.' },
+            404
+          );
+        }
+        if (!expRes.ok) {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Lichess maç verisi alınamadı.' },
+            502
+          );
+        }
+
+        let exportGame: LichessExportGame;
+        try {
+          exportGame = (await expRes.json()) as LichessExportGame;
+        } catch {
+          return jsonResponse(
+            request,
+            env,
+            { ok: false, applied: false, error: 'Geçersiz Lichess maç yanıtı.' },
+            502
+          );
+        }
+
+        const fin = await hub.finalizeLichessClaim(token, gid, exportGame);
+        return jsonResponse(request, env, fin, fin.status);
       }
 
       // --- Web Push Bildirimleri (VAPID) ---

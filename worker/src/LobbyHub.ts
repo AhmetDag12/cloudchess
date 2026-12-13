@@ -21,6 +21,7 @@ import {
   type HubClientMessage,
   type HubServerMessage,
   type LeaderboardEntry,
+  type LichessClaimResult,
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
@@ -56,6 +57,14 @@ import {
 } from './env';
 import { evaluateFairPlaySignals } from './fairPlay';
 import { DEFAULT_RATING, matchGlicko2, normalizeRating } from './glicko2';
+import {
+  computeLichessRatingUpdate,
+  evaluateLichessGameEligibility,
+  LICHESS_OPPONENT_DAILY_CAP,
+  LICHESS_TOTAL_DAILY_CAP,
+  normalizeLichessGameId,
+  type LichessExportGame,
+} from './lichessElo';
 import { computeBuchholz, generateSwissRound } from './swiss';
 import { isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './webPush';
 
@@ -81,6 +90,9 @@ interface StoredUser {
   friendIds: string[];
   incomingRequests: FriendRequestItem[];
   outgoingRequestUserIds: string[];
+  lichessId?: string;
+  lichessUsername?: string;
+  lichessLinkedAt?: number;
 }
 
 interface StoredTournament {
@@ -252,6 +264,13 @@ function toProfile(u: StoredUser): UserProfile {
     banReason: u.banReason,
     createdAt: u.createdAt,
     stats: u.stats,
+    ...(u.lichessId
+      ? {
+          lichessId: u.lichessId,
+          lichessUsername: u.lichessUsername,
+          lichessLinkedAt: u.lichessLinkedAt,
+        }
+      : {}),
   };
 }
 
@@ -2137,6 +2156,346 @@ export class LobbyHub extends DurableObject<Env> {
     return { whiteDelta, blackDelta, whiteRating, blackRating };
   }
 
+  private utcDayKey(ts = Date.now()): string {
+    return new Date(ts).toISOString().slice(0, 10);
+  }
+
+  async linkLichessAccount(
+    authToken: string,
+    lichess: { id: string; username: string }
+  ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
+
+    const lid = (lichess.id || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,32}$/.test(lid)) {
+      return { ok: false, status: 400, error: 'Geçersiz Lichess hesap kimliği.' };
+    }
+    const lusername = sanitizeText(lichess.username || '', 32) || lid;
+
+    const existingOwnerId = await this.ctx.storage.get<string>(`idx:lichess:${lid}`);
+    if (existingOwnerId && existingOwnerId !== user.userId) {
+      const existingOwner = await this.getUser(existingOwnerId);
+      if (existingOwner && existingOwner.lichessId === lid) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'Bu Lichess hesabı başka bir CloudChess hesabına bağlı.',
+        };
+      }
+    }
+
+    if (user.lichessId && user.lichessId !== lid) {
+      await this.ctx.storage.delete(`idx:lichess:${user.lichessId}`);
+    }
+
+    user.lichessId = lid;
+    user.lichessUsername = lusername;
+    user.lichessLinkedAt = Date.now();
+    await this.ctx.storage.put(`idx:lichess:${lid}`, user.userId);
+    await this.saveUser(user);
+
+    const profile = toProfile(user);
+    this.broadcastToUsers([user.userId], { type: 'profile_updated', profile });
+    return { ok: true, status: 200, profile };
+  }
+
+  async unlinkLichessAccount(
+    authToken: string
+  ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
+
+    if (user.lichessId) {
+      await this.ctx.storage.delete(`idx:lichess:${user.lichessId}`);
+    }
+    delete user.lichessId;
+    delete user.lichessUsername;
+    delete user.lichessLinkedAt;
+    await this.saveUser(user);
+
+    const profile = toProfile(user);
+    this.broadcastToUsers([user.userId], { type: 'profile_updated', profile });
+    return { ok: true, status: 200, profile };
+  }
+
+  async registerLichessSession(
+    authToken: string,
+    rawGameId: string
+  ): Promise<{ ok: boolean; status: number; gameId?: string; error?: string }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
+
+    if (!user.lichessId) {
+      return { ok: false, status: 400, error: 'Önce Lichess hesabını bağlamalısın.' };
+    }
+    const gid = normalizeLichessGameId(rawGameId);
+    if (!gid) {
+      return { ok: false, status: 400, error: 'Geçersiz Lichess maç kimliği.' };
+    }
+
+    const listKey = `lichess_sess_list:${user.userId}`;
+    const prevList = (await this.ctx.storage.get<string[]>(listKey)) ?? [];
+    if (!prevList.includes(gid)) {
+      const nextList = [...prevList, gid];
+      while (nextList.length > 40) {
+        const evicted = nextList.shift();
+        if (evicted) {
+          await this.ctx.storage.delete(`lichess_sess:${user.userId}:${evicted}`);
+        }
+      }
+      await this.ctx.storage.put(listKey, nextList);
+    }
+
+    await this.ctx.storage.put(`lichess_sess:${user.userId}:${gid}`, {
+      startedAt: Date.now(),
+      lichessId: user.lichessId,
+    });
+
+    return { ok: true, status: 200, gameId: gid };
+  }
+
+  async prepareLichessClaim(
+    authToken: string,
+    rawGameId: string
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    alreadyClaimed?: boolean;
+    result?: LichessClaimResult;
+    gameId?: string;
+    userId?: string;
+    lichessId?: string;
+    error?: string;
+  }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return auth;
+    const { user } = auth;
+
+    if (!user.lichessId) {
+      return { ok: false, status: 400, error: 'Lichess hesabı bağlı değil.' };
+    }
+    const gid = normalizeLichessGameId(rawGameId);
+    if (!gid) {
+      return { ok: false, status: 400, error: 'Geçersiz Lichess maç kimliği.' };
+    }
+
+    const claimed = await this.ctx.storage.get<LichessClaimResult>(
+      `lichess_claimed:${user.userId}:${gid}`
+    );
+    if (claimed) {
+      return {
+        ok: true,
+        status: 200,
+        alreadyClaimed: true,
+        result: { ...claimed, alreadyClaimed: true, profile: toProfile(user) },
+      };
+    }
+
+    const sess = await this.ctx.storage.get<{ startedAt: number; lichessId: string }>(
+      `lichess_sess:${user.userId}:${gid}`
+    );
+    if (!sess || sess.lichessId !== user.lichessId) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Bu maç CloudChess üzerinden oynanmadığı için CloudChess ELO’suna eklenemez.',
+      };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      alreadyClaimed: false,
+      gameId: gid,
+      userId: user.userId,
+      lichessId: user.lichessId,
+    };
+  }
+
+  async finalizeLichessClaim(
+    authToken: string,
+    rawGameId: string,
+    exportGame: LichessExportGame
+  ): Promise<LichessClaimResult & { status: number }> {
+    const auth = await this.requireUser(authToken);
+    if (!auth.ok) return { ok: false, status: auth.status, applied: false, error: auth.error };
+    const { user } = auth;
+
+    if (!user.lichessId) {
+      return { ok: false, status: 400, applied: false, error: 'Lichess hesabı bağlı değil.' };
+    }
+    const gid = normalizeLichessGameId(rawGameId);
+    if (!gid) {
+      return { ok: false, status: 400, applied: false, error: 'Geçersiz Lichess maç kimliği.' };
+    }
+
+    const claimKey = `lichess_claimed:${user.userId}:${gid}`;
+    const existingClaim = await this.ctx.storage.get<LichessClaimResult>(claimKey);
+    if (existingClaim) {
+      return {
+        ...existingClaim,
+        status: 200,
+        alreadyClaimed: true,
+        profile: toProfile(user),
+      };
+    }
+
+    const sess = await this.ctx.storage.get<{ startedAt: number; lichessId: string }>(
+      `lichess_sess:${user.userId}:${gid}`
+    );
+    if (!sess || sess.lichessId !== user.lichessId) {
+      return {
+        ok: false,
+        status: 403,
+        applied: false,
+        error: 'Bu maç CloudChess üzerinden oynanmadığı için CloudChess ELO’suna eklenemez.',
+      };
+    }
+
+    const exportId = normalizeLichessGameId(exportGame?.id ?? '');
+    if (!exportId || exportId !== gid) {
+      return { ok: false, status: 400, applied: false, error: 'Lichess maç kimliği eşleşmiyor.' };
+    }
+
+    const check = evaluateLichessGameEligibility(exportGame, user.lichessId);
+    if (!check.eligible) {
+      return {
+        ok: true,
+        status: 200,
+        applied: false,
+        skippedReason: check.reason,
+        profile: toProfile(user),
+      };
+    }
+
+    const day = this.utcDayKey();
+    const pairKey = `lichess_pair:${user.userId}:${check.opponentLichessId}:${day}`;
+    const pairCount = (await this.ctx.storage.get<number>(pairKey)) ?? 0;
+    if (pairCount >= LICHESS_OPPONENT_DAILY_CAP) {
+      return {
+        ok: true,
+        status: 200,
+        applied: false,
+        skippedReason: 'opponent_daily_cap',
+        profile: toProfile(user),
+      };
+    }
+
+    const dayKey = `lichess_day:${user.userId}:${day}`;
+    const dayCount = (await this.ctx.storage.get<number>(dayKey)) ?? 0;
+    if (dayCount >= LICHESS_TOTAL_DAILY_CAP) {
+      return {
+        ok: true,
+        status: 200,
+        applied: false,
+        skippedReason: 'daily_cap',
+        profile: toProfile(user),
+      };
+    }
+
+    const ratingBefore = user.rating.rating;
+    const { next, delta } = computeLichessRatingUpdate(
+      user.rating,
+      check.opponentRating,
+      check.opponentProvisional,
+      check.score
+    );
+    const nowTs = Date.now();
+    const recordId = `lichess_${gid}`;
+
+    user.rating = next;
+    user.stats.gamesPlayed += 1;
+    if (check.score === 1) {
+      user.stats.wins += 1;
+    } else if (check.score === 0.5) {
+      user.stats.draws += 1;
+    } else {
+      user.stats.losses += 1;
+    }
+    const nextHistoryPoint: RatingHistoryPoint = {
+      ts: nowTs,
+      rating: next.rating,
+      delta,
+      gameId: recordId,
+      source: 'lichess',
+    };
+    user.ratingHistory = [...(user.ratingHistory ?? []), nextHistoryPoint].slice(
+      -MAX_RATING_HISTORY
+    );
+
+    await this.ctx.storage.put(pairKey, pairCount + 1);
+    await this.ctx.storage.put(dayKey, dayCount + 1);
+    await this.saveUser(user);
+    this.leaderboardCache = null;
+
+    const existingRecord = await this.ctx.storage.get<CloudGameRecord>(`game:${recordId}`);
+    const mySidePlayer = {
+      userId: user.userId,
+      name: user.username,
+      handle: user.handle,
+      title: user.title,
+      ratingBefore,
+      ratingDelta: delta,
+    };
+    const defaultOppSidePlayer = {
+      name: check.opponentName,
+      title: check.opponentTitle,
+      ratingBefore: check.opponentRating,
+    };
+    const existingOpp =
+      check.myColor === 'w' ? existingRecord?.black : existingRecord?.white;
+    const oppSidePlayer = existingOpp?.userId ? existingOpp : defaultOppSidePlayer;
+
+    const record: CloudGameRecord = {
+      id: recordId,
+      roomCode: 'LICHESS',
+      date: new Date(check.finishedAt).toISOString(),
+      white: check.myColor === 'w' ? mySidePlayer : oppSidePlayer,
+      black: check.myColor === 'b' ? mySidePlayer : oppSidePlayer,
+      result: check.result,
+      termination: check.termination,
+      timeControl: check.timeControl,
+      opening: check.opening,
+      pgn: check.pgn,
+      source: 'lichess',
+      externalGameId: gid,
+      externalUrl: `https://lichess.org/${gid}`,
+    };
+
+    await this.ctx.storage.put(`game:${recordId}`, record);
+    const existingGames = (await this.ctx.storage.get<CloudGameRecord[]>(`games:${user.userId}`)) ?? [];
+    const nextGames = [record, ...existingGames.filter((g) => g.id !== recordId)].slice(
+      0,
+      MAX_GAMES_PER_USER
+    );
+    await this.ctx.storage.put(`games:${user.userId}`, nextGames);
+
+    const claimResult: LichessClaimResult = {
+      ok: true,
+      applied: true,
+      ratingBefore,
+      ratingAfter: next.rating,
+      ratingDelta: delta,
+      game: record,
+    };
+    await this.ctx.storage.put(claimKey, claimResult);
+
+    const profile = toProfile(user);
+    const online = this.getOnlineMap();
+    this.broadcastToUsers([user.userId], { type: 'profile_updated', profile }, online);
+    await this.pushFriendsUpdate([user.userId, ...user.friendIds], online);
+
+    return {
+      ...claimResult,
+      status: 200,
+      profile,
+    };
+  }
+
   async updateGameAccuracy(
     authToken: string,
     gameId: string,
@@ -2988,6 +3347,16 @@ export class LobbyHub extends DurableObject<Env> {
     if (target.authToken) {
       await this.ctx.storage.delete(`idx:token:${target.authToken}`);
     }
+    if (target.lichessId) {
+      await this.ctx.storage.delete(`idx:lichess:${target.lichessId}`);
+    }
+    const lichessSessList =
+      (await this.ctx.storage.get<string[]>(`lichess_sess_list:${target.userId}`)) ?? [];
+    for (const gid of lichessSessList) {
+      await this.ctx.storage.delete(`lichess_sess:${target.userId}:${gid}`);
+      await this.ctx.storage.delete(`lichess_claimed:${target.userId}:${gid}`);
+    }
+    await this.ctx.storage.delete(`lichess_sess_list:${target.userId}`);
     await this.ctx.storage.delete(`idx:code:${target.accountCode}`);
     await this.ctx.storage.delete(`idx:handle:${target.handle.toLowerCase()}`);
     await this.removeUsernameIndex(target.username, target.userId);

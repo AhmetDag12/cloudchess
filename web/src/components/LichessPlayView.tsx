@@ -3,11 +3,8 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
   ArrowUpDown,
-  BarChart3,
-  Bot,
   Check,
   Clock,
-  Crown,
   ExternalLink,
   Flag,
   Handshake,
@@ -24,7 +21,13 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import type { Color, PlayerTitle, PromotionPiece } from '../../../shared/protocol';
+import type {
+  Color,
+  LichessClaimResult,
+  PlayerTitle,
+  PromotionPiece,
+  UserProfile,
+} from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { useI18n } from '../i18n';
 import {
@@ -82,6 +85,7 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
+import { StudioMenuIcon } from './MenuIcons';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PromotionModal } from './PromotionModal';
@@ -93,6 +97,15 @@ export interface LichessPlayViewProps {
   initialNotice?: string | null;
   onClearInitialNotice?: () => void;
   onActiveGameChange?: (active: boolean) => void;
+  cloudProfile?: UserProfile | null;
+  onLinkLichess?: (
+    lichessAccessToken: string
+  ) => Promise<{ ok: boolean; profile?: UserProfile; error?: string }>;
+  onUnlinkLichess?: () => Promise<{ ok: boolean; profile?: UserProfile; error?: string }>;
+  onRegisterLichessSession?: (
+    gameId: string
+  ) => Promise<{ ok: boolean; gameId?: string; error?: string }>;
+  onClaimLichessGame?: (gameId: string) => Promise<LichessClaimResult>;
   onBack: () => void;
   onOpenSettings: () => void;
   onAnalyzeGame: (ctx: ReviewContext) => void;
@@ -101,6 +114,32 @@ export interface LichessPlayViewProps {
 const KNOWN_TITLES = new Set<string>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
 function toKnownTitle(title?: string): PlayerTitle | undefined {
   return title && KNOWN_TITLES.has(title) ? (title as PlayerTitle) : undefined;
+}
+
+const LICHESS_SESSIONS_STORAGE_KEY = 'cloudchess_lichess_sessions_v1';
+function loadRegisteredLichessSessions(): Set<string> {
+  try {
+    const raw = localStorage.getItem(LICHESS_SESSIONS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((x): x is string => typeof x === 'string').slice(-40));
+  } catch {
+    return new Set();
+  }
+}
+
+function persistRegisteredLichessSession(gid: string): void {
+  try {
+    const set = loadRegisteredLichessSessions();
+    set.add(gid);
+    localStorage.setItem(
+      LICHESS_SESSIONS_STORAGE_KEY,
+      JSON.stringify(Array.from(set).slice(-40))
+    );
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const POOL_PRESETS: Array<{
@@ -168,6 +207,11 @@ export function LichessPlayView({
   initialNotice = null,
   onClearInitialNotice,
   onActiveGameChange,
+  cloudProfile = null,
+  onLinkLichess,
+  onUnlinkLichess,
+  onRegisterLichessSession,
+  onClaimLichessGame,
   onBack,
   onOpenSettings,
   onAnalyzeGame,
@@ -177,6 +221,17 @@ export function LichessPlayView({
   const [session, setSession] = useState<LichessSession | null>(() => loadLichessSession());
   const [errorMsg, setErrorMsg] = useState<string | null>(initialNotice);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [linkStatus, setLinkStatus] = useState<
+    'idle' | 'linking' | 'linked' | 'mismatch' | 'error'
+  >('idle');
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [claimStatus, setClaimStatus] = useState<
+    | null
+    | { state: 'pending' }
+    | { state: 'applied'; ratingBefore: number; ratingAfter: number; ratingDelta: number }
+    | { state: 'skipped'; reason: string }
+    | { state: 'error'; message: string }
+  >(null);
 
   // Token login form
   const [patInput, setPatInput] = useState('');
@@ -238,6 +293,17 @@ export function LichessPlayView({
   const serverPlyRef = useRef(0);
   const pendingOptimisticRef = useRef<OptimisticLichessMove | null>(null);
   pendingOptimisticRef.current = pendingOptimistic;
+  const autoLinkedKeyRef = useRef<string | null>(null);
+  const registeredSessionsRef = useRef<Set<string> | null>(null);
+  if (!registeredSessionsRef.current) {
+    registeredSessionsRef.current = loadRegisteredLichessSessions();
+  }
+  const sessionPromisesRef = useRef<Map<string, Promise<boolean>>>(new Map());
+  const claimedGamesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setClaimStatus(null);
+  }, [activeGameId]);
 
   useEffect(() => {
     onActiveGameChange?.(Boolean(activeGameId));
@@ -602,6 +668,287 @@ export function LichessPlayView({
     prevStatusRef.current = gameState.status;
   }, [gameFull, gameState, replay.sanMoves, replay.inCheck, replay.turn, myColor, t]);
 
+  const formatClaimSkipReason = useCallback(
+    (reason?: string): string => {
+      switch (reason) {
+        case 'casual':
+          return t('lichess.eloSkipCasual');
+        case 'ai_game':
+          return t('lichess.eloSkipAi');
+        case 'non_standard':
+          return t('lichess.eloSkipNonStandard');
+        case 'custom_fen':
+          return t('lichess.eloSkipCustomFen');
+        case 'ineligible_speed':
+          return t('lichess.eloSkipSpeed');
+        case 'too_short':
+          return t('lichess.eloSkipShort');
+        case 'not_finished':
+          return t('lichess.eloSkipNotFinished');
+        case 'opponent_daily_cap':
+          return t('lichess.eloSkipOppCap');
+        case 'daily_cap':
+          return t('lichess.eloSkipDailyCap');
+        case 'not_session':
+          return t('lichess.eloNotSession');
+        default:
+          return t('lichess.eloSkipDefault');
+      }
+    },
+    [t]
+  );
+
+  // Automatic one-time CloudChess <-> Lichess ownership link
+  useEffect(() => {
+    if (!session || !cloudProfile) {
+      setLinkStatus('idle');
+      setLinkError(null);
+      return;
+    }
+
+    const liId = session.account.id.toLowerCase();
+    if (cloudProfile.lichessId === liId) {
+      setLinkStatus('linked');
+      setLinkError(null);
+      return;
+    }
+
+    if (cloudProfile.lichessId && cloudProfile.lichessId !== liId) {
+      setLinkStatus('mismatch');
+      setLinkError(null);
+      return;
+    }
+
+    if (!onLinkLichess) {
+      setLinkStatus('idle');
+      return;
+    }
+
+    const pairKey = `${cloudProfile.userId}:${liId}`;
+    if (autoLinkedKeyRef.current === `unlinked:${pairKey}`) {
+      setLinkStatus('idle');
+      return;
+    }
+    if (autoLinkedKeyRef.current === pairKey) {
+      return;
+    }
+
+    autoLinkedKeyRef.current = pairKey;
+    let cancelled = false;
+    let settled = false;
+    setLinkStatus('linking');
+    setLinkError(null);
+
+    void onLinkLichess(session.accessToken).then((res) => {
+      settled = true;
+      if (cancelled) return;
+      if (res.ok) {
+        setLinkStatus('linked');
+        setLinkError(null);
+      } else {
+        setLinkStatus('error');
+        setLinkError(res.error || 'Lichess hesabı eşlenemedi.');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (!settled && autoLinkedKeyRef.current === pairKey) {
+        autoLinkedKeyRef.current = null;
+      }
+    };
+  }, [
+    session?.accessToken,
+    session?.account.id,
+    cloudProfile?.userId,
+    cloudProfile?.lichessId,
+    onLinkLichess,
+  ]);
+
+  const handleLinkToCloudChess = useCallback(async () => {
+    if (!session || !cloudProfile || !onLinkLichess) return;
+    const liId = session.account.id.toLowerCase();
+    autoLinkedKeyRef.current = `${cloudProfile.userId}:${liId}`;
+    setLinkStatus('linking');
+    setLinkError(null);
+    const res = await onLinkLichess(session.accessToken);
+    if (res.ok) {
+      setLinkStatus('linked');
+      setLinkError(null);
+    } else {
+      setLinkStatus('error');
+      setLinkError(res.error || 'Lichess hesabı eşlenemedi.');
+    }
+  }, [session, cloudProfile, onLinkLichess]);
+
+  const handleUnlinkCloudChess = useCallback(async () => {
+    if (!session || !cloudProfile || !onUnlinkLichess) return;
+    const liId = session.account.id.toLowerCase();
+    autoLinkedKeyRef.current = `unlinked:${cloudProfile.userId}:${liId}`;
+    setLinkError(null);
+    const res = await onUnlinkLichess();
+    if (res.ok) {
+      setLinkStatus('idle');
+    } else {
+      setLinkStatus('error');
+      setLinkError(res.error || 'Bağlantı kaldırılamadı.');
+    }
+  }, [session, cloudProfile, onUnlinkLichess]);
+
+  // Register live CloudChess-played Lichess session so post-game claim is eligible
+  useEffect(() => {
+    if (!gameFull || !session || !cloudProfile || !onRegisterLichessSession) return;
+    const liId = session.account.id.toLowerCase();
+    if (cloudProfile.lichessId !== liId) return;
+    if (isLichessGameOver(gameFull.state.status)) return;
+    if (!gameFull.rated || gameFull.variant.key !== 'standard') return;
+    if (gameFull.white.aiLevel != null || gameFull.black.aiLevel != null) return;
+    if (gameFull.speed === 'ultraBullet') return;
+    const initFen = gameFull.initialFen?.trim() || '';
+    if (
+      initFen &&
+      initFen !== 'startpos' &&
+      initFen !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+    ) {
+      return;
+    }
+
+    const gid = gameFull.id.slice(0, 8);
+    if (registeredSessionsRef.current?.has(gid) || sessionPromisesRef.current.has(gid)) {
+      return;
+    }
+
+    const p = onRegisterLichessSession(gid)
+      .then((res) => {
+        if (res.ok) {
+          registeredSessionsRef.current?.add(gid);
+          persistRegisteredLichessSession(gid);
+          return true;
+        }
+        return false;
+      })
+      .catch(() => false);
+    sessionPromisesRef.current.set(gid, p);
+  }, [gameFull, session?.account.id, cloudProfile?.userId, cloudProfile?.lichessId, onRegisterLichessSession]);
+
+  // Claim CloudChess ELO automatically once a live Lichess game finishes
+  useEffect(() => {
+    if (!gameFull || !gameState || !isLichessGameOver(gameState.status)) return;
+    if (!session || !cloudProfile || !onClaimLichessGame) return;
+    const liId = session.account.id.toLowerCase();
+    if (cloudProfile.lichessId !== liId) return;
+
+    const gid = gameFull.id.slice(0, 8);
+    if (claimedGamesRef.current.has(gid)) return;
+
+    if (!gameFull.rated) {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('casual') });
+      return;
+    }
+    if (gameFull.white.aiLevel != null || gameFull.black.aiLevel != null) {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('ai_game') });
+      return;
+    }
+    if (gameFull.variant.key !== 'standard') {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('non_standard') });
+      return;
+    }
+    const initFen = gameFull.initialFen?.trim() || '';
+    if (
+      initFen &&
+      initFen !== 'startpos' &&
+      initFen !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+    ) {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('custom_fen') });
+      return;
+    }
+    if (gameFull.speed === 'ultraBullet') {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('ineligible_speed') });
+      return;
+    }
+    if (serverReplay.sanMoves.length < 4) {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('too_short') });
+      return;
+    }
+    if (gameState.status === 'aborted' || gameState.status === 'noStart') {
+      claimedGamesRef.current.add(gid);
+      setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('not_finished') });
+      return;
+    }
+
+    let cancelled = false;
+    let finished = false;
+    claimedGamesRef.current.add(gid);
+
+    const run = async () => {
+      const pendingReg = sessionPromisesRef.current.get(gid);
+      if (pendingReg && !registeredSessionsRef.current?.has(gid)) {
+        await pendingReg;
+      }
+      if (cancelled) return;
+
+      if (!registeredSessionsRef.current?.has(gid)) {
+        finished = true;
+        setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('not_session') });
+        return;
+      }
+
+      setClaimStatus({ state: 'pending' });
+      await new Promise((r) => window.setTimeout(r, 1200));
+      if (cancelled) return;
+
+      let res = await onClaimLichessGame(gid);
+      if (!cancelled && res.ok && !res.applied && res.skippedReason === 'not_finished') {
+        await new Promise((r) => window.setTimeout(r, 2500));
+        if (cancelled) return;
+        res = await onClaimLichessGame(gid);
+      }
+      if (cancelled) return;
+
+      finished = true;
+      if (
+        res.ok &&
+        (res.applied || (res.alreadyClaimed && res.ratingAfter !== undefined))
+      ) {
+        setClaimStatus({
+          state: 'applied',
+          ratingBefore: res.ratingBefore ?? cloudProfile.rating.rating,
+          ratingAfter: res.ratingAfter ?? cloudProfile.rating.rating,
+          ratingDelta: res.ratingDelta ?? 0,
+        });
+      } else if (res.ok && !res.applied) {
+        setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason(res.skippedReason) });
+      } else {
+        setClaimStatus({ state: 'error', message: res.error || t('lichess.eloSkipDefault') });
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+      if (!finished) {
+        claimedGamesRef.current.delete(gid);
+      }
+    };
+  }, [
+    gameFull,
+    gameState,
+    serverReplay.sanMoves.length,
+    session?.account.id,
+    cloudProfile?.userId,
+    cloudProfile?.lichessId,
+    onClaimLichessGame,
+    formatClaimSkipReason,
+    t,
+  ]);
+
   const handlePatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patInput.trim()) return;
@@ -959,7 +1306,7 @@ export function LichessPlayView({
     return (
       <div className="min-h-full bg-zemin text-metin flex items-center justify-center p-6">
         <div className="kart p-6 max-w-md w-full text-center space-y-3">
-          <Crown className="w-8 h-8 text-safran mx-auto animate-pulse" />
+          <StudioMenuIcon name="lichess" className="w-8 h-8 text-safran mx-auto animate-pulse" />
           <div className="text-sm font-bold">{t('lichess.connecting')}</div>
         </div>
       </div>
@@ -983,7 +1330,7 @@ export function LichessPlayView({
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 min-w-0">
-              <Crown className="w-4 h-4 text-safran shrink-0" />
+              <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
               <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
             </div>
           </div>
@@ -1019,7 +1366,7 @@ export function LichessPlayView({
           <section className="kart p-5 sm:p-6 space-y-5">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safran/15 border border-safran/40 text-safran text-[11px] font-semibold">
-                <Crown className="w-3.5 h-3.5" />
+                <StudioMenuIcon name="lichess" className="w-3.5 h-3.5 shrink-0" />
                 Lichess Board API
               </div>
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-metin">
@@ -1050,7 +1397,7 @@ export function LichessPlayView({
               onClick={() => startLichessOAuth()}
               className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm"
             >
-              <Crown className="w-4 h-4" />
+              <StudioMenuIcon name="lichess" active className="w-4 h-4 shrink-0" />
               {t('lichess.connectOAuth')}
             </button>
 
@@ -1117,7 +1464,7 @@ export function LichessPlayView({
                 <ArrowLeft className="w-4 h-4" />
               </button>
               <div className="flex items-center gap-2 min-w-0">
-                <Crown className="w-4 h-4 text-safran shrink-0" />
+                <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
                 <span className="text-sm font-bold truncate">Lichess • {activeGameId}</span>
               </div>
             </div>
@@ -1144,7 +1491,7 @@ export function LichessPlayView({
 
           <main className="flex-1 flex items-center justify-center p-4">
             <div className="kart p-6 max-w-sm w-full text-center space-y-3">
-              <Crown className="w-8 h-8 text-safran mx-auto animate-pulse" />
+              <StudioMenuIcon name="lichess" className="w-8 h-8 text-safran mx-auto animate-pulse" />
               <div className="text-sm font-bold">{t('lichess.connectingGame')}</div>
               {errorMsg && (
                 <div role="alert" className="text-xs text-tehlike bg-tehlike/10 border border-tehlike/30 rounded-lg px-3 py-2">
@@ -1240,7 +1587,7 @@ export function LichessPlayView({
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 min-w-0">
-              <Crown className="w-4 h-4 text-safran shrink-0" />
+              <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
               <span className="text-sm font-bold truncate">
                 Lichess • {`${gameFull.speed.toUpperCase()} (${gameFull.variant.name})`}
               </span>
@@ -1429,6 +1776,41 @@ export function LichessPlayView({
             {isOver && (
               <div className="kart p-3.5 space-y-2.5 border-ana/50">
                 <div className="text-sm font-extrabold text-metin">{statusInfo.headline}</div>
+                {claimStatus && (
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+                      claimStatus.state === 'applied'
+                        ? claimStatus.ratingDelta >= 0
+                          ? 'bg-ana/10 border-ana/35 text-ana'
+                          : 'bg-tehlike/10 border-tehlike/35 text-tehlike'
+                        : claimStatus.state === 'error'
+                          ? 'bg-tehlike/10 border-tehlike/35 text-tehlike'
+                          : 'bg-zemin border-cizgi text-metin-soluk'
+                    }`}
+                  >
+                    {claimStatus.state === 'pending' && (
+                      <span className="font-medium animate-pulse">{t('lichess.eloUpdating')}</span>
+                    )}
+                    {claimStatus.state === 'applied' && (
+                      <>
+                        <span className="font-semibold text-metin">{t('lichess.eloUpdated')}</span>
+                        <span className="font-mono font-bold tabular">
+                          {claimStatus.ratingBefore} → {claimStatus.ratingAfter} (
+                          {claimStatus.ratingDelta >= 0
+                            ? `+${claimStatus.ratingDelta}`
+                            : claimStatus.ratingDelta}
+                          )
+                        </span>
+                      </>
+                    )}
+                    {claimStatus.state === 'skipped' && (
+                      <span className="leading-snug">{claimStatus.reason}</span>
+                    )}
+                    {claimStatus.state === 'error' && (
+                      <span className="leading-snug">{claimStatus.message}</span>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-2">
                   {!unsupportedVariant && (
                     <button
@@ -1436,7 +1818,7 @@ export function LichessPlayView({
                       onClick={handleAnalyzeFinishedActiveGame}
                       className="btn-tok btn-tok-ana w-full inline-flex items-center justify-center gap-1.5 text-xs"
                     >
-                      <BarChart3 className="w-4 h-4" />
+                      <StudioMenuIcon name="analysis" active className="w-4 h-4 shrink-0" />
                       {t('lichess.analyzeStockfish')}
                     </button>
                   )}
@@ -1680,7 +2062,7 @@ export function LichessPlayView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <Crown className="w-4 h-4 text-safran shrink-0" />
+            <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
             <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
           </div>
           <span
@@ -1760,6 +2142,78 @@ export function LichessPlayView({
                 ))}
               </div>
             )}
+
+            {/* CloudChess ELO sync indicator */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+              {!cloudProfile ? (
+                <span className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi text-metin-soluk">
+                  {t('lichess.eloSyncGuest')}
+                </span>
+              ) : linkStatus === 'linked' ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ana/10 border border-ana/35 text-ana font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-ana" />
+                    <span>
+                      {t('lichess.eloUpdated')}:{' '}
+                      <strong className="font-mono tabular">{cloudProfile.rating.rating}</strong> •{' '}
+                      {t('lichess.eloSyncActive')}
+                    </span>
+                  </span>
+                  {onUnlinkLichess && (
+                    <button
+                      type="button"
+                      onClick={handleUnlinkCloudChess}
+                      className="text-metin-soluk hover:text-tehlike underline-offset-2 hover:underline transition-colors"
+                    >
+                      {t('lichess.eloSyncUnlink')}
+                    </button>
+                  )}
+                </>
+              ) : linkStatus === 'linking' ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-yuzey-2 border border-cizgi text-metin-soluk animate-pulse">
+                  {t('lichess.eloSyncLinking')}
+                </span>
+              ) : linkStatus === 'mismatch' ? (
+                <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-safran/10 border border-safran/35 text-safran">
+                  <span>
+                    {t('lichess.eloSyncMismatch')}
+                    {cloudProfile.lichessUsername ? ` (${cloudProfile.lichessUsername})` : ''}
+                  </span>
+                  {onLinkLichess && (
+                    <button
+                      type="button"
+                      onClick={handleLinkToCloudChess}
+                      className="px-2 py-0.5 rounded bg-safran text-safran-ustu font-bold hover:opacity-95"
+                    >
+                      {t('lichess.eloSyncSwitch')}
+                    </button>
+                  )}
+                </div>
+              ) : linkStatus === 'error' ? (
+                <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-tehlike/10 border border-tehlike/35 text-tehlike">
+                  <span>{linkError || t('lichess.eloSkipDefault')}</span>
+                  {onLinkLichess && (
+                    <button
+                      type="button"
+                      onClick={handleLinkToCloudChess}
+                      className="px-2 py-0.5 rounded bg-tehlike/20 hover:bg-tehlike/30 font-semibold"
+                    >
+                      {t('lichess.eloSyncRetry')}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                onLinkLichess && (
+                  <button
+                    type="button"
+                    onClick={handleLinkToCloudChess}
+                    className="px-2.5 py-0.5 rounded-full bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin font-medium transition-colors"
+                  >
+                    {t('lichess.eloSyncLink')}
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2013,7 +2467,7 @@ export function LichessPlayView({
                       : 'text-metin-soluk hover:text-metin'
                   }`}
                 >
-                  <Bot className="w-3.5 h-3.5" />
+                  <StudioMenuIcon name="bot" className="w-3.5 h-3.5 shrink-0" />
                   {t('lichess.aiTab')}
                 </button>
               </div>
@@ -2149,7 +2603,7 @@ export function LichessPlayView({
                     onClick={handleStartAi}
                     className="btn-tok btn-tok-ana w-full text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
-                    <Bot className="w-4 h-4" />
+                    <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" />
                     {t('lichess.startAi')}
                   </button>
                 </div>
@@ -2231,7 +2685,7 @@ export function LichessPlayView({
                           onClick={() => handleOpenRecentAnalysis(g)}
                           className="px-2 py-1 rounded-lg bg-yuzey-2 hover:border-ana/50 border border-cizgi text-[11px] font-semibold text-metin inline-flex items-center gap-1"
                         >
-                          <BarChart3 className="w-3 h-3 text-ana" />
+                          <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 text-ana shrink-0" />
                           <span className="hidden sm:inline">{t('lichess.analyzeStockfish')}</span>
                         </button>
                       </div>

@@ -174,6 +174,9 @@ export interface UserProfile {
   banReason?: string;
   createdAt: number;
   stats: UserStats;
+  lichessId?: string;
+  lichessUsername?: string;
+  lichessLinkedAt?: number;
 }
 
 export interface FriendSummary {
@@ -249,6 +252,9 @@ export interface CloudGameRecord {
   whiteAccuracy?: number;
   blackAccuracy?: number;
   tournamentId?: string;
+  source?: 'cloudchess' | 'lichess';
+  externalGameId?: string;
+  externalUrl?: string;
 }
 
 export interface ModerationReport {
@@ -340,6 +346,33 @@ export interface RatingHistoryPoint {
   rating: number;
   delta: number;
   gameId?: string;
+  source?: 'cloudchess' | 'lichess';
+}
+
+export type LichessClaimSkipReason =
+  | 'casual'
+  | 'non_standard'
+  | 'custom_fen'
+  | 'ineligible_speed'
+  | 'ai_game'
+  | 'not_participant'
+  | 'too_short'
+  | 'not_finished'
+  | 'missing_opponent_rating'
+  | 'opponent_daily_cap'
+  | 'daily_cap';
+
+export interface LichessClaimResult {
+  ok: boolean;
+  applied: boolean;
+  alreadyClaimed?: boolean;
+  skippedReason?: LichessClaimSkipReason;
+  ratingBefore?: number;
+  ratingAfter?: number;
+  ratingDelta?: number;
+  profile?: UserProfile;
+  game?: CloudGameRecord;
+  error?: string;
 }
 
 export interface LeaderboardEntry {

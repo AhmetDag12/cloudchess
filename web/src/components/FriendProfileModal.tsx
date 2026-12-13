@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
-  BarChart3,
   BookOpen,
+  ExternalLink,
   Eye,
   Flag,
   Swords,
@@ -21,6 +21,7 @@ import { syncAchievements } from '../storage/achievements';
 import { getGameHistory } from '../storage/history';
 import { loadCoordBest, loadPuzzleStats, loadStormStats } from '../storage/training';
 import { computePlayerAnalytics } from '../utils/playerStats';
+import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
 interface FriendProfileModalProps {
@@ -124,17 +125,29 @@ export function FriendProfileModal({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg max-h-[88vh] bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl flex flex-col"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-4 h-4 text-ana shrink-0" />
             {profile && <TitleBadge title={profile.title} size="xs" />}
             <span className="font-semibold text-sm text-metin truncate">
               {profile ? `${profile.handle} — Profil & Maçlar` : 'Oyuncu Profili'}
             </span>
+            {profile?.lichessUsername && (
+              <a
+                href={`https://lichess.org/@/${encodeURIComponent(profile.lichessUsername)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold hover:bg-safran/25 transition-colors shrink-0"
+                title={`Lichess: ${profile.lichessUsername}`}
+              >
+                <StudioMenuIcon name="lichess" className="w-3 h-3 shrink-0" />
+                <span className="truncate max-w-[90px]">{profile.lichessUsername}</span>
+              </a>
+            )}
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -288,7 +301,7 @@ export function FriendProfileModal({
                       : 'text-metin-soluk hover:text-metin'
                   }`}
                 >
-                  <BarChart3 className="w-3.5 h-3.5" />
+                  <StudioMenuIcon name="history" active={activeTab === 'games'} className="w-3.5 h-3.5 shrink-0" />
                   <span>Son Maçlar ({games.length})</span>
                 </button>
               </div>
@@ -505,9 +518,11 @@ export function FriendProfileModal({
                     </div>
                   ) : (
                     games.map((g) => {
-                      const tc = `${Math.round(g.timeControl.initialMs / 60_000)}+${Math.round(
-                        g.timeControl.incrementMs / 1000
-                      )}`;
+                      const tc = g.timeControl.daysPerMove
+                        ? `${g.timeControl.daysPerMove}g`
+                        : `${Math.round(g.timeControl.initialMs / 60_000)}+${Math.round(
+                            g.timeControl.incrementMs / 1000
+                          )}`;
                       return (
                         <div
                           key={g.id}
@@ -543,17 +558,35 @@ export function FriendProfileModal({
                               {g.result}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-metin-soluk">
-                            <span>
-                              {tc} • {new Date(g.date).toLocaleString('tr-TR')}
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-metin-soluk">
+                            <span className="inline-flex items-center gap-1.5 flex-wrap">
+                              {g.source === 'lichess' && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran text-[10px] font-semibold">
+                                  <StudioMenuIcon name="lichess" className="w-2.5 h-2.5 shrink-0" />
+                                  Lichess
+                                </span>
+                              )}
+                              <span>
+                                {tc} • {new Date(g.date).toLocaleString('tr-TR')}
+                              </span>
                             </span>
                             {g.whiteAccuracy !== undefined && (
-                              <span className="font-mono text-ana">
+                              <span className="font-mono text-ana shrink-0">
                                 B %{g.whiteAccuracy} / S %{g.blackAccuracy}
                               </span>
                             )}
                           </div>
-                          <div className="flex justify-end pt-1">
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            {g.externalUrl && (
+                              <a
+                                href={g.externalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran/50 text-metin-soluk hover:text-metin transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Lichess
+                              </a>
+                            )}
                             <button
                               onClick={() => {
                                 onAnalyzeCloudGame(g);
@@ -561,7 +594,7 @@ export function FriendProfileModal({
                               }}
                               className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-ana/20 hover:bg-ana/30 text-ana font-medium transition-colors"
                             >
-                              <BarChart3 className="w-3.5 h-3.5" /> Stockfish ile Analiz Et
+                              <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" /> Stockfish ile Analiz Et
                             </button>
                           </div>
                         </div>

@@ -12,6 +12,12 @@ import {
 } from '../worker/src/env.ts';
 import { DEFAULT_RATING, matchGlicko2 } from '../worker/src/glicko2.ts';
 import {
+  computeLichessRatingUpdate,
+  countMovesPlies,
+  evaluateLichessGameEligibility,
+  normalizeLichessGameId,
+} from '../worker/src/lichessElo.ts';
+import {
   buildLichessAnalysisPgn,
   formatLichessStatus,
   isLichessGameOver,
@@ -987,4 +993,203 @@ test('resolveRoomLocationHint maps Cloudflare geo hints to closest Durable Objec
   assert.equal(resolveRoomLocationHint(undefined), undefined);
   assert.equal(resolveRoomLocationHint({}), undefined);
 });
+
+test('normalizeLichessGameId and countMovesPlies validate IDs and ply counts', () => {
+  assert.equal(normalizeLichessGameId('AbCd1234'), 'AbCd1234');
+  assert.equal(normalizeLichessGameId('AbCd1234EfGh'), 'AbCd1234');
+  assert.equal(normalizeLichessGameId('  XyZ98765  '), 'XyZ98765');
+  assert.equal(normalizeLichessGameId('short'), null);
+  assert.equal(normalizeLichessGameId('AbCd_234'), null);
+  assert.equal(normalizeLichessGameId('TooLong1234567'), null);
+
+  assert.equal(countMovesPlies('e4 e5 Nf3 Nc6'), 4);
+  assert.equal(countMovesPlies('e4 e5 Nf3'), 3);
+  assert.equal(
+    countMovesPlies(
+      undefined,
+      '[Event "Lichess"]\n\n1. e4 {best} e5 2. Qh5 (2. Nf3 Nc6) g6?? 3. Qxe5# 1-0'
+    ),
+    5
+  );
+  assert.equal(countMovesPlies('', ''), 0);
+});
+
+test('evaluateLichessGameEligibility enforces rated/standard/human/speed/ply rules and derives metadata', () => {
+  const baseGame = {
+    id: 'AbCd1234',
+    rated: true,
+    variant: 'standard',
+    speed: 'rapid',
+    createdAt: 1_700_000_000_000,
+    lastMoveAt: 1_700_000_120_000,
+    status: 'mate',
+    winner: 'white',
+    moves: 'e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7',
+    opening: { eco: 'C20', name: 'King\'s Pawn Game' },
+    clock: { initial: 600, increment: 5 },
+    players: {
+      white: { user: { id: 'alice_li', name: 'Alice_Li', title: 'FM' }, rating: 1620 },
+      black: { user: { id: 'bob_li', name: 'Bob_Li', title: 'LM' }, rating: 1580 },
+    },
+  };
+
+  const valid = evaluateLichessGameEligibility(baseGame, 'Alice_Li');
+  assert.equal(valid.eligible, true);
+  if (valid.eligible) {
+    assert.equal(valid.gameId, 'AbCd1234');
+    assert.equal(valid.myColor, 'w');
+    assert.equal(valid.result, '1-0');
+    assert.equal(valid.score, 1);
+    assert.equal(valid.termination, 'checkmate');
+    assert.equal(valid.opponentLichessId, 'bob_li');
+    assert.equal(valid.opponentRating, 1580);
+    assert.equal(valid.opponentTitle, undefined); // LM filtered out of KNOWN_PLAYER_TITLES
+    assert.equal(valid.myLichessTitle, 'FM');
+    assert.deepEqual(valid.timeControl, { initialMs: 600_000, incrementMs: 5_000 });
+    assert.equal(valid.opening, 'C20 King\'s Pawn Game');
+    assert.ok(valid.pgn.includes('[Result "1-0"]'));
+  }
+
+  // Draw / stalemate without winner
+  const drawRes = evaluateLichessGameEligibility(
+    { ...baseGame, status: 'stalemate', winner: undefined },
+    'bob_li'
+  );
+  assert.equal(drawRes.eligible, true);
+  if (drawRes.eligible) {
+    assert.equal(drawRes.myColor, 'b');
+    assert.equal(drawRes.result, '1/2-1/2');
+    assert.equal(drawRes.score, 0.5);
+    assert.equal(drawRes.termination, 'stalemate');
+  }
+
+  // Correspondence game maps daysPerTurn -> daysPerMove
+  const corrRes = evaluateLichessGameEligibility(
+    {
+      ...baseGame,
+      speed: 'correspondence',
+      clock: undefined,
+      daysPerTurn: 2,
+      status: 'resign',
+      winner: 'white',
+    },
+    'bob_li'
+  );
+  assert.equal(corrRes.eligible, true);
+  if (corrRes.eligible) {
+    assert.equal(corrRes.score, 0);
+    assert.equal(corrRes.termination, 'resign');
+    assert.equal(corrRes.timeControl.daysPerMove, 2);
+  }
+
+  // Explicit standard FEN and 'startpos' are accepted; custom FEN is rejected
+  assert.equal(
+    evaluateLichessGameEligibility({ ...baseGame, initialFen: 'startpos' }, 'alice_li').eligible,
+    true
+  );
+  assert.equal(
+    evaluateLichessGameEligibility(
+      {
+        ...baseGame,
+        initialFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      },
+      'alice_li'
+    ).eligible,
+    true
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility(
+      { ...baseGame, initialFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1' },
+      'alice_li'
+    ),
+    { eligible: false, reason: 'custom_fen' }
+  );
+
+  // Rejections
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, rated: false }, 'alice_li'),
+    { eligible: false, reason: 'casual' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, variant: 'chess960' }, 'alice_li'),
+    { eligible: false, reason: 'non_standard' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, speed: 'ultraBullet' }, 'alice_li'),
+    { eligible: false, reason: 'ineligible_speed' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, status: 'aborted', winner: undefined }, 'alice_li'),
+    { eligible: false, reason: 'not_finished' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, status: 'cheat' }, 'alice_li'),
+    { eligible: false, reason: 'not_finished' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility(
+      {
+        ...baseGame,
+        players: { ...baseGame.players, black: { user: { id: 'ai' }, rating: 1500, aiLevel: 4 } },
+      },
+      'alice_li'
+    ),
+    { eligible: false, reason: 'ai_game' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility(baseGame, 'someone_else'),
+    { eligible: false, reason: 'not_participant' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility({ ...baseGame, moves: 'e4 e5 Nf3' }, 'alice_li'),
+    { eligible: false, reason: 'too_short' }
+  );
+  assert.deepEqual(
+    evaluateLichessGameEligibility(
+      {
+        ...baseGame,
+        players: { ...baseGame.players, black: { user: { id: 'bob_li', name: 'Bob_Li' } } },
+      },
+      'alice_li'
+    ),
+    { eligible: false, reason: 'missing_opponent_rating' }
+  );
+});
+
+test('computeLichessRatingUpdate scales virtual RD and clamps single-game rating swings', () => {
+  const establishedPlayer = { rating: 1500, rd: 80, volatility: 0.06, ratedGames: 30 };
+  const winVsEstablished = computeLichessRatingUpdate(establishedPlayer, 1500, false, 1);
+  const winVsProvisional = computeLichessRatingUpdate(establishedPlayer, 1500, true, 1);
+  assert.ok(winVsEstablished.delta > 0 && winVsEstablished.delta <= 24);
+  assert.ok(winVsProvisional.delta > 0 && winVsProvisional.delta < winVsEstablished.delta);
+
+  // Huge upset vs established player: clamped to +-45 for provisional player (RD > 150)
+  const hugeProvisional = computeLichessRatingUpdate(
+    { rating: 1200, rd: 350, volatility: 0.06, ratedGames: 0 },
+    2400,
+    false,
+    1
+  );
+  assert.ok(hugeProvisional.delta <= 45 && hugeProvisional.delta > 0);
+
+  // Huge upset for established player (RD <= 150): clamped to +-24
+  const hugeEstablished = computeLichessRatingUpdate(
+    { rating: 1200, rd: 80, volatility: 0.06, ratedGames: 40 },
+    2600,
+    false,
+    1
+  );
+  assert.ok(hugeEstablished.delta <= 24 && hugeEstablished.delta > 0);
+
+  const lossEstablished = computeLichessRatingUpdate(
+    { rating: 2200, rd: 80, volatility: 0.06, ratedGames: 40 },
+    1200,
+    false,
+    0
+  );
+  assert.ok(lossEstablished.delta >= -24 && lossEstablished.delta < 0);
+  assert.equal(lossEstablished.next.rating, 2200 + lossEstablished.delta);
+  assert.equal(lossEstablished.next.ratedGames, 41);
+});
+
 

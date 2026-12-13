@@ -20,6 +20,7 @@ import {
   type HubClientMessage,
   type HubServerMessage,
   type LeaderboardEntry,
+  type LichessClaimResult,
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
@@ -1592,6 +1593,127 @@ export function useAuthAndSocial() {
     [apiUrl, authToken]
   );
 
+  const linkLichessAccount = useCallback(
+    async (
+      lichessAccessToken: string
+    ): Promise<{ ok: boolean; profile?: UserProfile; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Önce CloudChess hesabı ile oturum açmalısın.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/lichess/link`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ lichessAccessToken }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          profile?: UserProfile;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.profile) {
+          return { ok: false, error: data.error || 'Lichess hesabı bağlanamadı.' };
+        }
+        setProfile(data.profile);
+        return { ok: true, profile: data.profile };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const unlinkLichessAccount = useCallback(async (): Promise<{
+    ok: boolean;
+    profile?: UserProfile;
+    error?: string;
+  }> => {
+    if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+    try {
+      const res = await fetch(`${apiUrl}/api/lichess/unlink`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        profile?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.profile) {
+        return { ok: false, error: data.error || 'Lichess bağlantısı kaldırılamadı.' };
+      }
+      setProfile(data.profile);
+      return { ok: true, profile: data.profile };
+    } catch {
+      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+    }
+  }, [apiUrl, authToken]);
+
+  const registerLichessSession = useCallback(
+    async (gameId: string): Promise<{ ok: boolean; gameId?: string; error?: string }> => {
+      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      try {
+        const res = await fetch(`${apiUrl}/api/lichess/session`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ gameId }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          gameId?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Lichess maç oturumu kaydedilemedi.' };
+        }
+        return { ok: true, gameId: data.gameId };
+      } catch {
+        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
+  const claimLichessGame = useCallback(
+    async (gameId: string): Promise<LichessClaimResult> => {
+      if (!authToken) {
+        return { ok: false, applied: false, error: 'Oturum gerekli.' };
+      }
+      try {
+        const res = await fetch(`${apiUrl}/api/lichess/claim-game`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ gameId }),
+        });
+        const data = (await res.json().catch(() => ({}))) as LichessClaimResult;
+        if (data.profile) {
+          setProfile(data.profile);
+        }
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            applied: false,
+            profile: data.profile,
+            error: data.error || 'Lichess maçı CloudChess ELO’suna eklenemedi.',
+          };
+        }
+        return data;
+      } catch {
+        return { ok: false, applied: false, error: 'Sunucuya ulaşılamadı.' };
+      }
+    },
+    [apiUrl, authToken]
+  );
+
   return {
     authToken,
     accountCode,
@@ -1666,5 +1788,9 @@ export function useAuthAndSocial() {
     joinQueue,
     leaveQueue,
     clearMatchFound,
+    linkLichessAccount,
+    unlinkLichessAccount,
+    registerLichessSession,
+    claimLichessGame,
   };
 }

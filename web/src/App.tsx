@@ -739,6 +739,11 @@ export default function App() {
               initialNotice={lichessNotice}
               onClearInitialNotice={() => setLichessNotice(null)}
               onActiveGameChange={setActiveLichessGame}
+              cloudProfile={social.profile}
+              onLinkLichess={social.linkLichessAccount}
+              onUnlinkLichess={social.unlinkLichessAccount}
+              onRegisterLichessSession={social.registerLichessSession}
+              onClaimLichessGame={social.claimLichessGame}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}

@@ -1,6 +1,7 @@
-import { BarChart3, History, Swords, Trash2, X } from 'lucide-react';
+import { History, Swords, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { SavedGame } from '../storage/history';
+import { StudioMenuIcon } from './MenuIcons';
 
 interface Props {
   open: boolean;
@@ -123,7 +124,7 @@ export function HistoryDrawer({
                       }}
                       className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-safran/20 text-ana hover:bg-safran/30 font-medium"
                     >
-                      <BarChart3 className="w-3.5 h-3.5" /> {t('history.analyze')}
+                      <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" /> {t('history.analyze')}
                     </button>
                   </div>
                 </div>

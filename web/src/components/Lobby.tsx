@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
-  Bot,
   Calendar,
   CheckCircle2,
   Clock,
   Crosshair,
-  Crown,
   Eye,
   Flame,
   Globe,
@@ -605,7 +603,7 @@ export function Lobby({
                       onClick={onOpenLichess}
                       className="hidden md:inline-flex btn-tok btn-ikincil items-center justify-center gap-2 text-sm"
                     >
-                      <Crown className="w-4 h-4 text-safran" /> {t('lobby.playLichess')}
+                      <StudioMenuIcon name="lichess" className="w-4 h-4 text-metin shrink-0" /> {t('lobby.playLichess')}
                     </button>
                   )}
                 </div>
@@ -1540,7 +1538,7 @@ export function Lobby({
                 }}
                 className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm touch-manipulation"
               >
-                <Bot className="w-4 h-4" /> {t('lobby.startBot')}
+                <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" /> {t('lobby.startBot')}
               </button>
             </div>
           </div>

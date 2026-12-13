@@ -108,48 +108,70 @@ export function StudioMenuIcon({
       )}
 
       {name === 'lichess' && (
-        <>
-          {/* Lichess: zarif oyulmuş taç + üç antik pirinç inci */}
+        <g transform="translate(1.44 1.44) scale(0.88)">
+          {/* Resmi Lichess logosu (CC0 / Lichess marka simgesi) */}
           <path
-            d="M4.2 16.4L3.2 8.8L8.2 12L12 6.6L15.8 12L20.8 8.8L19.8 16.4H4.2Z"
             fill="currentColor"
-            fillOpacity="0.22"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
+            d="M10.457 6.161a.237.237 0 0 0-.296.165c-.8 2.785 2.819 5.579 5.214 7.428.653.504 1.216.939 1.591 1.292 1.745 1.642 2.564 2.851 2.733 3.178a.24.24 0 0 0 .275.122c.047-.013 4.726-1.3 3.934-4.574a.257.257 0 0 0-.023-.06L18.204 3.407 18.93.295a.24.24 0 0 0-.262-.293c-1.7.201-3.115.435-4.5 1.425-4.844-.323-8.718.9-11.213 3.539C.334 7.737-.246 11.515.085 14.128c.763 5.655 5.191 8.631 9.081 9.532.993.229 1.974.34 2.923.34 3.344 0 6.297-1.381 7.946-3.85a.24.24 0 0 0-.372-.3c-3.411 3.527-9.002 4.134-13.296 1.444-4.485-2.81-6.202-8.41-3.91-12.749C4.741 4.221 8.801 2.362 13.888 3.31c.056.01.115 0 .165-.029l.335-.197c.926-.546 1.961-1.157 2.873-1.279l-.694 1.993a.243.243 0 0 0 .02.202l6.082 10.192c-.193 2.028-1.706 2.506-2.226 2.611-.287-.645-.814-1.364-2.306-2.803-.422-.407-1.21-.941-2.124-1.56-2.364-1.601-5.937-4.02-5.391-5.984a.239.239 0 0 0-.165-.295z"
           />
-          <rect x="4.5" y="17.3" width="15" height="2.6" rx="1.3" fill={brass} />
-          <circle cx="12" cy="5.4" r="1.6" fill={brass} />
-          <circle cx="3.3" cy="7.7" r="1.25" fill={brassDeep} />
-          <circle cx="20.7" cy="7.7" r="1.25" fill={brassDeep} />
-        </>
+        </g>
       )}
 
       {name === 'bot' && (
         <>
-          {/* Maia Bot: nöral porselen satranç Atı + antik pirinç yaka */}
-          <path
-            d="M7.4 18.2C7.6 15.2 9.4 13.7 10.6 12.6C8.8 12.7 7.1 12.4 6.2 11.4C5.7 10.8 5.9 9.7 6.8 9.0L10.2 6.4L10.7 4.4C12.3 4.8 13.5 5.6 14.2 6.4C16.8 7.4 18.2 10.1 17.8 14.1L17.4 18.2H7.4Z"
+          {/* Maia Bot: stüdyo AI robot başı — anten küresi, porselen kasa ve antik pirinç optik gözler */}
+          <path d="M12 6.8V4.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="12" cy="3.6" r="1.35" fill={brass} />
+          <path d="M2.9 11.3V14.1M21.1 11.3V14.1" stroke={brassDeep} strokeWidth="1.9" strokeLinecap="round" />
+          <rect
+            x="4.8"
+            y="6.9"
+            width="14.4"
+            height="11.4"
+            rx="3.7"
             fill="currentColor"
-            fillOpacity="0.24"
+            fillOpacity="0.22"
             stroke="currentColor"
-            strokeWidth="1.55"
-            strokeLinejoin="round"
+            strokeWidth="1.6"
           />
-          <rect x="6.2" y="18.2" width="12.2" height="2.3" rx="1.15" fill={brass} />
-          <circle cx="11.2" cy="8.5" r="1.1" fill={brass} />
-          <path d="M13.6 11.6L15.4 13.2L14.2 15.2" stroke={brass} strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="9.4" cy="11.8" r="1.45" fill={brass} />
+          <circle cx="14.6" cy="11.8" r="1.45" fill={brass} />
+          <path
+            d="M9.1 15.5H14.9"
+            stroke="currentColor"
+            strokeOpacity="0.75"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+          />
+          <rect x="8.2" y="18.7" width="7.6" height="1.9" rx="0.95" fill={brass} />
         </>
       )}
 
       {name === 'analysis' && (
         <>
-          {/* Analiz: değerlendirme sütunları + pirinç trend çizgisi ve yıldız zirve */}
-          <rect x="4" y="13.2" width="3.4" height="6.8" rx="1.1" fill="currentColor" fillOpacity="0.34" stroke="currentColor" strokeWidth="1.3" />
-          <rect x="10.2" y="9.8" width="3.4" height="10.2" rx="1.1" fill="currentColor" fillOpacity="0.55" stroke="currentColor" strokeWidth="1.3" />
-          <rect x="16.4" y="6.6" width="3.4" height="13.4" rx="1.1" fill="currentColor" fillOpacity="0.82" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M4.5 9.2L11.5 6.4L18.2 3.8" stroke={brass} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="18.4" cy="3.8" r="1.7" fill={brass} />
+          {/* Analiz: satranç tahtalı mercek + antik pirinç sap ve parlak değerlendirme yıldızı */}
+          <circle
+            cx="10.2"
+            cy="10.2"
+            r="6.6"
+            fill="currentColor"
+            fillOpacity="0.14"
+            stroke="currentColor"
+            strokeWidth="1.65"
+          />
+          <rect x="6.9" y="6.9" width="3.2" height="3.2" rx="0.55" fill="currentColor" fillOpacity="0.48" />
+          <rect x="10.3" y="10.3" width="3.2" height="3.2" rx="0.55" fill="currentColor" fillOpacity="0.48" />
+          <rect x="6.9" y="6.9" width="6.6" height="6.6" rx="0.9" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1" />
+          <path
+            d="M15.1 15.1L20.3 20.3"
+            stroke={brass}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M19.2 3.0L19.8 4.8L21.6 5.4L19.8 6.0L19.2 7.8L18.6 6.0L16.8 5.4L18.6 4.8Z"
+            fill={brass}
+          />
         </>
       )}
 

@@ -4,9 +4,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
   ArrowUpDown,
-  BarChart3,
   BookOpen,
-  Bot,
   Cloud,
   Copy,
   Cpu,
@@ -39,6 +37,7 @@ import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
+import { StudioMenuIcon } from './MenuIcons';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -603,7 +602,7 @@ export function AnalysisSandboxView({
                     onClick={() => runFullAnalysis(pgn, initialFen)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
                   >
-                    <BarChart3 className="w-3.5 h-3.5" /> Tam Analiz
+                    <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> Tam Analiz
                   </button>
                 </div>
               )}
@@ -868,7 +867,7 @@ export function AnalysisSandboxView({
                     onClick={() => onPlayBotFromFen(currentFen)}
                     className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
                   >
-                    <Bot className="w-3.5 h-3.5 text-ana shrink-0" />
+                    <StudioMenuIcon name="bot" className="w-3.5 h-3.5 text-ana shrink-0" />
                     <span className="truncate">Bu Konumu Botla Oyna</span>
                   </button>
                   <button

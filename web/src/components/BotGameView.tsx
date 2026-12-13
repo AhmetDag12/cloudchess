@@ -4,9 +4,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
   ArrowUpDown,
-  BarChart3,
   BookOpen,
-  Bot,
   Flag,
   Focus,
   RotateCcw,
@@ -35,6 +33,7 @@ import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
 import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
+import { StudioMenuIcon } from './MenuIcons';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -462,7 +461,7 @@ export function BotGameView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-1.5 min-w-0">
-            <Bot className="w-4 h-4 text-ana shrink-0" />
+            <StudioMenuIcon name="bot" className="w-4 h-4 text-ana shrink-0" />
             <TitleBadge title={botMeta.title} size="xs" />
             <span className="text-sm font-bold truncate">
               Maia • {botMeta.name}{' '}
@@ -718,7 +717,7 @@ export function BotGameView({
                     onClick={runAnalysis}
                     className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-xs font-semibold text-ana-ustu"
                   >
-                    <BarChart3 className="w-4 h-4" />
+                    <StudioMenuIcon name="analysis" active className="w-4 h-4 shrink-0" />
                     {analyzing
                       ? `Analiz (${analyzing.cur}/${analyzing.total})`
                       : 'Stockfish Analiz'}

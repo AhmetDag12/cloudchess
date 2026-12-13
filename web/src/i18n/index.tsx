@@ -212,7 +212,8 @@ const TR = {
   'lichess.connectIntroDesc':
     'Yüz binlerce oyunculu Lichess havuzunda beklemeden maç bul; CloudChess’in temaları, sesleri, klavye hamle girişi ve maç sonu Stockfish analiziyle oyna.',
   'lichess.featPool': 'Rapid (10+0, 15+10), Klasik & Yazışmalı Lichess havuzu — Davet & AI ile Blitz destekli',
-  'lichess.featDirect': 'Token yalnızca senin tarayıcında saklanır (CloudChess sunucusuna gönderilmez)',
+  'lichess.featDirect':
+    'Token yalnızca tarayıcında saklanır ve sunucuda tutulmaz; CloudChess ELO eşitlemesi için hesap sahipliği tek seferlik doğrulanır',
   'lichess.featFairPlay': 'Fair Play: Canlı maç sırasında motor kilidi açık, maç bitiminde Stockfish analizi hazır',
   'lichess.tokenSummary': 'Gelişmiş: Kişisel API Token ile Bağlan',
   'lichess.tokenHint': 'Lichess üzerinde "board:play", "challenge:read" ve "challenge:write" izinleriyle yeni token oluştur:',
@@ -278,6 +279,27 @@ const TR = {
   'lichess.drawCancel': 'Beraberlik Teklifini Çek',
   'lichess.unsupportedVariant':
     'Bu Lichess varyantı (ör. Chess960) şu an doğrudan Lichess üzerinden oynanabilir.',
+  'lichess.eloSyncActive': 'Aktif',
+  'lichess.eloSyncLinking': 'CloudChess ELO doğrulanıyor...',
+  'lichess.eloSyncMismatch': 'Farklı Lichess hesabı bağlı',
+  'lichess.eloSyncSwitch': 'Bu Hesaba Geç',
+  'lichess.eloSyncUnlink': 'Eşitlemeyi Kaldır',
+  'lichess.eloSyncLink': 'ELO Eşitle',
+  'lichess.eloSyncGuest': 'ELO eşitlemesi için CloudChess hesabı gerekir',
+  'lichess.eloSyncRetry': 'Tekrar Dene',
+  'lichess.eloUpdating': 'CloudChess ELO güncelleniyor...',
+  'lichess.eloUpdated': 'CloudChess ELO',
+  'lichess.eloNotSession': 'CloudChess üzerinden başlatılmadığı için ELO etkilenmedi',
+  'lichess.eloSkipCasual': 'Puansız maç — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipAi': 'AI maçı — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipNonStandard': 'Standart dışı varyant — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipCustomFen': 'Özel başlangıç konumu — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipSpeed': 'Bu tempo CloudChess ELO’suna dahil değil',
+  'lichess.eloSkipShort': '4 hamleden kısa maç — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipNotFinished': 'Maç tamamlanmadı veya iptal edildi — CloudChess ELO etkilenmedi',
+  'lichess.eloSkipOppCap': 'Aynı rakiple günlük sınır (3/gün) doldu — ELO etkilenmedi',
+  'lichess.eloSkipDailyCap': 'Günlük Lichess ELO sınırına (25/gün) ulaşıldı',
+  'lichess.eloSkipDefault': 'Bu maç CloudChess ELO kapsamı dışında',
 } as const;
 
 export type I18nKey = keyof typeof TR;
@@ -486,7 +508,8 @@ const EN: Record<I18nKey, string> = {
   'lichess.connectIntroDesc':
     'Find matches instantly in Lichess’s massive player pool and play using CloudChess themes, sounds, keyboard move input, and post-game Stockfish review.',
   'lichess.featPool': 'Rapid (10+0, 15+10), Classical & Correspondence pool — Blitz via Direct Challenge & AI',
-  'lichess.featDirect': 'Token stays strictly in your browser (never sent to CloudChess servers)',
+  'lichess.featDirect':
+    'Token stays in your browser and is never saved on our servers; used once to verify account ownership for CloudChess ELO sync',
   'lichess.featFairPlay': 'Fair Play: Engine analysis locked during live games, ready right after the match',
   'lichess.tokenSummary': 'Advanced: Connect with Personal API Token',
   'lichess.tokenHint': 'Create a personal token on Lichess with "board:play", "challenge:read" and "challenge:write" scopes:',
@@ -552,6 +575,27 @@ const EN: Record<I18nKey, string> = {
   'lichess.drawCancel': 'Cancel Draw Offer',
   'lichess.unsupportedVariant':
     'This Lichess variant (e.g. Chess960) can currently be played directly on Lichess.',
+  'lichess.eloSyncActive': 'Active',
+  'lichess.eloSyncLinking': 'Verifying CloudChess ELO link...',
+  'lichess.eloSyncMismatch': 'Different Lichess account linked',
+  'lichess.eloSyncSwitch': 'Switch to This Account',
+  'lichess.eloSyncUnlink': 'Unlink Sync',
+  'lichess.eloSyncLink': 'Enable Sync',
+  'lichess.eloSyncGuest': 'Sign in to CloudChess to sync your ELO',
+  'lichess.eloSyncRetry': 'Retry',
+  'lichess.eloUpdating': 'Updating CloudChess ELO...',
+  'lichess.eloUpdated': 'CloudChess ELO',
+  'lichess.eloNotSession': 'Not started inside CloudChess — ELO unchanged',
+  'lichess.eloSkipCasual': 'Casual game — CloudChess ELO unchanged',
+  'lichess.eloSkipAi': 'AI game — CloudChess ELO unchanged',
+  'lichess.eloSkipNonStandard': 'Non-standard variant — CloudChess ELO unchanged',
+  'lichess.eloSkipCustomFen': 'Custom starting position — CloudChess ELO unchanged',
+  'lichess.eloSkipSpeed': 'Time control excluded from CloudChess ELO',
+  'lichess.eloSkipShort': 'Game under 4 moves — CloudChess ELO unchanged',
+  'lichess.eloSkipNotFinished': 'Game aborted or incomplete — CloudChess ELO unchanged',
+  'lichess.eloSkipOppCap': 'Daily cap per opponent (3/day) reached — ELO unchanged',
+  'lichess.eloSkipDailyCap': 'Daily Lichess ELO sync limit (25/day) reached',
+  'lichess.eloSkipDefault': 'Game not eligible for CloudChess ELO',
 };
 
 export function getStoredLang(): Lang {

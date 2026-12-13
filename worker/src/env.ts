@@ -12,6 +12,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  /** Yalnızca yerel/E2E testlerde Lichess API uç noktasını geçersiz kılmak için (--var) */
+  LICHESS_API_BASE?: string;
 }
 
 /** Turnstile token'ını Cloudflare siteverify ile doğrular. Secret yoksa true döner (devre dışı). */

@@ -16,6 +16,13 @@ const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) CloudChessE2E/1.0';
 let tmpPersistDir = '';
 let wranglerProc = null;
 let wranglerLogs = '';
+let mockLichessServer = null;
+let mockLichessPort = 0;
+const mockLichessGames = new Map();
+const mockLichessAccounts = new Map([
+  ['tok-alice', { id: 'alice_li', username: 'Alice_Li' }],
+  ['tok-bob', { id: 'bob_li', username: 'Bob_Li' }],
+]);
 
 async function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -147,6 +154,47 @@ function connectWs(pathname) {
 }
 
 before(async () => {
+  mockLichessServer = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    if (req.method === 'GET' && reqUrl.pathname === '/api/account') {
+      const auth = req.headers.authorization || '';
+      const tok = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+      const acct = mockLichessAccounts.get(tok);
+      if (!acct) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid token' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(acct));
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl.pathname.startsWith('/game/export/')) {
+      const gid = decodeURIComponent(reqUrl.pathname.slice('/game/export/'.length));
+      const game = mockLichessGames.get(gid);
+      if (!game) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Not found' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(game));
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => {
+    mockLichessServer.listen(0, '127.0.0.1', () => {
+      const addr = mockLichessServer.address();
+      mockLichessPort = typeof addr === 'object' && addr ? addr.port : 0;
+      resolve();
+    });
+  });
+
   tmpPersistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloudchess-e2e-'));
   const wranglerBin = path.resolve('node_modules/.bin/wrangler');
   wranglerProc = spawn(
@@ -161,6 +209,8 @@ before(async () => {
       tmpPersistDir,
       '--var',
       `ADMIN_ACCOUNT_CODES:${TEST_ADMIN_CODE}`,
+      '--var',
+      `LICHESS_API_BASE:http://127.0.0.1:${mockLichessPort}`,
     ],
     {
       cwd: path.resolve('worker'),
@@ -198,6 +248,9 @@ before(async () => {
 });
 
 after(async () => {
+  if (mockLichessServer) {
+    await new Promise((resolve) => mockLichessServer.close(resolve));
+  }
   if (wranglerProc?.pid) {
     try {
       process.kill(-wranglerProc.pid, 'SIGTERM');
@@ -1203,6 +1256,264 @@ test('8. Wave 3-4 endpoints: SVG board share, Push VAPID, Chess960/correspondenc
   assert.equal(adminFairPlayData.ok, true);
   assert.ok(Array.isArray(adminFairPlayData.flags));
 });
+
+test('9. Lichess account linking, CloudChess session guard, ELO update, anti-farming caps, and unlink', async () => {
+  const regA = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'LiSyncA' }),
+  });
+  assert.equal(regA.status, 200);
+  const uA = await regA.json();
+
+  const regB = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'LiSyncB' }),
+  });
+  assert.equal(regB.status, 200);
+  const uB = await regB.json();
+
+  // Bad Lichess token -> 400
+  const badLinkRes = await apiFetch('/api/lichess/link', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ lichessAccessToken: 'tok-invalid' }),
+  });
+  assert.equal(badLinkRes.status, 400);
+
+  // Valid Lichess link for User A -> 200
+  const linkARes = await apiFetch('/api/lichess/link', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ lichessAccessToken: 'tok-alice' }),
+  });
+  assert.equal(linkARes.status, 200);
+  const linkAData = await linkARes.json();
+  assert.equal(linkAData.ok, true);
+  assert.equal(linkAData.profile.lichessId, 'alice_li');
+  assert.equal(linkAData.profile.lichessUsername, 'Alice_Li');
+
+  // Duplicate link of same Lichess account by User B -> 409 Conflict
+  const dupLinkRes = await apiFetch('/api/lichess/link', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uB.authToken}`,
+    },
+    body: JSON.stringify({ lichessAccessToken: 'tok-alice' }),
+  });
+  assert.equal(dupLinkRes.status, 409);
+
+  // Prepare mock Lichess games
+  const makeMockGame = (id, overrides = {}) => ({
+    id,
+    rated: true,
+    variant: 'standard',
+    speed: 'rapid',
+    createdAt: Date.now() - 120_000,
+    lastMoveAt: Date.now(),
+    status: 'mate',
+    winner: 'white',
+    moves: 'e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7',
+    opening: { eco: 'C20', name: "King's Pawn Game" },
+    clock: { initial: 600, increment: 5 },
+    players: {
+      white: { user: { id: 'alice_li', name: 'Alice_Li' }, rating: 1600 },
+      black: { user: { id: 'bob_li', name: 'Bob_Li', title: 'FM' }, rating: 1580 },
+    },
+    ...overrides,
+  });
+
+  mockLichessGames.set('NoSess12', makeMockGame('NoSess12'));
+  mockLichessGames.set('AbCd1234', makeMockGame('AbCd1234'));
+  mockLichessGames.set('CasGame1', makeMockGame('CasGame1', { rated: false }));
+  mockLichessGames.set(
+    'AiGame01',
+    makeMockGame('AiGame01', {
+      players: {
+        white: { user: { id: 'alice_li', name: 'Alice_Li' }, rating: 1600 },
+        black: { rating: 1500, aiLevel: 4 },
+      },
+    })
+  );
+  mockLichessGames.set('Short001', makeMockGame('Short001', { moves: 'e4 e5 Nf3' }));
+
+  // Claim without session registration -> 403
+  const noSessClaim = await apiFetch('/api/lichess/claim-game', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ gameId: 'NoSess12' }),
+  });
+  assert.equal(noSessClaim.status, 403);
+
+  // Register session and claim valid rated game
+  const regSessRes = await apiFetch('/api/lichess/session', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ gameId: 'AbCd1234EfGh' }),
+  });
+  assert.equal(regSessRes.status, 200);
+  const regSessData = await regSessRes.json();
+  assert.equal(regSessData.gameId, 'AbCd1234');
+
+  const claimRes = await apiFetch('/api/lichess/claim-game', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ gameId: 'AbCd1234' }),
+  });
+  assert.equal(claimRes.status, 200);
+  const claimData = await claimRes.json();
+  assert.equal(claimData.ok, true);
+  assert.equal(claimData.applied, true);
+  assert.equal(claimData.ratingBefore, 1500);
+  assert.ok(claimData.ratingAfter > 1500);
+  assert.ok(claimData.ratingDelta > 0);
+  assert.equal(claimData.profile.stats.wins, 1);
+  assert.equal(claimData.profile.stats.gamesPlayed, 1);
+  assert.equal(claimData.game.source, 'lichess');
+  assert.equal(claimData.game.externalGameId, 'AbCd1234');
+
+  // Verify games & ratingHistory on profile endpoint
+  const gamesRes = await apiFetch(`/api/users/${uA.profile.userId}/games`, {
+    headers: { Authorization: `Bearer ${uA.authToken}` },
+  });
+  assert.equal(gamesRes.status, 200);
+  const gamesData = await gamesRes.json();
+  assert.ok(gamesData.games.some((g) => g.source === 'lichess' && g.externalGameId === 'AbCd1234'));
+  assert.ok(gamesData.ratingHistory.some((h) => h.source === 'lichess' && h.gameId === 'lichess_AbCd1234'));
+
+  // Verify leaderboard reflects updated rating
+  const lbRes = await apiFetch('/api/leaderboard?activeOnly=true');
+  assert.equal(lbRes.status, 200);
+  const lbData = await lbRes.json();
+  const entryA = lbData.entries.find((e) => e.userId === uA.profile.userId);
+  assert.ok(entryA);
+  assert.equal(entryA.rating, claimData.ratingAfter);
+
+  // Duplicate claim is idempotent and does not change rating
+  const dupClaimRes = await apiFetch('/api/lichess/claim-game', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uA.authToken}`,
+    },
+    body: JSON.stringify({ gameId: 'AbCd1234' }),
+  });
+  assert.equal(dupClaimRes.status, 200);
+  const dupClaimData = await dupClaimRes.json();
+  assert.equal(dupClaimData.alreadyClaimed, true);
+  assert.equal(dupClaimData.profile.rating.rating, claimData.ratingAfter);
+
+  // Casual, AI, and short games are skipped without changing rating
+  for (const [gid, expectedReason] of [
+    ['CasGame1', 'casual'],
+    ['AiGame01', 'ai_game'],
+    ['Short001', 'too_short'],
+  ]) {
+    const sRes = await apiFetch('/api/lichess/session', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${uA.authToken}`,
+      },
+      body: JSON.stringify({ gameId: gid }),
+    });
+    assert.equal(sRes.status, 200);
+
+    const cRes = await apiFetch('/api/lichess/claim-game', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${uA.authToken}`,
+      },
+      body: JSON.stringify({ gameId: gid }),
+    });
+    assert.equal(cRes.status, 200);
+    const cData = await cRes.json();
+    assert.equal(cData.ok, true);
+    assert.equal(cData.applied, false);
+    assert.equal(cData.skippedReason, expectedReason);
+    assert.equal(cData.profile.rating.rating, claimData.ratingAfter);
+  }
+
+  // Same-opponent daily cap (max 3 rated games per UTC day vs opp_farm)
+  for (let i = 1; i <= 4; i++) {
+    const gid = `Farm000${i}`;
+    mockLichessGames.set(
+      gid,
+      makeMockGame(gid, {
+        players: {
+          white: { user: { id: 'alice_li', name: 'Alice_Li' }, rating: 1600 },
+          black: { user: { id: 'opp_farm', name: 'Opp_Farm' }, rating: 1550 },
+        },
+      })
+    );
+    await apiFetch('/api/lichess/session', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${uA.authToken}`,
+      },
+      body: JSON.stringify({ gameId: gid }),
+    });
+    const res = await apiFetch('/api/lichess/claim-game', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${uA.authToken}`,
+      },
+      body: JSON.stringify({ gameId: gid }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    if (i <= 3) {
+      assert.equal(body.applied, true);
+    } else {
+      assert.equal(body.applied, false);
+      assert.equal(body.skippedReason, 'opponent_daily_cap');
+    }
+  }
+
+  // Unlink frees Lichess ID so User B can link it
+  const unlinkRes = await apiFetch('/api/lichess/unlink', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${uA.authToken}` },
+  });
+  assert.equal(unlinkRes.status, 200);
+  const unlinkData = await unlinkRes.json();
+  assert.equal(unlinkData.ok, true);
+  assert.equal(unlinkData.profile.lichessId, undefined);
+
+  const linkBRes = await apiFetch('/api/lichess/link', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${uB.authToken}`,
+    },
+    body: JSON.stringify({ lichessAccessToken: 'tok-alice' }),
+  });
+  assert.equal(linkBRes.status, 200);
+  const linkBData = await linkBRes.json();
+  assert.equal(linkBData.profile.lichessId, 'alice_li');
+});
+
 
 
 
