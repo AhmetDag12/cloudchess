@@ -25,6 +25,7 @@ import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/cloudEval';
 import { useOpening } from '../hooks/useOpening';
+import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
 import {
@@ -34,16 +35,15 @@ import {
   isLegalPromotion,
 } from '../utils/chessHelpers';
 import { downloadShareCardPng } from '../utils/shareCard';
-import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
-import { EvalGraph } from './EvalGraph';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
+import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
-import { SummaryCard } from './SummaryCard';
 
 export interface ReviewContext {
   id?: string;
@@ -86,6 +86,7 @@ export function AnalysisSandboxView({
   onCreateRoomFromFen,
   onPlayBotFromFen,
 }: AnalysisSandboxViewProps) {
+  const { t } = useI18n();
   const [pgn, setPgn] = useState(initial?.pgn || '');
   const [initialFen, setInitialFen] = useState<string | undefined>(initial?.initialFen);
   const [importText, setImportText] = useState('');
@@ -515,8 +516,10 @@ export function AnalysisSandboxView({
           />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-            {/* Sol kolon: Oyuncu barları + EvalBar + Tahta */}
+            {/* Sol kolon: Oyuncu barları + EvalBar + Tahta + İleri/Geri kontroller */}
             <BoardStage
+              controls
+              className="lg:sticky lg:top-3"
               topBar={
                 <PlayerBar
                   side={topColor}
@@ -573,61 +576,18 @@ export function AnalysisSandboxView({
                 />
               }
               footer={
-                <div className="w-full space-y-2 pt-0.5">
-                  <div className="w-full grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => onCreateRoomFromFen(currentFen)}
-                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
-                    >
-                      <Swords className="w-3.5 h-3.5 text-ana" /> Bu Konumdan Oda Kur
-                    </button>
-                    <button
-                      onClick={() => onPlayBotFromFen(currentFen)}
-                      className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
-                    >
-                      <Bot className="w-3.5 h-3.5 text-ana" /> Bu Konumu Botla Oyna
-                    </button>
-                  </div>
-                  <div className="w-full grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void downloadShareCardPng({
-                          fen: currentFen,
-                          flip: flipped,
-                          lastMove: currentLastMove,
-                          opening: opening ? `${opening.eco} ${opening.name}` : undefined,
-                          whiteName,
-                          blackName,
-                          result: initial?.result,
-                        })
-                      }
-                      className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
-                    >
-                      <ImageDown className="w-3.5 h-3.5 text-ana" /> Konum Kartı (PNG)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const params = new URLSearchParams({
-                          fen: currentFen,
-                          ...(flipped ? { flip: '1' } : {}),
-                        });
-                        void copyToClipboard(
-                          `${getWorkerApiUrl()}/api/share/board.svg?${params.toString()}`
-                        );
-                      }}
-                      className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
-                    >
-                      <Copy className="w-3.5 h-3.5 text-safran" /> SVG Kart Linki Kopyala
-                    </button>
-                  </div>
-                </div>
+                <BoardMoveControls
+                  moves={replay.moves}
+                  activePly={clampedPly}
+                  startTurn={replay.startTurn}
+                  analyzedMove={selectedAnalyzedMove}
+                  onSelectPly={setSelectedPly}
+                />
               }
             />
 
             {/* Sağ kolon */}
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               {/* Tam Maç Analiz Tetikleyici */}
               {!analysis && (
                 <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 flex items-center justify-between gap-3">
@@ -865,39 +825,88 @@ export function AnalysisSandboxView({
               )}
 
               {analysis ? (
-                <>
-                  <EvalGraph
-                    moves={analysis.moves}
-                    selectedPly={clampedPly}
-                    onSelectPly={setSelectedPly}
-                  />
-                  <SummaryCard
-                    analysis={analysis}
-                    opening={opening}
-                    result={initial?.result}
-                    whiteName={whiteName}
-                    blackName={blackName}
-                    finalFen={replay.fens[replay.fens.length - 1]}
-                    selectedPly={clampedPly}
-                    onJumpToPly={setSelectedPly}
-                    onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
-                  />
-                  <AnalysisPanel
-                    analysis={analysis}
-                    selectedPly={clampedPly}
-                    pgn={pgn}
-                    onSelectPly={setSelectedPly}
-                  />
-                </>
+                <PostGameAnalysisSection
+                  analysis={analysis}
+                  selectedPly={clampedPly}
+                  pgn={pgn}
+                  opening={opening}
+                  result={initial?.result}
+                  whiteName={whiteName}
+                  blackName={blackName}
+                  finalFen={replay.fens[replay.fens.length - 1]}
+                  onSelectPly={setSelectedPly}
+                  onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                />
               ) : (
                 <MoveList
                   moves={replay.moves}
                   activePly={clampedPly}
                   pgn={pgn}
                   startTurn={replay.startTurn}
+                  allowPgnExport={true}
+                  hideNavControls={true}
                   onSelectPly={setSelectedPly}
                 />
               )}
+
+              {/* Konum Araçları */}
+              <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+                <div className="text-[11px] font-semibold text-metin-soluk">
+                  {t('analysis.boardTools')}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onCreateRoomFromFen(currentFen)}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
+                  >
+                    <Swords className="w-3.5 h-3.5 text-ana shrink-0" />
+                    <span className="truncate">Bu Konumdan Oda Kur</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPlayBotFromFen(currentFen)}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
+                  >
+                    <Bot className="w-3.5 h-3.5 text-ana shrink-0" />
+                    <span className="truncate">Bu Konumu Botla Oyna</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadShareCardPng({
+                        fen: currentFen,
+                        flip: flipped,
+                        lastMove: currentLastMove,
+                        opening: opening ? `${opening.eco} ${opening.name}` : undefined,
+                        whiteName,
+                        blackName,
+                        result: initial?.result,
+                      })
+                    }
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
+                  >
+                    <ImageDown className="w-3.5 h-3.5 text-ana shrink-0" />
+                    <span className="truncate">Konum Kartı (PNG)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const params = new URLSearchParams({
+                        fen: currentFen,
+                        ...(flipped ? { flip: '1' } : {}),
+                      });
+                      void copyToClipboard(
+                        `${getWorkerApiUrl()}/api/share/board.svg?${params.toString()}`
+                      );
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-safran shrink-0" />
+                    <span className="truncate">SVG Kart Linki Kopyala</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

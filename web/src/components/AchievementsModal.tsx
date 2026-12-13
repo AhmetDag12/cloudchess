@@ -2,6 +2,19 @@ import { Award, CheckCircle2, Lock, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { AchievementStatus } from '../storage/achievements';
 
+const ACHIEVEMENT_ART: Record<string, string> = {
+  first_game: '/art/bots/bot_ece.webp',
+  first_win: '/art/modes/mode_tournaments.webp',
+  first_mate: '/art/symbols/symbol_checkmate.webp',
+  games_10: '/art/modes/mode_clubs.webp',
+  rating_1600: '/art/modes/mode_leaderboard.webp',
+  puzzle_10: '/art/modes/mode_puzzles.webp',
+  puzzle_streak_5: '/art/symbols/symbol_bullet.webp',
+  daily_streak_3: '/art/symbols/symbol_blitz.webp',
+  storm_15: '/art/modes/mode_storm.webp',
+  accuracy_90: '/art/badges/badge_brilliant.webp',
+};
+
 interface AchievementsModalProps {
   open: boolean;
   items: AchievementStatus[];
@@ -49,6 +62,7 @@ export function AchievementsModal({ open, items, onClose }: AchievementsModalPro
               const pct = Math.min(100, Math.round((progress / def.target) * 100));
               const title = lang === 'en' ? def.titleEn : def.titleTr;
               const desc = lang === 'en' ? def.descEn : def.descTr;
+              const artSrc = ACHIEVEMENT_ART[def.id];
               return (
                 <div
                   key={def.id}
@@ -59,10 +73,27 @@ export function AchievementsModal({ open, items, onClose }: AchievementsModalPro
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xl leading-none shrink-0" aria-hidden="true">
-                        {def.icon}
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {artSrc ? (
+                        <img
+                          src={artSrc}
+                          alt=""
+                          aria-hidden="true"
+                          width={40}
+                          height={40}
+                          className={`w-10 h-10 rounded-xl object-cover border shrink-0 transition-all ${
+                            unlocked
+                              ? 'border-ana/50 shadow-xs'
+                              : 'border-cizgi grayscale opacity-60'
+                          }`}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span className="text-xl leading-none shrink-0" aria-hidden="true">
+                          {def.icon}
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-metin truncate">{title}</div>
                         <div className="text-[11px] text-metin-soluk leading-snug">{desc}</div>

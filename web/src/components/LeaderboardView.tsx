@@ -85,9 +85,19 @@ export function LeaderboardView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <Trophy className="w-4 h-4 text-safran shrink-0" />
+          <img
+            src="/art/modes/mode_leaderboard.webp"
+            alt=""
+            aria-hidden="true"
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-lg object-cover border border-cizgi shrink-0"
+          />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate">Top 50 Lider Tablosu</h1>
+            <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-safran shrink-0" />
+              <span className="truncate">Top 50 Lider Tablosu</span>
+            </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               Toplam {totalRanked.toLocaleString('tr-TR')} sıralamalı oyuncu
             </p>

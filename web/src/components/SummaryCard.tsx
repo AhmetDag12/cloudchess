@@ -92,6 +92,8 @@ export function SummaryCard({
     setExportingCard(true);
     try {
       const evalSeries = analysis.moves.map((m) => {
+        if (m.evalAfter.mated === 'b') return 700;
+        if (m.evalAfter.mated === 'w') return -700;
         if (m.evalAfter.mate !== undefined) return m.evalAfter.mate > 0 ? 700 : -700;
         return m.evalAfter.cp ?? 0;
       });

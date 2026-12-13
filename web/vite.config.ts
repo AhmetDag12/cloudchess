@@ -109,7 +109,7 @@ export default defineConfig({
           '**/*vietnamese*',
         ],
         navigateFallbackDenylist: [
-          /^\/(models|ort|stockfish|puzzles|pieces)\//,
+          /^\/(models|ort|stockfish|puzzles|pieces|art)\//,
           /^\/(api|ws)\//,
           /^\/favicon\.ico$/,
           /^\/favicon-(16|32)\.png$/,

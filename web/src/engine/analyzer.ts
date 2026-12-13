@@ -1,6 +1,18 @@
-import { Chess } from 'chess.js';
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { loadOpeningsDict, normFen } from '../hooks/useOpening';
-import { StockfishClient, type EngineEval } from './stockfish';
+import { fetchLichessCloudEval } from '../utils/cloudEval';
+import {
+  classifyMove as classifyMoveCore,
+  evalToEP,
+  normalizeEval,
+  toRawEval,
+  type EvalSource,
+  type MoveClass as ClassifierMoveClass,
+  type MoveContext,
+  type NormalizedEval,
+  type RawEval,
+} from './moveClassifier';
+import { StockfishClient, type EngineEval, type PvLine } from './stockfish';
 
 export type MoveClass =
   | 'Brilliant'
@@ -24,6 +36,38 @@ export const MOVE_CLASSES: MoveClass[] = [
   'Mistake',
   'Blunder',
 ];
+
+const CLASSIFIER_TO_MOVE_CLASS: Record<ClassifierMoveClass, MoveClass> = {
+  Teori: 'Book',
+  Parlak: 'Brilliant',
+  Harika: 'Great',
+  'En İyi': 'Best',
+  İyi: 'Good',
+  Kaçan: 'Miss',
+  Hatalı: 'Inaccuracy',
+  Hata: 'Mistake',
+  'Büyük Hata': 'Blunder',
+};
+
+const PIECE_VAL: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+const SEE_ATTACKER_VAL: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+};
+
+const START_NORM_FEN = normFen(new Chess().fen());
 
 export interface AnalyzedMove {
   ply: number;
@@ -71,19 +115,59 @@ export interface GameAnalysis {
   bestMove?: AnalyzedMove;
 }
 
+/** Beyaz perspektifindeki EngineEval değerlendirmesini 0..100 kazanma yüzdesine çevirir. */
 export function evalToWinPercent(ev: EngineEval): number {
   if (ev.mated === 'b') return 100;
   if (ev.mated === 'w') return 0;
-  if (ev.mate !== undefined) return ev.mate > 0 ? 100 : 0;
-  const cp = Math.max(-1000, Math.min(1000, ev.cp ?? 0));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  if (ev.mate !== undefined) {
+    if (ev.mate === 0) return 50;
+    return ev.mate > 0 ? 100 : 0;
+  }
+  if (ev.cp !== undefined) {
+    return evalToEP({ cp: ev.cp }) * 100;
+  }
+  return 50;
 }
 
-function evalToCappedCp(ev: EngineEval): number {
-  if (ev.mated === 'b') return 1000;
-  if (ev.mated === 'w') return -1000;
-  if (ev.mate !== undefined) return ev.mate > 0 ? 1000 : -1000;
-  return Math.max(-1000, Math.min(1000, ev.cp ?? 0));
+function normalizedEvalToCappedCp(e: NormalizedEval): number {
+  if (e.mate !== undefined) {
+    if (e.mate === 0) return 1000;
+    return e.mate > 0 ? 1000 : -1000;
+  }
+  return Math.max(-1000, Math.min(1000, e.cp));
+}
+
+function fenSideToMoveSign(fen: string): 1 | -1 {
+  return fen.split(' ')[1] === 'b' ? -1 : 1;
+}
+
+/**
+ * StockfishClient tüm skorları Beyaz perspektifine çevirip saklar;
+ * `normalizeEval('wasm', ...)` ise ham UCI (sırası gelen) perspektifi bekler.
+ * Cloud eval ise Lichess formatında zaten Beyaz perspektifindedir.
+ */
+function evalScoreToRawEval(
+  evalSource: EngineEval['source'],
+  fen: string,
+  cp: number | undefined,
+  mate: number | undefined,
+  mated?: 'w' | 'b'
+): RawEval {
+  const source: EvalSource = evalSource === 'cloud' ? 'lichess' : 'wasm';
+  if (mated !== undefined) {
+    return toRawEval(source, undefined, 0);
+  }
+  if (source === 'lichess') {
+    return toRawEval('lichess', cp, mate);
+  }
+  const turnSign = fenSideToMoveSign(fen);
+  const rawCp = cp !== undefined ? (cp === 0 ? 0 : cp * turnSign) : undefined;
+  const rawMate = mate !== undefined ? (mate === 0 ? 0 : mate * turnSign) : undefined;
+  return toRawEval('wasm', rawCp, rawMate);
+}
+
+function hasUsableScore(line: Pick<PvLine, 'cp' | 'mate'> | undefined): boolean {
+  return line !== undefined && (line.cp !== undefined || line.mate !== undefined);
 }
 
 function moveAccuracy(winDrop: number): number {
@@ -111,60 +195,153 @@ function uciLineToSan(fen: string, pvUci: string[]): string[] {
   return out;
 }
 
-function classifyMove(params: {
-  playedUci: string;
-  bestUci: string;
-  winDrop: number;
-  winMoverBefore: number;
-  winMoverAfter: number;
-  evalBefore: EngineEval;
-  evalAfter: EngineEval;
-  isSacrifice: boolean;
-  isBook: boolean;
-}): MoveClass {
-  const {
-    playedUci,
-    bestUci,
-    winDrop,
-    winMoverBefore,
-    winMoverAfter,
-    evalBefore,
-    evalAfter,
-    isSacrifice,
-    isBook,
-  } = params;
-
-  if (isBook && winDrop <= 6) {
-    return 'Book';
-  }
-
-  if (playedUci === bestUci || winDrop <= 0.1) {
-    if (isSacrifice && winDrop <= 1.5 && winMoverAfter >= 45) return 'Brilliant';
-    const swing = Math.abs(evalToWinPercent(evalAfter) - evalToWinPercent(evalBefore));
-    if (swing < 2 && Math.abs(evalToCappedCp(evalAfter)) > 150 && winMoverBefore < 85) {
-      return 'Great';
-    }
-    return 'Best';
-  }
-
-  if (winDrop <= 2.5) return 'Best';
-  if (winDrop <= 6) return 'Good';
-  if (winMoverBefore >= 72 && winDrop > 16 && winMoverAfter < 62) return 'Miss';
-  if (winDrop <= 12) return 'Inaccuracy';
-  if (winDrop <= 22) return 'Mistake';
-  return 'Blunder';
-}
-
 function materialBalance(chess: Chess, color: 'w' | 'b'): number {
-  const val: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   let sum = 0;
   for (const row of chess.board()) {
     for (const sq of row) {
       if (!sq) continue;
-      sum += sq.color === color ? val[sq.type] : -val[sq.type];
+      sum += sq.color === color ? PIECE_VAL[sq.type] : -PIECE_VAL[sq.type];
     }
   }
   return sum;
+}
+
+/**
+ * Verilen konumda sırası gelen tarafın `target` karesindeki yasal taş değişimlerinden (SEE)
+ * elde edeceği en az materyal kazancını (>= 0) hesaplar.
+ */
+function seeScore(chess: Chess, target: Square, depth = 0): number {
+  if (depth >= 12) return 0;
+  const captures = chess
+    .moves({ verbose: true })
+    .filter((m) => m.to === target && Boolean(m.captured) && !m.flags.includes('e'));
+  if (captures.length === 0) return 0;
+
+  captures.sort((a, b) => {
+    const valDiff = SEE_ATTACKER_VAL[a.piece] - SEE_ATTACKER_VAL[b.piece];
+    if (valDiff !== 0) return valDiff;
+    const promoA = a.promotion ? PIECE_VAL[a.promotion] : 0;
+    const promoB = b.promotion ? PIECE_VAL[b.promotion] : 0;
+    return promoB - promoA;
+  });
+
+  const best = captures[0];
+  const capturedPiece = best.captured;
+  if (!capturedPiece) return 0;
+
+  const gain =
+    PIECE_VAL[capturedPiece] + (best.promotion ? PIECE_VAL[best.promotion] - PIECE_VAL.p : 0);
+  chess.move(best);
+  const reply = seeScore(chess, target, depth + 1);
+  chess.undo();
+  return Math.max(0, gain - reply);
+}
+
+/**
+ * Oynanan taş hamleden önce zaten düşmüş / sıkışmış mıydı kontrol eder.
+ * Taş kaldığı yerde materyal kaybediyorsa ve güvenli bir kaçış/alış hamlesi yoksa true döner.
+ */
+function wasPieceTrapped(
+  fenBefore: string,
+  chessBefore: Chess,
+  fromSq: Square,
+  pieceType: PieceSymbol,
+  legalMovesBefore: Move[]
+): boolean {
+  if (PIECE_VAL[pieceType] < 3) return false;
+  const opp = chessBefore.turn() === 'w' ? 'b' : 'w';
+  if (!chessBefore.isAttacked(fromSq, opp)) return false;
+
+  try {
+    const parts = fenBefore.split(' ');
+    parts[1] = opp;
+    parts[3] = '-';
+    const flipped = new Chess(parts.join(' '));
+    if (seeScore(flipped, fromSq) <= 0) return false;
+  } catch {
+    return false;
+  }
+
+  for (const m of legalMovesBefore) {
+    if (m.from !== fromSq) continue;
+    const capVal = m.captured ? PIECE_VAL[m.captured] : 0;
+    chessBefore.move(m);
+    const loss = seeScore(chessBefore, m.to);
+    chessBefore.undo();
+    if (capVal - loss >= 0) return false;
+  }
+  return true;
+}
+
+/**
+ * PV'de rakip hemen hedef karedeki taşı alıp, ardından hamleyi yapan taraf geri alma ile
+ * en az başlangıç materyaline ulaşıyorsa gerçek feda değildir (basit takas/ara hamle).
+ */
+function isImmediateRecaptureAlongPV(
+  fenAfter: string,
+  targetSq: Square,
+  color: 'w' | 'b',
+  matBefore: number,
+  pvUci: string[]
+): boolean {
+  if (pvUci.length < 2) return false;
+  try {
+    const probe = new Chess(fenAfter);
+    const uci1 = pvUci[0];
+    if (uci1.length < 4) return false;
+    const m1 = probe.move({
+      from: uci1.slice(0, 2),
+      to: uci1.slice(2, 4),
+      ...(uci1[4] ? { promotion: uci1[4] } : {}),
+    });
+    if (!m1 || m1.to !== targetSq || !m1.captured) return false;
+
+    const uci2 = pvUci[1];
+    if (uci2.length < 4) return false;
+    const m2 = probe.move({
+      from: uci2.slice(0, 2),
+      to: uci2.slice(2, 4),
+      ...(uci2[4] ? { promotion: uci2[4] } : {}),
+    });
+    if (!m2 || !m2.captured) return false;
+
+    return materialBalance(probe, color) >= matBefore;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * PV hattını ilerletip (quiescence son-kare SEE düzeltmesiyle) materyal dengesini ölçer.
+ */
+function materialAlongPV(
+  fen: string,
+  pvUci: string[],
+  color: 'w' | 'b',
+  maxPlies = 6
+): number {
+  const probe = new Chess(fen);
+  let lastMove: Move | null = null;
+  const limit = Math.min(pvUci.length, maxPlies);
+  for (let i = 0; i < limit; i++) {
+    const uci = pvUci[i];
+    if (!uci || uci.length < 4) break;
+    try {
+      lastMove = probe.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        ...(uci[4] ? { promotion: uci[4] } : {}),
+      });
+    } catch {
+      break;
+    }
+  }
+  const mat = materialBalance(probe, color);
+  if (lastMove?.captured) {
+    const pendingSee = seeScore(probe, lastMove.to);
+    return probe.turn() === color ? mat + pendingSee : mat - pendingSee;
+  }
+  return mat;
 }
 
 function countNonKingPieces(fen: string): number {
@@ -288,82 +465,209 @@ export async function analyzePgn(
   onProgress?.(0, history.length);
   const openingsDict = await loadOpeningsDict();
   const sf = new StockfishClient();
-  await sf.init(signal);
 
   try {
     const replay = initialFen ? new Chess(initialFen) : new Chess();
-    const evals: EngineEval[] = [];
-
-    evals.push(await sf.evaluateFen(replay.fen(), depth, signal));
+    const fens: string[] = [replay.fen()];
+    const legalCounts: number[] = [replay.moves().length];
     for (let i = 0; i < history.length; i++) {
       replay.move(history[i]);
-      evals.push(await sf.evaluateFen(replay.fen(), depth, signal));
-      onProgress?.(i + 1, history.length);
+      fens.push(replay.fen());
+      legalCounts.push(replay.moves().length);
+    }
+
+    const evals: EngineEval[] = [];
+    let consecutiveCloudMisses = 0;
+
+    for (let k = 0; k <= history.length; k++) {
+      if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+      const fen = fens[k];
+      const probe = new Chess(fen);
+      if (probe.isCheckmate()) {
+        evals.push({
+          mated: probe.turn() as 'w' | 'b',
+          bestMove: '',
+          pvUci: [],
+          depth: 0,
+          source: 'local',
+          lines: [],
+        });
+      } else if (probe.isDraw()) {
+        evals.push({
+          cp: 0,
+          bestMove: '',
+          pvUci: [],
+          depth: 0,
+          source: 'local',
+          lines: [],
+        });
+      } else {
+        const requestedMultiPv = k < history.length && legalCounts[k] > 1 ? 2 : 1;
+        let resolved: EngineEval | null = null;
+
+        if (consecutiveCloudMisses < 3) {
+          const cloudEv = await fetchLichessCloudEval(fen, requestedMultiPv, signal);
+          if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+          const primaryLine = cloudEv?.lines?.[0];
+          const primaryOk =
+            hasUsableScore(primaryLine) ||
+            (cloudEv !== null && (cloudEv.cp !== undefined || cloudEv.mate !== undefined));
+          const multiPvOk = requestedMultiPv === 1 || hasUsableScore(cloudEv?.lines?.[1]);
+          if (cloudEv && primaryOk && multiPvOk) {
+            resolved = cloudEv;
+            consecutiveCloudMisses = 0;
+          } else {
+            consecutiveCloudMisses++;
+          }
+        }
+
+        if (!resolved) {
+          resolved = await sf.evaluateFenMultiPv(fen, {
+            depth,
+            multiPv: requestedMultiPv,
+            signal,
+          });
+        }
+        evals.push(resolved);
+      }
+
+      if (k >= 1) {
+        onProgress?.(k, history.length);
+      }
     }
 
     const moves: AnalyzedMove[] = [];
     const replay2 = initialFen ? new Chess(initialFen) : new Chess();
-    let stillInBook = !initialFen;
+    let stillInBook = !initialFen || normFen(initialFen) === START_NORM_FEN;
+    let prevDeltaEP = 0;
 
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
       const fenBefore = replay2.fen();
+      const legalMovesBefore = replay2.moves({ verbose: true });
+      const wasInCheck = replay2.inCheck();
       const matBefore = materialBalance(replay2, h.color);
+      const matBeforePrevMove =
+        i > 0 ? materialBalance(new Chess(fens[i - 1]), h.color) : matBefore;
+
       replay2.move(h);
       const fenAfter = replay2.fen();
+      const isCheckmate = replay2.isCheckmate();
 
       const before = evals[i];
       const after = evals[i + 1];
 
-      const winBeforeWhite = evalToWinPercent(before);
-      const winAfterWhite = evalToWinPercent(after);
-      const winMoverBefore = h.color === 'w' ? winBeforeWhite : 100 - winBeforeWhite;
-      const winMoverAfter = h.color === 'w' ? winAfterWhite : 100 - winAfterWhite;
-      const winDrop = Math.max(0, winMoverBefore - winMoverAfter);
+      const firstBeforeLine = before.lines?.[0];
+      const best1Line = hasUsableScore(firstBeforeLine) ? firstBeforeLine : undefined;
+      const best1Cp = best1Line ? best1Line.cp : before.cp;
+      const best1Mate = best1Line ? best1Line.mate : before.mate;
+      const best1 = normalizeEval(
+        evalScoreToRawEval(before.source, fenBefore, best1Cp, best1Mate, before.mated),
+        h.color,
+        'before'
+      );
 
-      const cpBefore = evalToCappedCp(before);
-      const cpAfter = evalToCappedCp(after);
-      const cpLoss = Math.max(0, Math.min(1000, h.color === 'w' ? cpBefore - cpAfter : cpAfter - cpBefore));
+      const best2Line = before.lines?.[1];
+      const best2 =
+        best2Line && hasUsableScore(best2Line)
+          ? normalizeEval(
+              evalScoreToRawEval(before.source, fenBefore, best2Line.cp, best2Line.mate),
+              h.color,
+              'before'
+            )
+          : undefined;
+
+      const firstAfterLine = after.lines?.[0];
+      const afterLine = hasUsableScore(firstAfterLine) ? firstAfterLine : undefined;
+      const afterCp = afterLine ? afterLine.cp : after.cp;
+      const afterMate = afterLine ? afterLine.mate : after.mate;
+      const played = normalizeEval(
+        evalScoreToRawEval(after.source, fenAfter, afterCp, afterMate, after.mated),
+        h.color,
+        'after'
+      );
 
       const uci = `${h.from}${h.to}${h.promotion ?? ''}`;
-      const bestMoveUci = before.bestMove || '';
+      const bestMoveUci = before.bestMove || before.pvUci[0] || '';
       const bestMoveSan = bestMoveUci ? uciLineToSan(fenBefore, [bestMoveUci])[0] ?? bestMoveUci : '';
       const pvSan = uciLineToSan(fenBefore, before.pvUci);
+      const isTopMove = bestMoveUci !== '' && uci === bestMoveUci;
 
-      const nextAfter = history[i + 1];
-      let isSacrifice = false;
-      if (nextAfter) {
-        const probe = new Chess(fenAfter);
-        probe.move(nextAfter);
-        const matAfterReply = materialBalance(probe, h.color);
-        isSacrifice = matAfterReply <= matBefore - 2;
-      }
-
-      let isBook = false;
+      let isBookMove = false;
       let openingName: string | undefined;
-      if (stillInBook && i < 24) {
+      if (stillInBook) {
         const match = openingsDict[normFen(fenAfter)];
-        if (match && winDrop <= 6) {
-          isBook = true;
+        if (match) {
+          isBookMove = true;
           openingName = `${match.eco} ${match.name}`;
         } else {
           stillInBook = false;
         }
       }
 
-      const classification = classifyMove({
-        playedUci: uci,
-        bestUci: bestMoveUci,
-        winDrop,
-        winMoverBefore,
-        winMoverAfter,
-        evalBefore: before,
-        evalAfter: after,
-        isSacrifice,
-        isBook,
-      });
+      const prevMove = i > 0 ? history[i - 1] : undefined;
+      const recaptureCount =
+        prevMove && prevMove.captured && h.to === prevMove.to
+          ? legalMovesBefore.filter((m) => m.to === h.to && Boolean(m.captured)).length
+          : 0;
+      const isTrivialRecapture = recaptureCount === 1;
 
+      const seeLossOnTarget = seeScore(new Chess(fenAfter), h.to);
+      const capturedVal = h.captured ? PIECE_VAL[h.captured] : 0;
+      const seeDiff = capturedVal - seeLossOnTarget;
+      const capturedFreePiece = Boolean(h.captured) && capturedVal >= 3 && seeDiff >= 2;
+
+      const wasTrapped =
+        seeDiff <= -2
+          ? wasPieceTrapped(fenBefore, new Chess(fenBefore), h.from, h.piece, legalMovesBefore)
+          : false;
+      const immediateRecapture =
+        seeDiff <= -2 && !wasTrapped
+          ? isImmediateRecaptureAlongPV(fenAfter, h.to, h.color, matBefore, after.pvUci)
+          : false;
+      const isGenuineSacrifice = seeDiff <= -2 && !wasTrapped && !immediateRecapture;
+
+      const matBest1PV = materialAlongPV(fenBefore, before.pvUci, h.color);
+      const matPlayedPV = materialAlongPV(fenAfter, after.pvUci, h.color);
+      const losesMaterialAlongPV = matPlayedPV <= Math.min(matBeforePrevMove, matBest1PV) - 2;
+
+      const ctx: MoveContext = {
+        ply: i + 1,
+        isBookMove,
+        legalMovesCount: legalMovesBefore.length,
+        isCheckmate,
+        wasInCheck,
+        isPromotion: Boolean(h.promotion),
+        isQueenPromotion: h.promotion === 'q',
+        isTopMove,
+        best1,
+        ...(best2 !== undefined ? { best2 } : {}),
+        played,
+        opponentPrevLossEP: prevDeltaEP,
+        isTrivialRecapture,
+        capturedFreePiece,
+        isGenuineSacrifice,
+        losesMaterialAlongPV,
+      };
+
+      const rawClass = classifyMoveCore(ctx);
+      const classification = CLASSIFIER_TO_MOVE_CLASS[rawClass];
+
+      const ep1 = evalToEP(best1);
+      const epAfter = evalToEP(played);
+      const deltaEP = isTopMove ? 0 : Math.max(0, ep1 - epAfter);
+      const winDrop = deltaEP * 100;
+      const winBeforeWhite = evalToWinPercent(before);
+      const winAfterWhite = evalToWinPercent(after);
+      const cpLoss = isTopMove
+        ? 0
+        : Math.max(
+            0,
+            Math.min(1000, normalizedEvalToCappedCp(best1) - normalizedEvalToCappedCp(played))
+          );
       const accuracy = classification === 'Book' ? 100 : moveAccuracy(winDrop);
+
+      prevDeltaEP = deltaEP;
 
       moves.push({
         ply: i + 1,

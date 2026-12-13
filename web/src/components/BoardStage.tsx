@@ -10,6 +10,8 @@ interface BoardStageProps {
   footer?: ReactNode;
   /** Status şeridi veya alt buton yoksa daha geniş dikey tahta alanı kullan */
   compact?: boolean;
+  /** Tahta altında hamle gezinme çubuğu varken aynı anda sığacak yükseklik bütçesi kullan */
+  controls?: boolean;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export function BoardStage({
   bottomBar,
   footer,
   compact = false,
+  controls = false,
   className = '',
 }: BoardStageProps) {
   const hasEval = Boolean(evalBar);
@@ -34,7 +37,7 @@ export function BoardStage({
     <div
       className={`board-stage ${hasEval ? 'board-stage-eval' : ''} ${
         compact ? 'board-stage-compact' : ''
-      } mx-auto w-fit grid gap-y-1.5 items-stretch ${
+      } ${controls ? 'board-stage-controls' : ''} mx-auto w-fit grid gap-y-1.5 items-stretch ${
         hasEval ? 'grid-cols-[24px_var(--stage-board)] sm:grid-cols-[28px_var(--stage-board)] gap-x-2' : 'grid-cols-[var(--stage-board)]'
       } ${className}`}
     >

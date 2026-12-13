@@ -10,12 +10,15 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
+import { scrollChildIntoContainer, scrollContainerToBottom } from '../utils/scrollContainer';
 
 interface MoveListProps {
   moves: string[];
   activePly: number;
   pgn: string;
   startTurn?: 'w' | 'b';
+  allowPgnExport?: boolean;
+  hideNavControls?: boolean;
   onSelectPly: (ply: number) => void;
 }
 
@@ -24,15 +27,24 @@ export function MoveList({
   activePly,
   pgn,
   startTurn = 'w',
+  allowPgnExport = false,
+  hideNavControls = false,
   onSelectPly,
 }: MoveListProps) {
   const { t } = useI18n();
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (activePly === moves.length) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const container = listRef.current;
+    if (!container) return;
+    if (activePly === 0) {
+      container.scrollTop = 0;
+    } else if (activePly === moves.length) {
+      scrollContainerToBottom(container);
+    } else {
+      const target = container.querySelector<HTMLElement>(`[data-ply="${activePly}"]`);
+      scrollChildIntoContainer(container, target);
     }
   }, [moves.length, activePly]);
 
@@ -86,62 +98,52 @@ export function MoveList({
 
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl overflow-hidden flex flex-col">
-      <div className="flex items-center justify-between px-2.5 py-2 border-b border-cizgi">
-        <div className="flex items-center gap-1">
+      {!hideNavControls && (
+        <div className="grid grid-cols-4 gap-1 px-2 py-1.5 border-b border-cizgi bg-zemin/40">
           <button
+            type="button"
+            disabled={activePly <= 0}
             onClick={() => onSelectPly(0)}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            className="h-8 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin flex items-center justify-center transition-colors touch-manipulation"
             aria-label={t('moves.first')}
+            title={t('moves.first')}
           >
             <ChevronFirst className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
+            disabled={activePly <= 0}
             onClick={() => onSelectPly(Math.max(0, activePly - 1))}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            className="h-8 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin flex items-center justify-center transition-colors touch-manipulation"
             aria-label={t('moves.prev')}
+            title={t('moves.prev')}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
+            disabled={activePly >= moves.length}
             onClick={() => onSelectPly(Math.min(moves.length, activePly + 1))}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            className="h-8 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin flex items-center justify-center transition-colors touch-manipulation"
             aria-label={t('moves.next')}
+            title={t('moves.next')}
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
+            disabled={activePly >= moves.length}
             onClick={() => onSelectPly(moves.length)}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            className="h-8 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin flex items-center justify-center transition-colors touch-manipulation"
             aria-label={t('moves.last')}
+            title={t('moves.last')}
           >
             <ChevronLast className="w-3.5 h-3.5" />
           </button>
         </div>
+      )}
 
-        {pgn && (
-          <div className="flex items-center gap-1">
-            <button
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            >
-              {copied ? (
-                <Check className="w-3 h-3 text-ana" />
-              ) : (
-                <Copy className="w-3 h-3" />
-              )}{' '}
-              PGN
-            </button>
-            <button
-              onClick={downloadPgn}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            >
-              <Download className="w-3 h-3" /> {t('moves.download')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="h-48 overflow-y-auto divide-y divide-cizgi text-xs">
+      <div ref={listRef} className="h-48 overflow-y-auto divide-y divide-cizgi text-xs">
         {pairs.length === 0 ? (
           <p className="text-center text-metin-soluk py-8">{t('moves.empty')}</p>
         ) : (
@@ -152,8 +154,10 @@ export function MoveList({
                 m ? (
                   <button
                     key={m.ply}
+                    type="button"
+                    data-ply={m.ply}
                     onClick={() => onSelectPly(m.ply)}
-                    className={`px-2.5 py-1.5 text-left font-medium font-mono transition-colors ${
+                    className={`px-2.5 py-1.5 text-left font-medium font-mono transition-colors touch-manipulation ${
                       activePly === m.ply
                         ? 'bg-safran/25 text-metin font-bold'
                         : 'hover:bg-yuzey-2/70 text-metin'
@@ -170,8 +174,27 @@ export function MoveList({
             </div>
           ))
         )}
-        <div ref={bottomRef} />
       </div>
+
+      {allowPgnExport && Boolean(pgn) && (
+        <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 border-t border-cizgi bg-zemin/40">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors touch-manipulation"
+          >
+            {copied ? <Check className="w-3 h-3 text-ana" /> : <Copy className="w-3 h-3" />}{' '}
+            {t('moves.pgnCopy')}
+          </button>
+          <button
+            type="button"
+            onClick={downloadPgn}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors touch-manipulation"
+          >
+            <Download className="w-3 h-3" /> {t('moves.download')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

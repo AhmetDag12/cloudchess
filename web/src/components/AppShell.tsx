@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Award,
   BarChart3,
@@ -7,17 +7,19 @@ import {
   Crown,
   Globe,
   History,
+  LayoutGrid,
   Monitor,
   Moon,
   Puzzle,
   Settings,
   Shield,
+  Smartphone,
   Sun,
   Swords,
   Trophy,
   Tv,
-  User,
   Users,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Tema } from '../storage/tema';
@@ -43,10 +45,14 @@ interface AppShellProps {
   openRoomsCount: number;
   onlineFriendsCount: number;
   pendingRequestsCount: number;
+  activeTournamentsCount?: number;
   isAdmin: boolean;
   tema: Tema;
   zenMode?: boolean;
   hideMobileNav?: boolean;
+  isStandalone?: boolean;
+  showInstallBtn?: boolean;
+  onOpenInstall?: () => void;
   onOpenFriends: () => void;
   onOpenHistory: () => void;
   onOpenAdmin?: () => void;
@@ -63,10 +69,14 @@ export function AppShell({
   openRoomsCount,
   onlineFriendsCount,
   pendingRequestsCount,
+  activeTournamentsCount = 0,
   isAdmin,
   tema,
   zenMode = false,
   hideMobileNav = false,
+  isStandalone = false,
+  showInstallBtn = false,
+  onOpenInstall,
   onOpenFriends,
   onOpenHistory,
   onOpenAdmin,
@@ -76,6 +86,20 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { t } = useI18n();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [activeNav, hideMobileNav]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   if (zenMode) {
     return (
@@ -90,33 +114,81 @@ export function AppShell({
   const temaLabel =
     tema === 'acik' ? t('tema.acik') : tema === 'koyu' ? t('tema.koyu') : t('tema.sistem');
 
-  const navItems: Array<{
+  type NavItem = {
     id: Exclude<AppNavSection, 'room'>;
     label: string;
     icon: typeof Swords;
     badge?: number;
-  }> = [
-    { id: 'play', label: t('nav.play'), icon: Swords },
+  };
+
+  const navGroups: Array<{ key: string; title: string; items: NavItem[] }> = [
+    {
+      key: 'play',
+      title: t('nav.groupPlay'),
+      items: [
+        { id: 'play', label: t('nav.play'), icon: Swords },
+        { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
+        { id: 'lichess', label: t('nav.lichess'), icon: Crown },
+        { id: 'bot', label: t('nav.bot'), icon: Bot },
+      ],
+    },
+    {
+      key: 'learn',
+      title: t('nav.groupLearn'),
+      items: [
+        { id: 'analysis', label: t('nav.analysis'), icon: BarChart3 },
+        { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
+        { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },
+      ],
+    },
+    {
+      key: 'community',
+      title: t('nav.groupCommunity'),
+      items: [
+        {
+          id: 'tournaments',
+          label: t('nav.tournaments'),
+          icon: Trophy,
+          badge: activeTournamentsCount,
+        },
+        { id: 'clubs', label: t('nav.clubs'), icon: Users },
+        { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
+        { id: 'tv', label: t('nav.tv'), icon: Tv },
+      ],
+    },
+  ];
+
+  const mobileMenuDestinations: NavItem[] = [
     { id: 'open', label: t('nav.open'), icon: Globe, badge: openRoomsCount },
-    { id: 'lichess', label: t('nav.lichess'), icon: Crown },
     { id: 'bot', label: t('nav.bot'), icon: Bot },
-    { id: 'puzzles', label: t('nav.puzzles'), icon: Puzzle },
-    { id: 'tournaments', label: t('nav.tournaments'), icon: Trophy },
+    {
+      id: 'tournaments',
+      label: t('nav.tournaments'),
+      icon: Trophy,
+      badge: activeTournamentsCount,
+    },
     { id: 'clubs', label: t('nav.clubs'), icon: Users },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Award },
-    { id: 'analysis', label: t('nav.analysis'), icon: BarChart3 },
     { id: 'coordinates', label: t('nav.coordinates'), icon: Crosshair },
     { id: 'tv', label: t('nav.tv'), icon: Tv },
   ];
 
   const showMobileBar = !hideMobileNav;
+  const isPlayGroupMobileActive =
+    activeNav === 'play' || activeNav === 'open' || activeNav === 'bot';
+  const isDrawerNavActive =
+    activeNav === 'tournaments' ||
+    activeNav === 'clubs' ||
+    activeNav === 'leaderboard' ||
+    activeNav === 'coordinates' ||
+    activeNav === 'tv';
 
   return (
     <div className="min-h-dvh bg-zemin text-metin flex flex-col md:flex-row">
-      {/* Masaüstü Sol Navigasyon Çubuğu (Chess.com stili) */}
+      {/* Masaüstü Sol Navigasyon Çubuğu — tek gezinme merkezi */}
       <aside
         aria-label={t('nav.mainMenu')}
-        className="hidden md:flex md:flex-col w-[68px] xl:w-[212px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
+        className="hidden md:flex md:flex-col w-[68px] xl:w-[216px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
       >
         {/* Marka */}
         <button
@@ -135,38 +207,48 @@ export function AppShell({
           </span>
         </button>
 
-        {/* Ana Bağlantılar */}
-        <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                title={item.label}
-                aria-current={active ? 'page' : undefined}
-                className={`relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                  active
-                    ? 'bg-ana text-ana-ustu shadow-[0_3px_0_var(--ana-kenar)]'
-                    : 'text-metin-soluk hover:text-metin hover:bg-yuzey-2'
-                }`}
-              >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                <span className="hidden xl:inline truncate">{item.label}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`hidden xl:inline-flex ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular ${
-                      active ? 'bg-ana-ustu/20 text-ana-ustu' : 'bg-ana/20 text-ana'
+        {/* Gruplanmış Ana Bağlantılar */}
+        <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-2">
+          {navGroups.map((group, gIdx) => (
+            <div
+              key={group.key}
+              className={gIdx > 0 ? 'pt-2 border-t border-cizgi/70 space-y-1' : 'space-y-1'}
+            >
+              <div className="hidden xl:block px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-metin-soluk/80">
+                {group.title}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    title={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                      active
+                        ? 'bg-ana text-ana-ustu shadow-[0_3px_0_var(--ana-kenar)]'
+                        : 'text-metin-soluk hover:text-metin hover:bg-yuzey-2'
                     }`}
                   >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    <Icon className="w-[18px] h-[18px] shrink-0" />
+                    <span className="hidden xl:inline truncate">{item.label}</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span
+                        className={`hidden xl:inline-flex ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular ${
+                          active ? 'bg-ana-ustu/20 text-ana-ustu' : 'bg-ana/20 text-ana'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Alt Araçlar */}
@@ -181,6 +263,18 @@ export function AppShell({
             >
               <Shield className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline truncate">{t('nav.admin')}</span>
+            </button>
+          )}
+
+          {showInstallBtn && onOpenInstall && (
+            <button
+              type="button"
+              onClick={onOpenInstall}
+              title={t('nav.installApp')}
+              className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-semibold bg-safran/15 border border-safran/40 text-metin hover:bg-safran/25 transition-colors"
+            >
+              <Smartphone className="w-4 h-4 text-ana shrink-0" />
+              <span className="hidden xl:inline truncate">{t('nav.installApp')}</span>
             </button>
           )}
 
@@ -239,48 +333,223 @@ export function AppShell({
 
       {/* İçerik Alanı */}
       <div
-        className={`flex-1 min-w-0 flex flex-col ${showMobileBar ? 'pb-16 md:pb-0' : ''}`}
+        className={`flex-1 min-w-0 flex flex-col ${
+          showMobileBar ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0' : ''
+        } ${isStandalone ? 'pt-[env(safe-area-inset-top)] md:pt-0' : ''}`}
       >
         {bannerSlot}
         {children}
       </div>
 
-      {/* Mobil Alt Gezinme Çubuğu */}
+      {/* Mobil Menü Alt Çekmecesi (Bottom Sheet) */}
+      {showMobileBar && mobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-40">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('nav.menu')}
+            className="absolute inset-x-0 bottom-0 bg-yuzey border-t border-cizgi rounded-t-2xl shadow-2xl max-h-[82dvh] overflow-y-auto px-4 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
+          >
+            <div className="mx-auto w-10 h-1 rounded-full bg-cizgi" />
+
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <img src="/icon.svg?v=2" alt={siteName} className="w-6 h-6 rounded-lg" />
+                <span className="logo text-sm font-extrabold text-metin">{siteName}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin touch-manipulation"
+                aria-label={t('nav.closeMenu')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {mobileMenuDestinations.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate(item.id);
+                    }}
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold transition-colors touch-manipulation ${
+                      active
+                        ? 'bg-ana/15 border-ana text-metin'
+                        : 'bg-zemin border-cizgi text-metin hover:border-ana/50'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 text-ana shrink-0" />
+                    <span className="truncate flex-1">{item.label}</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-ana/20 text-ana text-[10px] font-mono font-bold tabular">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-cizgi grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenFriends();
+                }}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <Users className="w-4 h-4 text-ana shrink-0" />
+                  <span className="truncate">{t('nav.friends')}</span>
+                </span>
+                {pendingRequestsCount > 0 ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold">
+                    {pendingRequestsCount}
+                  </span>
+                ) : onlineFriendsCount > 0 ? (
+                  <span className="font-mono text-[10px] font-bold text-ana">
+                    {onlineFriendsCount}
+                  </span>
+                ) : null}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenHistory();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
+              >
+                <History className="w-4 h-4 text-ana shrink-0" />
+                <span className="truncate">{t('nav.history')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onCycleTema}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
+              >
+                <TemaIcon className="w-4 h-4 text-ana shrink-0" />
+                <span className="truncate">{temaLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenSettings();
+                }}
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
+              >
+                <Settings className="w-4 h-4 text-metin-soluk shrink-0" />
+                <span className="truncate">{t('nav.settings')}</span>
+              </button>
+
+              {showInstallBtn && onOpenInstall && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenInstall();
+                  }}
+                  className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran/15 border border-safran/45 font-semibold text-metin touch-manipulation"
+                >
+                  <Smartphone className="w-4 h-4 text-ana shrink-0" />
+                  <span>{t('nav.installApp')}</span>
+                </button>
+              )}
+
+              {isAdmin && onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAdmin();
+                  }}
+                  className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran text-safran-ustu font-bold touch-manipulation"
+                >
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>{t('nav.admin')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobil Alt Gezinme Çubuğu (PWA & Mobil Web için optimize edilmiş 5 temel sekme) */}
       {showMobileBar && (
         <nav
           aria-label="Mobil Gezinme"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey/95 backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)]"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey/95 backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
         >
           <div className="grid grid-cols-5 h-14">
-            {[
-              { id: 'play' as const, label: t('nav.play'), icon: Swords },
-              { id: 'puzzles' as const, label: t('nav.puzzles'), icon: Puzzle },
-              { id: 'tournaments' as const, label: t('nav.tournaments'), icon: Trophy },
-              { id: 'analysis' as const, label: t('nav.analysis'), icon: BarChart3 },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
-                    active ? 'text-ana' : 'text-metin-soluk hover:text-metin'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
             <button
               type="button"
-              onClick={onOpenFriends}
-              className="relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-metin-soluk hover:text-metin transition-colors"
+              onClick={() => onNavigate('play')}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                isPlayGroupMobileActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+              }`}
             >
-              <User className="w-4 h-4" />
-              <span>{t('nav.account')}</span>
+              <Swords className="w-4 h-4" />
+              <span>{t('nav.play')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('lichess')}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                activeNav === 'lichess' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <Crown className="w-4 h-4" />
+              <span>Lichess</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('puzzles')}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                activeNav === 'puzzles' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <Puzzle className="w-4 h-4" />
+              <span>{t('nav.puzzles')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('analysis')}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                activeNav === 'analysis' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>{t('nav.analysis')}</span>
+            </button>
+            <button
+              type="button"
+              id="btn-mobile-menu"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-expanded={mobileMenuOpen}
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                mobileMenuOpen || isDrawerNavActive
+                  ? 'text-ana'
+                  : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>{t('nav.menu')}</span>
               {pendingRequestsCount > 0 && (
                 <span className="absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">
                   {pendingRequestsCount}

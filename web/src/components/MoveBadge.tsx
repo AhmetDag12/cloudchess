@@ -3,6 +3,7 @@ import type { MoveClass } from '../engine/analyzer';
 export interface MoveClassMeta {
   label: string;
   shortLabel: string;
+  badgeImg: string;
   bg: string;
   bgDark: string;
   ring: string;
@@ -14,6 +15,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Brilliant: {
     label: 'Parlak Hamle',
     shortLabel: 'Parlak',
+    badgeImg: '/art/badges/badge_brilliant.webp',
     bg: '#14b8a6',
     bgDark: '#0d9488',
     ring: '#5eead4',
@@ -23,6 +25,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Great: {
     label: 'Harika Hamle',
     shortLabel: 'Harika',
+    badgeImg: '/art/badges/badge_great.webp',
     bg: '#3b82f6',
     bgDark: '#2563eb',
     ring: '#93c5fd',
@@ -32,6 +35,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Best: {
     label: 'En İyi Hamle',
     shortLabel: 'En İyi',
+    badgeImg: '/art/badges/badge_best.webp',
     bg: '#2ea06b',
     bgDark: '#1f7a4f',
     ring: '#6ee7b7',
@@ -41,6 +45,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Book: {
     label: 'Kitap / Teori',
     shortLabel: 'Teori',
+    badgeImg: '/art/badges/badge_book.webp',
     bg: '#c98a2e',
     bgDark: '#9c6618',
     ring: '#fcd34d',
@@ -50,6 +55,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Good: {
     label: 'İyi Hamle',
     shortLabel: 'İyi',
+    badgeImg: '/art/badges/badge_good.webp',
     bg: '#4d8b6f',
     bgDark: '#386953',
     ring: '#a7f3d0',
@@ -59,6 +65,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Miss: {
     label: 'Kaçan Fırsat',
     shortLabel: 'Kaçan',
+    badgeImg: '/art/badges/badge_miss.webp',
     bg: '#ea580c',
     bgDark: '#c2410c',
     ring: '#fdba74',
@@ -68,6 +75,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Inaccuracy: {
     label: 'Kusurlu Hamle',
     shortLabel: 'Hatalı',
+    badgeImg: '/art/badges/badge_inaccuracy.webp',
     bg: '#d99b26',
     bgDark: '#ad7916',
     ring: '#fde68a',
@@ -77,6 +85,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Mistake: {
     label: 'Hata',
     shortLabel: 'Hata',
+    badgeImg: '/art/badges/badge_mistake.webp',
     bg: '#e07020',
     bgDark: '#b85410',
     ring: '#fdba74',
@@ -86,6 +95,7 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Blunder: {
     label: 'Büyük Hata',
     shortLabel: 'Büyük Hata',
+    badgeImg: '/art/badges/badge_blunder.webp',
     bg: '#dc2626',
     bgDark: '#991b1b',
     ring: '#fca5a5',
@@ -177,9 +187,9 @@ interface MoveBadgeProps {
 }
 
 const SIZE_PX: Record<NonNullable<MoveBadgeProps['size']>, number> = {
-  xs: 18,
-  sm: 20,
-  md: 24,
+  xs: 20,
+  sm: 22,
+  md: 28,
 };
 
 export function MoveBadge({
@@ -197,13 +207,15 @@ export function MoveBadge({
         className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[10px] font-semibold ${meta.pillClass} ${className}`}
         title={meta.label}
       >
-        <svg
+        <img
+          src={meta.badgeImg}
+          alt=""
+          aria-hidden="true"
           width={px}
           height={px}
-          viewBox="0 0 40 40"
-          className="shrink-0"
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: getMoveGlyphMarkup(classification) }}
+          className="rounded-full object-cover shrink-0 shadow-xs"
+          loading="lazy"
+          decoding="async"
         />
         <span>{meta.label}</span>
       </span>
@@ -212,13 +224,14 @@ export function MoveBadge({
 
   return (
     <span className={`inline-flex items-center shrink-0 ${className}`} title={meta.label}>
-      <svg
+      <img
+        src={meta.badgeImg}
+        alt={meta.label}
         width={px}
         height={px}
-        viewBox="0 0 40 40"
-        role="img"
-        aria-label={meta.label}
-        dangerouslySetInnerHTML={{ __html: getMoveGlyphMarkup(classification) }}
+        className="rounded-full object-cover shrink-0 shadow-xs"
+        loading="lazy"
+        decoding="async"
       />
     </span>
   );

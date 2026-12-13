@@ -241,10 +241,20 @@ export function ClubsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <Shield className="w-4 h-4 text-ana shrink-0" />
+          <img
+            src="/art/modes/mode_clubs.webp"
+            alt=""
+            aria-hidden="true"
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-lg object-cover border border-cizgi shrink-0"
+          />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate">
-              {selectedId && detail ? `[${detail.tag}] ${detail.name}` : t('clubs.title')}
+            <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-ana shrink-0" />
+              <span className="truncate">
+                {selectedId && detail ? `[${detail.tag}] ${detail.name}` : t('clubs.title')}
+              </span>
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               {selectedId && detail

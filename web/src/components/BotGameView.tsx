@@ -29,17 +29,17 @@ import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import type { UserSettings } from '../storage/settings';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
-import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
-import { EvalGraph } from './EvalGraph';
+import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
+import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
-import { SummaryCard } from './SummaryCard';
 import { TitleBadge } from './TitleBadge';
 
 export interface BotConfig {
@@ -511,31 +511,43 @@ export function BotGameView({
           }`}
         >
           <BoardStage
+            controls={Boolean(analysis)}
+            className="lg:sticky lg:top-3"
             statusBar={
-              <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
-                  <span
-                    className="truncate text-metin"
-                    title={usingFallback && maiaError ? maiaError : undefined}
-                    data-maia-error={usingFallback ? (maiaError ?? '') : ''}
-                  >
-                    {maiaProgress !== null
-                      ? `${t('bot.loadingMaia')} (%${maiaProgress})...`
-                      : botThinking
-                        ? `${botMeta.name} ${t('bot.thinking')}`
-                        : status === 'finished' && opening
-                          ? `${opening.eco} — ${opening.name}`
-                          : `${botMeta.styleLabel}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
-                  </span>
+              <div className="w-full space-y-1.5">
+                <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                    <span
+                      className="truncate text-metin"
+                      title={usingFallback && maiaError ? maiaError : undefined}
+                      data-maia-error={usingFallback ? (maiaError ?? '') : ''}
+                    >
+                      {maiaProgress !== null
+                        ? `${t('bot.loadingMaia')} (%${maiaProgress})...`
+                        : botThinking
+                          ? `${botMeta.name} ${t('bot.thinking')}`
+                          : status === 'finished' && opening
+                            ? `${opening.eco} — ${opening.name}`
+                            : `${botMeta.styleLabel}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
+                    </span>
+                  </div>
+                  {!isViewingLive && !analysis && (
+                    <button
+                      onClick={() => setViewPly(null)}
+                      className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
+                    >
+                      {t('bot.backToLive')}
+                    </button>
+                  )}
                 </div>
-                {!isViewingLive && !analysis && (
-                  <button
-                    onClick={() => setViewPly(null)}
-                    className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
-                  >
-                    {t('bot.backToLive')}
-                  </button>
+                {!zen && !analysis && status === 'playing' && (
+                  <InlineMoveStrip
+                    moves={replay.moves}
+                    activePly={activePly}
+                    startTurn={replay.startTurn}
+                    onSelectPly={(ply) => setViewPly(ply === totalPlies ? null : ply)}
+                  />
                 )}
               </div>
             }
@@ -613,17 +625,32 @@ export function BotGameView({
                 fen={displayFen}
               />
             }
+            footer={
+              analysis ? (
+                <BoardMoveControls
+                  moves={replay.moves}
+                  activePly={activePly}
+                  startTurn={replay.startTurn}
+                  analyzedMove={selectedAnalyzedMove}
+                  onSelectPly={(ply) => setViewPly(ply)}
+                />
+              ) : undefined
+            }
           />
 
           <div className="space-y-3">
             {/* Bot kişilik ve konuşma kartı */}
             {!zen && (
               <div className="bg-yuzey border border-cizgi rounded-xl p-3 flex items-center gap-3">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono font-bold text-sm shrink-0 ${botMeta.avatarBg}`}
-                >
-                  {botMeta.avatarInitials}
-                </div>
+                <img
+                  src={botMeta.avatarImg}
+                  alt={botMeta.name}
+                  width={44}
+                  height={44}
+                  className="w-11 h-11 rounded-xl object-cover border border-cizgi shrink-0 shadow-xs"
+                  loading="lazy"
+                  decoding="async"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-xs">
                     <TitleBadge title={botMeta.title} size="xs" />
@@ -707,34 +734,25 @@ export function BotGameView({
             )}
 
             {analysis ? (
-              <div className="space-y-3">
-                <EvalGraph
-                  moves={analysis.moves}
-                  selectedPly={activePly}
-                  onSelectPly={(ply) => setViewPly(ply)}
-                />
-                <SummaryCard
-                  analysis={analysis}
-                  opening={opening}
-                  result={result}
-                  whiteName={whiteName}
-                  blackName={blackName}
-                  onJumpToPly={(ply) => setViewPly(ply)}
-                  onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
-                />
-                <AnalysisPanel
-                  analysis={analysis}
-                  selectedPly={activePly}
-                  pgn={pgn}
-                  onSelectPly={(ply) => setViewPly(ply)}
-                />
-              </div>
+              <PostGameAnalysisSection
+                analysis={analysis}
+                selectedPly={activePly}
+                pgn={pgn}
+                opening={opening}
+                result={result}
+                whiteName={whiteName}
+                blackName={blackName}
+                finalFen={replay.fens[replay.fens.length - 1]}
+                onSelectPly={(ply) => setViewPly(ply)}
+                onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+              />
             ) : zen ? null : (
               <MoveList
                 moves={replay.moves}
                 activePly={activePly}
                 pgn={pgn}
                 startTurn={replay.startTurn}
+                allowPgnExport={status === 'finished'}
                 onSelectPly={(ply) => setViewPly(ply === totalPlies ? null : ply)}
               />
             )}

@@ -41,20 +41,20 @@ import {
   isLegalPromotion,
   TERMINATION_TR,
 } from '../utils/chessHelpers';
-import { AnalysisPanel } from './AnalysisPanel';
 import { Board } from './Board';
+import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
 import { ChatBox } from './ChatBox';
 import { EvalBar } from './EvalBar';
-import { EvalGraph } from './EvalGraph';
+import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
+import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
 import { ReportModal } from './ReportModal';
 import { ShareInviteActions } from './ShareInviteActions';
-import { SummaryCard } from './SummaryCard';
 
 export interface SessionConfig {
   roomCode: string;
@@ -737,37 +737,49 @@ export function RoomView({
           {/* Sol kolon: hizalanmış tahta sahnesi */}
           <BoardStage
             compact={zen && abortCountdown === null && isViewingLive}
+            controls={Boolean(analysis)}
+            className="lg:sticky lg:top-3"
             statusBar={
               !(zen && abortCountdown === null && isViewingLive) ? (
-                <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate text-metin">
-                      {state?.status === 'finished' && opening
-                        ? `${opening.eco} — ${opening.name}`
-                        : state?.status === 'waiting'
-                          ? 'Rakip bekleniyor — Davet bağlantısını paylaş'
-                          : state?.status === 'playing' && (state?.ply ?? 0) < 2
-                            ? 'İlk hamle bekleniyor (saat 2. hamlede başlar)'
-                            : state?.initialFen
-                              ? 'Özel FEN Pozisyonu (Puansız)'
-                              : state?.status === 'playing'
-                                ? 'Maç devam ediyor'
-                                : 'Maç tamamlandı'}
-                    </span>
+                <div className="w-full space-y-1.5">
+                  <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                      <span className="truncate text-metin">
+                        {state?.status === 'finished' && opening
+                          ? `${opening.eco} — ${opening.name}`
+                          : state?.status === 'waiting'
+                            ? 'Rakip bekleniyor — Davet bağlantısını paylaş'
+                            : state?.status === 'playing' && (state?.ply ?? 0) < 2
+                              ? 'İlk hamle bekleniyor (saat 2. hamlede başlar)'
+                              : state?.initialFen
+                                ? 'Özel FEN Pozisyonu (Puansız)'
+                                : state?.status === 'playing'
+                                  ? 'Maç devam ediyor'
+                                  : 'Maç tamamlandı'}
+                      </span>
+                    </div>
+                    {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ana shrink-0 tabular">
+                        <Clock className="w-3 h-3" /> {abortCountdown}s
+                      </span>
+                    )}
+                    {!isViewingLive && !analysis && (
+                      <button
+                        onClick={() => setViewPly(null)}
+                        className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
+                      >
+                        Canlıya Dön
+                      </button>
+                    )}
                   </div>
-                  {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ana shrink-0 tabular">
-                      <Clock className="w-3 h-3" /> {abortCountdown}s
-                    </span>
-                  )}
-                  {!isViewingLive && !analysis && (
-                    <button
-                      onClick={() => setViewPly(null)}
-                      className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
-                    >
-                      Canlıya Dön
-                    </button>
+                  {!zen && !analysis && state?.status === 'playing' && (
+                    <InlineMoveStrip
+                      moves={replay.moves}
+                      activePly={activePly}
+                      startTurn={replay.startTurn}
+                      onSelectPly={(ply) => setViewPly(ply === totalPlies ? null : ply)}
+                    />
                   )}
                 </div>
               ) : undefined
@@ -854,6 +866,17 @@ export function RoomView({
                 onAddFriend={() => handleQuickAddFriend(bottomPlayer?.handle)}
                 onLowTime={() => soundEngine.play('lowTime')}
               />
+            }
+            footer={
+              analysis ? (
+                <BoardMoveControls
+                  moves={replay.moves}
+                  activePly={activePly}
+                  startTurn={replay.startTurn}
+                  analyzedMove={selectedAnalyzedMove}
+                  onSelectPly={(ply) => setViewPly(ply)}
+                />
+              ) : undefined
             }
           />
 
@@ -1202,6 +1225,7 @@ export function RoomView({
                     activePly={activePly}
                     pgn={state?.pgn || ''}
                     startTurn={replay.startTurn}
+                    allowPgnExport={state?.status === 'finished'}
                     onSelectPly={(ply) => setViewPly(ply === totalPlies && !analysis ? null : ply)}
                   />
                 )}
@@ -1235,30 +1259,18 @@ export function RoomView({
                 )}
 
                 {activeTab === 'analysis' && analysis && state && (
-                  <div className="space-y-3">
-                    <EvalGraph
-                      moves={analysis.moves}
-                      selectedPly={activePly}
-                      onSelectPly={(ply) => setViewPly(ply)}
-                    />
-                    <SummaryCard
-                      analysis={analysis}
-                      opening={opening}
-                      result={state.result}
-                      whiteName={state.players.w?.handle || state.players.w?.name}
-                      blackName={state.players.b?.handle || state.players.b?.name}
-                      finalFen={replay.fens[replay.fens.length - 1]}
-                      selectedPly={activePly}
-                      onJumpToPly={(ply) => setViewPly(ply)}
-                      onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
-                    />
-                    <AnalysisPanel
-                      analysis={analysis}
-                      selectedPly={activePly}
-                      pgn={state.pgn}
-                      onSelectPly={(ply) => setViewPly(ply)}
-                    />
-                  </div>
+                  <PostGameAnalysisSection
+                    analysis={analysis}
+                    selectedPly={activePly}
+                    pgn={state.pgn}
+                    opening={opening}
+                    result={state.result}
+                    whiteName={state.players.w?.handle || state.players.w?.name}
+                    blackName={state.players.b?.handle || state.players.b?.name}
+                    finalFen={replay.fens[replay.fens.length - 1]}
+                    onSelectPly={(ply) => setViewPly(ply)}
+                    onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                  />
                 )}
               </>
             )}

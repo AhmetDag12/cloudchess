@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ban, Flag, Send, Trash2 } from 'lucide-react';
 import type { ChatMessage } from '../../../shared/protocol';
+import { scrollContainerToBottom } from '../utils/scrollContainer';
 import { TitleBadge } from './TitleBadge';
 
 export function ChatBox({
@@ -23,14 +24,14 @@ export function ChatBox({
   onReportMessage?: (userId: string | undefined, senderHandle: string) => void;
 }) {
   const [text, setText] = useState('');
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const visibleMessages = messages.filter(
     (m) => !m.userId || !blockedUserIds || !blockedUserIds.has(m.userId)
   );
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollContainerToBottom(listRef.current);
   }, [visibleMessages.length]);
 
   const submit = (e: React.FormEvent) => {
@@ -42,7 +43,7 @@ export function ChatBox({
 
   return (
     <div className="flex flex-col h-56 bg-yuzey border border-cizgi rounded-xl overflow-hidden">
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+      <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
         {visibleMessages.length === 0 && (
           <p className="text-metin-soluk text-center py-8">Henüz mesaj yok.</p>
         )}
@@ -99,7 +100,6 @@ export function ChatBox({
             </div>
           );
         })}
-        <div ref={endRef} />
       </div>
       <form onSubmit={submit} className="flex border-t border-cizgi bg-zemin/70">
         <input

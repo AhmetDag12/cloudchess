@@ -76,9 +76,11 @@ import {
 import type { UserSettings } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { showLocalNotificationIfHidden } from '../utils/notifications';
+import { scrollContainerToBottom } from '../utils/scrollContainer';
 import type { ReviewContext } from './AnalysisSandboxView';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -90,6 +92,7 @@ export interface LichessPlayViewProps {
   sessionVersion?: number;
   initialNotice?: string | null;
   onClearInitialNotice?: () => void;
+  onActiveGameChange?: (active: boolean) => void;
   onBack: () => void;
   onOpenSettings: () => void;
   onAnalyzeGame: (ctx: ReviewContext) => void;
@@ -164,6 +167,7 @@ export function LichessPlayView({
   sessionVersion = 0,
   initialNotice = null,
   onClearInitialNotice,
+  onActiveGameChange,
   onBack,
   onOpenSettings,
   onAnalyzeGame,
@@ -224,7 +228,7 @@ export function LichessPlayView({
   const [gameStreamConnected, setGameStreamConnected] = useState(false);
 
   const moveInputRef = useRef<HTMLInputElement | null>(null);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatListRef = useRef<HTMLDivElement | null>(null);
   const prevPliesRef = useRef(0);
   const prevStatusRef = useRef<string | null>(null);
   const latestGameStatusRef = useRef<string | null>(null);
@@ -234,6 +238,11 @@ export function LichessPlayView({
   const serverPlyRef = useRef(0);
   const pendingOptimisticRef = useRef<OptimisticLichessMove | null>(null);
   pendingOptimisticRef.current = pendingOptimistic;
+
+  useEffect(() => {
+    onActiveGameChange?.(Boolean(activeGameId));
+    return () => onActiveGameChange?.(false);
+  }, [activeGameId, onActiveGameChange]);
 
   useEffect(() => {
     setSession(loadLichessSession());
@@ -558,7 +567,7 @@ export function LichessPlayView({
 
   useEffect(() => {
     if (chatLines.length > 0) {
-      chatEndRef.current?.scrollIntoView({ block: 'nearest' });
+      scrollContainerToBottom(chatListRef.current);
     }
   }, [chatLines.length]);
 
@@ -1276,62 +1285,74 @@ export function LichessPlayView({
 
         <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-3.5 items-start">
           <BoardStage
+            className="lg:sticky lg:top-3"
             statusBar={
-              errorMsg ? (
-                <div className="w-full px-2.5 py-1.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
-                  <span className="truncate">{errorMsg}</span>
-                  <button type="button" onClick={() => setErrorMsg(null)}>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : unsupportedVariant ? (
-                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
-                  <span className="text-safran font-medium truncate">
-                    {t('lichess.unsupportedVariant')}
-                  </span>
-                  <a
-                    href={`${LICHESS_HOST}/${gameFull.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold text-safran hover:underline shrink-0"
-                  >
-                    {t('lichess.openOnLichess')}
-                  </a>
-                </div>
-              ) : !gameStreamConnected && !isOver ? (
-                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs text-safran font-medium">
-                  {t('lichess.reconnectingGame')}
-                </div>
-              ) : !isViewingLive ? (
-                <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
-                  <span className="text-safran font-medium">
-                    {activePly} / {totalPlies}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setViewPly(null)}
-                    className="text-xs font-bold text-safran hover:underline shrink-0"
-                  >
-                    {t('bot.backToLive')}
-                  </button>
-                </div>
-              ) : (
-                <div className="w-full px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs flex items-center justify-between gap-2">
-                  <span
-                    className={`font-medium truncate ${
-                      !isOver && replay.turn === myColor ? 'text-ana font-semibold' : 'text-metin'
-                    }`}
-                  >
-                    {isOver
-                      ? statusInfo.headline
-                      : totalPlies < 2
-                        ? t('lichess.waitingFirstMove')
-                        : replay.turn === myColor
-                          ? t('lichess.yourTurn')
-                          : t('lichess.opponentTurn')}
-                  </span>
-                </div>
-              )
+              <div className="w-full space-y-1.5">
+                {errorMsg ? (
+                  <div className="w-full px-2.5 py-1.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
+                    <span className="truncate">{errorMsg}</span>
+                    <button type="button" onClick={() => setErrorMsg(null)}>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : unsupportedVariant ? (
+                  <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
+                    <span className="text-safran font-medium truncate">
+                      {t('lichess.unsupportedVariant')}
+                    </span>
+                    <a
+                      href={`${LICHESS_HOST}/${gameFull.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-bold text-safran hover:underline shrink-0"
+                    >
+                      {t('lichess.openOnLichess')}
+                    </a>
+                  </div>
+                ) : !gameStreamConnected && !isOver ? (
+                  <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs text-safran font-medium">
+                    {t('lichess.reconnectingGame')}
+                  </div>
+                ) : !isViewingLive ? (
+                  <div className="w-full px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs flex items-center justify-between gap-2">
+                    <span className="text-safran font-medium">
+                      {activePly} / {totalPlies}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewPly(null)}
+                      className="text-xs font-bold text-safran hover:underline shrink-0"
+                    >
+                      {t('bot.backToLive')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-full px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs flex items-center justify-between gap-2">
+                    <span
+                      className={`font-medium truncate ${
+                        !isOver && replay.turn === myColor ? 'text-ana font-semibold' : 'text-metin'
+                      }`}
+                    >
+                      {isOver
+                        ? statusInfo.headline
+                        : totalPlies < 2
+                          ? t('lichess.waitingFirstMove')
+                          : replay.turn === myColor
+                            ? t('lichess.yourTurn')
+                            : t('lichess.opponentTurn')}
+                    </span>
+                  </div>
+                )}
+
+                {!isOver && (
+                  <InlineMoveStrip
+                    moves={replay.sanMoves}
+                    activePly={activePly}
+                    startTurn={replay.startTurn}
+                    onSelectPly={(ply) => setViewPly(ply >= totalPlies ? null : ply)}
+                  />
+                )}
+              </div>
             }
             topBar={
               <PlayerBar
@@ -1400,18 +1421,6 @@ export function LichessPlayView({
                 fen={displayFen}
                 onLowTime={() => soundEngine.play('lowTime')}
               />
-            }
-            footer={
-              <div className="space-y-2 pt-1">
-                {!isOver && isViewingLive && (
-                  <KeyboardMoveInput
-                    fen={replay.currentFen}
-                    disabled={unsupportedVariant || !isMyTurnLive || Boolean(pendingOptimistic)}
-                    inputRef={moveInputRef}
-                    onPlayMove={handleKeyboardMove}
-                  />
-                )}
-              </div>
             }
           />
 
@@ -1526,8 +1535,18 @@ export function LichessPlayView({
               activePly={activePly}
               pgn={replay.pgn}
               startTurn={replay.startTurn}
+              allowPgnExport={isOver}
               onSelectPly={(ply) => setViewPly(ply >= totalPlies ? null : ply)}
             />
+
+            {!isOver && isViewingLive && (
+              <KeyboardMoveInput
+                fen={replay.currentFen}
+                disabled={unsupportedVariant || !isMyTurnLive || Boolean(pendingOptimistic)}
+                inputRef={moveInputRef}
+                onPlayMove={handleKeyboardMove}
+              />
+            )}
 
             {/* Game action controls */}
             {!isOver && (
@@ -1600,7 +1619,7 @@ export function LichessPlayView({
                 <MessageSquare className="w-3.5 h-3.5 text-ana" />
                 {t('lichess.chatTitle')}
               </div>
-              <div className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
+              <div ref={chatListRef} className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
                 {chatLines.length === 0 ? (
                   <p className="text-metin-soluk text-[11px]">{t('lichess.chatEmpty')}</p>
                 ) : (
@@ -1611,7 +1630,6 @@ export function LichessPlayView({
                     </div>
                   ))
                 )}
-                <div ref={chatEndRef} />
               </div>
               <form onSubmit={sendChat} className="p-2 border-t border-cizgi flex gap-1.5">
                 <input

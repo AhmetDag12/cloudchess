@@ -160,6 +160,7 @@ export default function App() {
   const [lichessConnecting, setLichessConnecting] = useState(false);
   const [lichessAuthKey, setLichessAuthKey] = useState(0);
   const [lichessNotice, setLichessNotice] = useState<string | null>(null);
+  const [activeLichessGame, setActiveLichessGame] = useState(false);
 
   const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
@@ -480,11 +481,16 @@ export default function App() {
     if (screen.kind === 'lobby') {
       if (lobbySection === 'open') return 'open';
       if (lobbySection === 'bot') return 'bot';
-      if (lobbySection === 'analyze') return 'analysis';
       return 'play';
     }
     return screen.kind;
   }, [screen.kind, lobbySection]);
+
+  const activeTournamentsCount = useMemo(
+    () =>
+      social.tournaments.filter((t) => t.status === 'upcoming' || t.status === 'running').length,
+    [social.tournaments]
+  );
 
   useEffect(() => {
     if (!social.authToken) {
@@ -576,10 +582,18 @@ export default function App() {
         openRoomsCount={social.openRooms.filter((r) => r.status === 'waiting').length}
         onlineFriendsCount={onlineFriendsCount}
         pendingRequestsCount={social.incomingRequests.length}
+        activeTournamentsCount={activeTournamentsCount}
         isAdmin={social.profile?.role === 'admin'}
         tema={tema}
         zenMode={settings.zenMode && (screen.kind === 'room' || screen.kind === 'bot')}
-        hideMobileNav={screen.kind === 'room'}
+        hideMobileNav={
+          screen.kind === 'room' ||
+          screen.kind === 'bot' ||
+          (screen.kind === 'lichess' && activeLichessGame)
+        }
+        isStandalone={pwa.isInstalled}
+        showInstallBtn={!pwa.isInstalled}
+        onOpenInstall={() => setInstallOpen(true)}
         onOpenFriends={() => setFriendsOpen(true)}
         onOpenHistory={() => {
           setHistoryList(getGameHistory());
@@ -594,11 +608,11 @@ export default function App() {
           <Lobby
             profile={social.profile}
             authToken={social.authToken}
-            tema={tema}
             section={lobbySection}
             onChangeSection={setLobbySection}
             siteConfig={social.siteConfig}
             hideDesktopHeader
+            isStandalone={pwa.isInstalled}
             onlineFriendsCount={onlineFriendsCount}
             pendingRequestsCount={social.incomingRequests.length}
             openRooms={social.openRooms}
@@ -610,18 +624,6 @@ export default function App() {
             initialError={lobbyNotice}
             onEnterRoom={enterRoom}
             onStartBot={(cfg) => setScreen({ kind: 'bot', config: cfg })}
-            onOpenSandbox={(opts) =>
-              setScreen({
-                kind: 'analysis',
-                ctx: opts
-                  ? {
-                      pgn: opts.pgn || '',
-                      initialFen: opts.initialFen,
-                      autoAnalyze: Boolean(opts.pgn),
-                    }
-                  : undefined,
-              })
-            }
             onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
             onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
             onOpenTournaments={() => setScreen({ kind: 'tournaments' })}
@@ -632,10 +634,7 @@ export default function App() {
             onOpenAchievements={() => setAchievementsOpen(true)}
             achievementsUnlockedCount={achievementState.items.filter((i) => i.unlocked).length}
             achievementsTotalCount={achievementState.items.length}
-            activeTournamentsCount={
-              social.tournaments.filter((t) => t.status === 'upcoming' || t.status === 'running')
-                .length
-            }
+            activeTournamentsCount={activeTournamentsCount}
             onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
             onOpenTv={() => setScreen({ kind: 'tv' })}
             onOpenLichess={() => setScreen({ kind: 'lichess' })}
@@ -643,13 +642,7 @@ export default function App() {
             onLeaveQueue={social.leaveQueue}
             onRefreshOpenRooms={social.refreshOpenRooms}
             onOpenFriends={() => setFriendsOpen(true)}
-            onOpenHistory={() => {
-              setHistoryList(getGameHistory());
-              setHistoryOpen(true);
-            }}
             onOpenSettings={() => setSettingsOpen(true)}
-            onCycleTema={cycleTema}
-            onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenInstall={() => setInstallOpen(true)}
             onOpenAdmin={social.profile?.role === 'admin' ? () => setAdminOpen(true) : undefined}
             onOpenLicenses={() => setLicensesOpen(true)}
@@ -745,6 +738,7 @@ export default function App() {
               sessionVersion={lichessAuthKey}
               initialNotice={lichessNotice}
               onClearInitialNotice={() => setLichessNotice(null)}
+              onActiveGameChange={setActiveLichessGame}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}

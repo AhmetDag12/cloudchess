@@ -38,7 +38,7 @@ function loadPieceImage(color: 'w' | 'b', type: string): Promise<HTMLImageElemen
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = `/pieces/cburnett/${color}${type.toUpperCase()}.svg`;
+    img.src = `/pieces/merida/${color}${type.toUpperCase()}.svg`;
   });
 }
 

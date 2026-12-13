@@ -708,6 +708,266 @@ test('streamNdjson handles blank keep-alives, split TCP JSON chunks, 401 Lichess
     await new Promise((resolve) => server.close(resolve));
   }
 });
+import {
+  scrollChildIntoContainer,
+  scrollChipIntoHorizontalContainer,
+  scrollContainerToBottom,
+} from '../web/src/utils/scrollContainer.ts';
 
+test('scrollContainer helpers adjust only container scrollTop/scrollLeft within bounds', () => {
+  scrollContainerToBottom(null);
+  scrollChildIntoContainer(null, null);
+  scrollChipIntoHorizontalContainer(null, null);
 
+  const box = {
+    scrollTop: 40,
+    scrollHeight: 500,
+    clientHeight: 200,
+    scrollLeft: 20,
+    scrollWidth: 400,
+    clientWidth: 150,
+    getBoundingClientRect: () => ({ top: 100, bottom: 300, left: 50, right: 200 }),
+  };
+
+  scrollContainerToBottom(box);
+  assert.equal(box.scrollTop, 500);
+
+  // Child below visible area -> scrolls down within maxScroll (500 - 200 = 300)
+  box.scrollTop = 40;
+  scrollChildIntoContainer(box, { getBoundingClientRect: () => ({ top: 310, bottom: 340 }) }, 12);
+  assert.equal(box.scrollTop, 92);
+
+  // Clamps to maxScroll
+  box.scrollTop = 280;
+  scrollChildIntoContainer(box, { getBoundingClientRect: () => ({ top: 340, bottom: 380 }) }, 12);
+  assert.equal(box.scrollTop, 300);
+
+  // Child above visible area -> scrolls up, clamped to >= 0
+  box.scrollTop = 100;
+  scrollChildIntoContainer(box, { getBoundingClientRect: () => ({ top: 80, bottom: 105 }) }, 12);
+  assert.equal(box.scrollTop, 68);
+
+  box.scrollTop = 10;
+  scrollChildIntoContainer(box, { getBoundingClientRect: () => ({ top: 60, bottom: 85 }) }, 12);
+  assert.equal(box.scrollTop, 0);
+
+  // Child already comfortably inside visible area -> no-op
+  box.scrollTop = 90;
+  scrollChildIntoContainer(box, { getBoundingClientRect: () => ({ top: 140, bottom: 200 }) }, 12);
+  assert.equal(box.scrollTop, 90);
+
+  // Horizontal chip scrolling: off to right -> scrolls right clamped to 400 - 150 = 250
+  box.scrollLeft = 20;
+  scrollChipIntoHorizontalContainer(
+    box,
+    { getBoundingClientRect: () => ({ left: 205, right: 245 }) },
+    12
+  );
+  assert.equal(box.scrollLeft, 77);
+
+  // Off to left -> scrolls left clamped to 0
+  box.scrollLeft = 60;
+  scrollChipIntoHorizontalContainer(
+    box,
+    { getBoundingClientRect: () => ({ left: 30, right: 60 }) },
+    12
+  );
+  assert.equal(box.scrollLeft, 28);
+
+  // Already visible horizontally -> no-op
+  box.scrollLeft = 45;
+  scrollChipIntoHorizontalContainer(
+    box,
+    { getBoundingClientRect: () => ({ left: 90, right: 140 }) },
+    12
+  );
+  assert.equal(box.scrollLeft, 45);
+});
+
+import {
+  classifyMove,
+  evalToEP,
+  normalizeEval,
+  toRawEval,
+} from '../web/src/engine/moveClassifier.ts';
+
+function baseMoveContext(overrides = {}) {
+  return {
+    ply: 25,
+    isBookMove: false,
+    legalMovesCount: 20,
+    isCheckmate: false,
+    wasInCheck: false,
+    isPromotion: false,
+    isQueenPromotion: false,
+    isTopMove: false,
+    best1: { cp: 0 },
+    played: { cp: 0 },
+    opponentPrevLossEP: 0,
+    isTrivialRecapture: false,
+    capturedFreePiece: false,
+    isGenuineSacrifice: false,
+    losesMaterialAlongPV: false,
+    ...overrides,
+  };
+}
+
+test('normalizeEval produces expected sign across all lichess/wasm x w/b x before/after combinations', () => {
+  const cases = [
+    ['lichess', 'w', 'before', 1],
+    ['lichess', 'w', 'after', 1],
+    ['lichess', 'b', 'before', -1],
+    ['lichess', 'b', 'after', -1],
+    ['wasm', 'w', 'before', 1],
+    ['wasm', 'w', 'after', -1],
+    ['wasm', 'b', 'before', 1],
+    ['wasm', 'b', 'after', -1],
+  ];
+
+  for (const [source, mover, phase, sign] of cases) {
+    assert.deepEqual(normalizeEval({ source, cp: 150 }, mover, phase), { cp: 150 * sign });
+    assert.deepEqual(normalizeEval({ source, mate: 3 }, mover, phase), { mate: 3 * sign });
+  }
+
+  // mate === 0 must never produce -0 under negative perspective signs
+  const mateZeroWasm = normalizeEval({ source: 'wasm', mate: 0 }, 'w', 'after');
+  const mateZeroLichess = normalizeEval({ source: 'lichess', mate: 0 }, 'b', 'after');
+  assert.equal(Object.is(mateZeroWasm.mate, 0), true);
+  assert.equal(Object.is(mateZeroLichess.mate, 0), true);
+});
+
+test('toRawEval throws when both cp and mate are missing and accepts 0 values', () => {
+  assert.throws(() => toRawEval('lichess'), /cp ve mate/);
+  assert.throws(() => toRawEval('wasm', undefined, undefined), /cp ve mate/);
+  assert.throws(() => toRawEval('lichess', null, null), /cp ve mate/);
+
+  assert.deepEqual(toRawEval('lichess', 0, undefined), { source: 'lichess', cp: 0 });
+  assert.deepEqual(toRawEval('wasm', undefined, 0), { source: 'wasm', mate: 0 });
+  assert.deepEqual(toRawEval('wasm', 120, 3), { source: 'wasm', mate: 3 });
+});
+
+test('classifyMove handles mate horizon, missed mates/wins, losing mate acceleration, theory ply limit, checkmate, and forced single move', () => {
+  // isTopMove=true when best1 sees non-mate and played sees mate -> 'En İyi' (never 'Büyük Hata')
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        best1: { cp: 0 },
+        played: { mate: -5 },
+      })
+    ),
+    'En İyi'
+  );
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        best1: { cp: 300 },
+        played: { mate: 4 },
+      })
+    ),
+    'En İyi'
+  );
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        best1: { cp: 0 },
+        played: { mate: -5 },
+      })
+    ),
+    'Büyük Hata'
+  );
+
+  // best1 M3, played +600 cp -> 'İyi'
+  assert.ok(evalToEP({ cp: 600 }) > 0.85);
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        best1: { mate: 3 },
+        played: { cp: 600 },
+      })
+    ),
+    'İyi'
+  );
+
+  // best1 M3, played +350 cp -> 'Kaçan'
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        best1: { mate: 3 },
+        played: { cp: 350 },
+      })
+    ),
+    'Kaçan'
+  );
+
+  // best1 -M10, played -M1 (not top move) -> 'Hatalı'
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        best1: { mate: -10 },
+        played: { mate: -1 },
+      })
+    ),
+    'Hatalı'
+  );
+
+  // Teori: ply 20 can be 'Teori', ply 21 cannot
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        ply: 20,
+        isBookMove: true,
+        isTopMove: true,
+        best1: { cp: 20 },
+        played: { cp: 10 },
+      })
+    ),
+    'Teori'
+  );
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        ply: 21,
+        isBookMove: true,
+        isTopMove: true,
+        best1: { cp: 20 },
+        played: { cp: 10 },
+      })
+    ),
+    'En İyi'
+  );
+
+  // isCheckmate=true -> 'En İyi'
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        ply: 10,
+        isBookMove: true,
+        isCheckmate: true,
+        isTopMove: false,
+        best1: { cp: 500 },
+        played: { cp: 0 },
+      })
+    ),
+    'En İyi'
+  );
+
+  // legalMovesCount=1 -> 'En İyi'
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        legalMovesCount: 1,
+        isTopMove: false,
+        best1: { cp: 300 },
+        played: { mate: -2 },
+      })
+    ),
+    'En İyi'
+  );
+});
 

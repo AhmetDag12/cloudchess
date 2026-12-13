@@ -377,5 +377,34 @@ body {
   }
 }
 
-.saat, .tabular { font-variant-numeric: tabular-nums; }
+/* Tahta altında hamle ileri/geri çubuğu varken hem tahta hem kontroller tek ekrana sığar */
+.board-stage-controls {
+  --stage-board: clamp(240px, min(calc(100vw - 24px), calc(100dvh - 300px)), 500px);
+}
+.board-stage-controls.board-stage-eval {
+  --stage-board: clamp(240px, min(calc(100vw - 56px), calc(100dvh - 310px)), 492px);
+}
+@media (min-width: 768px) {
+  .board-stage-controls {
+    --stage-board: clamp(260px, min(calc(100vw - 116px), calc(100dvh - 280px)), 500px);
+  }
+  .board-stage-controls.board-stage-eval {
+    --stage-board: clamp(260px, min(calc(100vw - 148px), calc(100dvh - 288px)), 492px);
+  }
+}
+@media (min-width: 1024px) {
+  .board-stage-controls,
+  .board-stage-controls.board-stage-eval {
+    --stage-board: clamp(280px, min(calc(100dvh - 300px), calc(100vw - 620px)), 500px);
+  }
+}
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.saat, .tabular { font-variant-numeric: tabular-nums; }
