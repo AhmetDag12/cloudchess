@@ -222,7 +222,7 @@ export async function renderShareCardPng(opts: ShareCardOptions): Promise<Blob |
 
   ctx.fillStyle = '#81b64c';
   ctx.font = '600 17px system-ui, sans-serif';
-  ctx.fillText('cloudchess.is-a.dev • Ücretsiz Çevrimiçi Satranç', px + 34, py + ph - 32);
+  ctx.fillText('cloudchess.online • Ücretsiz Çevrimiçi Satranç', px + 34, py + ph - 32);
 
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
 }

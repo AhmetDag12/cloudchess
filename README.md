@@ -2,6 +2,8 @@
 
 Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-3 ONNX tabanlı modern, tam özellikli çevrimiçi ve çevrimdışı satranç platformu.
 
+**Canlı Site:** https://cloudchess.online
+
 ## Öne Çıkan Özellikler
 
 - **Sıcak Kömür & Sıcak Keten Temaları + TR/EN Dil Desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
