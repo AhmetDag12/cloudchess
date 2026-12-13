@@ -44,11 +44,14 @@ import {
 } from '../../shared/protocol';
 import {
   generateCode,
+  getChessRoomStub,
   isAdminAccountCode,
   normalizeAccountCode,
+  resolveRoomLocationHint,
   sanitizeRegisteredUsername,
   sanitizeText,
   timingSafeEqualStr,
+  type CfGeoHintInput,
   type Env,
 } from './env';
 import { evaluateFairPlaySignals } from './fairPlay';
@@ -147,6 +150,7 @@ interface HubSessionMeta {
   userId: string;
   sessionId?: string;
   activeRoomCode?: string;
+  locationHint?: DurableObjectLocationHint;
 }
 
 interface QueueEntry {
@@ -156,6 +160,7 @@ interface QueueEntry {
   timeKey: string;
   timeControl: TimeControl;
   joinedAt: number;
+  locationHint?: DurableObjectLocationHint;
 }
 
 interface WsTicketRecord {
@@ -917,8 +922,7 @@ export class LobbyHub extends DurableObject<Env> {
       let roomCode = '';
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generateCode(6);
-        const id = this.env.CHESS_ROOM.idFromName(candidate);
-        const stub = this.env.CHESS_ROOM.get(id);
+        const stub = getChessRoomStub(this.env, candidate, a.locationHint ?? b.locationHint);
         const res = await stub.initRoom({
           roomCode: candidate,
           timeControl: a.timeControl,
@@ -4799,11 +4803,13 @@ export class LobbyHub extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
+    const locationHint = resolveRoomLocationHint((request as Request & { cf?: CfGeoHintInput }).cf);
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
       authenticated: false,
       connectedAt: now,
       userId: '',
+      ...(locationHint ? { locationHint } : {}),
     } satisfies HubSessionMeta);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -4942,6 +4948,7 @@ export class LobbyHub extends DurableObject<Env> {
         connectedAt: meta?.connectedAt || nowMs,
         userId: user.userId,
         sessionId,
+        ...(meta?.locationHint ? { locationHint: meta.locationHint } : {}),
       } satisfies HubSessionMeta);
 
       const online = this.getOnlineMap();
@@ -5050,8 +5057,7 @@ export class LobbyHub extends DurableObject<Env> {
       let roomCode = '';
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generateCode(6);
-        const id = this.env.CHESS_ROOM.idFromName(candidate);
-        const stub = this.env.CHESS_ROOM.get(id);
+        const stub = getChessRoomStub(this.env, candidate, meta.locationHint);
         const res = await stub.initRoom({
           roomCode: candidate,
           timeControl: { initialMs, incrementMs },
@@ -5142,6 +5148,7 @@ export class LobbyHub extends DurableObject<Env> {
         timeKey,
         timeControl,
         joinedAt: Date.now(),
+        ...(meta.locationHint ? { locationHint: meta.locationHint } : {}),
       });
       await this.ctx.storage.put('match_queue', filtered);
       await this.tryMatchQueue();

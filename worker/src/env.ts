@@ -78,6 +78,55 @@ export function getHubStub(env: Env) {
   return env.LOBBY_HUB.get(id);
 }
 
+export interface CfGeoHintInput {
+  continent?: string;
+  country?: string;
+  longitude?: string | number;
+}
+
+const EEUR_COUNTRIES = new Set([
+  'TR', 'GR', 'BG', 'RO', 'UA', 'PL', 'CZ', 'SK', 'HU', 'RS', 'HR', 'BA',
+  'MK', 'AL', 'MD', 'LT', 'LV', 'EE', 'FI', 'BY', 'GE', 'AZ', 'AM', 'CY',
+]);
+
+const ME_COUNTRIES = new Set([
+  'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'IL', 'JO', 'LB', 'IQ', 'EG',
+]);
+
+export function resolveRoomLocationHint(
+  cf?: CfGeoHintInput | null
+): DurableObjectLocationHint | undefined {
+  if (!cf) return undefined;
+  const country = typeof cf.country === 'string' ? cf.country.trim().toUpperCase() : '';
+  const continent = typeof cf.continent === 'string' ? cf.continent.trim().toUpperCase() : '';
+  if (country && EEUR_COUNTRIES.has(country)) return 'eeur';
+  if (continent === 'EU') return 'weur';
+  if (continent === 'NA') {
+    const lon =
+      typeof cf.longitude === 'number'
+        ? cf.longitude
+        : typeof cf.longitude === 'string' && cf.longitude.trim() !== ''
+          ? Number(cf.longitude)
+          : NaN;
+    return Number.isFinite(lon) && lon < -100 ? 'wnam' : 'enam';
+  }
+  if (continent === 'SA') return 'sam';
+  if (country && ME_COUNTRIES.has(country)) return 'me';
+  if (continent === 'AS') return 'apac';
+  if (continent === 'OC') return 'oc';
+  if (continent === 'AF') return 'afr';
+  return undefined;
+}
+
+export function getChessRoomStub(
+  env: Env,
+  roomCode: string,
+  locationHint?: DurableObjectLocationHint
+) {
+  const id = env.CHESS_ROOM.idFromName(roomCode);
+  return locationHint ? env.CHESS_ROOM.get(id, { locationHint }) : env.CHESS_ROOM.get(id);
+}
+
 export function getRateLimitStub(env: Env, key: string) {
   let hash = 2166136261;
   for (let i = 0; i < key.length; i++) {
