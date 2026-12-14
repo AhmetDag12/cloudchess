@@ -9,9 +9,18 @@ import type {
 const AUTH_TOKEN_STORAGE_KEY = 'cloudchess_auth_token_v1';
 
 export function getWorkerApiUrl(): string {
-  return (import.meta.env?.VITE_WORKER_API_URL || 'http://127.0.0.1:8787')
-    .trim()
-    .replace(/\/+$/, '');
+  const configured = (import.meta.env?.VITE_WORKER_API_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.location?.origin === 'string' &&
+    window.location.origin.startsWith('http') &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return 'http://127.0.0.1:8787';
 }
 
 export function getWorkerWsUrl(): string {

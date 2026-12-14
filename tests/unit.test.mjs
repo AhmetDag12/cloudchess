@@ -48,7 +48,12 @@ import {
   reviewSm2Card,
 } from '../web/src/utils/repertoire.ts';
 import { ENDGAME_LESSONS } from '../web/src/data/endgameLessons.ts';
-import { fetchWsTicketWithRetry } from '../web/src/hooks/useChessRoom.ts';
+import { scoreAndSampleMaiaCandidates } from '../web/src/engine/maiaScoring.ts';
+import {
+  fetchWsTicketWithRetry,
+  getWorkerApiUrl,
+  getWorkerWsUrl,
+} from '../web/src/hooks/useChessRoom.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -1774,6 +1779,124 @@ test('fetchWsTicketWithRetry succeeds on 200, retries once with rotated token af
   assert.equal(resBanned.ok, false);
   assert.equal(resBanned.status, 403);
 });
+
+test('scoreAndSampleMaiaCandidates applies trait weights, skips illegal candidates, and selects top score at low temperature', () => {
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const lowTempTraits = {
+    temperature: 0.05,
+    topP: 0.9,
+    aggression: 0,
+    tradeBias: 0,
+    checkBias: 0,
+    solidity: 0,
+    winWeight: 0,
+  };
+
+  // Skips illegal candidate e7e5 for white and selects legal e2e4 over g1f3
+  const pick = scoreAndSampleMaiaCandidates({
+    fen: startFen,
+    candidates: [
+      { uci: 'e7e5', probability: 0.95, winProbability: 0.55 },
+      { uci: 'e2e4', probability: 0.6, winProbability: 0.52 },
+      { uci: 'g1f3', probability: 0.25, winProbability: 0.5 },
+    ],
+    bestMove: 'd2d4',
+    winProbability: 0.52,
+    traits: lowTempTraits,
+  });
+  assert.deepEqual(pick, { uci: 'e2e4', winProb: 0.52 });
+
+  // Castling solidity trait boosts O-O above nearly equal probability quiet move
+  const castleFen = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+  const castlePick = scoreAndSampleMaiaCandidates({
+    fen: castleFen,
+    candidates: [
+      { uci: 'd2d3', probability: 0.42, winProbability: 0.5 },
+      { uci: 'e1g1', probability: 0.35, winProbability: 0.5 },
+    ],
+    bestMove: 'd2d3',
+    winProbability: 0.5,
+    traits: { ...lowTempTraits, solidity: 0.8 },
+  });
+  assert.equal(castlePick?.uci, 'e1g1');
+});
+
+test('computePlayerAnalytics matches players by handle when public game records omit userId', () => {
+  const gamesWithoutUserIds = [
+    {
+      id: 'g1',
+      roomCode: '',
+      date: '2026-12-14T00:00:00Z',
+      white: { name: 'Ali', handle: 'Ali#1001' },
+      black: { name: 'Veli', handle: 'Veli#2002' },
+      result: '1-0',
+      termination: 'checkmate',
+      timeControl: { initialMs: 300_000, incrementMs: 3_000 },
+      opening: 'C20 King Pawn Game',
+      pgn: '1. e4 e5 1-0',
+      whiteAccuracy: 92,
+      blackAccuracy: 80,
+    },
+    {
+      id: 'g2',
+      roomCode: '',
+      date: '2026-12-14T00:10:00Z',
+      white: { name: 'Ayse', handle: 'Ayse#3003' },
+      black: { name: 'Ali', handle: 'Ali#1001' },
+      result: '1/2-1/2',
+      termination: 'agreement',
+      timeControl: { initialMs: 300_000, incrementMs: 3_000 },
+      opening: 'B20 Sicilian Defense',
+      pgn: '1. e4 c5 1/2-1/2',
+      whiteAccuracy: 85,
+      blackAccuracy: 88,
+    },
+  ];
+
+  const stats = computePlayerAnalytics({ handle: 'ali#1001' }, gamesWithoutUserIds);
+  assert.equal(stats.totalGames, 2);
+  assert.equal(stats.white.wins, 1);
+  assert.equal(stats.black.draws, 1);
+  assert.equal(stats.avgAccuracy, 90);
+});
+
+test('getWorkerApiUrl and getWorkerWsUrl default to same-origin on deployed domains when VITE_WORKER_* env vars are unset', () => {
+  const origWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  try {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        location: {
+          origin: 'https://cloudchess.online',
+          hostname: 'cloudchess.online',
+        },
+      },
+    });
+    assert.equal(getWorkerApiUrl(), 'https://cloudchess.online');
+    assert.equal(getWorkerWsUrl(), 'wss://cloudchess.online');
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        location: {
+          origin: 'http://localhost:5173',
+          hostname: 'localhost',
+        },
+      },
+    });
+    assert.equal(getWorkerApiUrl(), 'http://127.0.0.1:8787');
+    assert.equal(getWorkerWsUrl(), 'ws://127.0.0.1:8787');
+  } finally {
+    if (origWindowDesc) {
+      Object.defineProperty(globalThis, 'window', origWindowDesc);
+    } else {
+      delete globalThis.window;
+    }
+  }
+});
+
 
 
 

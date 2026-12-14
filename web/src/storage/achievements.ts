@@ -1,4 +1,4 @@
-import type { UserProfile } from '../../../shared/protocol';
+import type { PublicUserProfile } from '../../../shared/protocol';
 import type { SavedGame } from './history';
 import type { CoordinateBest, PuzzleStats, PuzzleStormStats } from './training';
 
@@ -20,7 +20,7 @@ export interface AchievementStatus {
 }
 
 export interface AchievementInput {
-  profile: UserProfile | null;
+  profile: PublicUserProfile | null;
   savedGames: SavedGame[];
   puzzleStats: PuzzleStats;
   stormStats: PuzzleStormStats;

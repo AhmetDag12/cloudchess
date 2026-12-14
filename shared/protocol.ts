@@ -179,6 +179,8 @@ export interface UserProfile {
   lichessLinkedAt?: number;
 }
 
+export type PublicUserProfile = Omit<UserProfile, 'userId'> & { userId?: string };
+
 export interface FriendSummary {
   userId: string;
   username: string;
@@ -377,7 +379,6 @@ export interface LichessClaimResult {
 
 export interface LeaderboardEntry {
   rank: number;
-  userId: string;
   username: string;
   handle: string;
   title?: PlayerTitle;

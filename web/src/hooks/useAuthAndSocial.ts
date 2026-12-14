@@ -24,6 +24,7 @@ import {
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
+  type PublicUserProfile,
   type RatingHistoryPoint,
   type ReportCategory,
   type ReportStatus,
@@ -499,10 +500,10 @@ export function useAuthAndSocial() {
 
   const fetchUserGames = useCallback(
     async (
-      userId: string
+      userIdOrHandle: string
     ): Promise<{
       ok: boolean;
-      profile?: UserProfile;
+      profile?: PublicUserProfile;
       games?: CloudGameRecord[];
       ratingHistory?: RatingHistoryPoint[];
       online?: boolean;
@@ -510,12 +511,12 @@ export function useAuthAndSocial() {
       error?: string;
     }> => {
       try {
-        const res = await fetch(`${apiUrl}/api/users/${encodeURIComponent(userId)}/games`, {
+        const res = await fetch(`${apiUrl}/api/users/${encodeURIComponent(userIdOrHandle)}/games`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         });
         return (await res.json()) as {
           ok: boolean;
-          profile?: UserProfile;
+          profile?: PublicUserProfile;
           games?: CloudGameRecord[];
           ratingHistory?: RatingHistoryPoint[];
           online?: boolean;

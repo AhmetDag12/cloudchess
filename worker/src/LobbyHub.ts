@@ -25,6 +25,7 @@ import {
   type ModerationReport,
   type OpenRoomListing,
   type PlayerTitle,
+  type PublicUserProfile,
   type PushSubscriptionRecord,
   type RatingHistoryPoint,
   type ReportCategory,
@@ -1832,11 +1833,11 @@ export class LobbyHub extends DurableObject<Env> {
 
   async getUserProfileAndGames(
     authToken: string | null,
-    targetUserId: string
+    targetIdOrHandle: string
   ): Promise<{
     ok: boolean;
     status: number;
-    profile?: UserProfile;
+    profile?: PublicUserProfile;
     games?: CloudGameRecord[];
     ratingHistory?: RatingHistoryPoint[];
     online?: boolean;
@@ -1850,7 +1851,20 @@ export class LobbyHub extends DurableObject<Env> {
       caller = auth.user;
     }
 
-    const user = await this.getUser(targetUserId);
+    const rawTarget = targetIdOrHandle.trim();
+    if (!rawTarget) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
+
+    let resolvedUserId = rawTarget;
+    if (rawTarget.includes('#')) {
+      const lower = rawTarget.toLowerCase();
+      const found =
+        this.hubIndex.findUserIdByHandleLower(lower) ??
+        (await this.ctx.storage.get<string>(`idx:handle:${lower}`));
+      if (!found) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
+      resolvedUserId = found;
+    }
+
+    const user = await this.getUser(resolvedUserId);
     if (!user) return { ok: false, status: 404, error: 'Kullanıcı bulunamadı.' };
 
     const isSelf = caller?.userId === user.userId;
@@ -1863,20 +1877,35 @@ export class LobbyHub extends DurableObject<Env> {
       return { ok: false, status: 403, error: 'Bu kullanıcının profiline erişemezsiniz.' };
     }
 
-    const rawGames = (await this.ctx.storage.get<CloudGameRecord[]>(`games:${targetUserId}`)) ?? [];
+    const rawGames = (await this.ctx.storage.get<CloudGameRecord[]>(`games:${user.userId}`)) ?? [];
     const games =
-      isSelf || isAdmin ? rawGames : rawGames.map((g) => ({ ...g, roomCode: '' }));
+      isSelf || isAdmin
+        ? rawGames
+        : rawGames.map((g) => {
+            if (caller) return { ...g, roomCode: '' };
+            const { userId: _w, ...whiteRest } = g.white;
+            const { userId: _b, ...blackRest } = g.black;
+            return { ...g, roomCode: '', white: whiteRest, black: blackRest };
+          });
 
-    const online = this.getOnlineMap().get(targetUserId);
+    const online = this.getOnlineMap().get(user.userId);
     const openMap = await this.getOpenRoomsMap();
     const liveRoom = online?.activeRoomCode;
     const visibleRoomCode =
       liveRoom && (isSelf || isAdmin || Boolean(openMap[liveRoom])) ? liveRoom : undefined;
 
+    const fullProfile = toProfile(user);
+    const publicProfile: PublicUserProfile = caller
+      ? fullProfile
+      : (() => {
+          const { userId: _omitted, ...rest } = fullProfile;
+          return rest;
+        })();
+
     return {
       ok: true,
       status: 200,
-      profile: toProfile(user),
+      profile: publicProfile,
       games,
       ratingHistory: user.ratingHistory ?? [],
       online: Boolean(online && online.sockets.length > 0),
@@ -3674,19 +3703,19 @@ export class LobbyHub extends DurableObject<Env> {
       callerId,
     });
 
-    const entries = sqlRes.entries.map((e) => {
-      const live = online.get(e.userId);
+    const entries = sqlRes.entries.map((item) => {
+      const live = online.get(item.userId);
       return {
-        ...e,
+        ...item.entry,
         online: Boolean(live && live.sockets.length > 0),
       };
     });
 
-    let myEntry = sqlRes.myEntry;
-    if (myEntry) {
-      const live = online.get(myEntry.userId);
+    let myEntry: LeaderboardEntry | undefined;
+    if (sqlRes.myEntry) {
+      const live = online.get(sqlRes.myEntry.userId);
       myEntry = {
-        ...myEntry,
+        ...sqlRes.myEntry.entry,
         online: Boolean(live && live.sockets.length > 0),
       };
     }

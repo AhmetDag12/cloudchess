@@ -85,6 +85,18 @@ async function main() {
         errors.push(`URLSearchParams secret construction found in ${rel}`);
       }
     }
+
+    if (
+      rel === path.join('web', 'index.html') ||
+      rel === path.join('web', 'vite.config.ts') ||
+      rel === path.join('web', 'public', '_headers') ||
+      rel.startsWith(`web${path.sep}src${path.sep}`) ||
+      rel.startsWith(`functions${path.sep}`)
+    ) {
+      if (content.includes('workers.dev')) {
+        errors.push(`Personal workers.dev reference found in ${rel}`);
+      }
+    }
   }
 
   // Check worker/wrangler.toml for uncommented ADMIN_ACCOUNT_CODES

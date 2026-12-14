@@ -852,7 +852,8 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
   const lbAll = await apiFetch('/api/leaderboard?limit=50').then((r) => r.json());
   assert.equal(lbAll.ok, true);
   assert.ok(Array.isArray(lbAll.entries));
-  assert.ok(lbAll.entries.some((e) => e.userId === pA.profile.userId));
+  assert.equal(lbAll.entries.every((e) => !('userId' in e)), true);
+  assert.ok(lbAll.entries.some((e) => e.handle === pA.profile.handle));
 
   // Create private password-protected Arena tournament
   const createTRes = await apiFetch('/api/tournaments', {
@@ -956,6 +957,8 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     const blackWs = welA.role === 'b' ? roomWsA : roomWsB;
     const whiteUserId = welA.role === 'w' ? pA.profile.userId : pB.profile.userId;
     const blackUserId = welA.role === 'b' ? pA.profile.userId : pB.profile.userId;
+    const whiteHandle = welA.role === 'w' ? pA.profile.handle : pB.profile.handle;
+    const blackHandle = welA.role === 'b' ? pA.profile.handle : pB.profile.handle;
 
     await Promise.all([
       welA.state.status === 'playing'
@@ -1005,20 +1008,39 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     assert.equal(bPlayer.score, 0);
     assert.equal(bPlayer.losses, 1);
 
-    // Public profile/games endpoint without auth should expose ratingHistory & tournamentId game
-    const publicGamesRes = await apiFetch(`/api/users/${whiteUserId}/games`);
+    // Public profile/games endpoint via handle without auth should expose ratingHistory & game without userId
+    const publicGamesRes = await apiFetch(`/api/users/${encodeURIComponent(whiteHandle)}/games`);
     assert.equal(publicGamesRes.status, 200);
     const publicGamesData = await publicGamesRes.json();
     assert.equal(publicGamesData.ok, true);
+    assert.equal('userId' in publicGamesData.profile, false);
+    assert.equal(publicGamesData.profile.handle, whiteHandle);
     assert.ok(Array.isArray(publicGamesData.ratingHistory));
     assert.ok(publicGamesData.ratingHistory.length >= 2);
     assert.ok(publicGamesData.games.some((g) => g.tournamentId === tournamentId));
+    assert.equal(
+      publicGamesData.games.every((g) => !('userId' in g.white) && !('userId' in g.black)),
+      true
+    );
 
-    // Active-only leaderboard includes winner and loser
-    const lbActive = await apiFetch('/api/leaderboard?activeOnly=1').then((r) => r.json());
+    // Authenticated handle lookup includes profile.userId so Challenge/Block actions work
+    const authedHandleRes = await apiFetch(`/api/users/${encodeURIComponent(whiteHandle)}/games`, {
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    });
+    assert.equal(authedHandleRes.status, 200);
+    const authedHandleData = await authedHandleRes.json();
+    assert.equal(authedHandleData.profile.userId, whiteUserId);
+
+    // Active-only leaderboard includes winner and loser by handle without leaking userId
+    const lbActive = await apiFetch('/api/leaderboard?activeOnly=1', {
+      headers: { Authorization: `Bearer ${pA.authToken}` },
+    }).then((r) => r.json());
     assert.equal(lbActive.ok, true);
-    assert.ok(lbActive.entries.some((e) => e.userId === whiteUserId));
-    assert.ok(lbActive.entries.some((e) => e.userId === blackUserId));
+    assert.equal(lbActive.entries.every((e) => !('userId' in e)), true);
+    assert.ok(lbActive.myEntry);
+    assert.equal('userId' in lbActive.myEntry, false);
+    assert.ok(lbActive.entries.some((e) => e.handle === whiteHandle));
+    assert.ok(lbActive.entries.some((e) => e.handle === blackHandle));
     assert.ok(lbActive.entries.every((e) => e.gamesPlayed >= 1));
 
     // Authorization checks: non-creator cannot cancel or delete; creator can cancel & delete
@@ -1416,11 +1438,12 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   assert.ok(gamesData.games.some((g) => g.source === 'lichess' && g.externalGameId === 'AbCd1234'));
   assert.ok(gamesData.ratingHistory.some((h) => h.source === 'lichess' && h.gameId === 'lichess_AbCd1234'));
 
-  // Verify leaderboard reflects updated rating
+  // Verify leaderboard reflects updated rating without exposing userId
   const lbRes = await apiFetch('/api/leaderboard?activeOnly=true');
   assert.equal(lbRes.status, 200);
   const lbData = await lbRes.json();
-  const entryA = lbData.entries.find((e) => e.userId === uA.profile.userId);
+  assert.equal(lbData.entries.every((e) => !('userId' in e)), true);
+  const entryA = lbData.entries.find((e) => e.handle === uA.profile.handle);
   assert.ok(entryA);
   assert.equal(entryA.rating, claimData.ratingAfter);
 

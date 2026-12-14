@@ -3,7 +3,7 @@ import type {
   CloudGameRecord,
   CorrespondenceGameSummary,
   GameInvite,
-  UserProfile,
+  PublicUserProfile,
 } from '../../shared/protocol';
 import { soundEngine } from './audio/sounds';
 import type { ReviewContext } from './components/AnalysisSandboxView';
@@ -222,7 +222,7 @@ export default function App() {
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [badgeToast, setBadgeToast] = useState<string | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
-  const [reportTarget, setReportTarget] = useState<UserProfile | null>(null);
+  const [reportTarget, setReportTarget] = useState<PublicUserProfile | null>(null);
   const [correspondenceGames, setCorrespondenceGames] = useState<CorrespondenceGameSummary[]>([]);
   const [pendingClubTournamentId, setPendingClubTournamentId] = useState<string | undefined>(
     undefined
@@ -939,9 +939,9 @@ export default function App() {
 
           {screen.kind === 'leaderboard' && (
             <LeaderboardView
-              myUserId={social.profile?.userId}
+              myHandle={social.profile?.handle}
               fetchLeaderboard={social.fetchLeaderboard}
-              onSelectPlayer={(uid) => setInspectUserId(uid)}
+              onSelectPlayer={(uidOrHandle) => setInspectUserId(uidOrHandle)}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -1030,7 +1030,9 @@ export default function App() {
           <FriendProfileModal
             userId={inspectUserId}
             myUserId={social.profile?.userId}
+            myHandle={social.profile?.handle}
             isBlocked={blockedUserIds.has(inspectUserId)}
+            blockedUserIds={blockedUserIds}
             fetchUserGames={social.fetchUserGames}
             onClose={() => setInspectUserId(null)}
             onAnalyzeCloudGame={handleAnalyzeCloudGame}

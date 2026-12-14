@@ -21,6 +21,9 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  worker: {
+    format: 'es',
+  },
   build: {
     rollupOptions: {
       output: {
@@ -69,7 +72,7 @@ export default defineConfig({
           "worker-src 'self' blob:",
           "frame-src https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com https://cloudchess.dagahmett1221.workers.dev wss://cloudchess.dagahmett1221.workers.dev wss://cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
+          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com wss://cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx') && hasStaticAsset('dist', req.url)) {
@@ -102,6 +105,8 @@ export default defineConfig({
           'ort/**',
           'puzzles/**',
           'stockfish/**',
+          'pieces/**',
+          'art/**',
           'openings.json',
           'og-image.png',
           '**/*.woff',
@@ -144,6 +149,42 @@ export default defineConfig({
               cacheName: 'chess-stockfish-v1',
               cacheableResponse: { statuses: [0, 200] },
               expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            urlPattern: /\/pieces\/.*\.svg$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-pieces-v1',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    const ct = response.headers.get('content-type') || '';
+                    if (ct.includes('text/html')) return null;
+                    return response;
+                  },
+                },
+              ],
+            },
+          },
+          {
+            urlPattern: /\/art\/.*\.(webp|png|svg)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-art-v1',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 64, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    const ct = response.headers.get('content-type') || '';
+                    if (ct.includes('text/html')) return null;
+                    return response;
+                  },
+                },
+              ],
             },
           },
           {

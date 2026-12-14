@@ -14,7 +14,7 @@ import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
 interface LeaderboardViewProps {
-  myUserId?: string;
+  myHandle?: string;
   fetchLeaderboard: (opts?: { limit?: number; activeOnly?: boolean }) => Promise<{
     ok: boolean;
     entries?: LeaderboardEntry[];
@@ -23,13 +23,13 @@ interface LeaderboardViewProps {
     myRank?: number;
     error?: string;
   }>;
-  onSelectPlayer: (userId: string) => void;
+  onSelectPlayer: (userIdOrHandle: string) => void;
   onBack: () => void;
   onOpenSettings: () => void;
 }
 
 export function LeaderboardView({
-  myUserId,
+  myHandle,
   fetchLeaderboard,
   onSelectPlayer,
   onBack,
@@ -166,7 +166,7 @@ export function LeaderboardView({
         {myEntry && myRank && (
           <button
             type="button"
-            onClick={() => onSelectPlayer(myEntry.userId)}
+            onClick={() => onSelectPlayer(myEntry.handle)}
             className="w-full text-left p-3 rounded-xl bg-ana/10 border border-ana/35 hover:border-ana transition-colors flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -205,9 +205,9 @@ export function LeaderboardView({
                 idx === 0 ? 'text-safran' : idx === 1 ? 'text-bilgi' : 'text-ana';
               return (
                 <button
-                  key={p.userId}
+                  key={p.handle}
                   type="button"
-                  onClick={() => onSelectPlayer(p.userId)}
+                  onClick={() => onSelectPlayer(p.handle)}
                   className={`kart p-3.5 text-left space-y-2 border hover:scale-[1.01] transition-transform ${accentClass}`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -275,12 +275,14 @@ export function LeaderboardView({
                 const winPct = entry.gamesPlayed
                   ? Math.round((entry.wins / entry.gamesPlayed) * 100)
                   : 0;
-                const isMe = myUserId === entry.userId;
+                const isMe = Boolean(
+                  myHandle && myHandle.toLowerCase() === entry.handle.toLowerCase()
+                );
                 return (
                   <button
-                    key={entry.userId}
+                    key={entry.handle}
                     type="button"
-                    onClick={() => onSelectPlayer(entry.userId)}
+                    onClick={() => onSelectPlayer(entry.handle)}
                     className={`w-full grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs hover:bg-yuzey-2/80 transition-colors ${
                       isMe ? 'bg-ana/10' : ''
                     }`}

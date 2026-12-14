@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import type {
   CloudGameRecord,
+  PublicUserProfile,
   RatingHistoryPoint,
   TimeControl,
-  UserProfile,
 } from '../../../shared/protocol';
 import { loadOpeningsDict, type OpeningInfo } from '../hooks/useOpening';
 import { syncAchievements } from '../storage/achievements';
@@ -27,10 +27,12 @@ import { TitleBadge } from './TitleBadge';
 interface FriendProfileModalProps {
   userId: string | null;
   myUserId?: string;
+  myHandle?: string;
   isBlocked?: boolean;
-  fetchUserGames: (userId: string) => Promise<{
+  blockedUserIds?: Set<string>;
+  fetchUserGames: (userIdOrHandle: string) => Promise<{
     ok: boolean;
-    profile?: UserProfile;
+    profile?: PublicUserProfile;
     games?: CloudGameRecord[];
     ratingHistory?: RatingHistoryPoint[];
     online?: boolean;
@@ -41,7 +43,7 @@ interface FriendProfileModalProps {
   onAnalyzeCloudGame: (game: CloudGameRecord) => void;
   onChallenge?: (toUserId: string, timeControl: TimeControl) => void;
   onSpectateRoom?: (roomCode: string) => void;
-  onReportUser?: (target: UserProfile) => void;
+  onReportUser?: (target: PublicUserProfile) => void;
   onBlockUser?: (userId: string) => Promise<{ ok: boolean; error?: string }>;
   onUnblockUser?: (userId: string) => Promise<{ ok: boolean; error?: string }>;
 }
@@ -49,7 +51,9 @@ interface FriendProfileModalProps {
 export function FriendProfileModal({
   userId,
   myUserId,
+  myHandle,
   isBlocked = false,
+  blockedUserIds,
   fetchUserGames,
   onClose,
   onAnalyzeCloudGame,
@@ -61,7 +65,7 @@ export function FriendProfileModal({
 }: FriendProfileModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profile, setProfile] = useState<PublicUserProfile | null>(null);
   const [games, setGames] = useState<CloudGameRecord[]>([]);
   const [ratingHistory, setRatingHistory] = useState<RatingHistoryPoint[]>([]);
   const [openingsDict, setOpeningsDict] = useState<Record<string, OpeningInfo>>({});
@@ -106,12 +110,24 @@ export function FriendProfileModal({
 
   const analytics = useMemo(() => {
     if (!userId) return null;
-    return computePlayerAnalytics(userId, games, openingsDict);
-  }, [userId, games, openingsDict]);
+    return computePlayerAnalytics(
+      {
+        userId: profile?.userId ?? (userId.includes('#') ? undefined : userId),
+        handle: profile?.handle ?? (userId.includes('#') ? userId : undefined),
+      },
+      games,
+      openingsDict
+    );
+  }, [userId, profile?.userId, profile?.handle, games, openingsDict]);
 
   if (!userId) return null;
 
-  const isMe = myUserId === userId;
+  const effectiveBlocked =
+    isBlocked || Boolean(profile?.userId && blockedUserIds?.has(profile.userId));
+  const isMe = Boolean(
+    (myUserId && (myUserId === userId || (profile?.userId && myUserId === profile.userId))) ||
+      (myHandle && profile?.handle && myHandle.toLowerCase() === profile.handle.toLowerCase())
+  );
 
   return (
     <div
@@ -199,9 +215,10 @@ export function FriendProfileModal({
 
               {!isMe && (
                 <div className="flex flex-wrap gap-2">
-                  {onChallenge && (
+                  {profile.userId && onChallenge && (
                     <button
                       onClick={() => {
+                        if (!profile.userId) return;
                         onChallenge(profile.userId, { initialMs: 300_000, incrementMs: 3_000 });
                         onClose();
                       }}
@@ -232,23 +249,24 @@ export function FriendProfileModal({
                       <Flag className="w-3.5 h-3.5" /> Şikayet Et
                     </button>
                   )}
-                  {(onBlockUser || onUnblockUser) && (
+                  {profile.userId && (onBlockUser || onUnblockUser) && (
                     <button
                       onClick={async () => {
-                        if (isBlocked && onUnblockUser) {
+                        if (!profile.userId) return;
+                        if (effectiveBlocked && onUnblockUser) {
                           await onUnblockUser(profile.userId);
-                        } else if (!isBlocked && onBlockUser) {
+                        } else if (!effectiveBlocked && onBlockUser) {
                           await onBlockUser(profile.userId);
                           onClose();
                         }
                       }}
                       className={`flex items-center justify-center gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
-                        isBlocked
+                        effectiveBlocked
                           ? 'bg-ana/15 hover:bg-ana/25 border-ana/40 text-ana'
                           : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
                       }`}
                     >
-                      <Ban className="w-3.5 h-3.5" /> {isBlocked ? 'Engeli Kaldır' : 'Engelle'}
+                      <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? 'Engeli Kaldır' : 'Engelle'}
                     </button>
                   )}
                 </div>

@@ -115,7 +115,6 @@ function toTitle(raw: string | null): PlayerTitle | undefined {
 function rowToLeaderboardEntry(row: SqlLeaderboardRow, rank: number): LeaderboardEntry {
   return {
     rank,
-    userId: row.user_id,
     username: row.username,
     handle: row.handle,
     title: toTitle(row.title),
@@ -385,6 +384,16 @@ export class HubSqlIndex {
       .map((r) => r.user_id);
   }
 
+  findUserIdByHandleLower(handleLower: string): string | null {
+    const rows = this.sql
+      .exec<SqlUserIdRow>(
+        'SELECT user_id FROM users_index WHERE handle_lower = ? LIMIT 1',
+        handleLower
+      )
+      .toArray();
+    return rows[0]?.user_id ?? null;
+  }
+
   getUserStats(now: number): {
     totalUsers: number;
     bannedUsersCount: number;
@@ -462,9 +471,9 @@ export class HubSqlIndex {
     activeOnly: boolean;
     callerId?: string;
   }): {
-    entries: LeaderboardEntry[];
+    entries: Array<{ userId: string; entry: LeaderboardEntry }>;
     totalRanked: number;
-    myEntry?: LeaderboardEntry;
+    myEntry?: { userId: string; entry: LeaderboardEntry };
     myRank?: number;
   } {
     const { now, limit, activeOnly, callerId } = opts;
@@ -484,14 +493,17 @@ export class HubSqlIndex {
       )
       .toArray();
 
-    const entries = topRows.map((r, i) => rowToLeaderboardEntry(r, i + 1));
+    const entries = topRows.map((r, i) => ({
+      userId: r.user_id,
+      entry: rowToLeaderboardEntry(r, i + 1),
+    }));
 
     const countRows = this.sql
       .exec<SqlCountRow>(`SELECT COUNT(*) AS cnt FROM users_index WHERE ${fullFilter}`, now)
       .toArray();
     const totalRanked = Number(countRows[0]?.cnt || 0);
 
-    let myEntry: LeaderboardEntry | undefined;
+    let myEntry: { userId: string; entry: LeaderboardEntry } | undefined;
     let myRank: number | undefined;
 
     if (callerId) {
@@ -542,7 +554,10 @@ export class HubSqlIndex {
           .toArray();
 
         myRank = Number(aheadRows[0]?.cnt || 0) + 1;
-        myEntry = rowToLeaderboardEntry(me, myRank);
+        myEntry = {
+          userId: me.user_id,
+          entry: rowToLeaderboardEntry(me, myRank),
+        };
       }
     }
 

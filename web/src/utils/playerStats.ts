@@ -83,10 +83,20 @@ function parseOpeningLabel(
 }
 
 export function computePlayerAnalytics(
-  userId: string,
+  target: string | { userId?: string; handle?: string },
   games: CloudGameRecord[],
   openingsDict?: Record<string, OpeningInfo>
 ): PlayerAnalytics {
+  const targetUserId = typeof target === 'string' ? target : target.userId;
+  const targetHandleLower =
+    typeof target === 'string' ? undefined : target.handle?.trim().toLowerCase();
+
+  const matchesPlayer = (player: CloudGameRecord['white']): boolean => {
+    if (targetUserId && player.userId) return player.userId === targetUserId;
+    if (targetHandleLower && player.handle) return player.handle.toLowerCase() === targetHandleLower;
+    return false;
+  };
+
   const white = createBreakdown();
   const black = createBreakdown();
   let accSum = 0;
@@ -98,8 +108,8 @@ export function computePlayerAnalytics(
   >();
 
   for (const g of games) {
-    const isWhite = g.white.userId === userId;
-    const isBlack = !isWhite && g.black.userId === userId;
+    const isWhite = matchesPlayer(g.white);
+    const isBlack = !isWhite && matchesPlayer(g.black);
     if (!isWhite && !isBlack) continue;
     if (g.result === '*') continue;
 

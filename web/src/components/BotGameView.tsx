@@ -246,6 +246,7 @@ export function BotGameView({
           priorFens,
           bot: botMeta,
           playerElo: playerRating,
+          signal: controller.signal,
         });
 
         if (controller.signal.aborted) return;
