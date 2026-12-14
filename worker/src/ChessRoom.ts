@@ -981,7 +981,7 @@ export class ChessRoom extends DurableObject<Env> {
         await this.save();
         await this.scheduleNextAlarm();
         if (room.status === 'playing' && this.isCorrespondenceRoom(room)) {
-          void this.pushCorrespondenceSync(false, false);
+          this.ctx.waitUntil(this.pushCorrespondenceSync(false, false));
         }
       }
 
@@ -1317,7 +1317,7 @@ export class ChessRoom extends DurableObject<Env> {
             await this.finishGame('1/2-1/2', 'fifty_move');
           }
         } else if (corr) {
-          void this.pushCorrespondenceSync(false, true);
+          this.ctx.waitUntil(this.pushCorrespondenceSync(false, true));
         }
 
         await this.save();
@@ -1543,6 +1543,9 @@ export class ChessRoom extends DurableObject<Env> {
         await this.save();
         await this.scheduleNextAlarm();
         await this.syncPublicListing();
+        if (this.isCorrespondenceRoom(room)) {
+          this.ctx.waitUntil(this.pushCorrespondenceSync(false, false));
+        }
 
         for (const sock of this.ctx.getWebSockets()) {
           try {
@@ -1703,7 +1706,7 @@ export class ChessRoom extends DurableObject<Env> {
     applyPgnHeaders(this.chess, room, result);
     room.pgn = this.chess.pgn();
 
-    getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {});
+    this.ctx.waitUntil(getHubStub(this.env).releaseRoomCreation(room.roomCode).catch(() => {}));
 
     if (room.isPublic) {
       try {
@@ -1714,7 +1717,7 @@ export class ChessRoom extends DurableObject<Env> {
     }
 
     if (this.isCorrespondenceRoom(room)) {
-      void this.pushCorrespondenceSync(true, false);
+      this.ctx.waitUntil(this.pushCorrespondenceSync(true, false));
     }
 
     if (termination !== 'aborted') {

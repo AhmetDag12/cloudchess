@@ -57,6 +57,7 @@ import {
 } from './env';
 import { evaluateFairPlaySignals } from './fairPlay';
 import { DEFAULT_RATING, matchGlicko2, normalizeRating } from './glicko2';
+import { HubSqlIndex, type HubSessionRow } from './hubIndex';
 import {
   computeLichessRatingUpdate,
   evaluateLichessGameEligibility,
@@ -147,14 +148,7 @@ interface StoredCorrespondenceItem {
   lastMoveAt: number;
 }
 
-interface SessionRecord {
-  sessionId: string;
-  userId: string;
-  tokenHash: string;
-  createdAt: number;
-  lastSeenAt: number;
-  expiresAt: number;
-}
+type SessionRecord = HubSessionRow;
 
 interface HubSessionMeta {
   authenticated: boolean;
@@ -175,17 +169,6 @@ interface QueueEntry {
   locationHint?: DurableObjectLocationHint;
 }
 
-interface WsTicketRecord {
-  userId: string;
-  sessionId?: string;
-  expiresAt: number;
-}
-
-interface RoomCreatorEntry {
-  roomCode: string;
-  createdAt: number;
-}
-
 const MAX_GAMES_PER_USER = 50;
 const MAX_REPORTS = 300;
 const MAX_AUDIT_ENTRIES = 500;
@@ -204,7 +187,6 @@ const SESSION_ROTATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_SESSIONS_PER_USER = 10;
 const MAX_USER_CACHE = 1000;
 const WS_AUTH_TIMEOUT_MS = 5_000;
-const LEADERBOARD_CACHE_TTL_MS = 20_000;
 
 function defaultSiteConfig(): SiteConfig {
   return {
@@ -282,8 +264,17 @@ function getQueueWindow(waitMs: number): number {
 }
 
 export class LobbyHub extends DurableObject<Env> {
+  private hubIndex: HubSqlIndex;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.hubIndex = new HubSqlIndex(this.ctx.storage.sql);
+    this.ctx.blockConcurrencyWhile(async () => {
+      await this.hubIndex.migrateLegacyKvIfNeeded(
+        this.ctx.storage,
+        (raw) => this.normalizeUser(raw as StoredUser).user
+      );
+    });
     try {
       this.ctx.setWebSocketAutoResponse(
         new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}')
@@ -301,7 +292,6 @@ export class LobbyHub extends DurableObject<Env> {
   private openRoomsCache: Record<string, OpenRoomListing> | null = null;
   private siteConfigCache: SiteConfig | null = null;
   private adminStatsCache: { ts: number; stats: AdminDashboardStats } | null = null;
-  private leaderboardCache: { ts: number; entries: LeaderboardEntry[] } | null = null;
 
   private setUserCache(user: StoredUser): void {
     if (this.userCache.has(user.userId)) {
@@ -395,6 +385,8 @@ export class LobbyHub extends DurableObject<Env> {
 
   private async saveUser(user: StoredUser): Promise<void> {
     this.setUserCache(user);
+    this.hubIndex.upsertUser(user);
+    this.adminStatsCache = null;
     await this.ctx.storage.put(`u:${user.userId}`, user);
   }
 
@@ -433,11 +425,11 @@ export class LobbyHub extends DurableObject<Env> {
 
     const validSessions: SessionRecord[] = [];
     for (const oldHash of user.sessionHashes) {
-      const rec = await this.ctx.storage.get<SessionRecord>(`sess:${oldHash}`);
+      const rec = this.hubIndex.getSession(oldHash);
       if (rec && rec.expiresAt > now) {
         validSessions.push(rec);
       } else {
-        await this.ctx.storage.delete(`sess:${oldHash}`);
+        this.hubIndex.deleteSession(oldHash);
       }
     }
 
@@ -445,11 +437,11 @@ export class LobbyHub extends DurableObject<Env> {
     validSessions.sort((a, b) => a.lastSeenAt - b.lastSeenAt);
     while (validSessions.length > MAX_SESSIONS_PER_USER) {
       const removed = validSessions.shift();
-      if (removed) await this.ctx.storage.delete(`sess:${removed.tokenHash}`);
+      if (removed) this.hubIndex.deleteSession(removed.tokenHash);
     }
 
     user.sessionHashes = validSessions.map((s) => s.tokenHash);
-    await this.ctx.storage.put(`sess:${tokenHash}`, session);
+    this.hubIndex.putSession(session);
     await this.saveUser(user);
 
     return { token, session };
@@ -464,11 +456,11 @@ export class LobbyHub extends DurableObject<Env> {
     if (!authToken) return null;
     const now = Date.now();
     const tokenHash = await sha256Hex(authToken);
-    const rec = await this.ctx.storage.get<SessionRecord>(`sess:${tokenHash}`);
+    const rec = this.hubIndex.getSession(tokenHash);
 
     if (rec) {
       if (rec.expiresAt <= now) {
-        await this.ctx.storage.delete(`sess:${tokenHash}`);
+        this.hubIndex.deleteSession(tokenHash);
         const u = await this.getUser(rec.userId);
         if (u && u.sessionHashes.includes(tokenHash)) {
           u.sessionHashes = u.sessionHashes.filter((h) => h !== tokenHash);
@@ -479,14 +471,14 @@ export class LobbyHub extends DurableObject<Env> {
       const user = await this.getUser(rec.userId);
       if (!user) return null;
       if (user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env)) {
-        await this.ctx.storage.delete(`sess:${tokenHash}`);
+        this.hubIndex.deleteSession(tokenHash);
         user.sessionHashes = user.sessionHashes.filter((h) => h !== tokenHash);
         await this.saveUser(user);
         return null;
       }
       if (now - rec.lastSeenAt > 5 * 60_000) {
         rec.lastSeenAt = now;
-        await this.ctx.storage.put(`sess:${tokenHash}`, rec);
+        this.hubIndex.touchSession(tokenHash, now);
       }
       return { user, session: rec, tokenHash, legacy: false };
     }
@@ -567,41 +559,19 @@ export class LobbyHub extends DurableObject<Env> {
     windowMs: number
   ): Promise<{ allowed: boolean; retryAfterSec: number }> {
     const now = Date.now();
-    const storageKey = `rl:${key}`;
-    const stored = (await this.ctx.storage.get<number[]>(storageKey)) ?? [];
-    const recent = stored.filter((t) => now - t < windowMs);
-
-    if (recent.length >= max) {
-      await this.ctx.storage.put(storageKey, recent);
-      const oldest = recent[0] ?? now;
-      const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-      return { allowed: false, retryAfterSec };
-    }
-
-    recent.push(now);
-    await this.ctx.storage.put(storageKey, recent);
+    const res = this.hubIndex.checkRateLimit(`rl:${key}`, max, windowMs, now);
 
     this.rlPruneCounter += 1;
     if (this.rlPruneCounter % 50 === 0) {
       await this.pruneEphemeralKeys(now);
     }
 
-    return { allowed: true, retryAfterSec: 0 };
+    return res;
   }
 
   private async pruneEphemeralKeys(now: number): Promise<void> {
-    const rlEntries = await this.ctx.storage.list<number[]>({ prefix: 'rl:' });
-    for (const [k, stamps] of rlEntries.entries()) {
-      if (!Array.isArray(stamps) || stamps.every((t) => now - t > 60 * 60_000)) {
-        await this.ctx.storage.delete(k);
-      }
-    }
-    const wstEntries = await this.ctx.storage.list<WsTicketRecord>({ prefix: 'wst:' });
-    for (const [k, rec] of wstEntries.entries()) {
-      if (!rec || rec.expiresAt <= now) {
-        await this.ctx.storage.delete(k);
-      }
-    }
+    this.hubIndex.pruneRateLimits(now);
+    this.hubIndex.pruneExpiredWsTickets(now);
   }
 
   async checkRateLimit(key: string, max: number, windowMs: number): Promise<boolean> {
@@ -628,19 +598,16 @@ export class LobbyHub extends DurableObject<Env> {
     roomCode: string
   ): Promise<{ ok: boolean; error?: string; retryAfterSec?: number }> {
     const now = Date.now();
-    const map = (await this.ctx.storage.get<Record<string, RoomCreatorEntry[]>>('room_creators')) ?? {};
-    const pruned: Record<string, RoomCreatorEntry[]> = {};
-    for (const [k, list] of Object.entries(map)) {
-      const fresh = list.filter((e) => now - e.createdAt < ROOM_CREATOR_TTL_MS);
-      if (fresh.length > 0) pruned[k] = fresh;
-    }
+    this.hubIndex.pruneRoomCreators(now, ROOM_CREATOR_TTL_MS);
 
     const cfg = await this.getPublicSiteConfig();
     const maxRooms = Math.max(1, Math.min(10, cfg.maxOpenRoomsPerUser || MAX_WAITING_ROOMS_PER_OWNER));
-    const current = pruned[ownerKey] ?? [];
-    if (current.length >= maxRooms) {
-      await this.ctx.storage.put('room_creators', pruned);
-      const oldest = current[0]?.createdAt ?? now;
+    const { count, oldestCreatedAt } = this.hubIndex.countRoomCreatorsForOwner(
+      ownerKey,
+      now - ROOM_CREATOR_TTL_MS
+    );
+    if (count >= maxRooms) {
+      const oldest = oldestCreatedAt ?? now;
       const retryAfterSec = Math.max(1, Math.ceil((oldest + ROOM_CREATOR_TTL_MS - now) / 1000));
       return {
         ok: false,
@@ -649,26 +616,12 @@ export class LobbyHub extends DurableObject<Env> {
       };
     }
 
-    current.push({ roomCode, createdAt: now });
-    pruned[ownerKey] = current;
-    await this.ctx.storage.put('room_creators', pruned);
+    this.hubIndex.insertRoomCreator(roomCode, ownerKey, now);
     return { ok: true };
   }
 
   async releaseRoomCreation(roomCode: string): Promise<void> {
-    const map = (await this.ctx.storage.get<Record<string, RoomCreatorEntry[]>>('room_creators')) ?? {};
-    let changed = false;
-    for (const [k, list] of Object.entries(map)) {
-      const next = list.filter((e) => e.roomCode !== roomCode);
-      if (next.length !== list.length) {
-        changed = true;
-        if (next.length > 0) map[k] = next;
-        else delete map[k];
-      }
-    }
-    if (changed) {
-      await this.ctx.storage.put('room_creators', map);
-    }
+    this.hubIndex.deleteRoomCreator(roomCode);
   }
 
   private getOnlineMap(
@@ -1002,26 +955,20 @@ export class LobbyHub extends DurableObject<Env> {
     prunedRooms: number;
   }> {
     const now = Date.now();
-    let prunedSessions = 0;
-    let prunedTickets = 0;
-
-    await this.pruneEphemeralKeys(now);
-
-    const wstEntries = await this.ctx.storage.list<WsTicketRecord>({ prefix: 'wst:' });
-    for (const [k, rec] of wstEntries.entries()) {
-      if (!rec || rec.expiresAt <= now) {
-        await this.ctx.storage.delete(k);
-        prunedTickets++;
+    this.hubIndex.pruneRateLimits(now);
+    const prunedTickets = this.hubIndex.pruneExpiredWsTickets(now);
+    const { prunedCount: prunedSessions, affectedByUser } = this.hubIndex.pruneExpiredSessions(now);
+    for (const [uid, expiredHashes] of affectedByUser.entries()) {
+      const u = await this.getUser(uid);
+      if (!u) continue;
+      const expiredSet = new Set(expiredHashes);
+      const next = u.sessionHashes.filter((h) => !expiredSet.has(h));
+      if (next.length !== u.sessionHashes.length) {
+        u.sessionHashes = next;
+        await this.saveUser(u);
       }
     }
-
-    const sessEntries = await this.ctx.storage.list<SessionRecord>({ prefix: 'sess:' });
-    for (const [k, rec] of sessEntries.entries()) {
-      if (!rec || rec.expiresAt <= now) {
-        await this.ctx.storage.delete(k);
-        prunedSessions++;
-      }
-    }
+    this.hubIndex.pruneRoomCreators(now, ROOM_CREATOR_TTL_MS);
 
     const beforeRooms = Object.keys(await this.getOpenRoomsMap()).length;
     const afterRooms = (await this.getPrunedOpenRooms()).length;
@@ -1144,9 +1091,7 @@ export class LobbyHub extends DurableObject<Env> {
       outgoingRequestUserIds: [],
     };
 
-    this.leaderboardCache = null;
-    this.setUserCache(user);
-    await this.ctx.storage.put(`u:${userId}`, user);
+    await this.saveUser(user);
     await this.ctx.storage.put(`idx:code:${opts.accountCode}`, userId);
     await this.ctx.storage.put(`idx:handle:${handle.toLowerCase()}`, userId);
     await this.addUsernameIndex(username, userId);
@@ -1199,8 +1144,9 @@ export class LobbyHub extends DurableObject<Env> {
       const existingByCode = await this.getUser(userId);
       if (existingByCode && existingByCode.role === 'admin' && !isAdminCode) {
         await this.ctx.storage.delete(`idx:code:${normalized}`);
+        this.hubIndex.deleteSessionsByUser(existingByCode.userId);
         for (const h of existingByCode.sessionHashes) {
-          await this.ctx.storage.delete(`sess:${h}`);
+          this.hubIndex.deleteSession(h);
         }
         if (existingByCode.authToken) {
           await this.ctx.storage.delete(`idx:token:${existingByCode.authToken}`);
@@ -1228,18 +1174,19 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     if (!userId && isAdminCode) {
-      const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
       let rotatedAdmin: StoredUser | null = null;
-      for (const raw of entries.values()) {
-        if (raw.role === 'admin' && !isAdminAccountCode(raw.accountCode, this.env)) {
-          rotatedAdmin = this.normalizeUser(raw).user;
+      for (const adminId of this.hubIndex.findAdminUserIds()) {
+        const raw = await this.getUser(adminId);
+        if (raw && raw.role === 'admin' && !isAdminAccountCode(raw.accountCode, this.env)) {
+          rotatedAdmin = raw;
           break;
         }
       }
       if (rotatedAdmin) {
         await this.ctx.storage.delete(`idx:code:${rotatedAdmin.accountCode}`);
+        this.hubIndex.deleteSessionsByUser(rotatedAdmin.userId);
         for (const h of rotatedAdmin.sessionHashes) {
-          await this.ctx.storage.delete(`sess:${h}`);
+          this.hubIndex.deleteSession(h);
         }
         if (rotatedAdmin.authToken) {
           await this.ctx.storage.delete(`idx:token:${rotatedAdmin.authToken}`);
@@ -1349,7 +1296,7 @@ export class LobbyHub extends DurableObject<Env> {
     const now = Date.now();
     if (legacy || (session && now - session.createdAt > SESSION_ROTATE_AGE_MS)) {
       if (tokenHash) {
-        await this.ctx.storage.delete(`sess:${tokenHash}`);
+        this.hubIndex.deleteSession(tokenHash);
         user.sessionHashes = user.sessionHashes.filter((h) => h !== tokenHash);
       }
       if (legacy && user.authToken) {
@@ -1391,7 +1338,7 @@ export class LobbyHub extends DurableObject<Env> {
 
     const oldSessionId = session?.sessionId;
     if (tokenHash) {
-      await this.ctx.storage.delete(`sess:${tokenHash}`);
+      this.hubIndex.deleteSession(tokenHash);
       user.sessionHashes = user.sessionHashes.filter((h) => h !== tokenHash);
     }
     if (legacy && user.authToken) {
@@ -1428,7 +1375,7 @@ export class LobbyHub extends DurableObject<Env> {
     const { user, session, tokenHash, legacy } = auth;
 
     if (tokenHash) {
-      await this.ctx.storage.delete(`sess:${tokenHash}`);
+      this.hubIndex.deleteSession(tokenHash);
       user.sessionHashes = user.sessionHashes.filter((h) => h !== tokenHash);
     }
     if (legacy) {
@@ -1468,12 +1415,11 @@ export class LobbyHub extends DurableObject<Env> {
     if (!auth.ok) return auth;
     const { user, session, tokenHash } = auth;
 
-    const hashesToDelete = new Set<string>(user.sessionHashes);
-    if (tokenHash) hashesToDelete.add(tokenHash);
-
-    for (const h of hashesToDelete) {
-      await this.ctx.storage.delete(`sess:${h}`);
+    this.hubIndex.deleteSessionsByUser(user.userId);
+    for (const h of user.sessionHashes) {
+      this.hubIndex.deleteSession(h);
     }
+    if (tokenHash) this.hubIndex.deleteSession(tokenHash);
     if (user.authToken) {
       await this.ctx.storage.delete(`idx:token:${user.authToken}`);
       user.authToken = undefined;
@@ -1543,12 +1489,7 @@ export class LobbyHub extends DurableObject<Env> {
     const { user, session } = auth;
 
     const ticket = crypto.randomUUID();
-    const record: WsTicketRecord = {
-      userId: user.userId,
-      sessionId: session?.sessionId,
-      expiresAt: Date.now() + WS_TICKET_TTL_MS,
-    };
-    await this.ctx.storage.put(`wst:${ticket}`, record);
+    this.hubIndex.putWsTicket(ticket, user.userId, session?.sessionId, Date.now() + WS_TICKET_TTL_MS);
     return { ok: true, status: 200, ticket };
   }
 
@@ -1562,9 +1503,7 @@ export class LobbyHub extends DurableObject<Env> {
     error?: string;
   }> {
     if (!ticket) return { ok: false, status: 401, error: 'Bağlantı bileti eksik.' };
-    const key = `wst:${ticket}`;
-    const record = await this.ctx.storage.get<WsTicketRecord>(key);
-    await this.ctx.storage.delete(key);
+    const record = this.hubIndex.consumeWsTicket(ticket);
 
     if (!record || record.expiresAt < Date.now()) {
       return { ok: false, status: 401, error: 'Bağlantı bileti geçersiz veya süresi doldu.' };
@@ -1651,7 +1590,6 @@ export class LobbyHub extends DurableObject<Env> {
     user.username = username;
     user.tag = nextTag;
     user.handle = `${username}#${nextTag}`;
-    this.leaderboardCache = null;
     await this.saveUser(user);
     await this.ctx.storage.put(`idx:handle:${user.handle.toLowerCase()}`, user.userId);
     await this.addUsernameIndex(username, user.userId);
@@ -1701,26 +1639,9 @@ export class LobbyHub extends DurableObject<Env> {
       target = await this.getUser(directId);
     } else if (!query.includes('#')) {
       const lower = query.toLowerCase();
-      let ids = (await this.ctx.storage.get<string[]>(`idx:uname:${lower}`)) ?? [];
-
-      // Eski hesaplar için tek seferlik indeks doldurma yedeği
+      let ids = this.hubIndex.findUserIdsByUsernameLower(lower, 2);
       if (ids.length === 0) {
-        const backfilled = await this.ctx.storage.get<boolean>('meta:uname_backfilled_v1');
-        if (!backfilled) {
-          const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
-          const byLower = new Map<string, string[]>();
-          for (const u of entries.values()) {
-            const k = u.username.toLowerCase();
-            const arr = byLower.get(k) ?? [];
-            arr.push(u.userId);
-            byLower.set(k, arr);
-          }
-          for (const [k, arr] of byLower.entries()) {
-            await this.ctx.storage.put(`idx:uname:${k}`, arr);
-          }
-          await this.ctx.storage.put('meta:uname_backfilled_v1', true);
-          ids = byLower.get(lower) ?? [];
-        }
+        ids = (await this.ctx.storage.get<string[]>(`idx:uname:${lower}`)) ?? [];
       }
 
       if (ids.length === 1) {
@@ -2112,10 +2033,6 @@ export class LobbyHub extends DurableObject<Env> {
     const online = this.getOnlineMap();
     const updatedFriendTargets: string[] = [];
 
-    if (record.result !== '*') {
-      this.leaderboardCache = null;
-    }
-
     for (const [uid, side] of participants.entries()) {
       const user = uid === wUser?.userId ? wUser : uid === bUser?.userId ? bUser : await this.getUser(uid);
       if (!user) continue;
@@ -2431,7 +2348,6 @@ export class LobbyHub extends DurableObject<Env> {
     await this.ctx.storage.put(pairKey, pairCount + 1);
     await this.ctx.storage.put(dayKey, dayCount + 1);
     await this.saveUser(user);
-    this.leaderboardCache = null;
 
     const existingRecord = await this.ctx.storage.get<CloudGameRecord>(`game:${recordId}`);
     const mySidePlayer = {
@@ -2864,26 +2780,9 @@ export class LobbyHub extends DurableObject<Env> {
       return { ok: true, status: 200, stats: this.adminStatsCache.stats };
     }
 
-    const online = this.getOnlineMap();
-    const userEntries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
-
-    let totalUsers = 0;
-    let bannedUsersCount = 0;
-    let mutedUsersCount = 0;
-    let modUsersCount = 0;
-    let totalGamesRecorded = 0;
-    let activeSessionsEstimate = 0;
     const now = Date.now();
-
-    for (const raw of userEntries.values()) {
-      totalUsers++;
-      const { user } = this.normalizeUser(raw);
-      if (this.isUserBanned(user)) bannedUsersCount++;
-      if (user.mutedUntil && user.mutedUntil > now) mutedUsersCount++;
-      if (user.role === 'mod') modUsersCount++;
-      totalGamesRecorded += user.stats.gamesPlayed || 0;
-      activeSessionsEstimate += user.sessionHashes.length;
-    }
+    const online = this.getOnlineMap();
+    const userStats = this.hubIndex.getUserStats(now);
 
     const openRooms = await this.getPrunedOpenRooms();
     const activeCodes = new Set<string>(openRooms.map((r) => r.roomCode));
@@ -2897,18 +2796,18 @@ export class LobbyHub extends DurableObject<Env> {
     const siteCfg = await this.getPublicSiteConfig();
 
     const stats: AdminDashboardStats = {
-        totalUsers,
+        totalUsers: userStats.totalUsers,
         onlineUsers: online.size,
         activeRoomsCount: activeCodes.size,
         openRoomsCount: openRooms.length,
         queueCount: queue.length,
         openReportsCount,
         totalReportsCount: reports.length,
-        bannedUsersCount,
-        mutedUsersCount,
-        modUsersCount,
-        totalGamesRecorded: Math.floor(totalGamesRecorded / 2),
-        activeSessionsEstimate,
+        bannedUsersCount: userStats.bannedUsersCount,
+        mutedUsersCount: userStats.mutedUsersCount,
+        modUsersCount: userStats.modUsersCount,
+        totalGamesRecorded: Math.floor(userStats.totalGamesRecorded / 2),
+        activeSessionsEstimate: userStats.activeSessionsEstimate,
         maintenanceActive:
           siteCfg.maintenance.enabled ||
           siteCfg.maintenance.disableRegistration ||
@@ -3032,11 +2931,15 @@ export class LobbyHub extends DurableObject<Env> {
 
     const q = queryRaw.trim().toLowerCase();
     const online = this.getOnlineMap();
-    const entries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
+    const matchedIds = new Set(this.hubIndex.searchUserIds(q, 120));
+    for (const uid of online.keys()) {
+      if (!q || uid.toLowerCase().includes(q)) matchedIds.add(uid);
+    }
+    const loaded = await Promise.all(Array.from(matchedIds).map((uid) => this.getUser(uid)));
     const list: Array<UserProfile & { online: boolean; activeRoomCode?: string }> = [];
 
-    for (const raw of entries.values()) {
-      const { user } = this.normalizeUser(raw);
+    for (const user of loaded) {
+      if (!user) continue;
       if (
         q &&
         !user.handle.toLowerCase().includes(q) &&
@@ -3076,11 +2979,7 @@ export class LobbyHub extends DurableObject<Env> {
     const online = this.getOnlineMap();
     const live = online.get(target.userId);
     const now = Date.now();
-    let validSessions = 0;
-    for (const h of target.sessionHashes) {
-      const s = await this.ctx.storage.get<SessionRecord>(`sess:${h}`);
-      if (s && s.expiresAt > now) validSessions++;
-    }
+    const validSessions = this.hubIndex.countValidSessionsByUser(target.userId, now);
     const recentGames =
       (await this.ctx.storage.get<CloudGameRecord[]>(`games:${target.userId}`)) ?? [];
     const allReports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
@@ -3159,9 +3058,7 @@ export class LobbyHub extends DurableObject<Env> {
       outgoingRequestUserIds: [],
     };
 
-    this.leaderboardCache = null;
-    this.setUserCache(user);
-    await this.ctx.storage.put(`u:${userId}`, user);
+    await this.saveUser(user);
     await this.ctx.storage.put(`idx:code:${accountCode}`, userId);
     await this.ctx.storage.put(`idx:handle:${handle.toLowerCase()}`, userId);
     await this.addUsernameIndex(cleanName, userId);
@@ -3292,7 +3189,6 @@ export class LobbyHub extends DurableObject<Env> {
       changes.push('mac_gecmisi_temizlendi');
     }
 
-    this.leaderboardCache = null;
     await this.saveUser(target);
     const prof = toProfile(target);
     const online = this.getOnlineMap();
@@ -3319,7 +3215,7 @@ export class LobbyHub extends DurableObject<Env> {
           revoked: true,
         });
         try {
-          ws.close(4003, 'Account deleted');
+          ws.close(4001, 'Account deleted');
         } catch {
           // ignore
         }
@@ -3342,8 +3238,9 @@ export class LobbyHub extends DurableObject<Env> {
       await this.ctx.storage.put('match_queue', nextQueue);
     }
 
+    this.hubIndex.deleteSessionsByUser(target.userId);
     for (const h of target.sessionHashes) {
-      await this.ctx.storage.delete(`sess:${h}`);
+      this.hubIndex.deleteSession(h);
     }
     if (target.authToken) {
       await this.ctx.storage.delete(`idx:token:${target.authToken}`);
@@ -3363,8 +3260,9 @@ export class LobbyHub extends DurableObject<Env> {
     await this.removeUsernameIndex(target.username, target.userId);
     await this.ctx.storage.delete(`games:${target.userId}`);
     await this.ctx.storage.delete(`u:${target.userId}`);
+    this.hubIndex.deleteUser(target.userId);
+    this.adminStatsCache = null;
     this.userCache.delete(target.userId);
-    this.leaderboardCache = null;
 
     const relatedIds = new Set([
       ...target.friendIds,
@@ -3452,8 +3350,9 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     if (opts.action === 'revoke_sessions') {
+      this.hubIndex.deleteSessionsByUser(target.userId);
       for (const h of target.sessionHashes) {
-        await this.ctx.storage.delete(`sess:${h}`);
+        this.hubIndex.deleteSession(h);
       }
       if (target.authToken) {
         await this.ctx.storage.delete(`idx:token:${target.authToken}`);
@@ -3534,7 +3433,6 @@ export class LobbyHub extends DurableObject<Env> {
       target.title = opts.title && allowedTitles.has(opts.title) ? opts.title : undefined;
     }
 
-    this.leaderboardCache = null;
     await this.saveUser(target);
     const prof = toProfile(target);
     this.broadcastToUsers([target.userId], { type: 'profile_updated', profile: prof }, online);
@@ -3768,77 +3666,38 @@ export class LobbyHub extends DurableObject<Env> {
 
     const now = Date.now();
     const online = this.getOnlineMap();
-    let baseEntries: LeaderboardEntry[];
-
-    if (
-      this.leaderboardCache &&
-      now - this.leaderboardCache.ts < LEADERBOARD_CACHE_TTL_MS
-    ) {
-      baseEntries = this.leaderboardCache.entries.map((e) => {
-        const live = online.get(e.userId);
-        return {
-          ...e,
-          online: Boolean(live && live.sockets.length > 0),
-        };
-      });
-    } else {
-      const userEntries = await this.ctx.storage.list<StoredUser>({ prefix: 'u:' });
-      const collected: LeaderboardEntry[] = [];
-
-      for (const raw of userEntries.values()) {
-        const { user } = this.normalizeUser(raw);
-        if (this.isUserBanned(user)) continue;
-        const live = online.get(user.userId);
-        collected.push({
-          rank: 0,
-          userId: user.userId,
-          username: user.username,
-          handle: user.handle,
-          title: user.title,
-          rating: user.rating.rating,
-          rd: user.rating.rd,
-          ratedGames: user.rating.ratedGames,
-          wins: user.stats.wins,
-          draws: user.stats.draws,
-          losses: user.stats.losses,
-          gamesPlayed: user.stats.gamesPlayed,
-          online: Boolean(live && live.sockets.length > 0),
-        });
-      }
-
-      collected.sort(
-        (a, b) =>
-          b.rating - a.rating ||
-          b.gamesPlayed - a.gamesPlayed ||
-          a.rd - b.rd ||
-          a.handle.localeCompare(b.handle)
-      );
-
-      baseEntries = collected.map((e, i) => ({ ...e, rank: i + 1 }));
-      this.leaderboardCache = { ts: now, entries: baseEntries };
-    }
-
-    const filtered = opts?.activeOnly
-      ? baseEntries.filter((e) => e.gamesPlayed > 0)
-      : baseEntries;
-    const ranked = filtered.map((e, i) => ({ ...e, rank: i + 1 }));
     const clampedLimit = Math.max(1, Math.min(100, Math.round(opts?.limit ?? 50)));
-    const entries = ranked.slice(0, clampedLimit);
+    const sqlRes = this.hubIndex.getLeaderboard({
+      now,
+      limit: clampedLimit,
+      activeOnly: Boolean(opts?.activeOnly),
+      callerId,
+    });
 
-    let myEntry: LeaderboardEntry | undefined;
-    let myRank: number | undefined;
-    if (callerId) {
-      myEntry = ranked.find((e) => e.userId === callerId) ?? baseEntries.find((e) => e.userId === callerId);
-      if (myEntry) myRank = myEntry.rank;
+    const entries = sqlRes.entries.map((e) => {
+      const live = online.get(e.userId);
+      return {
+        ...e,
+        online: Boolean(live && live.sockets.length > 0),
+      };
+    });
+
+    let myEntry = sqlRes.myEntry;
+    if (myEntry) {
+      const live = online.get(myEntry.userId);
+      myEntry = {
+        ...myEntry,
+        online: Boolean(live && live.sockets.length > 0),
+      };
     }
 
     return {
       ok: true,
       status: 200,
       entries,
-      totalRanked: ranked.length,
+      totalRanked: sqlRes.totalRanked,
       myEntry,
-      myRank,
+      myRank: sqlRes.myRank,
     };
   }
 
@@ -4090,18 +3949,22 @@ export class LobbyHub extends DurableObject<Env> {
             },
             online
           );
-          void this.notifyUserPush(pair.white.userId, {
-            title: `Swiss Tur ${nextRound}`,
-            body: `${t.name} — Beyaz taşlarla oynuyorsun`,
-            url: `/?room=${roomCode}`,
-            tag: `tourn-${roomCode}`,
-          });
-          void this.notifyUserPush(pair.black.userId, {
-            title: `Swiss Tur ${nextRound}`,
-            body: `${t.name} — Siyah taşlarla oynuyorsun`,
-            url: `/?room=${roomCode}`,
-            tag: `tourn-${roomCode}`,
-          });
+          this.ctx.waitUntil(
+            this.notifyUserPush(pair.white.userId, {
+              title: `Swiss Tur ${nextRound}`,
+              body: `${t.name} — Beyaz taşlarla oynuyorsun`,
+              url: `/?room=${roomCode}`,
+              tag: `tourn-${roomCode}`,
+            }).catch(() => {})
+          );
+          this.ctx.waitUntil(
+            this.notifyUserPush(pair.black.userId, {
+              title: `Swiss Tur ${nextRound}`,
+              body: `${t.name} — Siyah taşlarla oynuyorsun`,
+              url: `/?room=${roomCode}`,
+              tag: `tourn-${roomCode}`,
+            }).catch(() => {})
+          );
         }
         changed = true;
         continue;
@@ -4199,18 +4062,22 @@ export class LobbyHub extends DurableObject<Env> {
           },
           online
         );
-        void this.notifyUserPush(whiteP.userId, {
-          title: 'Turnuva Maçı Başladı',
-          body: `${t.name} — Beyaz taşlarla oynuyorsun`,
-          url: `/?room=${roomCode}`,
-          tag: `tourn-${roomCode}`,
-        });
-        void this.notifyUserPush(blackP.userId, {
-          title: 'Turnuva Maçı Başladı',
-          body: `${t.name} — Siyah taşlarla oynuyorsun`,
-          url: `/?room=${roomCode}`,
-          tag: `tourn-${roomCode}`,
-        });
+        this.ctx.waitUntil(
+          this.notifyUserPush(whiteP.userId, {
+            title: 'Turnuva Maçı Başladı',
+            body: `${t.name} — Beyaz taşlarla oynuyorsun`,
+            url: `/?room=${roomCode}`,
+            tag: `tourn-${roomCode}`,
+          }).catch(() => {})
+        );
+        this.ctx.waitUntil(
+          this.notifyUserPush(blackP.userId, {
+            title: 'Turnuva Maçı Başladı',
+            body: `${t.name} — Siyah taşlarla oynuyorsun`,
+            url: `/?room=${roomCode}`,
+            tag: `tourn-${roomCode}`,
+          }).catch(() => {})
+        );
         changed = true;
       }
     }
@@ -4817,12 +4684,14 @@ export class LobbyHub extends DurableObject<Env> {
     if (!opts.remove && opts.notifyTurnUser) {
       const targetUid = opts.turn === 'w' ? opts.whiteUserId : opts.blackUserId;
       if (targetUid) {
-        void this.notifyUserPush(targetUid, {
-          title: 'Sıra Sende — Yazışmalı Maç',
-          body: `${opts.whiteHandle} vs ${opts.blackHandle} (Oda ${opts.roomCode})`,
-          url: `/?room=${opts.roomCode}`,
-          tag: `corr-${opts.roomCode}`,
-        });
+        this.ctx.waitUntil(
+          this.notifyUserPush(targetUid, {
+            title: 'Sıra Sende — Yazışmalı Maç',
+            body: `${opts.whiteHandle} vs ${opts.blackHandle} (Oda ${opts.roomCode})`,
+            url: `/?room=${opts.roomCode}`,
+            tag: `corr-${opts.roomCode}`,
+          }).catch(() => {})
+        );
       }
     }
   }
@@ -5469,12 +5338,14 @@ export class LobbyHub extends DurableObject<Env> {
 
       const online = this.getOnlineMap();
       this.broadcastToUsers([target.userId], { type: 'game_invite', invite }, online);
-      void this.notifyUserPush(target.userId, {
-        title: 'Maç Daveti',
-        body: `${me.handle} seni satranç maçına davet etti!`,
-        url: `/?room=${roomCode}`,
-        tag: `invite-${invite.id}`,
-      });
+      this.ctx.waitUntil(
+        this.notifyUserPush(target.userId, {
+          title: 'Maç Daveti',
+          body: `${me.handle} seni satranç maçına davet etti!`,
+          url: `/?room=${roomCode}`,
+          tag: `invite-${invite.id}`,
+        }).catch(() => {})
+      );
       this.sendWs(ws, { type: 'invite_created', invite });
       return;
     }

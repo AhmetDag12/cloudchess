@@ -6,22 +6,31 @@ import type {
   ServerMessage,
 } from '../../../shared/protocol';
 
+const AUTH_TOKEN_STORAGE_KEY = 'cloudchess_auth_token_v1';
+
 export function getWorkerApiUrl(): string {
-  return (import.meta.env.VITE_WORKER_API_URL || 'http://127.0.0.1:8787')
+  return (import.meta.env?.VITE_WORKER_API_URL || 'http://127.0.0.1:8787')
     .trim()
     .replace(/\/+$/, '');
 }
 
 export function getWorkerWsUrl(): string {
-  const explicitWs = (import.meta.env.VITE_WORKER_WS_URL || '').trim().replace(/\/+$/, '');
+  const explicitWs = (import.meta.env?.VITE_WORKER_WS_URL || '').trim().replace(/\/+$/, '');
   if (explicitWs) return explicitWs;
   return getWorkerApiUrl().replace(/^http/, 'ws');
+}
+
+export interface WsTicketResult {
+  ok: boolean;
+  status: number;
+  ticket?: string;
+  error?: string;
 }
 
 export async function fetchWsTicket(
   apiUrl: string,
   authToken: string
-): Promise<{ ok: boolean; status: number; ticket?: string; error?: string }> {
+): Promise<WsTicketResult> {
   try {
     const res = await fetch(`${apiUrl}/api/auth/ws-ticket`, {
       method: 'POST',
@@ -43,6 +52,39 @@ export async function fetchWsTicket(
   }
 }
 
+export async function fetchWsTicketWithRetry(opts: {
+  apiUrl: string;
+  getCurrentToken: () => string | undefined;
+  getStoredToken?: () => string;
+  fetchTicket?: (apiUrl: string, authToken: string) => Promise<WsTicketResult>;
+}): Promise<WsTicketResult> {
+  const fetcher = opts.fetchTicket ?? fetchWsTicket;
+  const initialToken = opts.getCurrentToken()?.trim() || opts.getStoredToken?.().trim() || '';
+  if (!initialToken) {
+    return { ok: false, status: 0 };
+  }
+
+  const first = await fetcher(opts.apiUrl, initialToken);
+  if (first.status !== 401) {
+    return first;
+  }
+
+  const refToken = opts.getCurrentToken()?.trim() || '';
+  const storedToken = opts.getStoredToken?.().trim() || '';
+  const rotatedToken =
+    refToken && refToken !== initialToken
+      ? refToken
+      : storedToken && storedToken !== initialToken
+        ? storedToken
+        : '';
+
+  if (!rotatedToken) {
+    return first;
+  }
+
+  return fetcher(opts.apiUrl, rotatedToken);
+}
+
 export function useChessRoom(
   roomCode: string,
   name: string,
@@ -61,6 +103,10 @@ export function useChessRoom(
   const welcomedRef = useRef(false);
   const roleRef = useRef<Role>('spectator');
   const lastAckedPlyRef = useRef<number>(-1);
+  const authTokenRef = useRef(authToken);
+  authTokenRef.current = authToken;
+  const nameRef = useRef(name);
+  nameRef.current = name;
 
   const send = useCallback((msg: ClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -122,16 +168,18 @@ export function useChessRoom(
       const savedToken = localStorage.getItem(storageKey) || '';
 
       let wsTicket: string | undefined;
-      if (authToken) {
-        const ticketRes = await fetchWsTicket(baseApi, authToken);
-        if (unmounted) return;
-        if (ticketRes.status === 403) {
-          setFatalError(ticketRes.error || 'Hesabınız askıya alındı.');
-          return;
-        }
-        if (ticketRes.ok && ticketRes.ticket) {
-          wsTicket = ticketRes.ticket;
-        }
+      const ticketRes = await fetchWsTicketWithRetry({
+        apiUrl: baseApi,
+        getCurrentToken: () => authTokenRef.current,
+        getStoredToken: () => localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '',
+      });
+      if (unmounted) return;
+      if (ticketRes.status === 403) {
+        setFatalError(ticketRes.error || 'Hesabınız askıya alındı.');
+        return;
+      }
+      if (ticketRes.ok && ticketRes.ticket) {
+        wsTicket = ticketRes.ticket;
       }
 
       if (unmounted) return;
@@ -139,6 +187,11 @@ export function useChessRoom(
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if (unmounted || wsRef.current !== ws) {
+          ws.close();
+          return;
+        }
+        clearInterval(pingTimer);
         retryRef.current = 0;
         setConnected(true);
         setError(null);
@@ -147,7 +200,7 @@ export function useChessRoom(
             type: 'auth',
             token: savedToken || undefined,
             ticket: wsTicket,
-            name,
+            name: nameRef.current,
             spectate,
           } satisfies ClientMessage)
         );
@@ -160,6 +213,7 @@ export function useChessRoom(
       };
 
       ws.onmessage = (e) => {
+        if (unmounted || wsRef.current !== ws) return;
         let msg: ServerMessage;
         try {
           msg = JSON.parse(e.data) as ServerMessage;
@@ -184,9 +238,11 @@ export function useChessRoom(
       };
 
       ws.onclose = async (ev) => {
-        clearInterval(pingTimer);
-        setConnected(false);
-        if (unmounted) return;
+        if (wsRef.current === ws) {
+          clearInterval(pingTimer);
+          setConnected(false);
+        }
+        if (unmounted || wsRef.current !== ws) return;
 
         if (ev.code === 4003) {
           setFatalError('Hesabınız askıya alındığı için odadan çıkarıldınız.');
@@ -195,7 +251,7 @@ export function useChessRoom(
 
         if (!welcomedRef.current || retryRef.current >= 2) {
           const exists = await verifyRoomExists();
-          if (!exists || unmounted) return;
+          if (!exists || unmounted || wsRef.current !== ws) return;
         }
 
         if (retryRef.current >= 8 && !welcomedRef.current) {
@@ -205,19 +261,23 @@ export function useChessRoom(
 
         const delay = Math.min(1000 * 2 ** retryRef.current++, 8000);
         reconnectTimer = window.setTimeout(() => {
-          if (!unmounted) connect();
+          if (!unmounted && wsRef.current === ws) {
+            void connect();
+          }
         }, delay);
       };
     };
 
-    connect();
+    void connect();
     return () => {
       unmounted = true;
       clearTimeout(reconnectTimer);
       clearInterval(pingTimer);
-      wsRef.current?.close();
+      const activeWs = wsRef.current;
+      wsRef.current = null;
+      activeWs?.close();
     };
-  }, [roomCode, name, spectate, authToken]);
+  }, [roomCode, spectate]);
 
   return { state, role, connected, error, fatalError, pingMs, send };
 }

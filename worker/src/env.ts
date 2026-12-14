@@ -1,9 +1,11 @@
 import type { ChessRoom } from './ChessRoom';
 import type { LobbyHub } from './LobbyHub';
+import type { RateLimiter } from './RateLimiter';
 
 export interface Env {
   CHESS_ROOM: DurableObjectNamespace<ChessRoom>;
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
+  RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   ALLOWED_ORIGINS?: string;
   ADMIN_ACCOUNT_CODES?: string;
   /** Cloudflare Turnstile gizli anahtarı (wrangler secret). Tanımsızsa doğrulama atlanır. */
@@ -38,7 +40,7 @@ export async function verifyTurnstile(env: Env, token: string | null, ip: string
 }
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const RL_SHARDS = 32;
+export const RL_SHARDS = 32;
 
 const RESERVED_NAMES = new Set([
   'gm',
@@ -136,7 +138,13 @@ export function getRateLimitStub(env: Env, key: string) {
     hash = Math.imul(hash, 16777619);
   }
   const shard = (hash >>> 0) % RL_SHARDS;
-  return env.LOBBY_HUB.get(env.LOBBY_HUB.idFromName(`rl-shard-${shard}`));
+  return env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`rl-shard-${shard}`));
+}
+
+export function getAllRateLimitStubs(env: Env) {
+  return Array.from({ length: RL_SHARDS }, (_, shard) =>
+    env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`rl-shard-${shard}`))
+  );
 }
 
 export function normalizeAccountCode(raw: string): string {

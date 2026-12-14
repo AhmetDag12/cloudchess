@@ -1096,19 +1096,37 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
 });
 
 test('8. Wave 3-4 endpoints: SVG board share, Push VAPID, Chess960/correspondence, Swiss, Clubs CRUD, and Fair Play RBAC', async () => {
-  // 1. SVG share card endpoint (valid + invalid FEN)
-  const svgOk = await apiFetch(
+  // 0. Root health HEAD
+  const rootHead = await apiFetch('/', { method: 'HEAD' });
+  assert.equal(rootHead.status, 200);
+  assert.equal(await rootHead.text(), '');
+
+  // 1. SVG share card endpoint (GET + HEAD valid & invalid FEN)
+  const sharePath =
     '/api/share/board.svg?fen=' +
-      encodeURIComponent('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1') +
-      '&lastMove=e2e4'
-  );
+    encodeURIComponent('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1') +
+    '&lastMove=e2e4';
+  const svgOk = await apiFetch(sharePath);
   assert.equal(svgOk.status, 200);
   assert.match(svgOk.headers.get('content-type') || '', /image\/svg\+xml/);
   const svgBody = await svgOk.text();
   assert.ok(svgBody.includes('<svg'));
 
+  const svgHeadOk = await apiFetch(sharePath, { method: 'HEAD' });
+  assert.equal(svgHeadOk.status, 200);
+  assert.match(svgHeadOk.headers.get('content-type') || '', /image\/svg\+xml/);
+  assert.equal(
+    Number(svgHeadOk.headers.get('content-length')),
+    new TextEncoder().encode(svgBody).byteLength
+  );
+  assert.equal(await svgHeadOk.text(), '');
+
   const svgBad = await apiFetch('/api/share/board.svg?fen=not-a-valid-fen');
   assert.equal(svgBad.status, 400);
+
+  const svgHeadBad = await apiFetch('/api/share/board.svg?fen=not-a-valid-fen', { method: 'HEAD' });
+  assert.equal(svgHeadBad.status, 400);
+  assert.equal(await svgHeadBad.text(), '');
 
   // 2. Push VAPID public key config endpoint
   const vapidRes = await apiFetch('/api/push/vapid-key');

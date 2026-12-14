@@ -1,11 +1,15 @@
 name = "cloudchess"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
+workers_dev = true
+
+# cloudchess.online/api/* ve /ws/* istekleri Pages functions/ ve web/worker.ts üzerindeki API Service Binding üzerinden yönlendirilir.
 
 [durable_objects]
 bindings = [
   { name = "CHESS_ROOM", class_name = "ChessRoom" },
-  { name = "LOBBY_HUB", class_name = "LobbyHub" }
+  { name = "LOBBY_HUB", class_name = "LobbyHub" },
+  { name = "RATE_LIMITER", class_name = "RateLimiter" }
 ]
 
 [[migrations]]
@@ -15,6 +19,11 @@ new_sqlite_classes = ["ChessRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["LobbyHub"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["RateLimiter"]
+
 
 [vars]
 ALLOWED_ORIGINS = "https://cloudchess.online,https://www.cloudchess.online,https://cloudchess-pages.pages.dev,https://cloudchess-web.dagahmett1221.workers.dev,http://localhost:5173,http://127.0.0.1:5173"

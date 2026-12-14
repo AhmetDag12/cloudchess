@@ -15,9 +15,11 @@ import {
 } from '../../shared/protocol';
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
+import { RateLimiter } from './RateLimiter';
 import type { LichessExportGame } from './lichessElo';
 import {
   generateCode,
+  getAllRateLimitStubs,
   getChessRoomStub,
   getHubStub,
   getRateLimitStub,
@@ -31,13 +33,17 @@ import {
 import { renderBoardSvg } from './shareBoard';
 import { isWebPushConfigured } from './webPush';
 
-export { ChessRoom, LobbyHub };
+export { ChessRoom, LobbyHub, RateLimiter };
 
 const MAX_JSON_BYTES = 128 * 1024;
 const OPEN_ROOMS_CACHE_TTL_MS = 2_000;
 const SITE_CONFIG_CACHE_TTL_MS = 15_000;
+const TOURNAMENTS_CACHE_TTL_MS = 3_000;
+const CLUBS_CACHE_TTL_MS = 5_000;
 let cachedOpenRooms: { ts: number; rooms: OpenRoomListing[] } | null = null;
 let cachedSiteConfig: { ts: number; config: SiteConfig } | null = null;
+let cachedTournaments: { ts: number; data: unknown } | null = null;
+let cachedClubs: { ts: number; data: unknown } | null = null;
 
 function getLichessApiBase(env: Env): string {
   return (env.LICHESS_API_BASE || 'https://lichess.org').replace(/\/+$/, '');
@@ -88,7 +94,7 @@ function buildCorsHeaders(request: Request, env: Env): Record<string, string> {
   const allowOrigin = isOriginAllowed(origin, env) ? origin : defaultOrigin;
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Room-Token, X-Turnstile-Token',
     'Access-Control-Expose-Headers': 'Retry-After',
     'X-Content-Type-Options': 'nosniff',
@@ -195,8 +201,11 @@ export default {
     }
 
     try {
-      if (request.method === 'GET' && url.pathname === '/') {
-        return new Response('CloudChess Worker OK', { status: 200, headers: cors });
+      if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
+        return new Response(request.method === 'HEAD' ? null : 'CloudChess Worker OK', {
+          status: 200,
+          headers: cors,
+        });
       }
 
       if (request.method === 'GET' && url.pathname === '/api/site') {
@@ -891,7 +900,14 @@ export default {
       // --- Turnuvalar ---
 
       if (request.method === 'GET' && url.pathname === '/api/tournaments') {
+        const now = Date.now();
+        if (cachedTournaments && now - cachedTournaments.ts < TOURNAMENTS_CACHE_TTL_MS) {
+          return jsonResponse(request, env, cachedTournaments.data, 200);
+        }
         const result = await getHubStub(env).listTournaments();
+        if (result.ok) {
+          cachedTournaments = { ts: now, data: result };
+        }
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -927,6 +943,7 @@ export default {
           totalRounds: parsed.data.totalRounds,
           clubId: parsed.data.clubId,
         });
+        if (result.ok) cachedTournaments = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -949,18 +966,22 @@ export default {
             password = parsed.data.password;
           }
           const result = await hub.joinTournament(authToken, id, password);
+          if (result.ok) cachedTournaments = null;
           return jsonResponse(request, env, result, result.status);
         }
         if (action === 'leave') {
           const result = await hub.leaveTournament(authToken, id);
+          if (result.ok) cachedTournaments = null;
           return jsonResponse(request, env, result, result.status);
         }
         if (action === 'start') {
           const result = await hub.startTournamentNow(authToken, id);
+          if (result.ok) cachedTournaments = null;
           return jsonResponse(request, env, result, result.status);
         }
         if (action === 'cancel') {
           const result = await hub.cancelTournament(authToken, id);
+          if (result.ok) cachedTournaments = null;
           return jsonResponse(request, env, result, result.status);
         }
       }
@@ -980,6 +1001,7 @@ export default {
         }
         const id = decodeURIComponent(tournDetailMatch[1]);
         const result = await getHubStub(env).deleteTournament(authToken, id);
+        if (result.ok) cachedTournaments = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -998,6 +1020,15 @@ export default {
 
       if (request.method === 'GET' && url.pathname === '/api/clubs') {
         const authToken = extractAuthToken(request) || undefined;
+        if (!authToken) {
+          const now = Date.now();
+          if (cachedClubs && now - cachedClubs.ts < CLUBS_CACHE_TTL_MS) {
+            return jsonResponse(request, env, cachedClubs.data, 200);
+          }
+          const result = await getHubStub(env).listClubs(undefined);
+          if (result.ok) cachedClubs = { ts: now, data: result };
+          return jsonResponse(request, env, result, result.status);
+        }
         const result = await getHubStub(env).listClubs(authToken);
         return jsonResponse(request, env, result, result.status);
       }
@@ -1020,6 +1051,7 @@ export default {
           description: parsed.data.description,
           isPrivate: parsed.data.isPrivate,
         });
+        if (result.ok) cachedClubs = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -1031,6 +1063,7 @@ export default {
         const parsed = await readJson<{ clubId?: string; inviteCode?: string }>(request);
         if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
         const result = await getHubStub(env).joinClub(authToken, parsed.data);
+        if (result.ok) cachedClubs = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -1044,6 +1077,7 @@ export default {
           authToken,
           decodeURIComponent(clubLeaveMatch[1])
         );
+        if (result.ok) cachedClubs = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -1061,6 +1095,7 @@ export default {
             return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
           }
           const result = await getHubStub(env).deleteClub(authToken, cid);
+          if (result.ok) cachedClubs = null;
           return jsonResponse(request, env, result, result.status);
         }
       }
@@ -1304,28 +1339,34 @@ export default {
 
       // --- Paylaşım Tahtası (FEN -> SVG) ---
 
-      if (request.method === 'GET' && url.pathname === '/api/share/board.svg') {
+      if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/api/share/board.svg') {
         const fen =
           url.searchParams.get('fen') ||
           'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         const flip = url.searchParams.get('flip') === '1';
-        const lastMove = url.searchParams.get('last') || undefined;
+        const lastMove = url.searchParams.get('last') || url.searchParams.get('lastMove') || undefined;
         const title = url.searchParams.get('title') || undefined;
         const subtitle = url.searchParams.get('subtitle') || undefined;
         const format = url.searchParams.get('format') === 'square' ? 'square' : 'og';
         const rendered = renderBoardSvg({ fen, flip, lastMove, title, subtitle, format });
         if (!rendered.ok) {
+          if (request.method === 'HEAD') {
+            return new Response(null, { status: 400, headers: cors });
+          }
           return jsonResponse(request, env, { ok: false, error: rendered.error }, 400);
         }
-        return new Response(rendered.svg, {
-          status: 200,
-          headers: {
-            ...cors,
-            'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'public, max-age=86400, immutable',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        });
+        const byteLen = new TextEncoder().encode(rendered.svg).byteLength;
+        const svgHeaders = {
+          ...cors,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400, immutable',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Length': String(byteLen),
+        };
+        if (request.method === 'HEAD') {
+          return new Response(null, { status: 200, headers: svgHeaders });
+        }
+        return new Response(rendered.svg, { status: 200, headers: svgHeaders });
       }
 
       // --- Lichess Hesap Bağlama & CloudChess ELO Eşitlemesi ---
@@ -1623,6 +1664,11 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(getHubStub(env).runScheduledMaintenance());
+    ctx.waitUntil(
+      Promise.allSettled([
+        getHubStub(env).runScheduledMaintenance(),
+        ...getAllRateLimitStubs(env).map((stub) => stub.pruneExpired()),
+      ])
+    );
   },
 };

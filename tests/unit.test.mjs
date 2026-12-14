@@ -48,6 +48,7 @@ import {
   reviewSm2Card,
 } from '../web/src/utils/repertoire.ts';
 import { ENDGAME_LESSONS } from '../web/src/data/endgameLessons.ts';
+import { fetchWsTicketWithRetry } from '../web/src/hooks/useChessRoom.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -1717,6 +1718,63 @@ test('evaluateAchievements unlocks endgame_5 and endgame_all milestones and Phas
     assert.equal(screenToPath({ kind: expectedKind }, 'play'), path);
   }
 });
+
+test('fetchWsTicketWithRetry succeeds on 200, retries once with rotated token after 401, and never retries on 403', async () => {
+  // 1. First attempt succeeds directly
+  const okCalls = [];
+  const resOk = await fetchWsTicketWithRetry({
+    apiUrl: 'https://worker.example',
+    getCurrentToken: () => 'tok_1',
+    getStoredToken: () => 'tok_1',
+    fetchTicket: async (_url, tok) => {
+      okCalls.push(tok);
+      return { ok: true, status: 200, ticket: 'wst-direct' };
+    },
+  });
+  assert.deepEqual(okCalls, ['tok_1']);
+  assert.equal(resOk.ok, true);
+  assert.equal(resOk.ticket, 'wst-direct');
+
+  // 2. 401 on stale token -> retries once using rotated token from storage/ref
+  let currentTok = 'tok_stale';
+  let storedTok = 'tok_stale';
+  const retryCalls = [];
+  const resRetry = await fetchWsTicketWithRetry({
+    apiUrl: 'https://worker.example',
+    getCurrentToken: () => currentTok,
+    getStoredToken: () => storedTok,
+    fetchTicket: async (_url, tok) => {
+      retryCalls.push(tok);
+      if (tok === 'tok_stale') {
+        // Simulate concurrent refresh updating storage/ref mid-flight
+        storedTok = 'tok_fresh';
+        return { ok: false, status: 401, error: 'Oturum geçersiz.' };
+      }
+      return { ok: true, status: 200, ticket: 'wst-rotated' };
+    },
+  });
+  assert.deepEqual(retryCalls, ['tok_stale', 'tok_fresh']);
+  assert.equal(resRetry.ok, true);
+  assert.equal(resRetry.ticket, 'wst-rotated');
+
+  // 3. 403 banned -> must not retry even if token changes
+  const banCalls = [];
+  currentTok = 'tok_a';
+  storedTok = 'tok_b';
+  const resBanned = await fetchWsTicketWithRetry({
+    apiUrl: 'https://worker.example',
+    getCurrentToken: () => currentTok,
+    getStoredToken: () => storedTok,
+    fetchTicket: async (_url, tok) => {
+      banCalls.push(tok);
+      return { ok: false, status: 403, error: 'Banned' };
+    },
+  });
+  assert.deepEqual(banCalls, ['tok_a']);
+  assert.equal(resBanned.ok, false);
+  assert.equal(resBanned.status, 403);
+});
+
 
 
 
