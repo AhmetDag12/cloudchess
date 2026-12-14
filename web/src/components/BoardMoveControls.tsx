@@ -23,7 +23,7 @@ export function BoardMoveControls({
   analyzedMove,
   onSelectPly,
 }: BoardMoveControlsProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const maxPly = moves.length;
 
   let moveLabel = t('analysis.startPos');
@@ -39,6 +39,12 @@ export function BoardMoveControls({
       moveLabel = `${moveNum}${isWhiteMove ? '.' : '...'} ${san}`;
     }
   }
+
+  const expText = analyzedMove?.explanation
+    ? lang === 'en'
+      ? analyzedMove.explanation.textEn
+      : analyzedMove.explanation.textTr
+    : undefined;
 
   return (
     <div className="w-full space-y-1.5">
@@ -99,23 +105,28 @@ export function BoardMoveControls({
       </div>
 
       {analyzedMove && (
-        <div className="bg-yuzey border border-cizgi rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-2 min-w-0">
-            <MoveBadge classification={analyzedMove.classification} size="sm" showLabel />
-            {analyzedMove.bestMoveSan && analyzedMove.bestMoveUci !== analyzedMove.uci ? (
-              <span className="text-ana truncate">
-                {t('analysis.bestMove')}:{' '}
-                <strong className="font-mono">{analyzedMove.bestMoveSan}</strong>
-              </span>
-            ) : analyzedMove.pvSan.length > 0 ? (
-              <span className="hidden sm:inline font-mono text-metin-soluk truncate">
-                {analyzedMove.pvSan.slice(0, 5).join(' ')}
-              </span>
-            ) : null}
+        <div className="bg-yuzey border border-cizgi rounded-xl px-2.5 py-1.5 space-y-1 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <MoveBadge classification={analyzedMove.classification} size="sm" showLabel />
+              {analyzedMove.bestMoveSan && analyzedMove.bestMoveUci !== analyzedMove.uci ? (
+                <span className="text-ana truncate">
+                  {t('analysis.bestMove')}:{' '}
+                  <strong className="font-mono">{analyzedMove.bestMoveSan}</strong>
+                </span>
+              ) : analyzedMove.pvSan.length > 0 ? (
+                <span className="hidden sm:inline font-mono text-metin-soluk truncate">
+                  {analyzedMove.pvSan.slice(0, 5).join(' ')}
+                </span>
+              ) : null}
+            </div>
+            <span className="font-mono text-metin-soluk tabular shrink-0">
+              %{Math.round(analyzedMove.accuracy)}
+            </span>
           </div>
-          <span className="font-mono text-metin-soluk tabular shrink-0">
-            %{Math.round(analyzedMove.accuracy)}
-          </span>
+          {expText && (
+            <div className="text-[11px] text-metin-soluk leading-snug">{expText}</div>
+          )}
         </div>
       )}
     </div>

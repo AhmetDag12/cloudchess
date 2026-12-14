@@ -23,6 +23,44 @@ export type PieceSet =
   | 'shapes';
 
 export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
+export type BlindfoldMode = 'off' | 'silhouettes' | 'opponent' | 'full';
+
+export const BLINDFOLD_MODES: Array<{
+  id: BlindfoldMode;
+  labelTr: string;
+  labelEn: string;
+  descTr: string;
+  descEn: string;
+}> = [
+  {
+    id: 'off',
+    labelTr: 'Kapalı',
+    labelEn: 'Off',
+    descTr: 'Tüm taşlar görünür',
+    descEn: 'All pieces visible',
+  },
+  {
+    id: 'silhouettes',
+    labelTr: 'Diskler',
+    labelEn: 'Discs',
+    descTr: 'Taş türleri gizli, renk diskleri',
+    descEn: 'Piece types hidden, color discs',
+  },
+  {
+    id: 'opponent',
+    labelTr: 'Rakip Gizli',
+    labelEn: 'Hide Opponent',
+    descTr: 'Yalnızca kendi taşların görünür',
+    descEn: 'Only your pieces visible',
+  },
+  {
+    id: 'full',
+    labelTr: 'Tam Körleme',
+    labelEn: 'Full Blindfold',
+    descTr: 'Tüm taşlar tamamen gizli',
+    descEn: 'All pieces completely hidden',
+  },
+];
 
 export interface UserSettings {
   autoQueenPremove: boolean;
@@ -34,6 +72,7 @@ export interface UserSettings {
   showLegalMoves: boolean;
   animation: AnimationSpeed;
   zenMode: boolean;
+  blindfold: BlindfoldMode;
 }
 
 export const PIECE_SETS: Array<{ id: PieceSet; label: string }> = [
@@ -79,6 +118,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   showLegalMoves: true,
   animation: 'normal',
   zenMode: false,
+  blindfold: 'off',
 };
 
 export function loadSettings(): UserSettings {
@@ -89,6 +129,7 @@ export function loadSettings(): UserSettings {
     if (!BOARD_THEMES.some((t) => t.id === parsed.boardTheme)) parsed.boardTheme = 'brown';
     if (!PIECE_SETS.some((p) => p.id === parsed.pieceSet)) parsed.pieceSet = 'cburnett';
     if (!(parsed.animation in ANIMATION_MS)) parsed.animation = 'normal';
+    if (!BLINDFOLD_MODES.some((b) => b.id === parsed.blindfold)) parsed.blindfold = 'off';
     return parsed;
   } catch {
     return DEFAULT_SETTINGS;

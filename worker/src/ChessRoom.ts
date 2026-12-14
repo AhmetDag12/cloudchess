@@ -82,6 +82,7 @@ interface StoredRoom {
   rematchOfferedBy?: Color;
   tournamentId?: string;
   ratedOverride?: boolean;
+  clockOdds?: { w: number; b: number };
   expectedPlayers?: { w: string; b: string };
   chat: ChatMessage[];
 }
@@ -226,6 +227,7 @@ export class ChessRoom extends DurableObject<Env> {
   async initRoom(opts: {
     roomCode: string;
     timeControl: TimeControl;
+    clockOdds?: { w: number; b: number };
     colorPref?: ColorPreference;
     initialFen?: string;
     chess960Index?: number;
@@ -272,6 +274,10 @@ export class ChessRoom extends DurableObject<Env> {
         })
       : sanitizeGuestName(opts.hostName || 'Misafir');
 
+    const startClocks = opts.clockOdds
+      ? { w: opts.clockOdds.w, b: opts.clockOdds.b }
+      : { w: opts.timeControl.initialMs, b: opts.timeControl.initialMs };
+
     this.room = {
       roomCode: opts.roomCode,
       gameId: crypto.randomUUID(),
@@ -288,9 +294,9 @@ export class ChessRoom extends DurableObject<Env> {
       createdAt: now,
       pgn: '',
       status: 'waiting',
-      clocks: { w: opts.timeControl.initialMs, b: opts.timeControl.initialMs },
+      clocks: startClocks,
       turnStartedAt: now,
-      turnStartClockMs: opts.timeControl.initialMs,
+      turnStartClockMs: startClocks[firstTurn],
       playerLagMs: { w: 80, b: 80 },
       lagQuotaMs: { w: 300, b: 300 },
       turnAckedPly: -1,
@@ -298,7 +304,8 @@ export class ChessRoom extends DurableObject<Env> {
       tokens: {},
       disconnectedAt: {},
       tournamentId: opts.tournamentId,
-      ratedOverride: opts.rated,
+      ratedOverride: opts.clockOdds ? false : opts.rated,
+      clockOdds: opts.clockOdds,
       expectedPlayers: opts.expectedPlayers,
       chat: [],
     };
@@ -387,6 +394,7 @@ export class ChessRoom extends DurableObject<Env> {
       room.ratedOverride !== undefined
         ? room.ratedOverride
         : !room.initialFen &&
+          !room.clockOdds &&
           Boolean(
             room.tokens.w?.userId &&
               room.tokens.b?.userId &&
@@ -1273,6 +1281,20 @@ export class ChessRoom extends DurableObject<Env> {
           room.lagQuotaMs[turn] = nextQuota;
         }
 
+        if (!corr) {
+          const safeSec = Math.max(0, Math.floor(room.clocks[turn] / 1000));
+          const ch = Math.floor(safeSec / 3600);
+          const cm = Math.floor((safeSec % 3600) / 60);
+          const cs = safeSec % 60;
+          try {
+            this.chess.setComment(
+              `[%clk ${ch}:${String(cm).padStart(2, '0')}:${String(cs).padStart(2, '0')}]`
+            );
+          } catch {
+            // ignore comment error
+          }
+        }
+
         room.turnStartedAt = now;
         room.turnStartClockMs = room.clocks[nextTurn];
         room.turnAckedPly = -1;
@@ -1505,7 +1527,12 @@ export class ChessRoom extends DurableObject<Env> {
         room.takebackOfferedBy = undefined;
         room.rematchOfferedBy = undefined;
         room.disconnectedAt = {};
-        room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
+        if (room.clockOdds) {
+          room.clockOdds = { w: room.clockOdds.b, b: room.clockOdds.w };
+          room.clocks = { w: room.clockOdds.w, b: room.clockOdds.b };
+        } else {
+          room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
+        }
         room.turnStartedAt = now;
         room.turnStartClockMs = room.clocks[firstTurn];
         room.lagQuotaMs = { w: 300, b: 300 };
@@ -1718,7 +1745,10 @@ export class ChessRoom extends DurableObject<Env> {
             chess960Index: room.chess960Index,
             tournamentId: room.tournamentId,
           },
-          { moveDurationsMs: room.moveDurationsMs }
+          {
+            moveDurationsMs: room.moveDurationsMs,
+            unrated: room.ratedOverride === false || Boolean(room.clockOdds),
+          }
         );
 
         if (ratingRes.whiteDelta !== undefined || ratingRes.blackDelta !== undefined) {
@@ -1858,6 +1888,7 @@ export class ChessRoom extends DurableObject<Env> {
       room.ratedOverride !== undefined
         ? room.ratedOverride
         : !room.initialFen &&
+          !room.clockOdds &&
           Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
 
     return {

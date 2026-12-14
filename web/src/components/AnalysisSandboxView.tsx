@@ -8,6 +8,7 @@ import {
   Cloud,
   Copy,
   Cpu,
+  Download,
   FileText,
   ImageDown,
   Layers,
@@ -25,13 +26,20 @@ import { fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/c
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
+import { updateStoredGameAnalysis } from '../storage/idb';
 import type { UserSettings } from '../storage/settings';
+import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import {
   buildAnalysisArrows,
   buildReplayPositions,
   copyToClipboard,
   isLegalPromotion,
 } from '../utils/chessHelpers';
+import {
+  queryLichessExplorer,
+  queryOfflineEcoMoves,
+  type ExplorerMoveItem,
+} from '../utils/openingExplorer';
 import { downloadShareCardPng } from '../utils/shareCard';
 import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
@@ -56,20 +64,13 @@ export interface ReviewContext {
   autoAnalyze?: boolean;
 }
 
-interface ExplorerMove {
-  san: string;
-  uci: string;
-  white: number;
-  draws: number;
-  black: number;
-}
-
 interface AnalysisSandboxViewProps {
   initial?: ReviewContext;
   authToken?: string;
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenImport?: () => void;
   onHistoryUpdated?: () => void;
   onCreateRoomFromFen: (fen: string) => void;
   onPlayBotFromFen: (fen: string) => void;
@@ -81,6 +82,7 @@ export function AnalysisSandboxView({
   settings,
   onBack,
   onOpenSettings,
+  onOpenImport,
   onHistoryUpdated,
   onCreateRoomFromFen,
   onPlayBotFromFen,
@@ -106,7 +108,7 @@ export function AnalysisSandboxView({
   const [multiPvCount, setMultiPvCount] = useState<1 | 3>(3);
   const [cloudEnabled, setCloudEnabled] = useState(true);
   const [forceLocal, setForceLocal] = useState(false);
-  const [explorerMoves, setExplorerMoves] = useState<ExplorerMove[]>([]);
+  const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
 
   const abortAnalysisRef = useRef<AbortController | null>(null);
@@ -153,8 +155,22 @@ export function AnalysisSandboxView({
       );
       setAnalysis(res);
       setSelectedPly(res.moves.length);
+      const summary = buildPersistedAnalysisSummary(
+        res,
+        targetPgn,
+        settings.analysisDepth,
+        opening
+      );
       if (initial?.id) {
-        updateGameAccuracy(initial.id, res.whiteAccuracy, res.blackAccuracy);
+        updateGameAccuracy(initial.id, res.whiteAccuracy, res.blackAccuracy, summary);
+        void updateStoredGameAnalysis(initial.id, summary, {
+          pgn: targetPgn,
+          initialFen: targetFen,
+          whiteName: initial.whiteName,
+          blackName: initial.blackName,
+          result: initial.result,
+          opening: initial.openingLabel,
+        });
         onHistoryUpdated?.();
         if (initial.isCloudGame && authToken) {
           fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(initial.id)}/accuracy`, {
@@ -170,6 +186,16 @@ export function AnalysisSandboxView({
             }),
           }).catch(() => {});
         }
+      } else {
+        void updateStoredGameAnalysis(`SANDBOX_${Date.now()}`, summary, {
+          source: 'pgn',
+          pgn: targetPgn,
+          initialFen: targetFen,
+          whiteName: initial?.whiteName || 'Beyaz',
+          blackName: initial?.blackName || 'Siyah',
+          result: initial?.result || '*',
+          opening: opening ? `${opening.eco} ${opening.name}` : initial?.openingLabel || '',
+        });
       }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
@@ -273,13 +299,17 @@ export function AnalysisSandboxView({
         })
         .catch(() => {});
     } else if (clampedPly <= 24) {
-      fetch(
-        `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(currentFen)}&topGames=0&moves=5`,
-        { signal: controller.signal }
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data: { moves?: ExplorerMove[] } | null) => {
-          if (data?.moves) setExplorerMoves(data.moves.slice(0, 5));
+      queryLichessExplorer(currentFen, 'masters', controller.signal)
+        .then(async (res) => {
+          if (controller.signal.aborted) return;
+          if (res.moves.length > 0) {
+            setExplorerMoves(res.moves.slice(0, 5));
+            return;
+          }
+          const ecoRes = await queryOfflineEcoMoves(currentFen);
+          if (!controller.signal.aborted) {
+            setExplorerMoves(ecoRes.moves.slice(0, 5));
+          }
         })
         .catch(() => {});
     }
@@ -503,6 +533,18 @@ export function AnalysisSandboxView({
               >
                 <Copy className="w-3.5 h-3.5" /> Mevcut FEN Kopyala
               </button>
+              {onOpenImport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImport(false);
+                    onOpenImport();
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ana/15 border border-ana/45 hover:bg-ana/25 text-ana text-xs font-semibold transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" /> Lichess / Chess.com İçe Aktar
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -767,61 +809,85 @@ export function AnalysisSandboxView({
                 </div>
               )}
 
-              {explorerMoves.length > 0 && (
-                <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin-soluk">
-                    <BookOpen className="w-3.5 h-3.5 text-ana" /> Lichess Usta Açılış Kaşifi
+              {explorerMoves.length > 0 && (() => {
+                const isOfflineEco = explorerMoves.every((m) => m.source === 'offline_eco');
+                return (
+                  <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-metin-soluk">
+                      <span className="flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-ana" />
+                        {isOfflineEco ? 'Açılış Kitabı (ECO)' : 'Lichess Usta Açılış Kaşifi'}
+                      </span>
+                      {isOfflineEco && (
+                        <span className="text-[10px] font-mono text-metin-soluk">
+                          Yerleşik ECO
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      {explorerMoves.map((em) => {
+                        const total = em.white + em.draws + em.black;
+                        const wPct = total ? Math.round((em.white / total) * 100) : 0;
+                        const dPct = total ? Math.round((em.draws / total) * 100) : 0;
+                        const bPct = Math.max(0, 100 - wPct - dPct);
+                        return (
+                          <button
+                            key={em.uci}
+                            onClick={() =>
+                              applySandboxMove(
+                                em.uci.slice(0, 2),
+                                em.uci.slice(2, 4),
+                                em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
+                              )
+                            }
+                            className={`w-full grid ${
+                              em.source === 'offline_eco'
+                                ? 'grid-cols-[54px_1fr]'
+                                : 'grid-cols-[54px_54px_1fr]'
+                            } items-center gap-2 px-2 py-1 rounded-lg hover:bg-yuzey-2 text-left text-[11px] transition-colors`}
+                            title={em.openingName}
+                          >
+                            <span className="font-mono font-bold text-metin flex items-center gap-1">
+                              <Play className="w-2.5 h-2.5 text-ana shrink-0" /> {em.san}
+                            </span>
+                            {em.source === 'offline_eco' ? (
+                              <span className="text-metin-soluk text-[10px] truncate">
+                                {em.openingName || 'ECO devam hamlesi'}
+                              </span>
+                            ) : (
+                              <>
+                                <span className="font-mono text-metin-soluk text-[10px]">
+                                  {total.toLocaleString('tr-TR')}
+                                </span>
+                                <div className="h-3 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold">
+                                  <div
+                                    style={{ width: `${wPct}%` }}
+                                    className="bg-[#eef3ec] text-[#16201a] flex items-center justify-center"
+                                  >
+                                    {wPct >= 18 ? `${wPct}%` : ''}
+                                  </div>
+                                  <div
+                                    style={{ width: `${dPct}%` }}
+                                    className="bg-[#68776e] text-white flex items-center justify-center"
+                                  >
+                                    {dPct >= 18 ? `${dPct}%` : ''}
+                                  </div>
+                                  <div
+                                    style={{ width: `${bPct}%` }}
+                                    className="bg-[#1e2822] text-[#eef3ec] flex items-center justify-center"
+                                  >
+                                    {bPct >= 18 ? `${bPct}%` : ''}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    {explorerMoves.map((em) => {
-                      const total = em.white + em.draws + em.black;
-                      const wPct = total ? Math.round((em.white / total) * 100) : 0;
-                      const dPct = total ? Math.round((em.draws / total) * 100) : 0;
-                      const bPct = Math.max(0, 100 - wPct - dPct);
-                      return (
-                        <button
-                          key={em.uci}
-                          onClick={() =>
-                            applySandboxMove(
-                              em.uci.slice(0, 2),
-                              em.uci.slice(2, 4),
-                              em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
-                            )
-                          }
-                          className="w-full grid grid-cols-[54px_54px_1fr] items-center gap-2 px-2 py-1 rounded-lg hover:bg-yuzey-2 text-left text-[11px] transition-colors"
-                        >
-                          <span className="font-mono font-bold text-metin flex items-center gap-1">
-                            <Play className="w-2.5 h-2.5 text-ana" /> {em.san}
-                          </span>
-                          <span className="font-mono text-metin-soluk text-[10px]">
-                            {total.toLocaleString('tr-TR')}
-                          </span>
-                          <div className="h-3 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold">
-                            <div
-                              style={{ width: `${wPct}%` }}
-                              className="bg-[#eef3ec] text-[#16201a] flex items-center justify-center"
-                            >
-                              {wPct >= 18 ? `${wPct}%` : ''}
-                            </div>
-                            <div
-                              style={{ width: `${dPct}%` }}
-                              className="bg-[#68776e] text-white flex items-center justify-center"
-                            >
-                              {dPct >= 18 ? `${dPct}%` : ''}
-                            </div>
-                            <div
-                              style={{ width: `${bPct}%` }}
-                              className="bg-[#1e2822] text-[#eef3ec] flex items-center justify-center"
-                            >
-                              {bPct >= 18 ? `${bPct}%` : ''}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {analysis ? (
                 <PostGameAnalysisSection

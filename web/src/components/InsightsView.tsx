@@ -1,0 +1,628 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  BarChart3,
+  Clock,
+  Flame,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Upload,
+} from 'lucide-react';
+import type { UserProfile } from '../../../shared/protocol';
+import { useI18n } from '../i18n';
+import { loadLichessSession } from '../lichess/auth';
+import { getAllStoredGames, type StoredGameRecord } from '../storage/idb';
+import {
+  computePersonalInsights,
+  loadOrCreateWeeklyPlan,
+  regenerateWeeklyPlan,
+  type WeeklyPuzzlePlan,
+} from '../utils/insightsEngine';
+import { themeLabelTr } from '../utils/lichessApi';
+import type { ReviewContext } from './AnalysisSandboxView';
+
+interface InsightsViewProps {
+  profile: UserProfile | null;
+  libraryVersion?: number;
+  onBack: () => void;
+  onOpenSettings: () => void;
+  onOpenImport: () => void;
+  onAnalyzeGame: (ctx: ReviewContext) => void;
+  onStartThemedPuzzles: (theme: string) => void;
+}
+
+const MOTIF_LABELS_EN: Record<string, string> = {
+  missedMate: 'Missed Mate',
+  backRankMate: 'Back Rank Mate',
+  allowsMate: 'Allowed Mate',
+  fork: 'Fork',
+  pin: 'Pin',
+  skewer: 'Skewer',
+  hangingPiece: 'Hanging Piece',
+  trappedPiece: 'Trapped Piece',
+  missedTactic: 'Missed Tactic',
+  endgameTechnique: 'Endgame Technique',
+  positional: 'Positional',
+};
+
+const MOTIF_LABELS_TR: Record<string, string> = {
+  missedMate: 'Kaçırılan Mat',
+  backRankMate: 'Arka Sıra Matı',
+  allowsMate: 'Mata İzin Verme',
+  fork: 'Çatal',
+  pin: 'Açmaz',
+  skewer: 'Şiş',
+  hangingPiece: 'Boşta Taş',
+  trappedPiece: 'Sıkışmış Taş',
+  missedTactic: 'Kaçan Taktik',
+  endgameTechnique: 'Oyunsonu Tekniği',
+  positional: 'Pozisyonel Hata',
+};
+
+export function InsightsView({
+  profile,
+  libraryVersion = 0,
+  onBack,
+  onOpenSettings,
+  onOpenImport,
+  onAnalyzeGame,
+  onStartThemedPuzzles,
+}: InsightsViewProps) {
+  const { t, lang } = useI18n();
+  const [games, setGames] = useState<StoredGameRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [openingSide, setOpeningSide] = useState<'w' | 'b'>('w');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    getAllStoredGames(500)
+      .then((rows) => {
+        if (active) setGames(rows);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [libraryVersion]);
+
+  const userNames = useMemo(() => {
+    const names: string[] = [];
+    if (profile?.username) names.push(profile.username);
+    if (profile?.lichessUsername) names.push(profile.lichessUsername);
+    const lichessSess = loadLichessSession();
+    if (lichessSess?.account.username) names.push(lichessSess.account.username);
+    try {
+      const localName = localStorage.getItem('chess_username');
+      if (localName) names.push(localName);
+    } catch {
+      // ignore
+    }
+    return names;
+  }, [profile]);
+
+  const insights = useMemo(() => computePersonalInsights(games, userNames), [games, userNames]);
+
+  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPuzzlePlan>(() =>
+    loadOrCreateWeeklyPlan(insights)
+  );
+
+  useEffect(() => {
+    setWeeklyPlan(loadOrCreateWeeklyPlan(insights));
+  }, [insights]);
+
+  const gameById = useMemo(() => {
+    const map = new Map<string, StoredGameRecord>();
+    for (const g of games) map.set(g.id, g);
+    return map;
+  }, [games]);
+
+  const phaseLabel = (phase: 'opening' | 'middlegame' | 'endgame') => {
+    if (lang === 'en') {
+      return phase === 'opening' ? 'Opening' : phase === 'middlegame' ? 'Middlegame' : 'Endgame';
+    }
+    return phase === 'opening' ? 'Açılış' : phase === 'middlegame' ? 'Oyunortası' : 'Oyunsonu';
+  };
+
+  const motifTitle = (motif: string) =>
+    lang === 'en' ? MOTIF_LABELS_EN[motif] || motif : MOTIF_LABELS_TR[motif] || motif;
+
+  const openingList = openingSide === 'w' ? insights.openingsWhite : insights.openingsBlack;
+
+  // Sparkline SVG koordinatlari
+  const sparkline = useMemo(() => {
+    const pts = insights.accuracyTrend;
+    if (pts.length === 0) return null;
+    const w = 480;
+    const h = 110;
+    const padX = 14;
+    const padY = 14;
+    const coords = pts.map((p, idx) => {
+      const x =
+        pts.length === 1
+          ? w / 2
+          : padX + (idx / (pts.length - 1)) * (w - padX * 2);
+      const clamped = Math.max(0, Math.min(100, p.accuracy));
+      const y = h - padY - (clamped / 100) * (h - padY * 2);
+      return { x, y, point: p };
+    });
+    const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    return { w, h, coords, polyline };
+  }, [insights.accuracyTrend]);
+
+  return (
+    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+      <header className="sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+            aria-label={t('bot.backToLobby')}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-ana shrink-0" />
+              <span>{t('insights.title')}</span>
+            </h1>
+            <p className="text-[11px] text-metin-soluk truncate">{t('insights.subtitle')}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{t('insights.importScanCta')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+            aria-label={t('nav.settings')}
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+        {loading ? (
+          <div className="kart p-6 text-center text-xs text-metin-soluk">
+            {t('insights.loading')}
+          </div>
+        ) : insights.totalGames === 0 ? (
+          <div className="kart p-6 sm:p-8 text-center space-y-3">
+            <BarChart3 className="w-8 h-8 text-safran mx-auto" />
+            <div className="text-sm font-bold text-metin">{t('insights.emptyTitle')}</div>
+            <p className="text-xs text-metin-soluk max-w-md mx-auto">{t('insights.emptyDesc')}</p>
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" /> {t('insights.importScanCta')}
+            </button>
+          </div>
+        ) : (
+          <>
+            {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
+              <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="text-metin">
+                  <strong>{insights.unanalyzedGames}</strong> {t('insights.unanalyzedBanner')}
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="px-3 py-1.5 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
+                >
+                  {t('insights.batchAnalyzeCta')}
+                </button>
+              </div>
+            )}
+
+            {/* KPI Kartlari */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="kart p-3.5 space-y-1">
+                <div className="text-[11px] text-metin-soluk">{t('insights.kpiTotalGames')}</div>
+                <div className="text-xl font-extrabold font-mono text-metin tabular">
+                  {insights.totalGames}
+                </div>
+              </div>
+              <div className="kart p-3.5 space-y-1">
+                <div className="text-[11px] text-metin-soluk">{t('insights.kpiAnalyzed')}</div>
+                <div className="text-xl font-extrabold font-mono text-ana tabular">
+                  {insights.analyzedGames}
+                </div>
+              </div>
+              <div className="kart p-3.5 space-y-1">
+                <div className="text-[11px] text-metin-soluk">{t('insights.kpiAvgAccuracy')}</div>
+                <div className="text-xl font-extrabold font-mono text-metin tabular">
+                  {insights.avgAccuracy !== null ? `%${insights.avgAccuracy}` : '—'}
+                </div>
+              </div>
+              <div className="kart p-3.5 space-y-1">
+                <div className="text-[11px] text-metin-soluk">{t('insights.kpiTimeTrouble')}</div>
+                <div className="text-xl font-extrabold font-mono text-safran tabular">
+                  {insights.timePressure.hasData ? `${insights.timePressure.multiplier}x` : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* Trend + Evre Bazli Dogruluk */}
+            <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-3">
+              <div className="kart p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
+                    <TrendingUp className="w-4 h-4 text-ana" />
+                    <span>{t('insights.trendTitle')}</span>
+                  </div>
+                  <span className="text-[11px] text-metin-soluk font-mono">
+                    {insights.accuracyTrend.length}/20
+                  </span>
+                </div>
+
+                {sparkline ? (
+                  <div className="space-y-1.5">
+                    <svg
+                      viewBox={`0 0 ${sparkline.w} ${sparkline.h}`}
+                      className="w-full h-28 bg-zemin rounded-xl border border-cizgi p-1 overflow-visible"
+                      role="img"
+                      aria-label={t('insights.trendTitle')}
+                    >
+                      <line
+                        x1="14"
+                        x2={sparkline.w - 14}
+                        y1={sparkline.h - 14 - 0.8 * (sparkline.h - 28)}
+                        y2={sparkline.h - 14 - 0.8 * (sparkline.h - 28)}
+                        stroke="currentColor"
+                        strokeOpacity="0.12"
+                        strokeDasharray="3 3"
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="#72b068"
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        points={sparkline.polyline}
+                      />
+                      {sparkline.coords.map((c) => {
+                        const rec = gameById.get(c.point.gameId);
+                        return (
+                          <circle
+                            key={c.point.gameId}
+                            cx={c.x}
+                            cy={c.y}
+                            r="4"
+                            fill="#d8b259"
+                            className="cursor-pointer hover:opacity-80"
+                            onClick={() => {
+                              if (!rec) return;
+                              onAnalyzeGame({
+                                id: rec.id,
+                                pgn: rec.pgn,
+                                initialFen: rec.initialFen,
+                                result: rec.result,
+                                whiteName: rec.whiteName,
+                                blackName: rec.blackName,
+                                openingLabel: rec.opening,
+                                autoAnalyze: !rec.analysisSummary,
+                              });
+                            }}
+                          >
+                            <title>{`%${c.point.accuracy} • ${c.point.opening || c.point.date.slice(0, 10)}`}</title>
+                          </circle>
+                        );
+                      })}
+                    </svg>
+                    <p className="text-[11px] text-metin-soluk">{t('insights.trendHint')}</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-metin-soluk py-4 text-center">
+                    {t('insights.needAnalyzedGames')}
+                  </p>
+                )}
+              </div>
+
+              <div className="kart p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-metin">{t('insights.phaseTitle')}</span>
+                  {insights.weakestPhase && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-safran/15 border border-safran/40 text-safran">
+                      {t('insights.focusLabel')}: {phaseLabel(insights.weakestPhase)}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2.5 text-xs">
+                  {(['opening', 'middlegame', 'endgame'] as const).map((phase) => {
+                    const val = insights.phaseAverages[phase];
+                    const isWeakest = insights.weakestPhase === phase;
+                    return (
+                      <div key={phase} className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className={isWeakest ? 'font-bold text-safran' : 'text-metin'}>
+                            {phaseLabel(phase)}
+                          </span>
+                          <span className="font-mono font-bold tabular text-metin">
+                            {val !== null ? `%${val}` : '—'}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-zemin border border-cizgi overflow-hidden">
+                          <div
+                            className={`h-full transition-all ${
+                              isWeakest ? 'bg-safran' : 'bg-ana'
+                            }`}
+                            style={{ width: `${val !== null ? Math.max(4, Math.min(100, val)) : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Taktik Kor Noktalar + Sure Baskisi */}
+            <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-3">
+              <div className="kart p-4 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
+                  <Target className="w-4 h-4 text-safran" />
+                  <span>{t('insights.blindSpotsTitle')}</span>
+                </div>
+
+                {insights.topMistakeMotifs.length > 0 ? (
+                  <div className="space-y-2">
+                    {insights.topMistakeMotifs.slice(0, 6).map((spot) => (
+                      <div
+                        key={spot.motif}
+                        className="p-2.5 rounded-xl bg-zemin border border-cizgi flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-bold text-metin flex items-center gap-2">
+                            <span>{motifTitle(spot.motif)}</span>
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-tehlike/15 text-tehlike">
+                              {spot.count}x
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-metin-soluk">
+                            {t('insights.avgLoss')}: %{spot.avgWinDrop} win
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {spot.samplePgn && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAnalyzeGame({
+                                  id: spot.sampleGameId,
+                                  pgn: spot.samplePgn || '',
+                                  initialFen: spot.sampleFen,
+                                  whiteName: spot.sampleWhiteName,
+                                  blackName: spot.sampleBlackName,
+                                  openingLabel: spot.sampleOpening,
+                                  autoAnalyze: true,
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] text-metin-soluk hover:text-metin"
+                            >
+                              {t('insights.inspectSample')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onStartThemedPuzzles(spot.puzzleTheme)}
+                            className="px-2.5 py-1.5 rounded-lg bg-safran/20 border border-safran/50 text-safran font-semibold text-[11px] hover:bg-safran/30 transition-colors"
+                          >
+                            {t('insights.practiceThemeCta')} →
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-metin-soluk py-3">{t('insights.noBlindSpots')}</p>
+                )}
+              </div>
+
+              <div className="kart p-4 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
+                  <Clock className="w-4 h-4 text-ana" />
+                  <span>{t('insights.timePressureTitle')}</span>
+                </div>
+
+                {insights.timePressure.hasData ? (
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-0.5">
+                        <div className="text-[10px] text-metin-soluk">
+                          {t('insights.normalClockLabel')}
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-metin">
+                          %{insights.timePressure.normalRate}
+                        </div>
+                        <div className="text-[10px] font-mono text-metin-soluk">
+                          {insights.timePressure.normalMistakes}/{insights.timePressure.normalMoves}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-safran/10 border border-safran/40 space-y-0.5">
+                        <div className="text-[10px] text-safran font-semibold">
+                          {t('insights.lowClockLabel')}
+                        </div>
+                        <div className="text-lg font-extrabold font-mono text-safran">
+                          %{insights.timePressure.lowClockRate}
+                        </div>
+                        <div className="text-[10px] font-mono text-metin-soluk">
+                          {insights.timePressure.lowClockMistakes}/{insights.timePressure.lowClockMoves}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-metin-soluk leading-relaxed">
+                      {lang === 'en'
+                        ? `Under 30 seconds, your mistake rate is ${insights.timePressure.multiplier}x compared to normal clock situations.`
+                        : `30 saniyenin altında kaldığında hata oranın normal süreye göre ${insights.timePressure.multiplier}x seviyesinde.`}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-metin-soluk leading-relaxed">
+                    {t('insights.noClockData')}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Acilis Performansi */}
+            <div className="kart p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-metin">{t('insights.openingsTitle')}</span>
+                <div className="inline-flex p-0.5 rounded-lg bg-zemin border border-cizgi text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setOpeningSide('w')}
+                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                      openingSide === 'w' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
+                    }`}
+                  >
+                    {t('lobby.white')} ({insights.openingsWhite.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpeningSide('b')}
+                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                      openingSide === 'b' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
+                    }`}
+                  >
+                    {t('lobby.black')} ({insights.openingsBlack.length})
+                  </button>
+                </div>
+              </div>
+
+              {openingList.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-cizgi text-[11px] text-metin-soluk">
+                        <th className="py-1.5 pr-2 font-medium">{t('insights.openingCol')}</th>
+                        <th className="py-1.5 px-2 font-medium text-right">{t('insights.gamesCol')}</th>
+                        <th className="py-1.5 px-2 font-medium text-right">W/D/L</th>
+                        <th className="py-1.5 px-2 font-medium text-right">{t('insights.scoreCol')}</th>
+                        <th className="py-1.5 pl-2 font-medium text-right">{t('analysis.accuracyShort')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-cizgi/60">
+                      {openingList.slice(0, 8).map((op) => (
+                        <tr key={`${op.eco}-${op.name}`}>
+                          <td className="py-2 pr-2 font-medium text-metin">
+                            {op.eco ? (
+                              <span className="font-mono text-[10px] text-safran mr-1.5">
+                                {op.eco}
+                              </span>
+                            ) : null}
+                            {op.name}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">{op.games}</td>
+                          <td className="py-2 px-2 text-right font-mono text-[11px] text-metin-soluk">
+                            {op.wins}/{op.draws}/{op.losses}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono font-bold text-ana">
+                            %{op.winRate}
+                          </td>
+                          <td className="py-2 pl-2 text-right font-mono text-metin-soluk">
+                            {op.avgAccuracy !== null ? `%${op.avgAccuracy}` : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-xs text-metin-soluk py-2">{t('insights.noOpeningData')}</p>
+              )}
+            </div>
+
+            {/* 7 Gunluk Haftalik Bulmaca Plani */}
+            <div className="kart p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
+                  <Flame className="w-4 h-4 text-safran" />
+                  <span>{t('insights.weeklyPlanTitle')}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWeeklyPlan(regenerateWeeklyPlan(insights))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin-soluk hover:text-metin"
+                >
+                  <RefreshCw className="w-3 h-3" /> {t('insights.regeneratePlan')}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2">
+                {weeklyPlan.days.map((day) => {
+                  const done = day.completedCount >= day.targetCount;
+                  const pct = Math.min(100, Math.round((day.completedCount / day.targetCount) * 100));
+                  return (
+                    <div
+                      key={day.dayIndex}
+                      className={`p-2.5 rounded-xl border flex flex-col justify-between gap-2 text-xs ${
+                        done
+                          ? 'bg-ana/10 border-ana/50'
+                          : 'bg-zemin border-cizgi'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-metin-soluk">
+                          <span>
+                            {lang === 'en' ? `Day ${day.dayIndex + 1}` : `${day.dayIndex + 1}. Gün`}
+                          </span>
+                          <span>{day.dateIso.slice(5)}</span>
+                        </div>
+                        <div className="font-bold text-metin truncate">
+                          {lang === 'en'
+                            ? MOTIF_LABELS_EN[day.theme] || day.theme
+                            : themeLabelTr(day.theme)}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-mono text-[10px] text-metin-soluk">
+                          <span>
+                            {day.completedCount}/{day.targetCount}
+                          </span>
+                          <span>%{pct}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-yuzey-2 overflow-hidden">
+                          <div
+                            className="h-full bg-ana transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onStartThemedPuzzles(day.theme)}
+                          className="w-full py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-semibold text-safran flex items-center justify-center gap-1"
+                        >
+                          <Sparkles className="w-3 h-3" /> {t('insights.studyBtn')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

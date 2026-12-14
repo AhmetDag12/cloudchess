@@ -1,14 +1,22 @@
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImageDown, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Chess } from 'chess.js';
+import { BookOpen, ChevronLeft, ChevronRight, ImageDown, Plus, Sparkles } from 'lucide-react';
 import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
+import { getAllRepertoire, putRepertoireEntry } from '../storage/idb';
+import {
+  createRepertoireEntry,
+  findPrepDeviation,
+  type PrepDeviation,
+} from '../utils/repertoire';
 import { downloadShareCardPng } from '../utils/shareCard';
 import { MOVE_CLASS_META, MoveBadge } from './MoveBadge';
 
 interface Props {
   analysis: GameAnalysis;
   opening: OpeningInfo | null;
+  pgn?: string;
   result?: string;
   whiteName?: string;
   blackName?: string;
@@ -41,6 +49,7 @@ function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
 export function SummaryCard({
   analysis,
   opening,
+  pgn,
   result,
   whiteName = 'Beyaz',
   blackName = 'Siyah',
@@ -49,8 +58,62 @@ export function SummaryCard({
   onJumpToPly,
   onStartMistakeTrainer,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [exportingCard, setExportingCard] = useState(false);
+  const [prepDeviation, setPrepDeviation] = useState<PrepDeviation | null>(null);
+  const [addedDeviation, setAddedDeviation] = useState(false);
+
+  useEffect(() => {
+    setAddedDeviation(false);
+    if (!pgn) {
+      setPrepDeviation(null);
+      return;
+    }
+    let active = true;
+    getAllRepertoire().then((rep) => {
+      if (!active || rep.length === 0) return;
+      const devW = findPrepDeviation(pgn, rep, 'w', analysis.initialFen);
+      const devB = findPrepDeviation(pgn, rep, 'b', analysis.initialFen);
+      const chosen =
+        devW && devB
+          ? devW.ply <= devB.ply
+            ? devW
+            : devB
+          : devW ?? devB ?? null;
+      setPrepDeviation(chosen);
+    });
+    return () => {
+      active = false;
+    };
+  }, [pgn, analysis.initialFen]);
+
+  const handleAddDeviationToRep = async () => {
+    if (!prepDeviation || addedDeviation) return;
+    try {
+      const c = new Chess(prepDeviation.fenBefore);
+      const m = c.move({
+        from: prepDeviation.playedUci.slice(0, 2),
+        to: prepDeviation.playedUci.slice(2, 4),
+        ...(prepDeviation.playedUci[4]
+          ? { promotion: prepDeviation.playedUci[4] as 'q' | 'r' | 'b' | 'n' }
+          : {}),
+      });
+      if (!m) return;
+      await putRepertoireEntry(
+        createRepertoireEntry({
+          color: prepDeviation.color,
+          fenBefore: prepDeviation.fenBefore,
+          uci: prepDeviation.playedUci,
+          san: m.san,
+          fenAfter: c.fen(),
+          openingName: opening ? `${opening.eco} ${opening.name}` : prepDeviation.openingName,
+        })
+      );
+      setAddedDeviation(true);
+    } catch {
+      // ignore
+    }
+  };
 
   const summaryText = (() => {
     const diff = analysis.whiteAccuracy - analysis.blackAccuracy;
@@ -163,6 +226,54 @@ export function SummaryCard({
           </div>
         ))}
       </div>
+
+      {prepDeviation && (
+        <div className="bg-safran/10 border border-safran/45 rounded-xl p-2.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-safran flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" />
+              {lang === 'en' ? 'Opening Preparation Check' : 'Hazırlığından Nerede Çıktın?'}
+            </span>
+            <span className="font-mono text-[10px] text-metin-soluk">
+              {prepDeviation.moveNumber}
+              {prepDeviation.color === 'w' ? '.' : '...'}
+            </span>
+          </div>
+          <p className="text-[11px] text-metin leading-snug">
+            {prepDeviation.whoDeviated === 'user'
+              ? lang === 'en'
+                ? `In ${prepDeviation.openingName || 'this line'}, you played ${prepDeviation.playedSan} instead of your prepared move ${prepDeviation.expectedSan}.`
+                : `${prepDeviation.openingName || 'Bu varyantta'} hazırlığındaki ${prepDeviation.expectedSan} yerine ${prepDeviation.playedSan} oynadın.`
+              : lang === 'en'
+                ? `Your opponent left your preparation (${prepDeviation.openingName || 'book'}) with ${prepDeviation.expectedSan}.`
+                : `Rakip ${prepDeviation.moveNumber}. hamlede (${prepDeviation.expectedSan}) hazırlığından saptı.`}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => onJumpToPly(prepDeviation.ply)}
+              className="px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin"
+            >
+              {lang === 'en' ? 'Jump to Move' : 'Hamleye Git'}
+            </button>
+            <button
+              type="button"
+              onClick={handleAddDeviationToRep}
+              disabled={addedDeviation}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana/20 border border-ana/50 text-[11px] font-semibold text-ana disabled:opacity-60"
+            >
+              <Plus className="w-3 h-3" />
+              {addedDeviation
+                ? lang === 'en'
+                  ? 'Added to Repertoire'
+                  : 'Repertuvara Eklendi'
+                : lang === 'en'
+                  ? '+ Add to Repertoire'
+                  : '+ Repertuvara Ekle'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Kilit Anlar (Oyun İncelemesi) */}
       {keyMoments.length > 0 && (

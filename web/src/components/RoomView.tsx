@@ -9,6 +9,7 @@ import {
   BookOpen,
   Clock,
   Eye,
+  EyeOff,
   Flag,
   Focus,
   Handshake,
@@ -32,8 +33,10 @@ import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
 import { useOpening } from '../hooks/useOpening';
+import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
-import type { UserSettings } from '../storage/settings';
+import { BLINDFOLD_MODES, type BlindfoldMode, type UserSettings } from '../storage/settings';
+import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import {
   buildAnalysisArrows,
   buildReplayPositions,
@@ -114,6 +117,7 @@ export function RoomView({
   onSubmitReport,
   onAdminModerateUser,
 }: RoomViewProps) {
+  const { t, lang } = useI18n();
   const { state, role, connected, error, fatalError, pingMs, send } = useChessRoom(
     session.roomCode,
     session.name,
@@ -146,6 +150,42 @@ export function RoomView({
   const [clockSyncKey, setClockSyncKey] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminMsgText, setAdminMsgText] = useState('');
+  const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(undefined);
+  const [peeking, setPeeking] = useState(false);
+
+  const effectiveBlindfold: BlindfoldMode =
+    state?.status === 'playing' && role !== 'spectator' && !analysis
+      ? (blindfoldOverride ?? settings.blindfold)
+      : 'off';
+
+  const cycleBlindfold = useCallback(() => {
+    const cur = blindfoldOverride ?? settings.blindfold;
+    const idx = BLINDFOLD_MODES.findIndex((m) => m.id === cur);
+    const next = BLINDFOLD_MODES[(idx + 1) % BLINDFOLD_MODES.length].id;
+    setBlindfoldOverride(next);
+  }, [blindfoldOverride, settings.blindfold]);
+
+  useEffect(() => {
+    if (effectiveBlindfold === 'off') {
+      setPeeking(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') setPeeking(true);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') setPeeking(false);
+    };
+    const onBlur = () => setPeeking(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [effectiveBlindfold]);
 
   const savedGameIdRef = useRef<string | null>(null);
   const prevPlyRef = useRef(0);
@@ -334,7 +374,12 @@ export function RoomView({
       setViewPly(res.moves.length);
       setActiveTab('analysis');
       if (savedGameIdRef.current) {
-        updateGameAccuracy(savedGameIdRef.current, res.whiteAccuracy, res.blackAccuracy);
+        updateGameAccuracy(
+          savedGameIdRef.current,
+          res.whiteAccuracy,
+          res.blackAccuracy,
+          buildPersistedAnalysisSummary(res, state.pgn, settings.analysisDepth, opening)
+        );
       }
       if (state.gameId && authToken) {
         fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(state.gameId)}/accuracy`, {
@@ -556,6 +601,46 @@ export function RoomView({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {state?.status === 'playing' && role !== 'spectator' && !analysis && (
+            <>
+              {effectiveBlindfold !== 'off' && (
+                <button
+                  type="button"
+                  onPointerDown={() => setPeeking(true)}
+                  onPointerUp={() => setPeeking(false)}
+                  onPointerLeave={() => setPeeking(false)}
+                  onPointerCancel={() => setPeeking(false)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold select-none touch-none ${
+                    peeking
+                      ? 'bg-safran border-safran text-safran-ustu'
+                      : 'bg-yuzey-2 border-cizgi text-metin hover:border-ana/50'
+                  }`}
+                  title={t('blindfold.peek')}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t('blindfold.peek')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={cycleBlindfold}
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                  effectiveBlindfold !== 'off'
+                    ? 'bg-ana/15 border-ana/50 text-ana font-semibold'
+                    : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
+                }`}
+                title={t('blindfold.label')}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">
+                  {(() => {
+                    const meta = BLINDFOLD_MODES.find((m) => m.id === effectiveBlindfold);
+                    return meta ? (lang === 'en' ? meta.labelEn : meta.labelTr) : '';
+                  })()}
+                </span>
+              </button>
+            </>
+          )}
           <ShareInviteActions
             roomCode={session.roomCode}
             timeControl={state?.timeControl}
@@ -636,6 +721,26 @@ export function RoomView({
             </button>
             {mobileMenuOpen && (
               <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-yuzey border border-cizgi shadow-2xl p-1.5 space-y-0.5 text-xs z-30">
+                {state?.status === 'playing' && role !== 'spectator' && !analysis && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      cycleBlindfold();
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <EyeOff className="w-3.5 h-3.5 text-ana" /> {t('blindfold.label')}
+                    </span>
+                    <span className="text-[10px] font-semibold text-ana">
+                      {(() => {
+                        const meta = BLINDFOLD_MODES.find((m) => m.id === effectiveBlindfold);
+                        return meta ? (lang === 'en' ? meta.labelEn : meta.labelTr) : '';
+                      })()}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -824,6 +929,9 @@ export function RoomView({
                 fen={displayFen}
                 orientation={orientation}
                 theme={settings.boardTheme}
+                blindfold={effectiveBlindfold}
+                playerColor={role === 'b' ? 'black' : 'white'}
+                peeking={peeking}
                 movableColor={movableColor}
                 premoveEnabled={
                   isViewingLive && state?.status === 'playing' && role !== 'spectator'

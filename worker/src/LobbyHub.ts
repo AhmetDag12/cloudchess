@@ -2007,7 +2007,7 @@ export class LobbyHub extends DurableObject<Env> {
 
   async recordFinishedGame(
     game: CloudGameRecord,
-    extra?: { moveDurationsMs?: { w: number[]; b: number[] } }
+    extra?: { moveDurationsMs?: { w: number[]; b: number[] }; unrated?: boolean }
   ): Promise<{
     whiteDelta?: number;
     blackDelta?: number;
@@ -2055,6 +2055,7 @@ export class LobbyHub extends DurableObject<Env> {
     // Glicko-2 tek puanlı sistem: başlangıç standart satranç ve iki farklı kayıtlı oyuncu arasında sonuç varsa uygula
     if (
       tournamentAllowsRated &&
+      !extra?.unrated &&
       record.result !== '*' &&
       !record.initialFen &&
       wUser &&

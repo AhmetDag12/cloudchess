@@ -16,7 +16,7 @@
     "prepare:web": "node scripts/setup-stockfish.mjs && node scripts/setup-maia.mjs && node scripts/build-openings.mjs && node scripts/build-puzzles.mjs && node scripts/generate-assets.mjs",
     "dev:web": "node scripts/ensure-web-assets.mjs && npm --workspace=web run dev -- --host",
     "worker:dev": "npm --workspace=worker run dev",
-    "build:web": "npm --workspace=web run build",
+    "build:web": "npm --workspace=web run build && node scripts/prerender-routes.mjs",
     "build:all": "npm run prepare:web && npm run build:web",
     "deploy:worker": "npm --workspace=worker run deploy",
     "deploy:web": "npx wrangler deploy -c web/wrangler.toml",

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Chess } from 'chess.js';
 import { Keyboard, CornerDownLeft } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { PromotionPiece } from '../../../shared/protocol';
+import { parseKeyboardMove } from '../utils/moveInput';
+
+export { normalizeTurkishSan, parseKeyboardMove } from '../utils/moveInput';
 
 interface KeyboardMoveInputProps {
   fen: string;
@@ -10,8 +12,6 @@ interface KeyboardMoveInputProps {
   inputRef?: React.Ref<HTMLInputElement>;
   onPlayMove: (from: string, to: string, promotion?: PromotionPiece) => void;
 }
-
-const VALID_PROMOS: PromotionPiece[] = ['q', 'r', 'b', 'n'];
 
 export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
   fen,
@@ -29,43 +29,12 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
     const raw = value.trim();
     if (!raw) return;
 
-    const chess = new Chess(fen);
-    try {
-      // UCI formatı (ör. e2e4, e7e8q)
-      const uciMatch = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(raw);
-      if (uciMatch) {
-        const from = uciMatch[1].toLowerCase();
-        const to = uciMatch[2].toLowerCase();
-        const promoRaw = uciMatch[3]?.toLowerCase() as PromotionPiece | undefined;
-        const promo = promoRaw && VALID_PROMOS.includes(promoRaw) ? promoRaw : undefined;
-        const m = chess.move({ from, to, ...(promo ? { promotion: promo } : {}) });
-        if (m) {
-          setValue('');
-          setError(null);
-          onPlayMove(m.from, m.to, (m.promotion as PromotionPiece | undefined) || promo);
-          return;
-        }
-      }
-    } catch {
-      // UCI değilse SAN olarak dene
-    }
-
-    try {
-      // Türkçe/standart küçük-büyük O-O toleransı
-      const normalized = raw
-        .replace(/^0-0-0$/, 'O-O-O')
-        .replace(/^0-0$/, 'O-O')
-        .replace(/^o-o-o$/i, 'O-O-O')
-        .replace(/^o-o$/i, 'O-O');
-      const m = chess.move(normalized);
-      if (m) {
-        setValue('');
-        setError(null);
-        onPlayMove(m.from, m.to, m.promotion as PromotionPiece | undefined);
-        return;
-      }
-    } catch {
-      // geçersiz hamle
+    const parsed = parseKeyboardMove(fen, raw);
+    if (parsed) {
+      setValue('');
+      setError(null);
+      onPlayMove(parsed.from, parsed.to, parsed.promotion);
+      return;
     }
 
     setError(
@@ -96,7 +65,7 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
             placeholder={
               lang === 'en'
                 ? 'Type move (e.g. e4, Nf3, O-O, e2e4) • K'
-                : 'Hamle yaz (ör. e4, Nf3, O-O, e2e4) • K'
+                : 'Hamle yaz (e4, Af3/Nf3, O-O, e2e4) • K'
             }
             autoComplete="off"
             autoCapitalize="none"

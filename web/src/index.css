@@ -408,3 +408,39 @@ body {
 }
 
 .saat, .tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- Körleme (Blindfold) Modu ---------- */
+.board-shell.blindfold-full .cg-wrap piece {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+.board-shell.blindfold-hide-black .cg-wrap piece.black {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+.board-shell.blindfold-hide-white .cg-wrap piece.white {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+.board-shell.blindfold-silhouettes .cg-wrap piece {
+  background-image: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.board-shell.blindfold-silhouettes .cg-wrap piece::after {
+  content: '';
+  width: 58%;
+  height: 58%;
+  border-radius: 9999px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.board-shell.blindfold-silhouettes .cg-wrap piece.white::after {
+  background: #f6f4ef;
+  border: 2px solid #2b2926;
+}
+.board-shell.blindfold-silhouettes .cg-wrap piece.black::after {
+  background: #262421;
+  border: 2px solid #dcd9d0;
+}
+

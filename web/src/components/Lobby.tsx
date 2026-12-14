@@ -31,9 +31,18 @@ import type {
   TimeControl,
   UserProfile,
 } from '../../../shared/protocol';
+import {
+  buildOddsFen,
+  CLOCK_ODDS_PRESETS,
+  getOddsPresetLabel,
+  ODDS_PRESETS,
+  type ClockOddsId,
+  type OddsPresetId,
+} from '../../../shared/odds';
 import { MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
+import { BLINDFOLD_MODES, type BlindfoldMode } from '../storage/settings';
 import {
   getEffectiveDailyStreak,
   loadCoordBest,
@@ -66,7 +75,13 @@ interface LobbyProps {
   showInstallBtn: boolean;
   initialError?: string | null;
   onEnterRoom: (opts: { roomCode: string; name: string; spectate: boolean }) => void;
-  onStartBot: (opts: { botId: BotPersonalityId; playerColor: Color }) => void;
+  onStartBot: (opts: {
+    botId: BotPersonalityId;
+    playerColor: Color;
+    initialFen?: string;
+    blindfold?: BlindfoldMode;
+    oddsLabel?: string;
+  }) => void;
   onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
   onOpenLeaderboard: () => void;
   onOpenTournaments: () => void;
@@ -79,6 +94,9 @@ interface LobbyProps {
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
   onOpenLichess?: () => void;
+  onOpenInsights?: () => void;
+  onOpenOpenings?: () => void;
+  onOpenLessons?: () => void;
   onJoinQueue: (timeKey: string, tc: TimeControl) => void;
   onLeaveQueue: () => void;
   onRefreshOpenRooms: () => void;
@@ -143,6 +161,9 @@ export function Lobby({
   onOpenCoordinates,
   onOpenTv,
   onOpenLichess,
+  onOpenInsights,
+  onOpenOpenings,
+  onOpenLessons,
   onJoinQueue,
   onLeaveQueue,
   onRefreshOpenRooms,
@@ -169,6 +190,10 @@ export function Lobby({
   const [colorPref, setColorPref] = useState<ColorPreference>('random');
   const [isPublic, setIsPublic] = useState(true);
   const [customFen, setCustomFen] = useState('');
+  const [roomOddsPreset, setRoomOddsPreset] = useState<OddsPresetId>('none');
+  const [roomOddsColor, setRoomOddsColor] = useState<Color>('w');
+  const [roomClockOdds, setRoomClockOdds] = useState<ClockOddsId>('none');
+  const [roomClockStrongColor, setRoomClockStrongColor] = useState<Color>('w');
   const [joinCode, setJoinCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(initialError || null);
@@ -176,6 +201,9 @@ export function Lobby({
   // Maia Bot ayarları
   const [botId, setBotId] = useState<BotPersonalityId>('mert');
   const [botColorPref, setBotColorPref] = useState<ColorPreference>('w');
+  const [botOddsPreset, setBotOddsPreset] = useState<OddsPresetId>('none');
+  const [botOddsSide, setBotOddsSide] = useState<'bot' | 'player'>('bot');
+  const [botBlindfold, setBotBlindfold] = useState<BlindfoldMode>('off');
 
   // Lichess Günün Bulmacası önizleme & veritabanı sayısı & yerel antrenman istatistikleri
   const [dailyRating, setDailyRating] = useState<number | null>(null);
@@ -225,15 +253,37 @@ export function Lobby({
     return { key: p.key, tc: { initialMs: p.initialMs, incrementMs: p.incrementMs } };
   };
 
+  const hasRoomHandicap = roomOddsPreset !== 'none' || (daysPerMove === null && roomClockOdds !== 'none');
+
   const handleCreateRoom = async () => {
     setLoading(true);
     setErr(null);
     try {
       const { tc } = getSelectedTimeControl();
       const parsed960 =
-        chess960Mode && !customFen.trim() && chess960IndexInput.trim() !== ''
+        chess960Mode && !customFen.trim() && roomOddsPreset === 'none' && chess960IndexInput.trim() !== ''
           ? Math.max(0, Math.min(959, Math.round(Number(chess960IndexInput))))
           : undefined;
+      const oddsFen =
+        !customFen.trim() && roomOddsPreset !== 'none'
+          ? buildOddsFen(roomOddsPreset, roomOddsColor)
+          : undefined;
+      const effectiveInitialFen = customFen.trim() || oddsFen || undefined;
+      const clockPreset =
+        daysPerMove === null && roomClockOdds !== 'none'
+          ? CLOCK_ODDS_PRESETS.find((c) => c.id === roomClockOdds)
+          : undefined;
+      const whiteInitialMs = clockPreset
+        ? roomClockStrongColor === 'w'
+          ? clockPreset.strongMs
+          : clockPreset.weakMs
+        : undefined;
+      const blackInitialMs = clockPreset
+        ? roomClockStrongColor === 'b'
+          ? clockPreset.strongMs
+          : clockPreset.weakMs
+        : undefined;
+
       const res = await fetch(`${apiUrl}/api/rooms`, {
         method: 'POST',
         headers: {
@@ -241,15 +291,18 @@ export function Lobby({
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({
-          initialMs: tc.initialMs,
-          incrementMs: tc.incrementMs,
+          initialMs: clockPreset ? Math.max(clockPreset.strongMs, clockPreset.weakMs) : tc.initialMs,
+          incrementMs: clockPreset ? clockPreset.incrementMs : tc.incrementMs,
+          ...(whiteInitialMs !== undefined && blackInitialMs !== undefined
+            ? { whiteInitialMs, blackInitialMs }
+            : {}),
           daysPerMove: daysPerMove ?? undefined,
-          chess960: chess960Mode && !customFen.trim() ? true : undefined,
+          chess960: chess960Mode && !effectiveInitialFen ? true : undefined,
           chess960Index:
             parsed960 !== undefined && Number.isFinite(parsed960) ? parsed960 : undefined,
           colorPref,
           isPublic,
-          initialFen: customFen.trim() || undefined,
+          initialFen: effectiveInitialFen,
           hostName: displayName,
         }),
       });
@@ -897,14 +950,106 @@ export function Lobby({
                   />
                 </details>
 
+                {/* İsteğe bağlı Avantaj / Handikap */}
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none flex items-center gap-1.5">
+                    <span>{t('odds.title')}</span>
+                    {hasRoomHandicap && (
+                      <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran text-[10px] font-semibold">
+                        Aktif
+                      </span>
+                    )}
+                  </summary>
+                  <div className="mt-2 p-3 rounded-xl bg-zemin border border-cizgi space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
+                        <div className="flex items-center gap-1">
+                          {(['w', 'b'] as const).map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => setRoomOddsColor(c)}
+                              className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                                roomOddsColor === c
+                                  ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                                  : 'border-cizgi text-metin-soluk'
+                              }`}
+                            >
+                              {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+                        {ODDS_PRESETS.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setRoomOddsPreset(p.id)}
+                            title={lang === 'en' ? p.descEn : p.descTr}
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                              roomOddsPreset === p.id
+                                ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
+                                : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                            }`}
+                          >
+                            {lang === 'en' ? p.labelEn : p.labelTr}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {daysPerMove === null && (
+                      <div className="space-y-1.5 pt-2 border-t border-cizgi">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-metin">{t('odds.clock')}</span>
+                          <div className="flex items-center gap-1">
+                            {(['w', 'b'] as const).map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() => setRoomClockStrongColor(c)}
+                                className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                                  roomClockStrongColor === c
+                                    ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                                    : 'border-cizgi text-metin-soluk'
+                                }`}
+                              >
+                                {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
+                          {CLOCK_ODDS_PRESETS.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setRoomClockOdds(c.id)}
+                              className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                                roomClockOdds === c.id
+                                  ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
+                                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                              }`}
+                            >
+                              {lang === 'en' ? c.labelEn : c.labelTr}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </details>
+
                 {/* Ana Aksiyonlar */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={handleQuickQueue}
-                    disabled={daysPerMove !== null || chess960Mode}
+                    disabled={daysPerMove !== null || chess960Mode || hasRoomHandicap}
                     title={
-                      daysPerMove !== null || chess960Mode
+                      daysPerMove !== null || chess960Mode || hasRoomHandicap
                         ? t('lobby.startWithRoomHint')
                         : undefined
                     }
@@ -915,7 +1060,7 @@ export function Lobby({
                     <Zap className="w-4 h-4" />
                     {activeQueueKey === selectedTime.key
                       ? `${t('lobby.searching')} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
-                      : daysPerMove !== null || chess960Mode
+                      : daysPerMove !== null || chess960Mode || hasRoomHandicap
                         ? t('lobby.startWithRoom')
                         : `${t('lobby.ratedMatch')} (${selectedTime.key})`}
                   </button>
@@ -1097,11 +1242,43 @@ export function Lobby({
 
             {/* Antrenman & Canlı İzle */}
             <section className="space-y-2 pt-1">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
                   {t('lobby.trainHeading')}
                 </h2>
-                <span className="text-[11px] text-metin-soluk">{t('lobby.trainSub')}</span>
+                <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span className="text-metin-soluk">{t('lobby.trainSub')}</span>
+                  {onOpenOpenings && (
+                    <button
+                      type="button"
+                      onClick={onOpenOpenings}
+                      className="text-safran font-semibold hover:underline inline-flex items-center gap-1"
+                    >
+                      <StudioMenuIcon name="openings" className="w-3.5 h-3.5" />
+                      <span>{t('nav.openings')} →</span>
+                    </button>
+                  )}
+                  {onOpenLessons && (
+                    <button
+                      type="button"
+                      onClick={onOpenLessons}
+                      className="text-metin font-semibold hover:text-ana hover:underline inline-flex items-center gap-1"
+                    >
+                      <StudioMenuIcon name="lessons" className="w-3.5 h-3.5" />
+                      <span>{t('nav.lessons')} →</span>
+                    </button>
+                  )}
+                  {onOpenInsights && (
+                    <button
+                      type="button"
+                      onClick={onOpenInsights}
+                      className="text-ana font-semibold hover:underline inline-flex items-center gap-1"
+                    >
+                      <StudioMenuIcon name="insights" className="w-3.5 h-3.5" />
+                      <span>{t('nav.insights')} →</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -1500,6 +1677,73 @@ export function Lobby({
               ))}
             </div>
 
+            {/* Bot Avantaj / Handikap & Körleme Seçenekleri */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-zemin border border-cizgi text-xs">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
+                  {botOddsPreset !== 'none' && (
+                    <div className="flex items-center gap-1">
+                      {(['bot', 'player'] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          onClick={() => setBotOddsSide(side)}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                            botOddsSide === side
+                              ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                              : 'border-cizgi text-metin-soluk'
+                          }`}
+                        >
+                          {side === 'bot' ? t('odds.botGives') : t('odds.playerGives')}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {ODDS_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setBotOddsPreset(p.id)}
+                      title={lang === 'en' ? p.descEn : p.descTr}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                        botOddsPreset === p.id
+                          ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
+                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {lang === 'en' ? p.labelEn : p.labelTr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-metin block">
+                  {t('blindfold.label')}
+                </span>
+                <div className="grid grid-cols-2 gap-1">
+                  {BLINDFOLD_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setBotBlindfold(m.id)}
+                      title={lang === 'en' ? m.descEn : m.descTr}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                        botBlindfold === m.id
+                          ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
+                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {lang === 'en' ? m.labelEn : m.labelTr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs text-metin-soluk mr-1">{t('lobby.yourColor')}</span>
@@ -1534,7 +1778,22 @@ export function Lobby({
                         ? 'w'
                         : 'b'
                       : botColorPref;
-                  onStartBot({ botId, playerColor: chosen });
+                  const botColor: Color = chosen === 'w' ? 'b' : 'w';
+                  const disadvantagedColor: Color = botOddsSide === 'bot' ? botColor : chosen;
+                  const initialFen = buildOddsFen(botOddsPreset, disadvantagedColor);
+                  const oddsLabel =
+                    botOddsPreset !== 'none'
+                      ? `${getOddsPresetLabel(botOddsPreset, lang)} (${
+                          botOddsSide === 'bot' ? t('odds.botGives') : t('odds.playerGives')
+                        })`
+                      : undefined;
+                  onStartBot({
+                    botId,
+                    playerColor: chosen,
+                    ...(initialFen ? { initialFen } : {}),
+                    ...(botBlindfold !== 'off' ? { blindfold: botBlindfold } : {}),
+                    ...(oddsLabel ? { oddsLabel } : {}),
+                  });
                 }}
                 className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm touch-manipulation"
               >

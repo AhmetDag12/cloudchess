@@ -247,3 +247,48 @@ export function recordStormRun(
   return { stats: next, isNewRecord };
 }
 
+export interface EndgameProgress {
+  completedIds: string[];
+  attempts: Record<string, number>;
+}
+
+const ENDGAME_KEY = 'cloudchess_endgame_progress_v1';
+
+export function loadEndgameProgress(): EndgameProgress {
+  try {
+    if (typeof localStorage === 'undefined') return { completedIds: [], attempts: {} };
+    const raw = localStorage.getItem(ENDGAME_KEY);
+    if (!raw) return { completedIds: [], attempts: {} };
+    const parsed = JSON.parse(raw) as Partial<EndgameProgress>;
+    return {
+      completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
+      attempts: parsed.attempts && typeof parsed.attempts === 'object' ? parsed.attempts : {},
+    };
+  } catch {
+    return { completedIds: [], attempts: {} };
+  }
+}
+
+export function markEndgameLessonCompleted(lessonId: string): EndgameProgress {
+  const cur = loadEndgameProgress();
+  const completedIds = cur.completedIds.includes(lessonId)
+    ? cur.completedIds
+    : [...cur.completedIds, lessonId];
+  const next: EndgameProgress = {
+    completedIds,
+    attempts: {
+      ...cur.attempts,
+      [lessonId]: (cur.attempts[lessonId] || 0) + 1,
+    },
+  };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(ENDGAME_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+

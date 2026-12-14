@@ -21,7 +21,10 @@ export type StudioIconName =
   | 'sun'
   | 'moon'
   | 'monitor'
-  | 'storm';
+  | 'storm'
+  | 'insights'
+  | 'openings'
+  | 'lessons';
 
 interface StudioMenuIconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: StudioIconName;
@@ -427,6 +430,48 @@ export function StudioMenuIcon({
             strokeWidth="1.65"
             strokeLinejoin="round"
           />
+        </>
+      )}
+
+      {name === 'insights' && (
+        <>
+          {/* İçgörüler: sütun grafiği + pirinç trend çizgisi */}
+          <rect x="4" y="13.5" width="3.8" height="6.5" rx="1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.4" />
+          <rect x="10.1" y="10" width="3.8" height="10" rx="1" fill="currentColor" fillOpacity="0.48" stroke="currentColor" strokeWidth="1.4" />
+          <rect x="16.2" y="6.5" width="3.8" height="13.5" rx="1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M4.5 9.2L10.5 5.6L14.5 7.4L19.6 3.6" stroke={brass} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="19.6" cy="3.6" r="1.4" fill={brass} />
+        </>
+      )}
+
+      {name === 'openings' && (
+        <>
+          {/* Açılış Kaşifi & Repertuvar: açık kitap + pirinç pusula */}
+          <path
+            d="M4 5.5C6.8 4.4 9.6 4.7 12 6.3C14.4 4.7 17.2 4.4 20 5.5V18.2C17.2 17.1 14.4 17.4 12 19C9.6 17.4 6.8 17.1 4 18.2V5.5Z"
+            fill="currentColor"
+            fillOpacity="0.2"
+            stroke="currentColor"
+            strokeWidth="1.55"
+            strokeLinejoin="round"
+          />
+          <path d="M12 6.3V19" stroke={brass} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M7 9.2H9.6M7 12.2H9.6M14.4 9.2H17" stroke={brass} strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      )}
+
+      {name === 'lessons' && (
+        <>
+          {/* Oyunsonu Dersleri: antik kale + mezuniyet / taş nişanı */}
+          <path
+            d="M7 5H9.2V7H10.9V5H13.1V7H14.8V5H17V9.2L15.6 10.6V17H17.2V19.5H6.8V17H8.4V10.6L7 9.2V5Z"
+            fill="currentColor"
+            fillOpacity="0.22"
+            stroke="currentColor"
+            strokeWidth="1.55"
+            strokeLinejoin="round"
+          />
+          <path d="M9.2 12.2H14.8M9.2 15H14.8" stroke={brass} strokeWidth="1.6" strokeLinecap="round" />
         </>
       )}
     </svg>

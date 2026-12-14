@@ -4,7 +4,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Key, MoveMetadata } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import { Chess } from 'chess.js';
-import { ANIMATION_MS, useSettings, type BoardTheme } from '../storage/settings';
+import { ANIMATION_MS, useSettings, type BlindfoldMode, type BoardTheme } from '../storage/settings';
 
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
@@ -15,6 +15,12 @@ interface BoardProps {
   orientation: 'white' | 'black';
   /** Verilmezse kullanıcının ayarlarındaki tema kullanılır */
   theme?: BoardTheme;
+  /** Körleme modu (verilmezse ayarlardan alınır) */
+  blindfold?: BlindfoldMode;
+  /** 'opponent' körleme modunda oyuncunun kendi taşlarını açık tutmak için rengi */
+  playerColor?: 'white' | 'black';
+  /** Geçici göz atma aktifken taşları göster */
+  peeking?: boolean;
   movableColor?: 'white' | 'black' | 'both' | undefined;
   premoveEnabled?: boolean;
   lastMove?: [Key, Key];
@@ -56,6 +62,9 @@ function BoardImpl({
   fen,
   orientation,
   theme,
+  blindfold,
+  playerColor,
+  peeking = false,
   movableColor,
   premoveEnabled = false,
   lastMove,
@@ -171,10 +180,22 @@ function BoardImpl({
   const activeTheme = theme ?? settings.boardTheme;
   const themeClass = activeTheme === 'brown' ? '' : `board-theme-${activeTheme}`;
   const pieceClass = settings.pieceSet === 'cburnett' ? '' : `pieces-${settings.pieceSet}`;
+  const effectiveBlindfold = viewOnly || peeking ? 'off' : (blindfold ?? 'off');
+  const mySide = playerColor ?? orientation;
+  const blindfoldClass =
+    effectiveBlindfold === 'full'
+      ? 'blindfold-full'
+      : effectiveBlindfold === 'silhouettes'
+        ? 'blindfold-silhouettes'
+        : effectiveBlindfold === 'opponent'
+          ? mySide === 'white'
+            ? 'blindfold-hide-black'
+            : 'blindfold-hide-white'
+          : '';
 
   return (
     <div
-      className={`board-shell ${themeClass} ${pieceClass} aspect-square w-full touch-none select-none rounded-[10px] overflow-hidden ${
+      className={`board-shell ${themeClass} ${pieceClass} ${blindfoldClass} aspect-square w-full touch-none select-none rounded-[10px] overflow-hidden ${
         fill ? 'h-full' : className || 'max-w-[min(100%,520px,74vh)]'
       }`}
     >

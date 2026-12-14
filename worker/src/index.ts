@@ -1112,6 +1112,8 @@ export default {
         const parsed = await readJson<{
           initialMs?: number;
           incrementMs?: number;
+          whiteInitialMs?: number;
+          blackInitialMs?: number;
           daysPerMove?: number;
           chess960?: boolean;
           chess960Index?: number;
@@ -1130,6 +1132,7 @@ export default {
           incrementMs: number;
           daysPerMove?: number;
         };
+        let clockOdds: { w: number; b: number } | undefined;
         if (Number.isFinite(rawDays) && rawDays > 0) {
           timeControl = normalizeTimeControl({ daysPerMove: rawDays }).timeControl;
         } else {
@@ -1142,6 +1145,18 @@ export default {
             initialMs: Math.max(30_000, Math.min(7_200_000, Math.round(rawInitial))),
             incrementMs: Math.max(0, Math.min(120_000, Math.round(rawIncrement))),
           };
+          if (body.whiteInitialMs !== undefined || body.blackInitialMs !== undefined) {
+            const rawW = Number(body.whiteInitialMs ?? timeControl.initialMs);
+            const rawB = Number(body.blackInitialMs ?? timeControl.initialMs);
+            if (!Number.isFinite(rawW) || !Number.isFinite(rawB)) {
+              return jsonResponse(request, env, { error: 'Geçersiz handikap süre değerleri.' }, 400);
+            }
+            const wMs = Math.max(30_000, Math.min(7_200_000, Math.round(rawW)));
+            const bMs = Math.max(30_000, Math.min(7_200_000, Math.round(rawB)));
+            if (wMs !== bMs) {
+              clockOdds = { w: wMs, b: bMs };
+            }
+          }
         }
 
         let effectiveFen = body.initialFen;
@@ -1241,6 +1256,7 @@ export default {
           const created = await stub.initRoom({
             roomCode,
             timeControl,
+            clockOdds,
             colorPref,
             initialFen: effectiveFen,
             chess960Index,

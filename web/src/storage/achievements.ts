@@ -25,6 +25,7 @@ export interface AchievementInput {
   puzzleStats: PuzzleStats;
   stormStats: PuzzleStormStats;
   coordBest: CoordinateBest;
+  endgameCompletedCount?: number;
 }
 
 const STORAGE_KEY = 'cloudchess_achievements_v1';
@@ -120,6 +121,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     descEn: 'Reach 90%+ accuracy in an analyzed game.',
     target: 90,
   },
+  {
+    id: 'endgame_5',
+    icon: '🏰',
+    titleTr: 'Oyunsonu Çırağı',
+    titleEn: 'Endgame Apprentice',
+    descTr: '5 interaktif oyunsonu dersini tamamla.',
+    descEn: 'Complete 5 interactive endgame lessons.',
+    target: 5,
+  },
+  {
+    id: 'endgame_all',
+    icon: '💎',
+    titleTr: 'Oyunsonu Ustası',
+    titleEn: 'Endgame Master',
+    descTr: '16 oyunsonu dersinin tamamını çöz.',
+    descEn: 'Master all 16 interactive endgame lessons.',
+    target: 16,
+  },
 ];
 
 function computeProgress(id: string, input: AchievementInput): number {
@@ -135,6 +154,7 @@ function computeProgress(id: string, input: AchievementInput): number {
     const best = Math.max(g.whiteAccuracy ?? 0, g.blackAccuracy ?? 0);
     return Math.max(m, best);
   }, 0);
+  const endgameCompleted = input.endgameCompletedCount ?? 0;
 
   switch (id) {
     case 'first_game':
@@ -157,6 +177,10 @@ function computeProgress(id: string, input: AchievementInput): number {
       return Math.min(15, input.stormStats.bestScore);
     case 'accuracy_90':
       return Math.min(90, Math.round(maxAcc));
+    case 'endgame_5':
+      return Math.min(5, endgameCompleted);
+    case 'endgame_all':
+      return Math.min(16, endgameCompleted);
     default:
       return 0;
   }

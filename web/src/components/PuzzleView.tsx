@@ -46,21 +46,25 @@ import { PuzzleStormView } from './PuzzleStormView';
 
 interface PuzzleViewProps {
   initialMode?: 'daily' | 'training' | 'storm';
+  initialTheme?: string;
   onBack: () => void;
   onOpenSettings: () => void;
   onAnalyzePosition: (fen: string) => void;
+  onPuzzleSolved?: (themes: string[]) => void;
 }
 
 type SolveStatus = 'loading' | 'intro' | 'playing' | 'wrong' | 'solved' | 'revealed';
 
 export function PuzzleView({
   initialMode = 'daily',
+  initialTheme,
   onBack,
   onOpenSettings,
   onAnalyzePosition,
+  onPuzzleSolved,
 }: PuzzleViewProps) {
   const [mode, setMode] = useState<'daily' | 'training' | 'storm'>(initialMode);
-  const [theme, setTheme] = useState<string>('mix');
+  const [theme, setTheme] = useState<string>(initialTheme || 'mix');
   const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
   const [stats, setStats] = useState<PuzzleStats>(() => loadPuzzleStats());
   const [dbCount, setDbCount] = useState<number>(12000);
@@ -168,6 +172,12 @@ export function PuzzleView({
   }, [initialMode]);
 
   useEffect(() => {
+    if (initialTheme) {
+      setTheme(initialTheme);
+    }
+  }, [initialTheme]);
+
+  useEffect(() => {
     if (mode === 'storm') {
       abortRef.current?.abort();
       clearTimers();
@@ -198,8 +208,11 @@ export function PuzzleView({
       );
       setStats(nextStats);
       setRatingDelta(delta);
+      if (success) {
+        onPuzzleSolved?.(puzzle.themes);
+      }
     },
-    [puzzle, scored]
+    [puzzle, scored, onPuzzleSolved]
   );
 
   const commitMove = useCallback(

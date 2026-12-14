@@ -12,7 +12,14 @@ import {
   type NormalizedEval,
   type RawEval,
 } from './moveClassifier';
+import {
+  explainMistake,
+  type MistakeMotif,
+  type MoveExplanation,
+} from './mistakeExplainer';
 import { StockfishClient, type EngineEval, type PvLine } from './stockfish';
+
+export { explainMistake, type MistakeMotif, type MoveExplanation };
 
 export type MoveClass =
   | 'Brilliant'
@@ -88,6 +95,7 @@ export interface AnalyzedMove {
   accuracy: number;
   classification: MoveClass;
   openingName?: string;
+  explanation?: MoveExplanation;
 }
 
 export interface PhaseAccuracy {
@@ -669,6 +677,27 @@ export async function analyzePgn(
 
       prevDeltaEP = deltaEP;
 
+      const explanation = explainMistake({
+        fenBefore,
+        fenAfter,
+        playedUci: uci,
+        playedSan: h.san,
+        color: h.color,
+        bestMoveUci,
+        bestMoveSan,
+        beforePvUci: before.pvUci,
+        afterPvUci: after.pvUci,
+        best1,
+        played,
+        classification,
+        seeLossOnTarget,
+        wasTrapped,
+        losesMaterialAlongPV,
+        matBefore,
+        matBest1PV,
+        matPlayedPV,
+      });
+
       moves.push({
         ply: i + 1,
         san: h.san,
@@ -688,6 +717,7 @@ export async function analyzePgn(
         accuracy,
         classification,
         openingName,
+        ...(explanation ? { explanation } : {}),
       });
     }
 

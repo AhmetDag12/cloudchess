@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   ArrowUpDown,
   BookOpen,
+  Eye,
+  EyeOff,
   Flag,
   Focus,
   RotateCcw,
@@ -25,7 +27,8 @@ import { StockfishClient } from '../engine/stockfish';
 import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
-import type { UserSettings } from '../storage/settings';
+import { BLINDFOLD_MODES, type BlindfoldMode, type UserSettings } from '../storage/settings';
+import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
@@ -45,6 +48,8 @@ export interface BotConfig {
   botId: BotPersonalityId;
   playerColor: Color;
   initialFen?: string;
+  blindfold?: BlindfoldMode;
+  oddsLabel?: string;
 }
 
 interface BotGameViewProps {
@@ -66,7 +71,7 @@ export function BotGameView({
   onOpenSettings,
   onToggleZen,
 }: BotGameViewProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
@@ -95,6 +100,8 @@ export function BotGameView({
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
+  const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(config.blindfold);
+  const [peeking, setPeeking] = useState(false);
 
   // Maç sırasında açılış ismini gizle; yalnızca maç bittiğinde analizde göster
   const opening = useOpening(status === 'finished' ? pgn : '');
@@ -373,7 +380,12 @@ export function BotGameView({
       setAnalysis(res);
       setViewPly(res.moves.length);
       if (savedIdRef.current) {
-        updateGameAccuracy(savedIdRef.current, res.whiteAccuracy, res.blackAccuracy);
+        updateGameAccuracy(
+          savedIdRef.current,
+          res.whiteAccuracy,
+          res.blackAccuracy,
+          buildPersistedAnalysisSummary(res, pgn, settings.analysisDepth, opening)
+        );
       }
     } catch {
       // ignore
@@ -412,6 +424,37 @@ export function BotGameView({
 
   const arrows = useMemo(() => buildAnalysisArrows(selectedAnalyzedMove), [selectedAnalyzedMove]);
   const zen = settings.zenMode;
+  const effectiveBlindfold: BlindfoldMode =
+    status === 'playing' && !analysis ? (blindfoldOverride ?? settings.blindfold) : 'off';
+
+  const cycleBlindfold = useCallback(() => {
+    const cur = blindfoldOverride ?? settings.blindfold;
+    const idx = BLINDFOLD_MODES.findIndex((m) => m.id === cur);
+    const next = BLINDFOLD_MODES[(idx + 1) % BLINDFOLD_MODES.length].id;
+    setBlindfoldOverride(next);
+  }, [blindfoldOverride, settings.blindfold]);
+
+  useEffect(() => {
+    if (effectiveBlindfold === 'off') {
+      setPeeking(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') setPeeking(true);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') setPeeking(false);
+    };
+    const onBlur = () => setPeeking(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [effectiveBlindfold]);
 
   useEffect(() => {
     if (mistakeTrainerOpen) return;
@@ -467,10 +510,55 @@ export function BotGameView({
               Maia • {botMeta.name}{' '}
               <span className="font-mono text-xs text-metin-soluk">({botMeta.elo})</span>
             </span>
+            {config.oddsLabel && (
+              <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold shrink-0">
+                {config.oddsLabel}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-1.5">
+          {status === 'playing' && !analysis && (
+            <>
+              {effectiveBlindfold !== 'off' && (
+                <button
+                  type="button"
+                  onPointerDown={() => setPeeking(true)}
+                  onPointerUp={() => setPeeking(false)}
+                  onPointerLeave={() => setPeeking(false)}
+                  onPointerCancel={() => setPeeking(false)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold select-none touch-none ${
+                    peeking
+                      ? 'bg-safran border-safran text-safran-ustu'
+                      : 'bg-yuzey-2 border-cizgi text-metin hover:border-ana/50'
+                  }`}
+                  title={t('blindfold.peek')}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t('blindfold.peek')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={cycleBlindfold}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                  effectiveBlindfold !== 'off'
+                    ? 'bg-ana/15 border-ana/50 text-ana font-semibold'
+                    : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
+                }`}
+                title={t('blindfold.label')}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">
+                  {(() => {
+                    const meta = BLINDFOLD_MODES.find((m) => m.id === effectiveBlindfold);
+                    return meta ? (lang === 'en' ? meta.labelEn : meta.labelTr) : '';
+                  })()}
+                </span>
+              </button>
+            </>
+          )}
           <button
             onClick={onToggleZen}
             className={`p-1.5 rounded-lg hover:bg-yuzey-2 ${zen ? 'bg-safran text-safran-ustu' : 'bg-yuzey-2 text-metin-soluk'}`}
@@ -583,6 +671,9 @@ export function BotGameView({
                 fen={displayFen}
                 orientation={orientation}
                 theme={settings.boardTheme}
+                blindfold={effectiveBlindfold}
+                playerColor={config.playerColor === 'b' ? 'black' : 'white'}
+                peeking={peeking}
                 movableColor={
                   isViewingLive && status === 'playing' && !botThinking
                     ? config.playerColor === 'w'

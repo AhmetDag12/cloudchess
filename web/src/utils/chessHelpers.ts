@@ -121,6 +121,23 @@ export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
     shapes.push({ orig: bestOrig, dest: bestDest, brush: 'green' });
   }
 
+  const refUci = selectedMove.explanation?.refutationUci;
+  if (refUci && refUci.length >= 4) {
+    const refOrig = refUci.slice(0, 2) as Key;
+    const refDest = refUci.slice(2, 4) as Key;
+    const overlapsPlayed = refOrig === playedOrig && refDest === playedDest;
+    const overlapsBest = bestOrig && bestDest && refOrig === bestOrig && refDest === bestDest;
+    if (!overlapsPlayed && !overlapsBest) {
+      shapes.push({ orig: refOrig, dest: refDest, brush: 'yellow' });
+    }
+  }
+
+  for (const sq of (selectedMove.explanation?.targetSquares ?? []).slice(0, 2)) {
+    if (sq !== playedDest) {
+      shapes.push({ orig: sq as Key, brush: 'red' });
+    }
+  }
+
   shapes.push(badgeShape);
   return shapes;
 }

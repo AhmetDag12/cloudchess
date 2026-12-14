@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Eye, HelpCircle, RotateCcw, Sparkles } from 'l
 import type { PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
+import { useI18n } from '../i18n';
 import type { BoardTheme } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
@@ -20,6 +21,7 @@ interface MistakeTrainerProps {
 }
 
 export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps) {
+  const { lang } = useI18n();
   const puzzles = useMemo(
     () =>
       analysis.moves.filter(
@@ -186,6 +188,13 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
             {current.color === 'w' ? 'Beyaz' : 'Siyah'} oynar ve en iyi hamleyi bulur
           </div>
 
+          {showHint && status !== 'solved' && !showSolution && current.explanation && (
+            <div className="p-2.5 rounded-xl bg-yuzey-2 border border-safran/40 text-safran">
+              {lang === 'en' ? 'Tactical Hint' : 'Taktik İpucu'}:{' '}
+              <strong>{current.explanation.puzzleTheme}</strong>
+            </div>
+          )}
+
           {status === 'wrong' && (
             <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike">
               Bu en iyi hamle değil. Tekrar dene veya ipucu al!
@@ -197,6 +206,11 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
               <div className="flex items-center gap-1.5 font-bold">
                 <CheckCircle2 className="w-4 h-4" /> Harika! Doğru hamle: {current.bestMoveSan}
               </div>
+              {current.explanation && (
+                <div className="text-[11px] text-metin leading-snug">
+                  {lang === 'en' ? current.explanation.textEn : current.explanation.textTr}
+                </div>
+              )}
               {current.pvSan.length > 0 && (
                 <div className="font-mono text-[11px] text-metin-soluk">
                   Devam yolu: {current.pvSan.join(' ')}
@@ -206,8 +220,15 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           )}
 
           {showSolution && status !== 'solved' && (
-            <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/45 text-metin">
-              Çözüm: <strong className="font-mono">{current.bestMoveSan}</strong>
+            <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/45 text-metin space-y-1">
+              <div>
+                Çözüm: <strong className="font-mono">{current.bestMoveSan}</strong>
+              </div>
+              {current.explanation && (
+                <div className="text-[11px] text-metin-soluk leading-snug">
+                  {lang === 'en' ? current.explanation.textEn : current.explanation.textTr}
+                </div>
+              )}
               {current.pvSan.length > 1 && (
                 <div className="font-mono text-[11px] mt-1 text-metin-soluk">
                   {current.pvSan.join(' ')}

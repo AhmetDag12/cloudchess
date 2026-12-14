@@ -26,6 +26,7 @@ import { syncAchievements } from './storage/achievements';
 import {
   clearGameHistory,
   deleteGame,
+  ensureLegacyHistoryMigrated,
   getGameHistory,
   type SavedGame,
 } from './storage/history';
@@ -36,8 +37,14 @@ import {
   type UserSettings,
 } from './storage/settings';
 import { temayiOku, temayiUygula, type Tema } from './storage/tema';
-import { loadCoordBest, loadPuzzleStats, loadStormStats } from './storage/training';
+import {
+  loadCoordBest,
+  loadEndgameProgress,
+  loadPuzzleStats,
+  loadStormStats,
+} from './storage/training';
 import { showLocalNotificationIfHidden } from './utils/notifications';
+import { getRouteMetaForScreen, parseRoutePath, screenToPath } from './utils/routes';
 
 const RoomView = lazy(() =>
   import('./components/RoomView').then((m) => ({ default: m.RoomView }))
@@ -69,6 +76,17 @@ const TournamentsView = lazy(() =>
 const ClubsView = lazy(() =>
   import('./components/ClubsView').then((m) => ({ default: m.ClubsView }))
 );
+const InsightsView = lazy(() =>
+  import('./components/InsightsView').then((m) => ({ default: m.InsightsView }))
+);
+const OpeningsRepertoireView = lazy(() =>
+  import('./components/OpeningsRepertoireView').then((m) => ({
+    default: m.OpeningsRepertoireView,
+  }))
+);
+const EndgameTrainerView = lazy(() =>
+  import('./components/EndgameTrainerView').then((m) => ({ default: m.EndgameTrainerView }))
+);
 const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
 );
@@ -99,6 +117,9 @@ const AchievementsModal = lazy(() =>
 const InstallPwaModal = lazy(() =>
   import('./components/InstallPwaModal').then((m) => ({ default: m.InstallPwaModal }))
 );
+const ImportGamesModal = lazy(() =>
+  import('./components/ImportGamesModal').then((m) => ({ default: m.ImportGamesModal }))
+);
 
 function savedGameToReviewContext(g: SavedGame): ReviewContext {
   return {
@@ -118,8 +139,11 @@ type ActiveScreen =
   | { kind: 'room'; session: SessionConfig }
   | { kind: 'bot'; config: BotConfig }
   | { kind: 'analysis'; ctx?: ReviewContext }
-  | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm' }
+  | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string }
   | { kind: 'coordinates' }
+  | { kind: 'insights' }
+  | { kind: 'openings' }
+  | { kind: 'lessons' }
   | { kind: 'tv' }
   | { kind: 'lichess' }
   | { kind: 'leaderboard' }
@@ -135,18 +159,64 @@ function ScreenFallback() {
   );
 }
 
+function routeToScreen(pathname: string): { screen: ActiveScreen; lobbySection: LobbySection } {
+  const parsed = parseRoutePath(pathname);
+  if (parsed.screenKind === 'puzzles') {
+    return { screen: { kind: 'puzzles', mode: parsed.puzzleMode }, lobbySection: parsed.lobbySection };
+  }
+  if (parsed.screenKind === 'lobby') {
+    return { screen: { kind: 'lobby' }, lobbySection: parsed.lobbySection };
+  }
+  if (
+    parsed.screenKind === 'analysis' ||
+    parsed.screenKind === 'coordinates' ||
+    parsed.screenKind === 'insights' ||
+    parsed.screenKind === 'openings' ||
+    parsed.screenKind === 'lessons' ||
+    parsed.screenKind === 'tv' ||
+    parsed.screenKind === 'lichess' ||
+    parsed.screenKind === 'leaderboard' ||
+    parsed.screenKind === 'tournaments' ||
+    parsed.screenKind === 'clubs'
+  ) {
+    return { screen: { kind: parsed.screenKind }, lobbySection: 'play' };
+  }
+  return { screen: { kind: 'lobby' }, lobbySection: 'play' };
+}
+
+function getInitialRouteState(): { screen: ActiveScreen; lobbySection: LobbySection } {
+  if (typeof window === 'undefined') {
+    return { screen: { kind: 'lobby' }, lobbySection: 'play' };
+  }
+  const sp = new URLSearchParams(window.location.search);
+  if (sp.has('room') || sp.has('tournament') || (hasPendingLichessOAuth() && (sp.has('code') || sp.has('error')))) {
+    return { screen: { kind: 'lobby' }, lobbySection: 'play' };
+  }
+  return routeToScreen(window.location.pathname);
+}
+
 export default function App() {
+  const { lang } = useI18n();
   const social = useAuthAndSocial();
   const pwa = usePwaInstall();
 
-  const [screen, setScreen] = useState<ActiveScreen>({ kind: 'lobby' });
-  const [lobbySection, setLobbySection] = useState<LobbySection>('play');
+  const initialRouteRef = useRef<{ screen: ActiveScreen; lobbySection: LobbySection } | null>(null);
+  if (!initialRouteRef.current) {
+    initialRouteRef.current = getInitialRouteState();
+  }
+
+  const [screen, setScreen] = useState<ActiveScreen>(initialRouteRef.current.screen);
+  const [lobbySection, setLobbySection] = useState<LobbySection>(initialRouteRef.current.lobbySection);
+  const isPoppingRef = useRef(false);
   const [lobbyNotice, setLobbyNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [libraryVersion, setLibraryVersion] = useState(0);
+  const [lessonsVersion, setLessonsVersion] = useState(0);
   const [adminOpen, setAdminOpen] = useState(false);
   const [licensesOpen, setLicensesOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
@@ -167,6 +237,31 @@ export default function App() {
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
 
+  useEffect(() => {
+    let timerId: number | undefined;
+    let idleId: number | undefined;
+    const run = () => {
+      void ensureLegacyHistoryMigrated();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      timerId = window.setTimeout(run, 1500);
+    }
+    return () => {
+      if (idleId !== undefined && typeof w.cancelIdleCallback === 'function') {
+        w.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, []);
+
   const achievementState = useMemo(
     () =>
       syncAchievements({
@@ -175,8 +270,9 @@ export default function App() {
         puzzleStats: loadPuzzleStats(),
         stormStats: loadStormStats(),
         coordBest: loadCoordBest(),
+        endgameCompletedCount: loadEndgameProgress().completedIds.length,
       }),
-    [social.profile, historyList, screen.kind, achievementsOpen]
+    [social.profile, historyList, screen.kind, achievementsOpen, lessonsVersion]
   );
 
   useEffect(() => {
@@ -204,8 +300,46 @@ export default function App() {
   }, [social.incomingInvites]);
 
   useEffect(() => {
-    document.title = social.siteConfig?.siteName || 'CloudChess';
-  }, [social.siteConfig?.siteName]);
+    const onPopState = () => {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.has('room') || sp.has('tournament')) return;
+      const next = routeToScreen(window.location.pathname);
+      isPoppingRef.current = true;
+      setLobbySection(next.lobbySection);
+      setScreen(next.screen);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const meta = getRouteMetaForScreen(screen, lobbySection, lang);
+    const customSite = social.siteConfig?.siteName;
+    document.title =
+      customSite && meta.canonicalPath === '/'
+        ? `${customSite} — ${lang === 'en' ? 'Real-Time Chess & Analysis' : 'Gerçek Zamanlı Satranç & Analiz'}`
+        : meta.title;
+
+    const descEl = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (descEl) descEl.content = meta.description;
+    const canonEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonEl) {
+      canonEl.href = `https://cloudchess.online${meta.canonicalPath === '/' ? '/' : meta.canonicalPath}`;
+    }
+
+    if (isPoppingRef.current) {
+      isPoppingRef.current = false;
+      return;
+    }
+
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.has('room') || sp.has('tournament') || sp.has('code')) return;
+
+    const targetPath = screenToPath(screen, lobbySection);
+    if (targetPath && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }, [screen, lobbySection, lang, social.siteConfig?.siteName]);
 
   const playerName =
     social.profile?.username || localStorage.getItem('chess_username') || 'Oyuncu';
@@ -257,6 +391,7 @@ export default function App() {
         setHistoryOpen(false);
         setFriendsOpen(false);
         setInstallOpen(false);
+        setImportOpen(false);
         setAdminOpen(false);
         setLicensesOpen(false);
         setAchievementsOpen(false);
@@ -297,8 +432,9 @@ export default function App() {
   }, []);
 
   const leaveToLobby = useCallback((errorNotice?: string) => {
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({}, '', '/');
     if (errorNotice) setLobbyNotice(errorNotice);
+    setLobbySection('play');
     setScreen({ kind: 'lobby' });
   }, []);
 
@@ -534,6 +670,12 @@ export default function App() {
         setScreen({ kind: 'puzzles', mode: 'daily' });
       } else if (nav === 'coordinates') {
         setScreen({ kind: 'coordinates' });
+      } else if (nav === 'insights') {
+        setScreen({ kind: 'insights' });
+      } else if (nav === 'openings') {
+        setScreen({ kind: 'openings' });
+      } else if (nav === 'lessons') {
+        setScreen({ kind: 'lessons' });
       } else if (nav === 'tv') {
         setScreen({ kind: 'tv' });
       } else if (nav === 'lichess') {
@@ -638,6 +780,9 @@ export default function App() {
             onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
             onOpenTv={() => setScreen({ kind: 'tv' })}
             onOpenLichess={() => setScreen({ kind: 'lichess' })}
+            onOpenInsights={() => setScreen({ kind: 'insights' })}
+            onOpenOpenings={() => setScreen({ kind: 'openings' })}
+            onOpenLessons={() => setScreen({ kind: 'lessons' })}
             onJoinQueue={social.joinQueue}
             onLeaveQueue={social.leaveQueue}
             onRefreshOpenRooms={social.refreshOpenRooms}
@@ -696,7 +841,11 @@ export default function App() {
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
-              onHistoryUpdated={() => setHistoryList(getGameHistory())}
+              onOpenImport={() => setImportOpen(true)}
+              onHistoryUpdated={() => {
+                setHistoryList(getGameHistory());
+                setLibraryVersion((v) => v + 1);
+              }}
               onCreateRoomFromFen={handleCreateRoomFromFen}
               onPlayBotFromFen={(fen) =>
                 setScreen({
@@ -710,9 +859,15 @@ export default function App() {
           {screen.kind === 'puzzles' && (
             <PuzzleView
               initialMode={screen.mode}
+              initialTheme={screen.theme}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzePosition={handleAnalyzeFen}
+              onPuzzleSolved={(themes) => {
+                void import('./utils/insightsEngine').then((m) =>
+                  m.recordWeeklyPlanPuzzleSolved(themes)
+                );
+              }}
             />
           )}
 
@@ -720,6 +875,38 @@ export default function App() {
             <CoordinateTrainer
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {screen.kind === 'insights' && (
+            <InsightsView
+              profile={social.profile}
+              libraryVersion={libraryVersion}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenImport={() => setImportOpen(true)}
+              onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}
+              onStartThemedPuzzles={(theme) =>
+                setScreen({ kind: 'puzzles', mode: 'training', theme })
+              }
+            />
+          )}
+
+          {screen.kind === 'openings' && (
+            <OpeningsRepertoireView
+              settings={settings}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenLichess={() => setScreen({ kind: 'lichess' })}
+            />
+          )}
+
+          {screen.kind === 'lessons' && (
+            <EndgameTrainerView
+              settings={settings}
+              onBack={() => setScreen({ kind: 'lobby' })}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onLessonCompleted={() => setLessonsVersion((v) => v + 1)}
             />
           )}
 
@@ -914,6 +1101,19 @@ export default function App() {
               setLobbySection('play');
               setScreen({ kind: 'lobby' });
             }}
+            onOpenImport={() => setImportOpen(true)}
+          />
+        )}
+
+        {importOpen && (
+          <ImportGamesModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onGamesImported={() => {
+              setHistoryList(getGameHistory());
+              setLibraryVersion((v) => v + 1);
+            }}
+            onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}
           />
         )}
 

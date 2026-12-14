@@ -31,7 +31,7 @@ export function AnalysisPanel({
   hideCoachHeader = false,
   onSelectPly,
 }: AnalysisPanelProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [copied, setCopied] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const maxPly = analysis.moves.length;
@@ -119,6 +119,18 @@ export function AnalysisPanel({
           {selectedMove.pvSan.length > 0 && (
             <div className="text-[11px] text-metin-soluk font-mono truncate">
               PV: <span className="text-metin-soluk">{selectedMove.pvSan.join(' ')}</span>
+            </div>
+          )}
+
+          {selectedMove.explanation && (
+            <div className="pt-1 border-t border-cizgi/60 text-[11px] text-metin leading-snug space-y-1">
+              <p>{lang === 'en' ? selectedMove.explanation.textEn : selectedMove.explanation.textTr}</p>
+              {selectedMove.explanation.refutationSan && (
+                <span className="inline-block px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 font-mono text-[10px] text-safran">
+                  {lang === 'en' ? 'Refutation' : 'Rakip yanıtı'}:{' '}
+                  {selectedMove.explanation.refutationSan}
+                </span>
+              )}
             </div>
           )}
         </div>

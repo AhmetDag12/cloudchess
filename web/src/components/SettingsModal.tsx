@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   Bell,
   BellOff,
+  EyeOff,
   Focus,
   Globe,
   Keyboard,
@@ -20,6 +21,7 @@ import { soundEngine, SOUND_THEMES, type SoundTheme } from '../audio/sounds';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 import {
+  BLINDFOLD_MODES,
   BOARD_THEMES,
   PIECE_SETS,
   type AnimationSpeed,
@@ -454,6 +456,39 @@ export function SettingsModal({
                 checked={settings.zenMode}
                 onClick={() => onChange({ ...settings, zenMode: !settings.zenMode })}
               />
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <EyeOff className="w-4 h-4 text-ana shrink-0" />
+                  <div>
+                    <div className="font-medium text-metin">{t('blindfold.label')}</div>
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en'
+                        ? 'Train visualization during play (hold Alt to peek)'
+                        : 'Maç sırasında taşları gizle (göz atmak için Alt tuşuna basılı tut)'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {BLINDFOLD_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onChange({ ...settings, blindfold: m.id })}
+                    title={lang === 'en' ? m.descEn : m.descTr}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition-colors ${
+                      settings.blindfold === m.id
+                        ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {lang === 'en' ? m.labelEn : m.labelTr}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center justify-between gap-2">

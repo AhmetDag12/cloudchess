@@ -124,6 +124,7 @@ export function PostGameAnalysisSection({
         <SummaryCard
           analysis={analysis}
           opening={opening}
+          pgn={pgn}
           result={result}
           whiteName={whiteName}
           blackName={blackName}

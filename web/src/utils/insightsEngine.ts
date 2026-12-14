@@ -1,0 +1,512 @@
+import type { StoredGameRecord } from '../storage/idb.ts';
+
+export interface AccuracyTrendPoint {
+  gameId: string;
+  date: string;
+  accuracy: number;
+  opening: string;
+  result: string;
+  source: string;
+}
+
+export interface TacticalBlindSpot {
+  motif: string;
+  puzzleTheme: string;
+  count: number;
+  avgWinDrop: number;
+  sampleGameId?: string;
+  samplePly?: number;
+  sampleWhiteName?: string;
+  sampleBlackName?: string;
+  samplePgn?: string;
+  sampleFen?: string;
+  sampleOpening?: string;
+}
+
+export interface OpeningInsightStat {
+  name: string;
+  eco: string;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  winRate: number;
+  avgAccuracy: number | null;
+}
+
+export interface TimePressureInsight {
+  hasData: boolean;
+  lowClockMoves: number;
+  lowClockMistakes: number;
+  lowClockRate: number;
+  normalMoves: number;
+  normalMistakes: number;
+  normalRate: number;
+  multiplier: number;
+}
+
+export interface PersonalInsightsReport {
+  totalGames: number;
+  analyzedGames: number;
+  unanalyzedGames: number;
+  avgAccuracy: number | null;
+  accuracyTrend: AccuracyTrendPoint[];
+  phaseAverages: {
+    opening: number | null;
+    middlegame: number | null;
+    endgame: number | null;
+  };
+  weakestPhase: 'opening' | 'middlegame' | 'endgame' | null;
+  topMistakeMotifs: TacticalBlindSpot[];
+  timePressure: TimePressureInsight;
+  openingsWhite: OpeningInsightStat[];
+  openingsBlack: OpeningInsightStat[];
+}
+
+export interface WeeklyPlanDay {
+  dayIndex: number;
+  dateIso: string;
+  theme: string;
+  targetCount: number;
+  completedCount: number;
+}
+
+export interface WeeklyPuzzlePlan {
+  createdAtIso: string;
+  days: WeeklyPlanDay[];
+}
+
+const WEEKLY_PLAN_KEY = 'cloudchess_weekly_plan_v1';
+const FALLBACK_THEMES = [
+  'fork',
+  'pin',
+  'hangingPiece',
+  'backRankMate',
+  'endgame',
+  'mate',
+  'skewer',
+];
+
+function resolveUserColor(g: StoredGameRecord, normalizedNames: Set<string>): 'w' | 'b' {
+  if (g.userColor === 'w' || g.userColor === 'b') return g.userColor;
+  const wLower = (g.whiteName || '').trim().toLowerCase();
+  const bLower = (g.blackName || '').trim().toLowerCase();
+  if (g.userUsername) {
+    const u = g.userUsername.trim().toLowerCase();
+    if (u && bLower === u && wLower !== u) return 'b';
+    if (u && wLower === u) return 'w';
+  }
+  if (normalizedNames.size > 0) {
+    const wMatch = normalizedNames.has(wLower);
+    const bMatch = normalizedNames.has(bLower);
+    if (bMatch && !wMatch) return 'b';
+    if (wMatch && !bMatch) return 'w';
+  }
+  if (g.source === 'bot' || g.roomCode === 'MAIA' || g.id.startsWith('BOT_')) {
+    if (wLower.includes('maia') && !bLower.includes('maia')) return 'b';
+  }
+  return 'w';
+}
+
+function outcomeForColor(result: string, color: 'w' | 'b'): 'win' | 'draw' | 'loss' | null {
+  if (result === '1-0') return color === 'w' ? 'win' : 'loss';
+  if (result === '0-1') return color === 'b' ? 'win' : 'loss';
+  if (result === '1/2-1/2') return 'draw';
+  return null;
+}
+
+function splitOpeningLabel(g: StoredGameRecord): { eco: string; name: string } {
+  const sumEco = g.analysisSummary?.openingEco;
+  const sumName = g.analysisSummary?.openingName;
+  if (sumName) {
+    return { eco: sumEco || g.eco || '', name: sumName };
+  }
+  const raw = (g.opening || '').trim();
+  if (!raw) return { eco: g.eco || '', name: '' };
+  const m = raw.match(/^([A-E]\d\d)\s+(?:•\s*)?(.+)$/);
+  if (m) {
+    return { eco: g.eco || m[1], name: m[2].trim() };
+  }
+  return { eco: g.eco || '', name: raw };
+}
+
+export function computePersonalInsights(
+  games: StoredGameRecord[],
+  userNames: string[] = []
+): PersonalInsightsReport {
+  const normalizedNames = new Set(
+    userNames.map((n) => n.trim().toLowerCase()).filter(Boolean)
+  );
+
+  // Tarihe gore eskiden yeniye sirala (trend grafigi icin tutarli zaman sirasi)
+  const chronological = [...games].sort((a, b) => {
+    const ta = Date.parse(a.date) || 0;
+    const tb = Date.parse(b.date) || 0;
+    return ta - tb;
+  });
+
+  let analyzedGames = 0;
+  let accSum = 0;
+  let accCount = 0;
+  const trend: AccuracyTrendPoint[] = [];
+
+  const phaseAcc = {
+    opening: { sum: 0, count: 0 },
+    middlegame: { sum: 0, count: 0 },
+    endgame: { sum: 0, count: 0 },
+  };
+
+  let lowClockMoves = 0;
+  let lowClockMistakes = 0;
+  let normalMoves = 0;
+  let normalMistakes = 0;
+
+  const motifMap = new Map<
+    string,
+    {
+      motif: string;
+      puzzleTheme: string;
+      count: number;
+      winDropSum: number;
+      worstDrop: number;
+      sampleGameId?: string;
+      samplePly?: number;
+      sampleWhiteName?: string;
+      sampleBlackName?: string;
+      samplePgn?: string;
+      sampleFen?: string;
+      sampleOpening?: string;
+    }
+  >();
+
+  type OpeningAccBucket = {
+    name: string;
+    eco: string;
+    games: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    accSum: number;
+    accCount: number;
+  };
+  const openingsWhiteMap = new Map<string, OpeningAccBucket>();
+  const openingsBlackMap = new Map<string, OpeningAccBucket>();
+
+  for (const g of chronological) {
+    const color = resolveUserColor(g, normalizedNames);
+    const summary = g.analysisSummary;
+    const playerAcc =
+      color === 'w'
+        ? (summary?.whiteAccuracy ?? g.whiteAccuracy)
+        : (summary?.blackAccuracy ?? g.blackAccuracy);
+
+    const hasAnalysis = Boolean(summary) || typeof playerAcc === 'number';
+    if (hasAnalysis) analyzedGames++;
+
+    if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
+      accSum += playerAcc;
+      accCount++;
+      trend.push({
+        gameId: g.id,
+        date: g.date,
+        accuracy: Number(playerAcc.toFixed(1)),
+        opening: g.opening || summary?.openingName || '',
+        result: g.result,
+        source: g.source,
+      });
+    }
+
+    if (summary) {
+      for (const phase of ['opening', 'middlegame', 'endgame'] as const) {
+        const val = summary.phaseAccuracy?.[phase]?.[color];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          phaseAcc[phase].sum += val;
+          phaseAcc[phase].count++;
+        }
+      }
+
+      if (summary.timePressureStats) {
+        lowClockMoves += summary.timePressureStats.lowClockMoves[color] || 0;
+        lowClockMistakes += summary.timePressureStats.lowClockMistakes[color] || 0;
+        normalMoves += summary.timePressureStats.normalMoves[color] || 0;
+        normalMistakes += summary.timePressureStats.normalMistakes[color] || 0;
+      }
+
+      for (const m of summary.mistakes) {
+        if (m.color !== color) continue;
+        const motif = m.motif || 'positional';
+        const puzzleTheme = m.puzzleTheme || 'short';
+        const cur = motifMap.get(motif) ?? {
+          motif,
+          puzzleTheme,
+          count: 0,
+          winDropSum: 0,
+          worstDrop: -1,
+        };
+        cur.count++;
+        cur.winDropSum += m.winDrop;
+        if (m.winDrop > cur.worstDrop) {
+          cur.worstDrop = m.winDrop;
+          cur.sampleGameId = g.id;
+          cur.samplePly = m.ply;
+          cur.sampleWhiteName = g.whiteName;
+          cur.sampleBlackName = g.blackName;
+          cur.samplePgn = g.pgn;
+          cur.sampleFen = g.initialFen;
+          cur.sampleOpening = g.opening || summary.openingName;
+        }
+        motifMap.set(motif, cur);
+      }
+    }
+
+    const op = splitOpeningLabel(g);
+    if (op.name) {
+      const targetMap = color === 'w' ? openingsWhiteMap : openingsBlackMap;
+      const key = `${op.eco}|${op.name}`;
+      const bucket = targetMap.get(key) ?? {
+        name: op.name,
+        eco: op.eco,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        accSum: 0,
+        accCount: 0,
+      };
+      bucket.games++;
+      const res = outcomeForColor(g.result, color);
+      if (res === 'win') bucket.wins++;
+      else if (res === 'draw') bucket.draws++;
+      else if (res === 'loss') bucket.losses++;
+      if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
+        bucket.accSum += playerAcc;
+        bucket.accCount++;
+      }
+      targetMap.set(key, bucket);
+    }
+  }
+
+  const phaseAverages = {
+    opening: phaseAcc.opening.count
+      ? Number((phaseAcc.opening.sum / phaseAcc.opening.count).toFixed(1))
+      : null,
+    middlegame: phaseAcc.middlegame.count
+      ? Number((phaseAcc.middlegame.sum / phaseAcc.middlegame.count).toFixed(1))
+      : null,
+    endgame: phaseAcc.endgame.count
+      ? Number((phaseAcc.endgame.sum / phaseAcc.endgame.count).toFixed(1))
+      : null,
+  };
+
+  let weakestPhase: 'opening' | 'middlegame' | 'endgame' | null = null;
+  let weakestScore = Infinity;
+  for (const phase of ['opening', 'middlegame', 'endgame'] as const) {
+    const avg = phaseAverages[phase];
+    if (avg !== null && avg < weakestScore) {
+      weakestScore = avg;
+      weakestPhase = phase;
+    }
+  }
+
+  const topMistakeMotifs: TacticalBlindSpot[] = Array.from(motifMap.values())
+    .sort((a, b) => b.count - a.count || b.winDropSum - a.winDropSum)
+    .map((m) => ({
+      motif: m.motif,
+      puzzleTheme: m.puzzleTheme,
+      count: m.count,
+      avgWinDrop: Number((m.winDropSum / Math.max(1, m.count)).toFixed(1)),
+      sampleGameId: m.sampleGameId,
+      samplePly: m.samplePly,
+      sampleWhiteName: m.sampleWhiteName,
+      sampleBlackName: m.sampleBlackName,
+      samplePgn: m.samplePgn,
+      sampleFen: m.sampleFen,
+      sampleOpening: m.sampleOpening,
+    }));
+
+  const hasClockData = lowClockMoves + normalMoves > 0;
+  const lowClockRate = lowClockMoves > 0 ? lowClockMistakes / lowClockMoves : 0;
+  const normalRate = normalMoves > 0 ? normalMistakes / normalMoves : 0;
+  const multiplier =
+    lowClockMoves > 0 && normalMoves > 0
+      ? normalRate > 0
+        ? Number((lowClockRate / normalRate).toFixed(1))
+        : lowClockRate > 0
+          ? 2.0
+          : 1.0
+      : 1.0;
+
+  const finalizeOpenings = (m: Map<string, OpeningAccBucket>): OpeningInsightStat[] =>
+    Array.from(m.values())
+      .map((o) => ({
+        name: o.name,
+        eco: o.eco,
+        games: o.games,
+        wins: o.wins,
+        draws: o.draws,
+        losses: o.losses,
+        winRate: Math.round(((o.wins + o.draws * 0.5) / Math.max(1, o.games)) * 100),
+        avgAccuracy: o.accCount > 0 ? Number((o.accSum / o.accCount).toFixed(1)) : null,
+      }))
+      .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
+
+  return {
+    totalGames: games.length,
+    analyzedGames,
+    unanalyzedGames: Math.max(0, games.length - analyzedGames),
+    avgAccuracy: accCount > 0 ? Number((accSum / accCount).toFixed(1)) : null,
+    accuracyTrend: trend.slice(-20),
+    phaseAverages,
+    weakestPhase,
+    topMistakeMotifs,
+    timePressure: {
+      hasData: hasClockData,
+      lowClockMoves,
+      lowClockMistakes,
+      lowClockRate: Number((lowClockRate * 100).toFixed(1)),
+      normalMoves,
+      normalMistakes,
+      normalRate: Number((normalRate * 100).toFixed(1)),
+      multiplier,
+    },
+    openingsWhite: finalizeOpenings(openingsWhiteMap),
+    openingsBlack: finalizeOpenings(openingsBlackMap),
+  };
+}
+
+function todayLocalIso(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function buildWeeklyPuzzlePlan(
+  insights: PersonalInsightsReport,
+  startDateIso = todayLocalIso()
+): WeeklyPuzzlePlan {
+  const targeted: string[] = [];
+  for (const spot of insights.topMistakeMotifs) {
+    if (spot.puzzleTheme && !targeted.includes(spot.puzzleTheme)) {
+      targeted.push(spot.puzzleTheme);
+    }
+    if (targeted.length >= 3) break;
+  }
+  if (insights.weakestPhase === 'endgame' && !targeted.includes('endgame')) {
+    targeted.push('endgame');
+  }
+  for (const fb of FALLBACK_THEMES) {
+    if (targeted.length >= 3) break;
+    if (!targeted.includes(fb)) targeted.push(fb);
+  }
+
+  const days: WeeklyPlanDay[] = [];
+  for (let i = 0; i < 7; i++) {
+    const theme =
+      i === 6 && insights.weakestPhase === 'endgame'
+        ? 'endgame'
+        : targeted[i % targeted.length];
+    days.push({
+      dayIndex: i,
+      dateIso: addDaysIso(startDateIso, i),
+      theme,
+      targetCount: 5,
+      completedCount: 0,
+    });
+  }
+
+  return {
+    createdAtIso: startDateIso,
+    days,
+  };
+}
+
+function saveWeeklyPlan(plan: WeeklyPuzzlePlan): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(WEEKLY_PLAN_KEY, JSON.stringify(plan));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport): WeeklyPuzzlePlan {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(WEEKLY_PLAN_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as WeeklyPuzzlePlan;
+        if (parsed && Array.isArray(parsed.days) && parsed.days.length === 7) {
+          const today = todayLocalIso();
+          const lastDay = parsed.days[parsed.days.length - 1]?.dateIso || '';
+          if (lastDay >= today) {
+            return parsed;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  const fresh = buildWeeklyPuzzlePlan(insights);
+  saveWeeklyPlan(fresh);
+  return fresh;
+}
+
+export function regenerateWeeklyPlan(insights: PersonalInsightsReport): WeeklyPuzzlePlan {
+  const fresh = buildWeeklyPuzzlePlan(insights);
+  saveWeeklyPlan(fresh);
+  return fresh;
+}
+
+export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[]): WeeklyPuzzlePlan | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(WEEKLY_PLAN_KEY);
+    if (!raw) return null;
+    const plan = JSON.parse(raw) as WeeklyPuzzlePlan;
+    if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
+
+    const today = todayLocalIso();
+    const themeSet = new Set(puzzleThemes);
+    let updated = false;
+
+    const todayIdx = plan.days.findIndex((d) => d.dateIso === today);
+    if (
+      todayIdx >= 0 &&
+      plan.days[todayIdx].completedCount < plan.days[todayIdx].targetCount &&
+      (themeSet.has(plan.days[todayIdx].theme) || themeSet.size > 0)
+    ) {
+      if (themeSet.has(plan.days[todayIdx].theme)) {
+        plan.days[todayIdx].completedCount += 1;
+        updated = true;
+      }
+    }
+
+    if (!updated) {
+      const matchIdx = plan.days.findIndex(
+        (d) => d.completedCount < d.targetCount && themeSet.has(d.theme)
+      );
+      if (matchIdx >= 0) {
+        plan.days[matchIdx].completedCount += 1;
+        updated = true;
+      } else if (todayIdx >= 0 && plan.days[todayIdx].completedCount < plan.days[todayIdx].targetCount) {
+        plan.days[todayIdx].completedCount += 1;
+        updated = true;
+      }
+    }
+
+    if (updated) {
+      saveWeeklyPlan(plan);
+    }
+    return plan;
+  } catch {
+    return null;
+  }
+}

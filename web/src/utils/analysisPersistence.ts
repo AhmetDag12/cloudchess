@@ -1,0 +1,111 @@
+import type { GameAnalysis } from '../engine/analyzer';
+import type { OpeningInfo } from '../hooks/useOpening';
+import type {
+  PersistedAnalysisSummary,
+  PersistedMistakeRecord,
+  TimePressureStats,
+} from '../storage/idb';
+import { extractPgnClockSeconds } from './pgnClocks';
+
+function countNonKingPieces(fen: string): number {
+  const board = fen.split(' ')[0];
+  let count = 0;
+  for (const ch of board) {
+    if (/[pnbrqPNBRQ]/.test(ch)) count++;
+  }
+  return count;
+}
+
+function movePhase(ply: number, fenBefore: string): 'opening' | 'middlegame' | 'endgame' {
+  const pieces = countNonKingPieces(fenBefore);
+  if (ply <= 20 && pieces > 16) return 'opening';
+  if (pieces <= 10 || ply > 56) return 'endgame';
+  return 'middlegame';
+}
+
+export function buildPersistedAnalysisSummary(
+  analysis: GameAnalysis,
+  pgn: string,
+  depth: number,
+  opening?: OpeningInfo | null
+): PersistedAnalysisSummary {
+  const clockSecs = extractPgnClockSeconds(pgn);
+  const mistakes: PersistedMistakeRecord[] = [];
+
+  const timePressureStats: TimePressureStats = {
+    lowClockMoves: { w: 0, b: 0 },
+    lowClockMistakes: { w: 0, b: 0 },
+    normalMoves: { w: 0, b: 0 },
+    normalMistakes: { w: 0, b: 0 },
+  };
+  let hasClockData = false;
+
+  let detectedOpeningLabel = '';
+  for (let i = 0; i < analysis.moves.length; i++) {
+    const m = analysis.moves[i];
+    if (m.openingName) detectedOpeningLabel = m.openingName;
+
+    const isError =
+      m.classification === 'Inaccuracy' ||
+      m.classification === 'Mistake' ||
+      m.classification === 'Blunder' ||
+      m.classification === 'Miss';
+    const clk = clockSecs[i];
+    if (clk !== undefined) {
+      hasClockData = true;
+      if (clk < 30) {
+        timePressureStats.lowClockMoves[m.color] += 1;
+        if (isError) timePressureStats.lowClockMistakes[m.color] += 1;
+      } else {
+        timePressureStats.normalMoves[m.color] += 1;
+        if (isError) timePressureStats.normalMistakes[m.color] += 1;
+      }
+    }
+
+    if (isError) {
+      const exp = m.explanation;
+      mistakes.push({
+        ply: m.ply,
+        color: m.color,
+        phase: movePhase(m.ply, m.fenBefore),
+        classification: m.classification,
+        ...(exp?.motif ? { motif: exp.motif } : {}),
+        ...(exp?.puzzleTheme ? { puzzleTheme: exp.puzzleTheme } : {}),
+        winDrop: m.winDrop,
+        cpLoss: m.cpLoss,
+        ...(clk !== undefined ? { clockSec: clk } : {}),
+        fenBefore: m.fenBefore,
+        playedSan: m.san,
+        bestMoveUci: m.bestMoveUci,
+        bestMoveSan: m.bestMoveSan,
+      });
+    }
+  }
+
+  let openingEco = opening?.eco;
+  let openingName = opening?.name;
+  if (!openingName && detectedOpeningLabel) {
+    const m = detectedOpeningLabel.match(/^([A-E]\d\d)\s+(.+)$/);
+    if (m) {
+      openingEco = m[1];
+      openingName = m[2].trim();
+    } else {
+      openingName = detectedOpeningLabel;
+    }
+  }
+
+  return {
+    analyzedAt: new Date().toISOString(),
+    depth,
+    whiteAccuracy: analysis.whiteAccuracy,
+    blackAccuracy: analysis.blackAccuracy,
+    whiteAcpl: analysis.whiteAcpl,
+    blackAcpl: analysis.blackAcpl,
+    phaseAccuracy: analysis.phaseAccuracy,
+    classCounts: analysis.classCounts,
+    ...(openingEco ? { openingEco } : {}),
+    ...(openingName ? { openingName } : {}),
+    mistakes,
+    ...(hasClockData ? { timePressureStats } : {}),
+  };
+}

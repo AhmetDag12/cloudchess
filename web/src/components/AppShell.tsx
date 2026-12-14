@@ -15,6 +15,9 @@ export type AppNavSection =
   | 'leaderboard'
   | 'analysis'
   | 'coordinates'
+  | 'insights'
+  | 'openings'
+  | 'lessons'
   | 'tv'
   | 'room';
 
@@ -120,6 +123,9 @@ export function AppShell({
         { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
         { id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' },
         { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
+        { id: 'openings', label: t('nav.openings'), icon: 'openings' },
+        { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
+        { id: 'insights', label: t('nav.insights'), icon: 'insights' },
       ],
     },
     {
@@ -150,6 +156,9 @@ export function AppShell({
     },
     { id: 'clubs', label: t('nav.clubs'), icon: 'clubs' },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: 'leaderboard' },
+    { id: 'openings', label: t('nav.openings'), icon: 'openings' },
+    { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
+    { id: 'insights', label: t('nav.insights'), icon: 'insights' },
     { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
     { id: 'tv', label: t('nav.tv'), icon: 'tv' },
   ];
@@ -161,6 +170,9 @@ export function AppShell({
     activeNav === 'tournaments' ||
     activeNav === 'clubs' ||
     activeNav === 'leaderboard' ||
+    activeNav === 'openings' ||
+    activeNav === 'lessons' ||
+    activeNav === 'insights' ||
     activeNav === 'coordinates' ||
     activeNav === 'tv';
 

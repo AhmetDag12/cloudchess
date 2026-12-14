@@ -53,6 +53,7 @@ type RawPuzzleTuple = [string, number, string, string, number[], number];
 
 export const PUZZLE_THEME_LABELS: Record<string, string> = {
   mix: 'Karışık Taktikler',
+  mate: 'Mat Ağı',
   mateIn1: '1 Hamlede Mat',
   mateIn2: '2 Hamlede Mat',
   mateIn3: '3 Hamlede Mat',
@@ -96,12 +97,15 @@ export const PUZZLE_THEME_LABELS: Record<string, string> = {
 
 export const PUZZLE_FILTER_THEMES: Array<{ id: string; label: string }> = [
   { id: 'mix', label: 'Karışık' },
+  { id: 'mate', label: 'Mat Ağı' },
   { id: 'mateIn1', label: '1 Hamlede Mat' },
   { id: 'mateIn2', label: '2 Hamlede Mat' },
   { id: 'mateIn3', label: '3 Hamlede Mat' },
   { id: 'fork', label: 'Çatal' },
   { id: 'pin', label: 'Açmaz' },
   { id: 'skewer', label: 'Şiş' },
+  { id: 'hangingPiece', label: 'Boşta Taş' },
+  { id: 'trappedPiece', label: 'Sıkışmış Taş' },
   { id: 'sacrifice', label: 'Fedâ' },
   { id: 'backRankMate', label: 'Arka Sıra Matı' },
   { id: 'smotheredMate', label: 'Boğmaca Matı' },

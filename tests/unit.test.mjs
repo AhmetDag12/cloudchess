@@ -31,6 +31,23 @@ import {
   computePkceChallenge,
   generateRandomBase64Url,
 } from '../web/src/lichess/auth.ts';
+import { buildOddsFen, ODDS_PRESETS } from '../shared/odds.ts';
+import { parseRoutePath, screenToPath } from '../web/src/utils/routes.ts';
+import { normalizeTurkishSan, parseKeyboardMove } from '../web/src/utils/moveInput.ts';
+import { extractPgnClockSeconds, formatPgnClock } from '../web/src/utils/pgnClocks.ts';
+import { parseMultiPgn } from '../web/src/utils/gameImporter.ts';
+import { explainMistake } from '../web/src/engine/mistakeExplainer.ts';
+import {
+  buildWeeklyPuzzlePlan,
+  computePersonalInsights,
+} from '../web/src/utils/insightsEngine.ts';
+import {
+  createRepertoireEntry,
+  findPrepDeviation,
+  importPgnIntoRepertoire,
+  reviewSm2Card,
+} from '../web/src/utils/repertoire.ts';
+import { ENDGAME_LESSONS } from '../web/src/data/endgameLessons.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -289,10 +306,11 @@ test('evaluateAchievements unlocks badges and tracks newly unlocked once', () =>
     },
     stormStats: { bestScore: 18, bestStreak: 12, runs: 2 },
     coordBest: { white: 20, black: 18, random: 22 },
+    endgameCompletedCount: 16,
   };
 
   const first = evaluateAchievements(input, {}, 9999);
-  assert.equal(first.newlyUnlocked.length, 10);
+  assert.equal(first.newlyUnlocked.length, 12);
   assert.ok(first.items.every((i) => i.unlocked));
 
   const second = evaluateAchievements(input, first.nextPersisted, 10000);
@@ -1191,5 +1209,518 @@ test('computeLichessRatingUpdate scales virtual RD and clamps single-game rating
   assert.equal(lossEstablished.next.rating, 2200 + lossEstablished.delta);
   assert.equal(lossEstablished.next.ratedGames, 41);
 });
+
+test('parseRoutePath and screenToPath map clean SEO routes bidirectionally', () => {
+  assert.deepEqual(parseRoutePath('/'), { screenKind: 'lobby', lobbySection: 'play', puzzleMode: 'daily' });
+  assert.deepEqual(parseRoutePath('/bot/'), { screenKind: 'lobby', lobbySection: 'bot', puzzleMode: 'daily' });
+  assert.deepEqual(parseRoutePath('/puzzles/storm'), { screenKind: 'puzzles', lobbySection: 'play', puzzleMode: 'storm' });
+  assert.deepEqual(parseRoutePath('/analysis'), { screenKind: 'analysis', lobbySection: 'play', puzzleMode: 'daily' });
+  assert.deepEqual(parseRoutePath('/unknown-path'), { screenKind: 'lobby', lobbySection: 'play', puzzleMode: 'daily' });
+
+  assert.equal(screenToPath({ kind: 'lobby' }, 'play'), '/');
+  assert.equal(screenToPath({ kind: 'lobby' }, 'bot'), '/bot');
+  assert.equal(screenToPath({ kind: 'puzzles', mode: 'storm' }, 'play'), '/puzzles/storm');
+  assert.equal(screenToPath({ kind: 'room' }, 'play'), null);
+});
+
+test('parseKeyboardMove supports UCI, English SAN, and Turkish piece letters', () => {
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  assert.deepEqual(parseKeyboardMove(startFen, 'e2e4'), { from: 'e2', to: 'e4', promotion: undefined });
+  assert.deepEqual(parseKeyboardMove(startFen, 'Nf3'), { from: 'g1', to: 'f3', promotion: undefined });
+  assert.deepEqual(parseKeyboardMove(startFen, 'Af3'), { from: 'g1', to: 'f3', promotion: undefined });
+
+  const devFen = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+  assert.deepEqual(parseKeyboardMove(devFen, '0-0'), { from: 'e1', to: 'g1', promotion: undefined });
+
+  const bishopCheckFen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+  assert.deepEqual(parseKeyboardMove(bishopCheckFen, 'Fb5'), { from: 'f1', to: 'b5', promotion: undefined });
+  assert.deepEqual(parseKeyboardMove(bishopCheckFen, 'Vh5'), { from: 'd1', to: 'h5', promotion: undefined });
+
+  const promoFen = '8/4P3/8/8/8/8/6k1/4K3 w - - 0 1';
+  assert.equal(normalizeTurkishSan('e8=V'), 'e8=Q');
+  assert.deepEqual(parseKeyboardMove(promoFen, 'e8=V'), { from: 'e7', to: 'e8', promotion: 'q' });
+  assert.deepEqual(parseKeyboardMove(promoFen, 'Şd2'), { from: 'e1', to: 'd2', promotion: undefined });
+  assert.equal(parseKeyboardMove(startFen, 'Ke5'), null);
+});
+
+test('buildOddsFen generates legal chess.js positions and strips castling rights when rook is removed', () => {
+  assert.equal(buildOddsFen('none', 'w'), undefined);
+  for (const preset of ODDS_PRESETS) {
+    if (preset.id === 'none') continue;
+    for (const color of ['w', 'b']) {
+      const fen = buildOddsFen(preset.id, color);
+      assert.ok(fen, `Missing FEN for ${preset.id}/${color}`);
+      const c = new Chess(fen);
+      assert.equal(c.isGameOver(), false);
+      if (preset.id === 'rook_a') {
+        const castlingField = fen.split(' ')[2];
+        assert.equal(castlingField.includes(color === 'w' ? 'Q' : 'q'), false);
+        assert.equal(castlingField.includes(color === 'w' ? 'K' : 'k'), true);
+      }
+      if (preset.id === 'pawn_f') {
+        assert.equal(c.get(color === 'w' ? 'f2' : 'f7'), undefined);
+      }
+      if (preset.id === 'queen') {
+        assert.equal(c.get(color === 'w' ? 'd1' : 'd8'), undefined);
+      }
+    }
+  }
+});
+
+test('formatPgnClock, extractPgnClockSeconds, and chess.js setComment round-trip work across formats', () => {
+  assert.equal(formatPgnClock(0), '0:00:00');
+  assert.equal(formatPgnClock(305_900), '0:05:05');
+  assert.equal(formatPgnClock(3_661_000), '1:01:01');
+
+  const c = new Chess();
+  c.move('e4');
+  c.setComment('[%clk 0:05:02]');
+  c.move('e5');
+  c.setComment('[%clk 0:05:00]');
+  c.move('Nf3');
+  c.setComment('[%clk 0:04:55]');
+  const pgn = c.pgn();
+
+  const reloaded = new Chess();
+  reloaded.loadPgn(pgn);
+  assert.equal(reloaded.history().length, 3);
+  assert.deepEqual(extractPgnClockSeconds(pgn), [302, 300, 295]);
+
+  const chessComSample = `[Event "Live Chess"]\n[Result "1-0"]\n\n1. e4 {[%clk 0:03:00.5]} 1... c5 {[%clk 0:02:58.9]} 2. Nf3 {[%clk 0:02:57.1]} 1-0`;
+  assert.deepEqual(extractPgnClockSeconds(chessComSample), [180, 178, 177]);
+});
+
+test('parseMultiPgn parses single and multiple PGNs while ignoring corrupted chunks', () => {
+  const multi = `[Event "Game 1"]
+[White "Ahmet"]
+[Black "Bot"]
+[Result "1-0"]
+[Date "2026.12.01"]
+
+1. e4 e5 2. Nf3 Nc6 1-0
+
+INVALID CHUNK THAT SHOULD BE SKIPPED
+
+[Event "Game 2"]
+[White "Opponent"]
+[Black "Ahmet"]
+[Result "0-1"]
+[ECO "B20"]
+
+1. e4 c5 2. c3 Nf6 0-1`;
+
+  const parsed = parseMultiPgn(multi, { focusUsername: 'ahmet' });
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].source, 'pgn');
+  assert.equal(parsed[0].userColor, 'w');
+  assert.equal(parsed[0].result, '1-0');
+  assert.equal(parsed[1].userColor, 'b');
+  assert.equal(parsed[1].eco, 'B20');
+  assert.equal(parsed[1].result, '0-1');
+});
+
+test('explainMistake identifies tactical motifs accurately in TR/EN and ignores Best moves', () => {
+  const base = {
+    fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    fenAfter: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playedUci: 'e2e4',
+    playedSan: 'e4',
+    color: 'w',
+    bestMoveUci: 'd2d4',
+    bestMoveSan: 'd4',
+    beforePvUci: ['d2d4'],
+    afterPvUci: [],
+    best1: { cp: 30 },
+    played: { cp: 25 },
+    seeLossOnTarget: 0,
+    wasTrapped: false,
+    losesMaterialAlongPV: false,
+    matBefore: 0,
+    matBest1PV: 0,
+    matPlayedPV: 0,
+  };
+
+  assert.equal(explainMistake({ ...base, classification: 'Best' }), undefined);
+
+  const missedMate = explainMistake({
+    ...base,
+    classification: 'Miss',
+    best1: { mate: 1 },
+    played: { cp: 180 },
+    bestMoveUci: 'd3h7',
+    bestMoveSan: 'Qh7#',
+  });
+  assert.equal(missedMate?.motif, 'missedMate');
+  assert.equal(missedMate?.puzzleTheme, 'mate');
+  assert.ok(missedMate?.textTr.includes('Qh7#'));
+  assert.ok(missedMate?.textEn.includes('Qh7#'));
+
+  const backRank = explainMistake({
+    ...base,
+    fenAfter: '3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1',
+    afterPvUci: ['d8d1'],
+    best1: { cp: 0 },
+    played: { mate: -1 },
+    classification: 'Blunder',
+  });
+  assert.equal(backRank?.motif, 'backRankMate');
+  assert.equal(backRank?.puzzleTheme, 'backRankMate');
+  assert.equal(backRank?.refutationSan, 'Rd1#');
+
+  const allowsMate = explainMistake({
+    ...base,
+    fenAfter: '6k1/7r/8/8/8/6q1/8/7K b - - 0 1',
+    afterPvUci: ['h7h1'],
+    best1: { cp: 0 },
+    played: { mate: -1 },
+    classification: 'Blunder',
+  });
+  assert.equal(allowsMate?.motif, 'allowsMate');
+  assert.equal(allowsMate?.puzzleTheme, 'mate');
+
+  const fork = explainMistake({
+    ...base,
+    fenAfter: '4k3/8/8/8/3n4/8/8/R3K3 b - - 0 1',
+    afterPvUci: ['d4c2'],
+    best1: { cp: 0 },
+    played: { cp: -500 },
+    classification: 'Blunder',
+  });
+  assert.equal(fork?.motif, 'fork');
+  assert.equal(fork?.puzzleTheme, 'fork');
+  assert.ok(fork?.targetSquares?.includes('e1'));
+  assert.ok(fork?.targetSquares?.includes('a1'));
+
+  const pin = explainMistake({
+    ...base,
+    fenAfter: '4k3/4b3/8/8/8/8/3Q4/4K3 b - - 0 1',
+    afterPvUci: ['e7b4'],
+    best1: { cp: 0 },
+    played: { cp: -600 },
+    classification: 'Blunder',
+  });
+  assert.equal(pin?.motif, 'pin');
+  assert.equal(pin?.puzzleTheme, 'pin');
+  assert.deepEqual(pin?.targetSquares, ['d2', 'e1']);
+
+  const skewer = explainMistake({
+    ...base,
+    fenAfter: '6k1/4b3/8/8/8/8/3K4/4Q3 b - - 0 1',
+    afterPvUci: ['e7b4'],
+    best1: { cp: 0 },
+    played: { cp: -800 },
+    classification: 'Blunder',
+  });
+  assert.equal(skewer?.motif, 'skewer');
+  assert.equal(skewer?.puzzleTheme, 'skewer');
+  assert.deepEqual(skewer?.targetSquares, ['d2', 'e1']);
+
+  const trapped = explainMistake({
+    ...base,
+    fenAfter: '4k3/8/6B1/8/8/8/8/4K3 b - - 0 1',
+    playedUci: 'h7g6',
+    seeLossOnTarget: 3,
+    wasTrapped: true,
+    classification: 'Blunder',
+  });
+  assert.equal(trapped?.motif, 'trappedPiece');
+  assert.equal(trapped?.puzzleTheme, 'trappedPiece');
+
+  const hanging = explainMistake({
+    ...base,
+    fenAfter: '4k3/8/8/8/8/5N2/8/4K3 b - - 0 1',
+    playedUci: 'g1f3',
+    seeLossOnTarget: 3,
+    wasTrapped: false,
+    classification: 'Blunder',
+  });
+  assert.equal(hanging?.motif, 'hangingPiece');
+  assert.equal(hanging?.puzzleTheme, 'hangingPiece');
+
+  const endgame = explainMistake({
+    ...base,
+    fenBefore: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1',
+    fenAfter: '4k3/8/8/8/4P3/8/8/4K3 b - - 0 1',
+    afterPvUci: ['e8d7'],
+    classification: 'Mistake',
+  });
+  assert.equal(endgame?.motif, 'endgameTechnique');
+  assert.equal(endgame?.puzzleTheme, 'endgame');
+
+  const positional = explainMistake({
+    ...base,
+    classification: 'Inaccuracy',
+  });
+  assert.equal(positional?.motif, 'positional');
+  assert.equal(positional?.puzzleTheme, 'advantage');
+});
+
+test('computePersonalInsights and buildWeeklyPuzzlePlan aggregate blind spots, phases, time trouble, and openings', () => {
+  const sampleGames = [
+    {
+      id: 'g1',
+      source: 'lichess',
+      date: '2026-12-01T10:00:00.000Z',
+      roomCode: 'LICHESS',
+      whiteName: 'Ahmet',
+      blackName: 'Rival1',
+      result: '1-0',
+      opening: 'C50 Italian Game',
+      pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4',
+      whiteAccuracy: 86.2,
+      blackAccuracy: 74.1,
+      analysisSummary: {
+        analyzedAt: '2026-12-01T10:05:00.000Z',
+        depth: 12,
+        whiteAccuracy: 86.2,
+        blackAccuracy: 74.1,
+        whiteAcpl: 24,
+        blackAcpl: 55,
+        phaseAccuracy: {
+          opening: { w: 92, b: 80 },
+          middlegame: { w: 85, b: 72 },
+          endgame: { w: 68, b: 60 },
+        },
+        classCounts: { w: {}, b: {} },
+        openingEco: 'C50',
+        openingName: 'Italian Game',
+        mistakes: [
+          {
+            ply: 15,
+            color: 'w',
+            phase: 'middlegame',
+            classification: 'Blunder',
+            motif: 'fork',
+            puzzleTheme: 'fork',
+            winDrop: 25,
+            cpLoss: 300,
+            clockSec: 18,
+            fenBefore: '8/8/8/8/8/8/8/8 w - - 0 1',
+            playedSan: 'Nf3',
+            bestMoveUci: 'd2d4',
+            bestMoveSan: 'd4',
+          },
+          {
+            ply: 24,
+            color: 'b',
+            phase: 'middlegame',
+            classification: 'Blunder',
+            motif: 'pin',
+            puzzleTheme: 'pin',
+            winDrop: 30,
+            cpLoss: 350,
+            fenBefore: '8/8/8/8/8/8/8/8 b - - 0 1',
+            playedSan: 'Qc7',
+            bestMoveUci: 'e7e6',
+            bestMoveSan: 'Qe6',
+          },
+        ],
+        timePressureStats: {
+          lowClockMoves: { w: 4, b: 2 },
+          lowClockMistakes: { w: 2, b: 1 },
+          normalMoves: { w: 20, b: 18 },
+          normalMistakes: { w: 2, b: 3 },
+        },
+      },
+    },
+    {
+      id: 'g2',
+      source: 'chesscom',
+      date: '2026-12-02T12:00:00.000Z',
+      roomCode: 'CHESSCOM',
+      whiteName: 'Rival2',
+      blackName: 'Ahmet',
+      result: '0-1',
+      opening: 'B20 Sicilian Defense',
+      pgn: '1. e4 c5',
+      whiteAccuracy: 71.0,
+      blackAccuracy: 91.0,
+      analysisSummary: {
+        analyzedAt: '2026-12-02T12:05:00.000Z',
+        depth: 12,
+        whiteAccuracy: 71.0,
+        blackAccuracy: 91.0,
+        whiteAcpl: 60,
+        blackAcpl: 18,
+        phaseAccuracy: {
+          opening: { w: 78, b: 94 },
+          middlegame: { w: 70, b: 90 },
+          endgame: { w: 65, b: 84 },
+        },
+        classCounts: { w: {}, b: {} },
+        openingEco: 'B20',
+        openingName: 'Sicilian Defense',
+        mistakes: [
+          {
+            ply: 18,
+            color: 'b',
+            phase: 'middlegame',
+            classification: 'Mistake',
+            motif: 'fork',
+            puzzleTheme: 'fork',
+            winDrop: 12,
+            cpLoss: 140,
+            fenBefore: '8/8/8/8/8/8/8/8 b - - 0 1',
+            playedSan: 'Be7',
+            bestMoveUci: 'd7d5',
+            bestMoveSan: 'd5',
+          },
+        ],
+      },
+    },
+  ];
+
+  const report = computePersonalInsights(sampleGames, ['ahmet']);
+  assert.equal(report.totalGames, 2);
+  assert.equal(report.analyzedGames, 2);
+  assert.equal(report.unanalyzedGames, 0);
+  assert.equal(report.avgAccuracy, 88.6);
+  assert.equal(report.accuracyTrend.length, 2);
+  assert.equal(report.weakestPhase, 'endgame');
+  assert.equal(report.topMistakeMotifs[0].motif, 'fork');
+  assert.equal(report.topMistakeMotifs[0].count, 2);
+  assert.equal(report.timePressure.lowClockMoves, 4);
+  assert.equal(report.timePressure.lowClockRate, 50);
+  assert.equal(report.timePressure.normalRate, 10);
+  assert.equal(report.timePressure.multiplier, 5);
+  assert.equal(report.openingsWhite[0].eco, 'C50');
+  assert.equal(report.openingsWhite[0].winRate, 100);
+  assert.equal(report.openingsBlack[0].eco, 'B20');
+
+  const plan = buildWeeklyPuzzlePlan(report, '2026-12-13');
+  assert.equal(plan.days.length, 7);
+  assert.equal(plan.days[0].dateIso, '2026-12-13');
+  assert.equal(plan.days[0].theme, 'fork');
+  assert.equal(plan.days[6].theme, 'endgame');
+  assert.equal(plan.days[0].targetCount, 5);
+});
+
+test('SM-2 repertoire scheduling, PGN import, and prep deviation detection work end-to-end', () => {
+  const baseCard = createRepertoireEntry({
+    color: 'w',
+    fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    uci: 'e2e4',
+    san: 'e4',
+    fenAfter: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    openingName: 'B20 Sicilian',
+    nowMs: 1_000_000,
+  });
+
+  const r1 = reviewSm2Card(baseCard, 4, 1_000_000);
+  assert.equal(r1.repetitions, 1);
+  assert.equal(r1.intervalDays, 1);
+
+  const r2 = reviewSm2Card(r1, 4, 2_000_000);
+  assert.equal(r2.repetitions, 2);
+  assert.equal(r2.intervalDays, 6);
+
+  const r3 = reviewSm2Card(r2, 5, 3_000_000);
+  assert.equal(r3.repetitions, 3);
+  assert.ok(r3.intervalDays >= 14);
+  assert.ok(r3.easeFactor > 2.5);
+
+  const lapsed = reviewSm2Card(r3, 0, 4_000_000);
+  assert.equal(lapsed.repetitions, 0);
+  assert.equal(lapsed.intervalDays, 1);
+  assert.equal(lapsed.lapses, 1);
+  assert.ok(lapsed.easeFactor >= 1.3);
+
+  const rep = importPgnIntoRepertoire('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6', 'w', 10, 'Ruy Lopez');
+  assert.equal(rep.length, 3);
+  assert.deepEqual(
+    rep.map((c) => c.san),
+    ['e4', 'Nf3', 'Bb5']
+  );
+
+  assert.equal(findPrepDeviation('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6', rep, 'w'), null);
+
+  const userDev = findPrepDeviation('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5', rep, 'w');
+  assert.equal(userDev?.whoDeviated, 'user');
+  assert.equal(userDev?.expectedSan, 'Bb5');
+  assert.equal(userDev?.playedSan, 'Bc4');
+  assert.equal(userDev?.ply, 5);
+
+  const oppNovelty = findPrepDeviation('1. e4 c5 2. Nf3 d6', rep, 'w');
+  assert.equal(oppNovelty?.whoDeviated, 'opponent');
+});
+
+test('all 16 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
+  assert.equal(ENDGAME_LESSONS.length, 16);
+  const seenIds = new Set();
+
+  for (const lesson of ENDGAME_LESSONS) {
+    assert.equal(seenIds.has(lesson.id), false, `Duplicate lesson id ${lesson.id}`);
+    seenIds.add(lesson.id);
+
+    const chess = new Chess(lesson.fen);
+    assert.equal(chess.turn(), lesson.playerColor, `Turn mismatch in ${lesson.id}`);
+    assert.equal(chess.isGameOver(), false, `Lesson already over: ${lesson.id}`);
+    assert.ok(chess.moves().length > 0, `No legal moves in ${lesson.id}`);
+
+    let wKing = null;
+    let bKing = null;
+    const files = 'abcdefgh';
+    for (const row of chess.board()) {
+      for (const piece of row) {
+        if (piece?.type === 'k') {
+          const coord = {
+            sq: piece.square,
+            f: files.indexOf(piece.square[0]),
+            r: Number(piece.square[1]) - 1,
+          };
+          if (piece.color === 'w') wKing = coord;
+          else bKing = coord;
+        }
+      }
+    }
+    assert.ok(wKing && bKing, `Missing king in ${lesson.id}`);
+    const dist = Math.max(Math.abs(wKing.f - bKing.f), Math.abs(wKing.r - bKing.r));
+    assert.ok(dist > 1, `Kings adjacent in ${lesson.id}`);
+    const oppKingSq = lesson.playerColor === 'w' ? bKing.sq : wKing.sq;
+    assert.equal(
+      chess.isAttacked(oppKingSq, lesson.playerColor),
+      false,
+      `Opponent king in check in ${lesson.id}`
+    );
+  }
+});
+
+test('evaluateAchievements unlocks endgame_5 and endgame_all milestones and Phase 4-5 routes round-trip', () => {
+  const baseInput = {
+    profile: null,
+    savedGames: [],
+    puzzleStats: {
+      rating: 1500,
+      streak: 0,
+      bestStreak: 0,
+      solved: 0,
+      attempted: 0,
+      solvedIds: [],
+    },
+    stormStats: { bestScore: 0, bestStreak: 0, runs: 0 },
+    coordBest: { find: 0, name: 0 },
+  };
+
+  const at5 = evaluateAchievements({ ...baseInput, endgameCompletedCount: 5 }, {}, 12345);
+  assert.equal(at5.items.find((i) => i.def.id === 'endgame_5')?.unlocked, true);
+  assert.equal(at5.items.find((i) => i.def.id === 'endgame_all')?.unlocked, false);
+
+  const at16 = evaluateAchievements({ ...baseInput, endgameCompletedCount: 16 }, {}, 12345);
+  assert.equal(at16.items.find((i) => i.def.id === 'endgame_all')?.unlocked, true);
+
+  for (const [path, expectedKind] of [
+    ['/insights', 'insights'],
+    ['/openings', 'openings'],
+    ['/lessons', 'lessons'],
+  ]) {
+    assert.equal(parseRoutePath(path).screenKind, expectedKind);
+    assert.equal(screenToPath({ kind: expectedKind }, 'play'), path);
+  }
+});
+
+
+
+
+
 
 

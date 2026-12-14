@@ -1,0 +1,618 @@
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
+import type { MoveClass } from './analyzer.ts';
+import type { NormalizedEval } from './moveClassifier.ts';
+
+export type MistakeMotif =
+  | 'missedMate'
+  | 'backRankMate'
+  | 'allowsMate'
+  | 'fork'
+  | 'pin'
+  | 'skewer'
+  | 'hangingPiece'
+  | 'trappedPiece'
+  | 'missedTactic'
+  | 'endgameTechnique'
+  | 'positional';
+
+export interface MoveExplanation {
+  motif: MistakeMotif;
+  puzzleTheme: string;
+  textTr: string;
+  textEn: string;
+  refutationUci?: string;
+  refutationSan?: string;
+  targetSquares?: string[];
+}
+
+export interface ExplainMistakeInput {
+  fenBefore: string;
+  fenAfter: string;
+  playedUci: string;
+  playedSan: string;
+  color: 'w' | 'b';
+  bestMoveUci: string;
+  bestMoveSan: string;
+  beforePvUci: string[];
+  afterPvUci: string[];
+  best1: NormalizedEval;
+  played: NormalizedEval;
+  classification: MoveClass;
+  seeLossOnTarget: number;
+  wasTrapped: boolean;
+  losesMaterialAlongPV: boolean;
+  matBefore: number;
+  matBest1PV: number;
+  matPlayedPV: number;
+}
+
+const PIECE_VAL: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+};
+
+const PIECE_NAME_TR: Record<PieceSymbol, string> = {
+  p: 'piyonunu',
+  n: 'atını',
+  b: 'filini',
+  r: 'kaleni',
+  q: 'vezirini',
+  k: 'şahını',
+};
+
+const PIECE_NAME_EN: Record<PieceSymbol, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+};
+
+const PIECE_NOM_TR: Record<PieceSymbol, string> = {
+  p: 'piyon',
+  n: 'at',
+  b: 'fil',
+  r: 'kale',
+  q: 'vezir',
+  k: 'şah',
+};
+
+const PIECE_NOM_EN: Record<PieceSymbol, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+};
+
+const FILES = 'abcdefgh';
+
+function sqToCoords(sq: string): { f: number; r: number } | null {
+  if (sq.length < 2) return null;
+  const f = FILES.indexOf(sq[0]);
+  const r = Number(sq[1]) - 1;
+  if (f < 0 || f > 7 || r < 0 || r > 7 || Number.isNaN(r)) return null;
+  return { f, r };
+}
+
+function coordsToSq(f: number, r: number): Square | null {
+  if (f < 0 || f > 7 || r < 0 || r > 7) return null;
+  return `${FILES[f]}${r + 1}` as Square;
+}
+
+function uciToSanSafe(fen: string, uci?: string): string {
+  if (!uci || uci.length < 4) return '';
+  try {
+    const c = new Chess(fen);
+    const m = c.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      ...(uci[4] ? { promotion: uci[4] as 'q' | 'r' | 'b' | 'n' } : {}),
+    });
+    return m ? m.san : '';
+  } catch {
+    return '';
+  }
+}
+
+function countNonKingPieces(fen: string): number {
+  const board = fen.split(' ')[0] || '';
+  let n = 0;
+  for (const ch of board) {
+    if (/[pnbrqPNBRQ]/.test(ch)) n++;
+  }
+  return n;
+}
+
+function getSliderDirs(piece: PieceSymbol): Array<[number, number]> {
+  if (piece === 'b') {
+    return [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ];
+  }
+  if (piece === 'r') {
+    return [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+  }
+  if (piece === 'q') {
+    return [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+  }
+  return [];
+}
+
+function getAttackedSquaresByPiece(
+  chess: Chess,
+  fromSq: Square,
+  piece: PieceSymbol,
+  attackerColor: 'w' | 'b'
+): Square[] {
+  const origin = sqToCoords(fromSq);
+  if (!origin) return [];
+  const targets: Square[] = [];
+
+  if (piece === 'p') {
+    const dir = attackerColor === 'w' ? 1 : -1;
+    for (const df of [-1, 1]) {
+      const sq = coordsToSq(origin.f + df, origin.r + dir);
+      if (sq) targets.push(sq);
+    }
+    return targets;
+  }
+
+  if (piece === 'n') {
+    const steps = [
+      [1, 2],
+      [2, 1],
+      [2, -1],
+      [1, -2],
+      [-1, -2],
+      [-2, -1],
+      [-2, 1],
+      [-1, 2],
+    ];
+    for (const [df, dr] of steps) {
+      const sq = coordsToSq(origin.f + df, origin.r + dr);
+      if (sq) targets.push(sq);
+    }
+    return targets;
+  }
+
+  if (piece === 'k') {
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        if (df === 0 && dr === 0) continue;
+        const sq = coordsToSq(origin.f + df, origin.r + dr);
+        if (sq) targets.push(sq);
+      }
+    }
+    return targets;
+  }
+
+  const dirs = getSliderDirs(piece);
+  for (const [df, dr] of dirs) {
+    let f = origin.f + df;
+    let r = origin.r + dr;
+    while (f >= 0 && f <= 7 && r >= 0 && r <= 7) {
+      const sq = coordsToSq(f, r)!;
+      targets.push(sq);
+      if (chess.get(sq)) break;
+      f += df;
+      r += dr;
+    }
+  }
+  return targets;
+}
+
+function localSeeScore(chess: Chess, target: Square, depth = 0): number {
+  if (depth >= 10) return 0;
+  const captures = chess
+    .moves({ verbose: true })
+    .filter((m) => m.to === target && Boolean(m.captured) && !m.flags.includes('e'));
+  if (captures.length === 0) return 0;
+  captures.sort((a, b) => PIECE_VAL[a.piece] - PIECE_VAL[b.piece]);
+  const best = captures[0];
+  if (!best.captured) return 0;
+  const gain =
+    PIECE_VAL[best.captured] + (best.promotion ? PIECE_VAL[best.promotion] - PIECE_VAL.p : 0);
+  chess.move(best);
+  const reply = localSeeScore(chess, target, depth + 1);
+  chess.undo();
+  return Math.max(0, gain - reply);
+}
+
+function findKingSquare(chess: Chess, color: 'w' | 'b'): Square | null {
+  for (const row of chess.board()) {
+    for (const sq of row) {
+      if (sq && sq.color === color && sq.type === 'k') {
+        return sq.square;
+      }
+    }
+  }
+  return null;
+}
+
+function isBackRankMatePosition(chessAtMate: Chess, victimColor: 'w' | 'b'): Square | null {
+  const kingSq = findKingSquare(chessAtMate, victimColor);
+  if (!kingSq) return null;
+  const backRank = victimColor === 'w' ? '1' : '8';
+  const shieldRank = victimColor === 'w' ? '2' : '7';
+  if (kingSq[1] !== backRank) return null;
+
+  const coords = sqToCoords(kingSq);
+  if (!coords) return null;
+
+  let ownShieldCount = 0;
+  for (const df of [-1, 0, 1]) {
+    const frontSq = coordsToSq(coords.f + df, Number(shieldRank) - 1);
+    if (!frontSq) continue;
+    const p = chessAtMate.get(frontSq);
+    if (p && p.color === victimColor && p.type === 'p') {
+      ownShieldCount++;
+    }
+  }
+  if (ownShieldCount < 2) return null;
+
+  const attackers = chessAtMate.attackers(kingSq, victimColor === 'w' ? 'b' : 'w');
+  const mateAlongBackRank = attackers.some((sq) => sq[1] === backRank);
+  return mateAlongBackRank ? kingSq : null;
+}
+
+export function explainMistake(input: ExplainMistakeInput): MoveExplanation | undefined {
+  if (
+    input.classification !== 'Inaccuracy' &&
+    input.classification !== 'Mistake' &&
+    input.classification !== 'Blunder' &&
+    input.classification !== 'Miss'
+  ) {
+    return undefined;
+  }
+
+  const refutationUci = input.afterPvUci[0] || undefined;
+  const refutationSan = refutationUci ? uciToSanSafe(input.fenAfter, refutationUci) : '';
+  const refPrefixTr = refutationSan ? `Rakip ${refutationSan} ile` : 'Rakip';
+  const refPrefixEn = refutationSan ? `With ${refutationSan}, opponent` : 'Opponent';
+  const oppColor: 'w' | 'b' = input.color === 'w' ? 'b' : 'w';
+
+  // 1. Kacirilan zorunlu mat
+  if (
+    input.best1.mate !== undefined &&
+    input.best1.mate > 0 &&
+    (input.played.mate === undefined || input.played.mate <= 0)
+  ) {
+    const mateMoves = Math.max(1, Math.abs(input.best1.mate));
+    const bestLabel = input.bestMoveSan || input.bestMoveUci;
+    return {
+      motif: 'missedMate',
+      puzzleTheme: 'mate',
+      textTr: bestLabel
+        ? `${bestLabel} ile ${mateMoves} hamlede zorunlu mat fırsatını kaçırdın.`
+        : `${mateMoves} hamlede zorunlu mat fırsatını kaçırdın.`,
+      textEn: bestLabel
+        ? `You missed a forced mate in ${mateMoves} with ${bestLabel}.`
+        : `You missed a forced mate in ${mateMoves}.`,
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+      ...(input.bestMoveUci.length >= 4 ? { targetSquares: [input.bestMoveUci.slice(2, 4)] } : {}),
+    };
+  }
+
+  // 2. Arka sira mati veya zorunlu mata izin verme
+  if (
+    input.played.mate !== undefined &&
+    input.played.mate < 0 &&
+    (input.best1.mate === undefined || input.best1.mate > input.played.mate)
+  ) {
+    const mateIn = Math.max(1, Math.abs(input.played.mate));
+    let mateChess: Chess | null = null;
+    try {
+      const c = new Chess(input.fenAfter);
+      for (const u of input.afterPvUci.slice(0, 8)) {
+        if (u.length < 4) break;
+        const m = c.move({
+          from: u.slice(0, 2),
+          to: u.slice(2, 4),
+          ...(u[4] ? { promotion: u[4] as 'q' | 'r' | 'b' | 'n' } : {}),
+        });
+        if (!m) break;
+        if (c.isCheckmate()) {
+          mateChess = c;
+          break;
+        }
+      }
+    } catch {
+      // yoksay
+    }
+
+    const backRankSq =
+      mateChess && mateChess.turn() === input.color
+        ? isBackRankMatePosition(mateChess, input.color)
+        : null;
+    if (backRankSq) {
+      return {
+        motif: 'backRankMate',
+        puzzleTheme: 'backRankMate',
+        textTr: `${refPrefixTr} arka sırada mat ağını kurabiliyor (${mateIn} hamlede mat).`,
+        textEn: `${refPrefixEn} threatens a back-rank checkmate (mate in ${mateIn}).`,
+        ...(refutationUci ? { refutationUci } : {}),
+        ...(refutationSan ? { refutationSan } : {}),
+        targetSquares: [backRankSq],
+      };
+    }
+
+    const fallbackKing = (() => {
+      try {
+        return findKingSquare(new Chess(input.fenAfter), input.color);
+      } catch {
+        return null;
+      }
+    })();
+    return {
+      motif: 'allowsMate',
+      puzzleTheme: 'mate',
+      textTr: `${refPrefixTr} ${mateIn} hamlede mat veriyor.`,
+      textEn: `${refPrefixEn} forces checkmate in ${mateIn}.`,
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+      ...(fallbackKing ? { targetSquares: [fallbackKing] } : {}),
+    };
+  }
+
+  // 3 & 4. Catal, Acmaz ve Sis (afterPvUci[0] uygulandiginda)
+  if (refutationUci && refutationUci.length >= 4) {
+    try {
+      const cAfterRef = new Chess(input.fenAfter);
+      const refMove = cAfterRef.move({
+        from: refutationUci.slice(0, 2),
+        to: refutationUci.slice(2, 4),
+        ...(refutationUci[4] ? { promotion: refutationUci[4] as 'q' | 'r' | 'b' | 'n' } : {}),
+      });
+      if (refMove) {
+        const destSq = refMove.to;
+        const attackedSquares = getAttackedSquaresByPiece(
+          cAfterRef,
+          destSq,
+          refMove.piece,
+          oppColor
+        );
+        const valuableAttacked = attackedSquares
+          .map((sq) => {
+            const p = cAfterRef.get(sq);
+            return p && p.color === input.color && PIECE_VAL[p.type] >= 3
+              ? { sq, piece: p.type, val: PIECE_VAL[p.type] }
+              : null;
+          })
+          .filter((x): x is { sq: Square; piece: PieceSymbol; val: number } => x !== null)
+          .sort((a, b) => b.val - a.val);
+
+        if (valuableAttacked.length >= 2) {
+          const [t1, t2] = valuableAttacked;
+          return {
+            motif: 'fork',
+            puzzleTheme: 'fork',
+            textTr: `${refPrefixTr} ${PIECE_NAME_TR[t1.piece]} ve ${PIECE_NAME_TR[t2.piece]} çatala alıyor.`,
+            textEn: `${refPrefixEn} forks your ${PIECE_NAME_EN[t1.piece]} and ${PIECE_NAME_EN[t2.piece]}.`,
+            refutationUci,
+            ...(refutationSan ? { refutationSan } : {}),
+            targetSquares: [t1.sq, t2.sq],
+          };
+        }
+
+        // Slider pin / skewer kontrolu
+        const dirs = getSliderDirs(refMove.piece);
+        if (dirs.length > 0) {
+          const origin = sqToCoords(destSq);
+          if (origin) {
+            let detectedPin: { frontSq: Square; front: PieceSymbol; backSq: Square; back: PieceSymbol } | null =
+              null;
+            for (const [df, dr] of dirs) {
+              let f = origin.f + df;
+              let r = origin.r + dr;
+              let first: { sq: Square; piece: PieceSymbol; val: number } | null = null;
+              while (f >= 0 && f <= 7 && r >= 0 && r <= 7) {
+                const sq = coordsToSq(f, r)!;
+                const occupant = cAfterRef.get(sq);
+                if (occupant) {
+                  if (occupant.color === oppColor) break;
+                  const val = PIECE_VAL[occupant.type];
+                  if (!first) {
+                    first = { sq, piece: occupant.type, val };
+                  } else {
+                    if (first.val > val && val >= 3) {
+                      return {
+                        motif: 'skewer',
+                        puzzleTheme: 'skewer',
+                        textTr: `${refPrefixTr} ${PIECE_NOM_TR[first.piece]} ve ${PIECE_NOM_TR[occupant.type]} şişliyor.`,
+                        textEn: `${refPrefixEn} skewers your ${PIECE_NAME_EN[first.piece]} against the ${PIECE_NAME_EN[occupant.type]}.`,
+                        refutationUci,
+                        ...(refutationSan ? { refutationSan } : {}),
+                        targetSquares: [first.sq, sq],
+                      };
+                    }
+                    if (!detectedPin && first.val < val && val >= 5) {
+                      detectedPin = {
+                        frontSq: first.sq,
+                        front: first.piece,
+                        backSq: sq,
+                        back: occupant.type,
+                      };
+                    }
+                    break;
+                  }
+                }
+                f += df;
+                r += dr;
+              }
+            }
+
+            if (detectedPin) {
+              return {
+                motif: 'pin',
+                puzzleTheme: 'pin',
+                textTr: `${refPrefixTr} ${PIECE_NAME_TR[detectedPin.front]} ${PIECE_NOM_TR[detectedPin.back]} önüne açmaza alıyor.`,
+                textEn: `${refPrefixEn} pins your ${PIECE_NAME_EN[detectedPin.front]} to your ${PIECE_NAME_EN[detectedPin.back]}.`,
+                refutationUci,
+                ...(refutationSan ? { refutationSan } : {}),
+                targetSquares: [detectedPin.frontSq, detectedPin.backSq],
+              };
+            }
+          }
+        }
+      }
+    } catch {
+      // yoksay
+    }
+  }
+
+  // 5. Sikismis tas (hamle oncesi sikismis tasi korumasiz kareye surme)
+  if (input.wasTrapped && input.playedUci.length >= 4) {
+    const targetSq = input.playedUci.slice(2, 4);
+    let movedPiece: PieceSymbol | undefined;
+    try {
+      movedPiece = new Chess(input.fenAfter).get(targetSq as Square)?.type;
+    } catch {
+      movedPiece = undefined;
+    }
+    return {
+      motif: 'trappedPiece',
+      puzzleTheme: 'trappedPiece',
+      textTr: movedPiece
+        ? `Sıkışan ${PIECE_NOM_TR[movedPiece]} güvenli bir kareye kaçamadı ve materyal kaybetti.`
+        : 'Sıkışan taşın güvenli bir kareye çıkışı kalmadı.',
+      textEn: movedPiece
+        ? `Your trapped ${PIECE_NOM_EN[movedPiece]} had no safe square and lost material.`
+        : 'Your trapped piece had no safe retreat.',
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+      targetSquares: [targetSq],
+    };
+  }
+
+  // 6. Bosta tas birakma
+  const playedDest = input.playedUci.slice(2, 4) as Square;
+  if (input.seeLossOnTarget >= 2 && input.playedUci.length >= 4) {
+    let movedPiece: PieceSymbol | undefined;
+    try {
+      movedPiece = new Chess(input.fenAfter).get(playedDest)?.type;
+    } catch {
+      movedPiece = undefined;
+    }
+    return {
+      motif: 'hangingPiece',
+      puzzleTheme: 'hangingPiece',
+      textTr: movedPiece
+        ? `${playedDest} karesinde ${PIECE_NAME_TR[movedPiece]} boşta bıraktın.`
+        : `${playedDest} karesinde taşını boşta bıraktın.`,
+      textEn: movedPiece
+        ? `You left your ${PIECE_NAME_EN[movedPiece]} hanging on ${playedDest}.`
+        : `You left a piece hanging on ${playedDest}.`,
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+      targetSquares: [playedDest],
+    };
+  }
+
+  if (refutationUci && refutationUci.length >= 4) {
+    try {
+      const probeAfter = new Chess(input.fenAfter);
+      const destSq = refutationUci.slice(2, 4) as Square;
+      const seeGain = localSeeScore(new Chess(input.fenAfter), destSq);
+      const refMove = probeAfter.move({
+        from: refutationUci.slice(0, 2),
+        to: destSq,
+        ...(refutationUci[4] ? { promotion: refutationUci[4] as 'q' | 'r' | 'b' | 'n' } : {}),
+      });
+      if (refMove?.captured) {
+        const capVal = PIECE_VAL[refMove.captured];
+        const undefended = !new Chess(input.fenAfter).isAttacked(destSq, input.color);
+        if ((capVal >= 3 || (input.losesMaterialAlongPV && capVal >= 1)) && (undefended || seeGain >= 2)) {
+          return {
+            motif: 'hangingPiece',
+            puzzleTheme: 'hangingPiece',
+            textTr: `${refPrefixTr} ${destSq} karesindeki ${PIECE_NAME_TR[refMove.captured]} alabiliyor.`,
+            textEn: `${refPrefixEn} captures your hanging ${PIECE_NAME_EN[refMove.captured]} on ${destSq}.`,
+            refutationUci,
+            ...(refutationSan ? { refutationSan } : {}),
+            targetSquares: [destSq],
+          };
+        }
+      }
+    } catch {
+      // yoksay
+    }
+  }
+
+  // 7. Kacirilan taktik kazanc
+  if (
+    input.classification === 'Miss' ||
+    (input.matBest1PV >= input.matBefore + 2 && input.matPlayedPV <= input.matBefore)
+  ) {
+    const bestLabel = input.bestMoveSan || input.bestMoveUci;
+    return {
+      motif: 'missedTactic',
+      puzzleTheme: 'short',
+      textTr: bestLabel
+        ? `${bestLabel} hamlesi ile önemli bir taktik kazancı kaçırdın.`
+        : 'Konumda önemli bir taktik kazancı kaçırdın.',
+      textEn: bestLabel
+        ? `You missed a concrete tactical win with ${bestLabel}.`
+        : 'You missed a concrete tactical win in the position.',
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+      ...(input.bestMoveUci.length >= 4 ? { targetSquares: [input.bestMoveUci.slice(2, 4)] } : {}),
+    };
+  }
+
+  // 8. Oyun sonu teknigi
+  if (countNonKingPieces(input.fenBefore) <= 10) {
+    const bestLabel = input.bestMoveSan || input.bestMoveUci;
+    return {
+      motif: 'endgameTechnique',
+      puzzleTheme: 'endgame',
+      textTr: bestLabel
+        ? `Oyunsonunda kritik teknik hata — en iyisi ${bestLabel} idi.`
+        : 'Oyunsonunda kritik bir teknik hata yapıldı.',
+      textEn: bestLabel
+        ? `Critical endgame technique inaccuracy — ${bestLabel} kept the edge.`
+        : 'Critical endgame technique error in this simplified position.',
+      ...(refutationUci ? { refutationUci } : {}),
+      ...(refutationSan ? { refutationSan } : {}),
+    };
+  }
+
+  // 9. Pozisyonel zayiflama
+  const bestLabel = input.bestMoveSan || input.bestMoveUci;
+  return {
+    motif: 'positional',
+    puzzleTheme: 'advantage',
+    textTr: bestLabel
+      ? `Pozisyonel üstünlük azaldı; ${bestLabel} daha güçlüydü.`
+      : 'Pozisyonel inisiyatif rakibe geçti.',
+    textEn: bestLabel
+      ? `Positional concession — ${bestLabel} maintained a stronger structure.`
+      : 'Positional initiative slipped to the opponent.',
+    ...(refutationUci ? { refutationUci } : {}),
+    ...(refutationSan ? { refutationSan } : {}),
+  };
+}
