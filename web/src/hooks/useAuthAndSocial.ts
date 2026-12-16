@@ -158,6 +158,8 @@ export function useAuthAndSocial() {
           blockedUsers?: BlockedUserSummary[];
         };
 
+        // A newer login may have completed while this session check was pending.
+        if (cancelled || localStorage.getItem(AUTH_TOKEN_KEY) !== savedToken) return;
         if (res.status === 403 && data.banned) {
           if (!cancelled) {
             setBannedNotice(data.error || 'Hesabınız askıya alındı.');
@@ -389,7 +391,14 @@ export function useAuthAndSocial() {
     try {
       const register = form.mode === 'register';
       const link = form.mode === 'link';
-      const tsToken = register ? await getTurnstileToken() : null;
+      let tsToken: string | null = null;
+      if (register) {
+        try {
+          tsToken = await getTurnstileToken();
+        } catch {
+          return { ok: false, error: 'Doğrulama tamamlanamadı. Bağlantını ve içerik engelleyici ayarlarını kontrol edip tekrar dene.' };
+        }
+      }
       const res = await fetch(apiUrl + '/api/auth/' + (register ? 'register' : 'login'), {
         method: 'POST',
         headers: {
@@ -397,8 +406,11 @@ export function useAuthAndSocial() {
           ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
           ...(link ? { Authorization: 'Bearer ' + authToken } : {}),
         },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ ...form, link }),
       });
+      if ([502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('application/json'))
+        return { ok: false, error: 'Hesap hizmeti geçici olarak yanıt vermiyor. Biraz sonra tekrar dene.' };
       const data = await res.json() as {
         ok: boolean; authToken?: string; loginMethod?: string; profile?: UserProfile;
         activeSessions?: number; error?: string;

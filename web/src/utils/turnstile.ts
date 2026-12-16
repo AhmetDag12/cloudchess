@@ -1,7 +1,3 @@
-/**
- * Cloudflare Turnstile (görünmez mod). VITE_TURNSTILE_SITEKEY tanımlı değilse null döner
- * ve kayıt akışı olduğu gibi çalışır.
- */
 const SITEKEY = import.meta.env.VITE_TURNSTILE_SITEKEY as string | undefined;
 
 type TurnstileApi = {
@@ -21,46 +17,54 @@ function loadScript(): Promise<void> {
     const s = document.createElement('script');
     s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('turnstile'));
+    const fail = () => {
+      window.clearTimeout(timer);
+      s.remove();
+      reject(new Error('turnstile'));
+    };
+    const timer = window.setTimeout(fail, 15_000);
+    s.onload = () => {
+      if (!window.turnstile) return fail();
+      window.clearTimeout(timer);
+      resolve();
+    };
+    s.onerror = fail;
     document.head.appendChild(s);
+  }).catch(error => {
+    scriptPromise = null;
+    throw error;
   });
   return scriptPromise;
 }
 
 export async function getTurnstileToken(): Promise<string | null> {
   if (!SITEKEY) return null;
+  await loadScript();
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;bottom:16px;width:min(300px,100vw);left:50%;transform:translateX(-50%);z-index:9999';
+  document.body.appendChild(host);
+  let id: string | undefined;
+  let timer: number | undefined;
   try {
-    await loadScript();
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;bottom:8px;right:8px;z-index:60';
-    document.body.appendChild(host);
-    return await new Promise<string | null>((resolve) => {
-      let id = '';
-      const done = (v: string | null) => {
-        try {
-          if (id) window.turnstile?.remove(id);
-        } catch {
-          /* yoksay */
-        }
-        host.remove();
-        resolve(v);
-      };
-      const timer = window.setTimeout(() => done(null), 15_000);
+    return await new Promise<string>((resolve, reject) => {
+      const fail = () => reject(new Error('turnstile'));
+      timer = window.setTimeout(fail, 120_000);
       id = window.turnstile!.render(host, {
         sitekey: SITEKEY,
         appearance: 'interaction-only',
-        callback: (t: string) => {
-          window.clearTimeout(timer);
-          done(t);
-        },
-        'error-callback': () => {
-          window.clearTimeout(timer);
-          done(null);
-        },
+        size: 'flexible',
+        callback: resolve,
+        'error-callback': fail,
+        'timeout-callback': fail,
+        'expired-callback': fail,
       });
     });
-  } catch {
-    return null;
+  } finally {
+    window.clearTimeout(timer);
+    try {
+      if (id) window.turnstile?.remove(id);
+    } finally {
+      host.remove();
+    }
   }
 }
