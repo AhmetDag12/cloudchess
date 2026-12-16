@@ -469,6 +469,7 @@ export interface TournamentDetail extends TournamentSummary {
 export type SiteBannerTone = 'info' | 'warning' | 'success' | 'danger';
 
 export interface SiteConfig {
+  googleClientId?: string;
   siteName: string;
   heroTitle: string;
   heroSubtitle: string;

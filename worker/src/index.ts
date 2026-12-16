@@ -200,8 +200,9 @@ async function accountRequest(request: Request, env: Env, register: boolean) {
 
   let credentials: Credentials;
   let username: string;
-  if (input?.googleCode) {
-    const google = await googleIdentity(env, request.headers.get('Origin') || '', input).catch(() => null);
+  if (input?.googleCode || input?.googleCredential) {
+    const clientId = env.GOOGLE_CLIENT_ID || (await hub.getPublicSiteConfig()).googleClientId;
+    const google = await googleIdentity({ ...env, GOOGLE_CLIENT_ID: clientId }, request.headers.get('Origin') || '', input).catch(() => null);
     if (!google) return fail('Google doğrulaması başarısız oldu. Tekrar dene.', 401);
     credentials = { method: 'google', key: google.key };
     username = google.username;
@@ -266,7 +267,9 @@ export default {
       // --- Hesap, Çoklu Oturum Yönetimi & WS Bileti ---
 
       if (request.method === 'GET' && url.pathname === '/api/auth/google') {
-        return jsonResponse(request, env, { clientId: env.GOOGLE_CLIENT_SECRET ? env.GOOGLE_CLIENT_ID : null });
+        const clientId = env.GOOGLE_CLIENT_ID || (await getHubStub(env).getPublicSiteConfig()).googleClientId || null;
+        const redirect = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+        return jsonResponse(request, env, { clientId, redirect }, 200, { 'Cache-Control': 'no-store' });
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/register') {

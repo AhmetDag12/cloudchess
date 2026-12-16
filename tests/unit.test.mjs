@@ -2090,3 +2090,21 @@ test('Google sign-in uses the configured redirect, PKCE and Google subject, reje
   mock.mock.mockImplementation(async () => Response.json({}, { status: 401 }));
   assert.equal(await googleIdentity(config, origin, form), null);
 });
+
+test('Google Identity Services checks issuer, signature, expiry and authorized audience', async () => {
+  const { SignJWT, generateKeyPair } = await import('jose');
+  const { verifyGoogleCredential } = await import('../worker/src/account.ts');
+  const pair = await generateKeyPair('RS256');
+  const client = '1234-test.apps.googleusercontent.com';
+  const key = async () => pair.publicKey;
+  const sign = (issuer = 'https://accounts.google.com', expires = '2m') =>
+    new SignJWT({ given_name: 'Ada' }).setSubject('10000001').setIssuedAt().setExpirationTime(expires)
+      .setIssuer(issuer).setAudience(client).setProtectedHeader({ alg: 'RS256' }).sign(pair.privateKey);
+  const token = await sign();
+  assert.deepEqual(await verifyGoogleCredential(token, client, key), { key: 'google:10000001', username: 'Ada' });
+  await assert.rejects(verifyGoogleCredential(token, 'other', key));
+  await assert.rejects(verifyGoogleCredential(await sign('https://example.org'), client, key));
+  await assert.rejects(verifyGoogleCredential(await sign(undefined, '-1h'), client, key));
+  const other = await generateKeyPair('RS256');
+  await assert.rejects(verifyGoogleCredential(token, client, async () => other.publicKey));
+});

@@ -19,7 +19,8 @@ async function probe(host) {
       let detail = '';
       let valid = response.ok;
       if (path === '/' || path === '/bot') {
-        valid &&= body.includes('queen-hero-gold');
+        const hasGoogle = response.headers.get('content-security-policy')?.includes('https://accounts.google.com/gsi/client');
+        valid &&= body.includes('queen-hero-gold') && hasGoogle;
         detail = (body.match(/assets\/index-[\w-]+\.js/)?.[0] || 'missing') + (valid ? ' new' : ' old');
       } else if (path === asset) {
         valid &&= sha(bytes) === expected;
@@ -29,7 +30,7 @@ async function probe(host) {
         try { data = JSON.parse(body); } catch {}
         if (path === '/api/site') valid &&= !!data?.config;
         else {
-          valid &&= !!data && Object.hasOwn(data, 'clientId');
+          valid &&= !!data && Object.hasOwn(data, 'clientId') && typeof data.redirect === 'boolean';
           detail = data?.clientId ? 'configured' : 'unconfigured';
         }
       } else {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { GoogleSignIn } from './GoogleSignIn';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { startGoogle, type AuthForm, type AuthMode } from '../utils/googleAuth';
@@ -11,11 +12,11 @@ export function AccountAccess({ userId, onAuthenticate }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
-  const [google, setGoogle] = useState('');
+  const [google, setGoogle] = useState<{ clientId: string; redirect?: boolean }>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(getWorkerApiUrl() + '/api/auth/google', { signal: controller.signal })
-      .then(res => res.json()).then(data => setGoogle(data.clientId || '')).catch(() => {});
+      .then(res => res.json()).then(data => setGoogle(data.clientId ? data : undefined)).catch(() => {});
     return () => controller.abort();
   }, []);
   const submit = async (form: AuthForm) => {
@@ -44,9 +45,10 @@ export function AccountAccess({ userId, onAuthenticate }: {
           ))}
         </div>
       )}
-      {google && <>
+      {google && !google.redirect && <GoogleSignIn clientId={google.clientId} mode={mode} submit={submit} />}
+      {google?.redirect && <>
         <button type="button" disabled={busy} className="w-full flex justify-center items-center gap-2 rounded-xl py-3 bg-white text-gray-800 font-semibold text-sm"
-          onClick={() => startGoogle(google, mode, userId).catch(() => setError('Google açılamadı. Tarayıcı ayarlarını kontrol et.'))}>
+          onClick={() => startGoogle(google.clientId, mode, userId).catch(() => setError('Google açılamadı. Tarayıcı ayarlarını kontrol et.'))}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
             <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.61Z"/>
             <path fill="#34A853" d="M9 18c2.43 0 4.47-.81 5.96-2.19l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.33-1.58-5.04-3.71H.95v2.33A9 9 0 0 0 9 18Z"/>

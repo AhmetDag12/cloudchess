@@ -273,6 +273,7 @@ export function AdminPanelModal({
   const [fairPlayFlags, setFairPlayFlags] = useState<FairPlayFlag[]>([]);
 
   // Site Ayarları Formu
+  const [googleId, setGoogleId] = useState('');
   const [cfgSiteName, setCfgSiteName] = useState('CloudChess');
   const [cfgHeroTitle, setCfgHeroTitle] = useState('CloudChess');
   const [cfgHeroSubtitle, setCfgHeroSubtitle] = useState('');
@@ -304,6 +305,7 @@ export function AdminPanelModal({
   };
 
   const syncFormFromConfig = useCallback((cfg: SiteConfig) => {
+    setGoogleId(cfg.googleClientId || '');
     setCfgSiteName(cfg.siteName);
     setCfgHeroTitle(cfg.heroTitle);
     setCfgHeroSubtitle(cfg.heroSubtitle || '');
@@ -700,6 +702,7 @@ export function AdminPanelModal({
       const min = Math.max(1, Math.min(120, Number.parseInt(cfgDefaultMin, 10) || 5));
       const inc = Math.max(0, Math.min(120, Number.parseInt(cfgDefaultInc, 10) || 0));
       const res = await updateSiteConfig({
+        ...(googleId.trim() !== (siteConfig?.googleClientId || '') ? { googleClientId: googleId.trim() } : {}),
         siteName: cfgSiteName.trim() || 'CloudChess',
         heroTitle: cfgHeroTitle.trim() || 'CloudChess',
         heroSubtitle: cfgHeroSubtitle.trim(),
@@ -2200,6 +2203,16 @@ export function AdminPanelModal({
                   />
                 </label>
               </div>
+
+              <section className="bg-zemin border border-cizgi rounded-xl p-3 space-y-2 text-xs">
+                <label className="block font-semibold">Google ile giriş · Web istemci kimliği
+                  <input autoComplete="off" value={googleId} onChange={e => setGoogleId(e.target.value)}
+                    placeholder="….apps.googleusercontent.com"
+                    className="block w-full mt-2 bg-yuzey rounded-lg border border-cizgi p-2 font-mono font-normal"/>
+                </label>
+                <p className="text-metin-soluk">Yalnızca herkese açık istemci kimliğini gir. Gizli anahtar girme. Google Cloud’da izin verilen JavaScript kaynaklarına https://cloudchess.online ve https://www.cloudchess.online adreslerini ekle.</p>
+                <a className="text-ana underline" target="_blank" rel="noreferrer" href="https://console.cloud.google.com/auth/clients">Google Cloud istemcilerini aç</a>
+              </section>
 
               {/* Site Geneli Üst Duyuru Bandı */}
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-3">

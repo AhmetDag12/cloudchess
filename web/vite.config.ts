@@ -64,15 +64,15 @@ export default defineConfig({
           "object-src 'none'",
           "frame-ancestors 'none'",
           "form-action 'self'",
-          "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
-          "style-src 'self' 'unsafe-inline'",
+          "script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'sha256-MtC5/8JY6fxFcq91cZr7iL0WucmRLACAzuyUh8eh6nA='",
+          "style-src 'self' https://accounts.google.com/gsi/style 'unsafe-inline'",
           "img-src 'self' data: blob:",
           "font-src 'self' data:",
           "media-src 'self' data: blob:",
           "worker-src 'self' blob:",
-          "frame-src https://challenges.cloudflare.com",
+          "frame-src https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          "connect-src 'self' blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com wss://cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
+          "connect-src 'self' https://accounts.google.com/gsi/ blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com wss://cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx') && hasStaticAsset('dist', req.url)) {

@@ -2726,6 +2726,7 @@ export class LobbyHub extends DurableObject<Env> {
   async adminUpdateSiteConfig(
     authToken: string,
     patch: Partial<{
+      googleClientId: string;
       siteName: string;
       heroTitle: string;
       heroSubtitle: string;
@@ -2746,7 +2747,13 @@ export class LobbyHub extends DurableObject<Env> {
         ? patch.banner.tone
         : current.banner.tone;
 
+    const googleClientId = patch.googleClientId ?? current.googleClientId ?? '';
+    if (typeof googleClientId !== 'string' || (googleClientId !== '' &&
+        !/^[0-9]+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i.test(googleClientId))) {
+      return { ok: false, status: 400, error: 'Google web istemci kimliği geçersiz.' };
+    }
     const next: SiteConfig = {
+      googleClientId,
       siteName:
         patch.siteName !== undefined
           ? sanitizeText(patch.siteName, 40) || 'CloudChess'

@@ -763,6 +763,16 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
   assert.equal((await adminCall('reports/bulk', { status: 'dismissed', onlyOpen: true })).status, 200);
   assert.equal((await apiFetch('/api/admin/reports/' + reportId, { method: 'DELETE', headers: adminHeaders })).status, 200);
 
+  const googleConfig = googleClientId => adminCall('site', { googleClientId }, 'PUT');
+  assert.equal((await googleConfig('invalid')).status, 400);
+  const testClient = '123456789-abc.apps.googleusercontent.com';
+  assert.equal((await googleConfig(testClient)).status, 200);
+  const provider = await apiFetch('/api/auth/google').then(res => res.json());
+  assert.equal(provider.clientId, testClient);
+  assert.equal(provider.redirect, false);
+  assert.equal((await googleConfig('')).status, 200);
+  assert.equal((await apiFetch('/api/auth/google').then(res => res.json())).clientId, null);
+
   // Admin protection guards
   const promoteAdminRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
     method: 'PATCH',

@@ -4,6 +4,7 @@ export type AuthForm = {
   loginName?: string;
   password?: string;
   googleCode?: string;
+  googleCredential?: string;
   verifier?: string;
   accountCode?: string;
 };

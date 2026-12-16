@@ -1,3 +1,4 @@
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Env } from './env';
 
 export type Credentials =
@@ -9,6 +10,7 @@ export type AccountRequest = {
   username?: string;
   password?: string;
   googleCode?: string;
+  googleCredential?: string;
   verifier?: string;
   link?: boolean;
   accountCode?: string;
@@ -27,7 +29,23 @@ export async function passwordDigest(password: string, salt: string) {
   return btoa(String.fromCharCode(...new Uint8Array(material)));
 }
 
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+
+export async function verifyGoogleCredential(token: string, audience: string, keys: JWTVerifyGetKey = googleKeys) {
+  const { payload } = await jwtVerify(token, keys, {
+    algorithms: ['RS256'], issuer: ['accounts.google.com', 'https://accounts.google.com'],
+    audience, requiredClaims: ['sub', 'exp', 'iat'], maxTokenAge: '5m', clockTolerance: 10,
+  });
+  if (!payload.sub || !/^[A-Za-z0-9_-]{1,255}$/.test(payload.sub) ||
+      (payload.azp && payload.azp !== audience)) return null;
+  return { key: 'google:' + payload.sub, username: typeof payload.given_name === 'string' ? payload.given_name : 'Oyuncu' };
+}
+
 export async function googleIdentity(env: Env, origin: string, input: AccountRequest) {
+  if (typeof input.googleCredential === 'string' && env.GOOGLE_CLIENT_ID &&
+      env.ALLOWED_ORIGINS?.split(',').some(o => o.trim() === origin)) {
+    return verifyGoogleCredential(input.googleCredential, env.GOOGLE_CLIENT_ID);
+  }
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET ||
       !env.ALLOWED_ORIGINS?.split(',').some(o => o.trim() === origin) ||
       typeof input.googleCode !== 'string' || typeof input.verifier !== 'string' ||
