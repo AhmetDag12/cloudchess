@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Wait for the production API deployment
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'test:')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
