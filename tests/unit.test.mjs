@@ -2125,7 +2125,7 @@ test('Missions pay once per UTC day, season changes preserve lifetime earnings',
   c = finishRated(c,'win',day+86400000);
   assert.equal(league(c.points).tr,'Gümüş');
   c = currentCareer(c,day+2*86400000);
-  assert.deepEqual([c.xp,c.coins,c.points,c.games],[150,75,0,0]);
+  assert.deepEqual([c.xp,c.coins,c.points,c.games],[150,90,0,0]);
 });
 
 import { equip } from '../shared/career.ts';
@@ -2138,4 +2138,33 @@ test('Frame shop validates price, ownership, explicit purchase and repeated clic
   assert.equal(bought.coins, earned.coins-10);
   assert.deepEqual(equip(bought,'jade',true),bought);
   assert.deepEqual(equip(equip(bought,'',false),'jade',false),bought);
+});
+
+test('Season payout covers participation, skips inactive months and cannot be claimed twice', () => {
+  const dec = Date.UTC(2026,11,31,23,59);
+  const jan = dec + 60000;
+  const loss = finishRated(undefined, 'loss', dec);
+  const settled = currentCareer(loss,jan);
+  assert.equal(settled.coins,loss.coins+5);
+  assert.deepEqual(settled.history,[{ season:'2026-12', points:0, reward:5 }]);
+  assert.deepEqual(currentCareer(settled,jan),settled);
+  const later = currentCareer(settled,Date.UTC(2027,5,1));
+  assert.equal(later.coins,settled.coins);
+  assert.deepEqual(later.history,settled.history);
+  assert.equal(currentCareer(currentCareer(undefined,dec),jan).coins,0);
+  for (const [points, reward] of [[9,5],[10,15],[25,30],[50,50],[100,100]]) {
+    const player = {...loss,points};
+    const first = finishRated(player,'draw',jan);
+    assert.equal(first.coins,player.coins+reward+10);
+    assert.equal(first.points,1);
+    assert.equal(first.history.length,1);
+  }
+});
+
+test('Keep the twelve most recent active seasons', () => {
+  let c;
+  for (let m=0;m<16;m++) c=finishRated(c,'win',Date.UTC(2025,m,1));
+  assert.equal(c.history.length,12);
+  assert.equal(c.history[0].season,'2026-03');
+  assert.equal(c.history.at(-1).season,'2025-04');
 });

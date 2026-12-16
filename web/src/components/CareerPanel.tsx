@@ -62,6 +62,29 @@ export function CareerPanel({ career, token, onUpdate }: { career?: Career; toke
     <p className="my-2 text-xs text-metin-soluk">{en ? 'Monthly league. Win +3, draw +1. ' : 'Aylık lig. Galibiyet +3, beraberlik +1. '}
       {next && (en ? next.min-c.points + ' points to ' + next.en : next.tr + ' ligine ' + (next.min-c.points) + ' puan kaldı.')}
     </p>
+    <div className="rounded-xl bg-zemin p-3 mb-3 text-xs">
+      <div className="flex justify-between items-center gap-2">
+        <strong>{en ? 'Season reward' : 'Sezon sonu ödülü'}</strong>
+        <span className="text-safran font-bold">{league(c.points).reward} {en ? 'coins' : 'jeton'}</span>
+      </div>
+      <p className="mt-1 text-metin-soluk">{!c.seasonGames && !c.points
+        ? (en ? 'Play a rated game to qualify.' : 'Ödüle hak kazanmak için bir reytingli maç oyna.')
+        : (en ? 'Your final league determines the reward at the start of next month.' : 'Yeni ay başladığında bitirdiğin lige göre jeton kazanırsın.')}</p>
+      <details className="mt-2">
+        <summary className="cursor-pointer py-2 text-ana">{en ? 'League rewards' : 'Lig ödülleri'}</summary>
+        {leagues.map(t => <div className="flex justify-between py-1" key={t.min}>
+          <span>{t[l]} · {t.min}+ {en ? 'points' : 'puan'}</span>
+          <span>{t.reward} {en ? 'coins' : 'jeton'}</span>
+        </div>)}
+      </details>
+      {!!c.history?.length && <details>
+        <summary className="cursor-pointer py-2 text-ana">{en ? 'Previous seasons' : 'Geçmiş sezonlar'}</summary>
+        {c.history.map(row => <div key={row.season} className="flex justify-between gap-2 flex-wrap py-1">
+          <span>{row.season} · {league(row.points)[l]} · {row.points} {en ? 'pts' : 'puan'}</span>
+          <span>+{row.reward} {en ? 'coins' : 'jeton'}</span>
+        </div>)}
+      </details>}
+    </div>
     {leaders === null ? (en ? 'Could not load standings.' : 'Sıralama yüklenemedi.') :
       !leaders ? '…' : !leaders.length ? (en ? 'No games yet.' : 'Henüz maç yok.') :
       <ol>{leaders.map((row,i) => <li key={row.handle} className="flex justify-between py-1">

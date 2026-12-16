@@ -6,6 +6,8 @@ export interface Career {
   wins: number;
   season: string;
   points: number;
+  seasonGames?: number;
+  history?: { season: string; points: number; reward: number }[];
   owned: string[];
   frame: string;
 }
@@ -19,8 +21,18 @@ export const missions = [
 export function currentCareer(previous?: Career, now = Date.now()): Career {
   const day = new Date(now).toISOString().slice(0, 10);
   const season = day.slice(0, 7);
+  // Only settle months the player participated in. Reads can project the same
+  // balance repeatedly until the next server-side game or purchase saves it.
+  let history = previous?.history ?? [];
+  let coins = previous?.coins ?? 0;
+  if (previous && previous.season < season && (previous.seasonGames || previous.points || previous.games)) {
+    const reward = league(previous.points).reward;
+    coins += reward;
+    history = [{ season: previous.season, points: previous.points, reward }, ...history].slice(0, 12);
+  }
   return {
-    day, season, xp: previous?.xp ?? 0, coins: previous?.coins ?? 0,
+    day, season, xp: previous?.xp ?? 0, coins, history,
+    seasonGames: previous?.season === season ? previous.seasonGames ?? previous.games : 0,
     games: previous?.day === day ? previous.games : 0,
     wins: previous?.day === day ? previous.wins : 0,
     points: previous?.season === season ? previous.points : 0,
@@ -31,6 +43,7 @@ export function currentCareer(previous?: Career, now = Date.now()): Career {
 export function finishRated(previous: Career | undefined, result: 'win' | 'draw' | 'loss', now = Date.now()) {
   const next = currentCareer(previous, now);
   next.games++;
+  next.seasonGames = (next.seasonGames ?? 0) + 1;
   if (result === 'win') next.wins++;
   for (const task of missions) {
     if (next[task.metric] !== task.goal || (task.metric === 'wins' && result !== 'win')) continue;
@@ -42,9 +55,9 @@ export function finishRated(previous: Career | undefined, result: 'win' | 'draw'
 }
 
 export const leagues = [
-  { min: 0, tr: 'Bronz', en: 'Bronze' }, { min: 10, tr: 'Gümüş', en: 'Silver' },
-  { min: 25, tr: 'Altın', en: 'Gold' }, { min: 50, tr: 'Elmas', en: 'Diamond' },
-  { min: 100, tr: 'Usta', en: 'Master' },
+  { min: 0, reward: 5, tr: 'Bronz', en: 'Bronze' }, { min: 10, reward: 15, tr: 'Gümüş', en: 'Silver' },
+  { min: 25, reward: 30, tr: 'Altın', en: 'Gold' }, { min: 50, reward: 50, tr: 'Elmas', en: 'Diamond' },
+  { min: 100, reward: 100, tr: 'Usta', en: 'Master' },
 ];
 export const league = (points: number) => leagues.filter(item => item.min <= points).at(-1)!;
 
