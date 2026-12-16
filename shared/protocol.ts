@@ -162,6 +162,7 @@ export interface UserStats {
 }
 
 export interface UserProfile {
+  career?: import('./career').Career;
   userId: string;
   username: string;
   tag: string;

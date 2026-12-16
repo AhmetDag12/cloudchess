@@ -1,3 +1,4 @@
+import { finishRated, type Career } from '../../shared/career';
 import { PLAYER_TITLES } from '../../shared/protocol.ts';
 import type { Credentials } from './account';
 import { DurableObject } from 'cloudflare:workers';
@@ -79,6 +80,7 @@ interface StoredUser {
   handle: string;
   accountCode: string;
   authToken?: string;
+  career?: Career;
   sessionHashes: string[];
   blockedUserIds: string[];
   title?: PlayerTitle;
@@ -249,6 +251,7 @@ function toProfile(u: StoredUser): UserProfile {
     banReason: u.banReason,
     createdAt: u.createdAt,
     stats: u.stats,
+    career: u.career,
     ...(u.lichessId
       ? {
           lichessId: u.lichessId,
@@ -272,6 +275,9 @@ export class LobbyHub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.hubIndex = new HubSqlIndex(this.ctx.storage.sql);
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS season_scores (
+      user_id TEXT PRIMARY KEY, season TEXT NOT NULL, points INTEGER NOT NULL)`);
+    this.ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS season_top ON season_scores(season, points DESC)');
     this.ctx.blockConcurrencyWhile(async () => {
       await this.hubIndex.migrateLegacyKvIfNeeded(
         this.ctx.storage,
@@ -2075,6 +2081,13 @@ export class LobbyHub extends DurableObject<Env> {
       wUser.userId !== bUser.userId
     ) {
       const nowTs = Date.now();
+      for (const player of [wUser, bUser]) {
+        const won = player === wUser ? record.result === '1-0' : record.result === '0-1';
+        const career = finishRated(player.career, record.result === '1/2-1/2' ? 'draw' : won ? 'win' : 'loss', nowTs);
+        player.career = career;
+        this.ctx.storage.sql.exec('INSERT OR REPLACE INTO season_scores VALUES (?, ?, ?)',
+          player.userId, career.season, career.points);
+      }
       const wBefore = wUser.rating.rating;
       const bBefore = bUser.rating.rating;
       const ratedRes = matchGlicko2(wUser.rating, bUser.rating, record.result);
@@ -3368,6 +3381,7 @@ export class LobbyHub extends DurableObject<Env> {
     await this.removeUsernameIndex(target.username, target.userId);
     await this.ctx.storage.delete(`games:${target.userId}`);
     await this.ctx.storage.delete(`u:${target.userId}`);
+    this.ctx.storage.sql.exec('DELETE FROM season_scores WHERE user_id = ?', target.userId);
     this.hubIndex.deleteUser(target.userId);
     this.adminStatsCache = null;
     this.userCache.delete(target.userId);
@@ -3772,6 +3786,15 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   // --- Top 50 Lider Tablosu ---
+
+  async seasonLeaders() {
+    const season = new Date().toISOString().slice(0, 7);
+    const entries = this.ctx.storage.sql.exec(`SELECT u.handle, s.points FROM season_scores s
+      JOIN users_index u ON s.user_id = u.user_id
+      WHERE s.season = ? AND (u.banned = 0 OR u.banned_until <= ?)
+      ORDER BY s.points DESC, u.handle_lower LIMIT 10`, season, Date.now()).toArray();
+    return { season, entries };
+  }
 
   async getLeaderboard(opts?: {
     authToken?: string;

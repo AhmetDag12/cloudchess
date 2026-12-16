@@ -2111,3 +2111,19 @@ test('Google Identity Services checks issuer, signature, expiry and authorized a
   const other = await generateKeyPair('RS256');
   await assert.rejects(verifyGoogleCredential(token, client, async () => other.publicKey));
 });
+
+import { currentCareer, finishRated, league } from '../shared/career.ts';
+test('Missions pay once per UTC day, season changes preserve lifetime earnings', () => {
+  const day = Date.UTC(2026, 0, 30);
+  let c = finishRated(undefined, 'win', day);
+  assert.equal(c.xp,50);
+  c = finishRated(c,'draw',day);
+  assert.equal(c.xp,50);
+  c = finishRated(c,'loss',day);
+  c = finishRated(c,'win',day);
+  assert.deepEqual([c.xp,c.coins,c.points],[100,50,7]);
+  c = finishRated(c,'win',day+86400000);
+  assert.equal(league(c.points).tr,'Gümüş');
+  c = currentCareer(c,day+2*86400000);
+  assert.deepEqual([c.xp,c.coins,c.points,c.games],[150,75,0,0]);
+});

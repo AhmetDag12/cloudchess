@@ -334,6 +334,10 @@ export default {
         return await accountRequest(request, env, true);
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/season') {
+        return jsonResponse(request, env, await getHubStub(env).seasonLeaders(), 200);
+      }
+
       if (request.method === 'POST' && url.pathname === '/api/auth/recovery') {
         const key = 'recovery:' + ip;
         const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 8, 15 * 60_000);

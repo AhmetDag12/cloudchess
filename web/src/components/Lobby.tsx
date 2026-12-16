@@ -1,3 +1,4 @@
+import { CareerPanel } from './CareerPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
@@ -733,6 +734,7 @@ export function Lobby({
               </div>
             </section>
 
+            {profile && <CareerPanel career={profile.career} />}
             {/* Aktif Yazışmalı Maçların */}
             {correspondenceGames.length > 0 && (
               <section className="kart p-3.5 space-y-2.5">
