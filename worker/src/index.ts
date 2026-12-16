@@ -334,6 +334,27 @@ export default {
         return await accountRequest(request, env, true);
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/auth/recovery') {
+        const key = 'recovery:' + ip;
+        const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 8, 15 * 60_000);
+        if (!limit.allowed) return rateLimitResponse(request, env, 'Biraz sonra tekrar dene.', limit.retryAfterSec);
+        const parsed = await readJson<{ loginName: string; password: string; code?: string }>(request);
+        const input = parsed.ok && parsed.data;
+        if (!input || typeof input.loginName !== 'string' || !/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/.test(input.loginName)
+            || typeof input.password !== 'string' || input.password.length < 10 || input.password.length > 128)
+          return jsonResponse(request, env, { ok: false, error: 'Giriş adını ve şifre uzunluğunu kontrol et.' }, 400);
+        const identity = 'password:' + input.loginName.replace(/İ/g, 'i').toLowerCase();
+        const token = extractAuthToken(request);
+        const resetting = typeof input.code === 'string' && /^[a-f0-9]{64}$/.test(input.code);
+        if (!resetting && (!token || input.code !== undefined))
+          return jsonResponse(request, env, { ok: false, error: 'Kurtarma bilgileri geçersiz.' }, 400);
+        const hub = getHubStub(env);
+        const salt = (!resetting && await hub.passwordSalt(identity)) || crypto.randomUUID();
+        const digest = await passwordDigest(input.password, salt);
+        const result = await hub.recoverPassword(identity, salt, digest, input.code, token || undefined);
+        return jsonResponse(request, env, result, result.ok ? 200 : 401, { 'Cache-Control': 'no-store' });
+      }
+
       if (request.method === 'POST' && url.pathname === '/api/auth/login') {
         const ipRl = await getRateLimitStub(env, `ip:login:${ip}`).checkPersistentRateLimit(
           `ip:login:${ip}`,

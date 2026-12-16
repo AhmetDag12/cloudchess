@@ -1100,6 +1100,46 @@ export class LobbyHub extends DurableObject<Env> {
     return user;
   }
 
+  async recoverPassword(key: string, salt: string, digest: string, code?: string, token?: string) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const storage = this.ctx.storage;
+      const index = 'identity:' + key;
+      const entry = await storage.get<Credentials & { userId: string; recoveryHash?: string }>(index);
+      const invalid = { ok: false, error: 'Bilgiler eşleşmedi veya kod artık geçerli değil.' };
+      if (entry?.method !== 'password') return invalid;
+      const user = await this.getUser(entry.userId);
+      if (!user || this.isUserBanned(user) || user.role === 'admin') return invalid;
+      const same = (a: string, b: string) => a.length === b.length &&
+        crypto.subtle.timingSafeEqual(new TextEncoder().encode(a), new TextEncoder().encode(b));
+      if (!code) {
+        if (!token || !same(entry.digest, digest)) return invalid;
+        const auth = await this.requireUser(token);
+        if (!auth.ok || auth.user.userId !== entry.userId) return invalid;
+        const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+          byte => byte.toString(16).padStart(2, '0')).join('');
+        await storage.put(index, { ...entry, recoveryHash: await sha256Hex(secret) });
+        return { ok: true, code: secret };
+      }
+      if (!entry.recoveryHash || !same(entry.recoveryHash, await sha256Hex(code))) return invalid;
+      this.hubIndex.deleteSessionsByUser(user.userId);
+      user.sessionHashes = [];
+      if (user.authToken) {
+        await storage.delete('idx:token:' + user.authToken);
+        user.authToken = undefined;
+      }
+      await this.saveUser(user);
+      await storage.put(index, { method: 'password', userId: user.userId, key, salt, digest });
+      for (const ws of this.ctx.getWebSockets()) {
+        const meta = ws.deserializeAttachment() as HubSessionMeta | null;
+        if (meta?.authenticated && meta.userId === user.userId) {
+          this.sendWs(ws, { type: 'kicked', reason: 'Şifre değiştirildi.', revoked: true });
+          ws.close(4001, 'Password reset');
+        }
+      }
+      return { ok: true };
+    });
+  }
+
   async passwordSalt(key: string) {
     const entry = await this.ctx.storage.get<Credentials>('identity:' + key);
     return entry?.method === 'password' ? entry.salt : undefined;

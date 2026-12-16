@@ -1,3 +1,4 @@
+import { Recovery } from './Recovery';
 import { useEffect, useState } from 'react';
 import { GoogleSignIn } from './GoogleSignIn';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
@@ -76,11 +77,12 @@ export function AccountAccess({ userId, onAuthenticate }: {
             {visible ? <EyeOff size={20}/> : <Eye size={20}/>}
           </button>
         </div>
-        {mode !== 'login' && <p className="text-xs text-metin-soluk">Giriş adını ve şifreni kaydet. Görünen adını daha sonra değiştirebilirsin. Şifre sıfırlama henüz yok.</p>}
+        {mode !== 'login' && <p className="text-xs text-metin-soluk">Giriş adını ve şifreni kaydet. Görünen adını daha sonra değiştirebilirsin. Girişten sonra Hesap &amp; Güvenlik bölümünden kurtarma kodu oluştur.</p>}
         <button disabled={busy} className="btn-tok btn-tok-ana w-full flex justify-center items-center gap-2">
           {busy ? 'Bekle…' : userId ? 'Şifreyle girişe geç' : mode === 'login' ? 'Giriş yap' : 'Hesabımı oluştur'} <ArrowRight size={16}/>
         </button>
       </form>
+      {mode === 'login' && <Recovery />}
       {!userId && <details className="text-xs text-metin-soluk">
         <summary className="cursor-pointer py-2">Eski hesabımı taşı</summary>
         <form onSubmit={e => { e.preventDefault(); void submit({ mode: 'login', accountCode: String(new FormData(e.currentTarget).get('code')).trim() }); }}>

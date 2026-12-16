@@ -1,3 +1,4 @@
+import { Recovery } from './Recovery';
 import type { AuthForm } from '../utils/googleAuth';
 import { AccountAccess } from './AccountAccess';
 import { useState } from 'react';
@@ -30,6 +31,7 @@ import { TitleBadge } from './TitleBadge';
 
 interface AccountFriendsDrawerProps {
   open: boolean;
+  authToken: string;
   profile: UserProfile | null;
   loginMethod: string;
   hubConnected: boolean;
@@ -59,6 +61,7 @@ const QUICK_CHALLENGE_TC: Array<{ label: string; tc: TimeControl }> = [
 
 export function AccountFriendsDrawer({
   open,
+  authToken,
   profile,
   loginMethod,
   hubConnected,
@@ -417,6 +420,7 @@ export function AccountFriendsDrawer({
               )}
               {profile && (
                 <>
+                  {loginMethod === 'password' && profile.role !== 'admin' && <Recovery token={authToken} />}
                   {/* İsim değiştir */}
                   <form
                     onSubmit={handleSaveName}

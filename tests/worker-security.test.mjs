@@ -1685,3 +1685,27 @@ test('Password login preserves identity, rejects wrong password and does not exp
   const me = await apiFetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + data.authToken } });
   assert.equal((await me.json()).accountCode, undefined);
 });
+
+test('Recovery rotates codes and revokes existing sessions', async () => {
+  const loginName = 'R' + crypto.randomUUID().slice(0,8);
+  const password = crypto.randomUUID();
+  const post = (path, values, token) => apiFetch('/api/auth/' + path, {
+    method: 'POST', headers: { 'CF-Connecting-IP': '192.0.2.20', 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify({ loginName, password, ...values }),
+  });
+  const {authToken, profile} = await (await post('register')).json();
+  assert.ok(authToken);
+  assert.equal((await post('recovery', {}, authToken + 'bad')).status, 401);
+  assert.equal((await post('recovery', {password: crypto.randomUUID()}, authToken)).status, 401);
+  const issue = async () => (await (await post('recovery', {}, authToken)).json()).code;
+  const previous = await issue();
+  const code = await issue();
+  assert.match(code, /^[a-f0-9]{64}$/);
+  const reset = {code, password: crypto.randomUUID()};
+  assert.equal((await post('recovery', {...reset, code: previous})).status, 401);
+  assert.equal((await post('recovery', reset)).status, 200);
+  assert.equal((await post('recovery', reset)).status, 401);
+  assert.equal((await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+authToken}})).status,401);
+  assert.equal((await post('login')).status,401);
+  assert.equal((await (await post('login',{password:reset.password})).json()).profile.userId,profile.userId);
+});

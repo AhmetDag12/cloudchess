@@ -1010,6 +1010,7 @@ export default function App() {
       <Suspense fallback={null}>
         {friendsOpen && (
           <AccountFriendsDrawer
+            authToken={social.authToken}
             open={friendsOpen}
             profile={social.profile}
             loginMethod={social.loginMethod}
