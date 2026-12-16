@@ -1,3 +1,4 @@
+import { Coach } from './Coach';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useState } from 'react';
 import { BarChart3, FileSpreadsheet, Sparkles } from 'lucide-react';
@@ -42,6 +43,7 @@ export function PostGameAnalysisSection({
 
   return (
     <div className="space-y-2.5">
+      {lang === "tr" && trainableMistakes > 0 && <Coach moves={analysis.moves} side={userColor} jump={onSelectPly} />}
       {/* Sabit kısa doğruluk özeti */}
       <div className="kart px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
