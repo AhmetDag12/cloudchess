@@ -1,0 +1,48 @@
+// Read-only production checks. Never send cookies or print login credentials.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const asset = '/art/bots/defne-384.webp';
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const expected = sha(readFileSync(new URL('../web/public' + asset, import.meta.url)));
+
+async function probe(host) {
+  const report = [];
+  let ok = true;
+  for (const path of ['/', '/bot', asset, '/api/site', '/api/auth/google', '/sw.js']) {
+    try {
+      const response = await fetch('https://' + host + path, {
+        headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(12000),
+      });
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const body = bytes.toString();
+      let detail = '';
+      let valid = response.ok;
+      if (path === '/' || path === '/bot') {
+        valid &&= body.includes('queen-hero-gold');
+        detail = (body.match(/assets\/index-[\w-]+\.js/)?.[0] || 'missing') + (valid ? ' new' : ' old');
+      } else if (path === asset) {
+        valid &&= sha(bytes) === expected;
+        detail = valid ? 'match' : 'mismatch';
+      } else if (path.startsWith('/api/')) {
+        let data;
+        try { data = JSON.parse(body); } catch {}
+        if (path === '/api/site') valid &&= !!data?.config;
+        else {
+          valid &&= !!data && Object.hasOwn(data, 'clientId');
+          detail = data?.clientId ? 'configured' : 'unconfigured';
+        }
+      } else {
+        valid &&= body.includes('precacheAndRoute');
+        detail = sha(bytes).slice(0, 10);
+      }
+      report.push(path + ' ' + response.status + ' ' + detail + (valid ? '' : ' FAIL'));
+      ok &&= valid;
+    } catch (err) {
+      ok = false;
+      report.push(path + ' ' + (err.cause?.code || err.name));
+    }
+  }
+  console.log((ok ? '::notice::' : '::warning::') + host + ' ' + report.join(' | '));
+}
+await Promise.all(['cloudchess.online', 'www.cloudchess.online','cloudchess-web.dagahmett1221.workers.dev','cloudchess-pages.pages.dev'].map(probe));
