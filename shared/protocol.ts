@@ -52,7 +52,8 @@ export function normalizeTimeControl(raw?: Partial<TimeControl>): {
   return { timeControl, timeKey };
 }
 
-export type PlayerTitle = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'WGM';
+export const PLAYER_TITLES = ['GM', 'IM', 'FM', 'NM', 'CM', 'WGM', 'WIM', 'WFM', 'WCM'] as const;
+export type PlayerTitle = typeof PLAYER_TITLES[number];
 export type UserRole = 'user' | 'mod' | 'admin';
 
 export interface UserRating {
@@ -517,6 +518,7 @@ export interface AdminDashboardStats {
 }
 
 export interface AdminUserDetail {
+  loginMethod: string;
   profile: UserProfile;
   online: boolean;
   activeRoomCode?: string;

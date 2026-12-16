@@ -1,3 +1,4 @@
+import { finishGoogle, type AuthForm } from '../utils/googleAuth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   normalizeTimeControl,
@@ -49,9 +50,7 @@ export function useAuthAndSocial() {
   const [authToken, setAuthToken] = useState<string>(
     () => localStorage.getItem(AUTH_TOKEN_KEY) || ''
   );
-  const [accountCode, setAccountCode] = useState<string>(
-    () => localStorage.getItem(ACCOUNT_CODE_KEY) || ''
-  );
+  const [loginMethod, setLoginMethod] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestItem[]>([]);
@@ -152,7 +151,7 @@ export function useAuthAndSocial() {
           error?: string;
           rotatedToken?: string;
           activeSessions?: number;
-          accountCode?: string;
+          loginMethod?: string;
           profile?: UserProfile;
           friends?: FriendSummary[];
           incomingRequests?: FriendRequestItem[];
@@ -176,8 +175,8 @@ export function useAuthAndSocial() {
             setBannedNotice(null);
             setAuthToken(activeToken);
             setActiveSessions(data.activeSessions ?? 1);
-            setAccountCode(data.accountCode || localStorage.getItem(ACCOUNT_CODE_KEY) || '');
-            if (data.accountCode) localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
+            setLoginMethod(data.loginMethod || 'legacy');
+            localStorage.removeItem(ACCOUNT_CODE_KEY);
             setProfile(data.profile);
             setFriends(data.friends ?? []);
             setIncomingRequests(data.incomingRequests ?? []);
@@ -192,7 +191,7 @@ export function useAuthAndSocial() {
           localStorage.removeItem(ACCOUNT_CODE_KEY);
           if (!cancelled) {
             setAuthToken('');
-            setAccountCode('');
+            setLoginMethod('');
             setProfile(null);
             setFriends([]);
             setIncomingRequests([]);
@@ -322,7 +321,7 @@ export function useAuthAndSocial() {
               localStorage.removeItem(ACCOUNT_CODE_KEY);
               localStorage.setItem(LOGGED_OUT_KEY, '1');
               setAuthToken('');
-              setAccountCode('');
+              setLoginMethod('');
               setProfile(null);
               setFriends([]);
               setIncomingRequests([]);
@@ -386,41 +385,53 @@ export function useAuthAndSocial() {
     [sendHub]
   );
 
-  const loginWithCode = useCallback(
-    async (code: string): Promise<{ ok: boolean; error?: string }> => {
-      try {
-        const res = await fetch(`${apiUrl}/api/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accountCode: code }),
-        });
-        const data = (await res.json()) as {
-          ok: boolean;
-          authToken?: string;
-          accountCode?: string;
-          profile?: UserProfile;
-          activeSessions?: number;
-          error?: string;
-        };
-        if (!res.ok || !data.ok || !data.authToken || !data.profile) {
-          return { ok: false, error: data.error || 'Hesaba giriş yapılamadı.' };
-        }
-        localStorage.removeItem(LOGGED_OUT_KEY);
-        localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
-        localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode || code);
-        localStorage.setItem('chess_username', data.profile.username);
-        setBannedNotice(null);
-        setAuthToken(data.authToken);
-        setAccountCode(data.accountCode || code);
-        setProfile(data.profile);
-        setActiveSessions(data.activeSessions ?? 1);
-        return { ok: true };
-      } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
-      }
-    },
-    [apiUrl]
-  );
+  const authenticate = useCallback(async (form: AuthForm) => {
+    try {
+      const register = form.mode === 'register';
+      const link = form.mode === 'link';
+      const tsToken = register ? await getTurnstileToken() : null;
+      const res = await fetch(apiUrl + '/api/auth/' + (register ? 'register' : 'login'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
+          ...(link ? { Authorization: 'Bearer ' + authToken } : {}),
+        },
+        body: JSON.stringify({ ...form, link }),
+      });
+      const data = await res.json() as {
+        ok: boolean; authToken?: string; loginMethod?: string; profile?: UserProfile;
+        activeSessions?: number; error?: string;
+      };
+      if (!res.ok || !data.ok || !data.authToken || !data.profile)
+        return { ok: false, error: data.error || 'Giriş yapılamadı.' };
+      localStorage.removeItem(LOGGED_OUT_KEY);
+      localStorage.removeItem(ACCOUNT_CODE_KEY);
+      localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
+      localStorage.setItem('chess_username', data.profile.username);
+      setBannedNotice(null);
+      setAuthToken(data.authToken);
+      setLoginMethod(data.loginMethod || 'legacy');
+      setProfile(data.profile);
+      setActiveSessions(data.activeSessions ?? 1);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+    }
+  }, [apiUrl, authToken]);
+
+  useEffect(() => {
+    if (authToken && !profile) return;
+    try {
+      const form = finishGoogle(profile?.userId);
+      if (!form) return;
+      void authenticate(form).then(res => showNotice(res.ok
+        ? form.mode === 'link' ? 'Google hesabın bağlandı.' : 'Google ile giriş yapıldı.'
+        : res.error || 'Google ile giriş yapılamadı.'));
+    } catch {
+      showNotice('Google girişi iptal edildi veya süresi doldu.');
+    }
+  }, [authenticate, authToken, profile, showNotice]);
 
   const updateUsername = useCallback(
     async (username: string): Promise<{ ok: boolean; error?: string }> => {
@@ -655,14 +666,15 @@ export function useAuthAndSocial() {
   );
 
   const adminSearchUsers = useCallback(
-    async (query: string) => {
+    async (query: string, filter: string, page: number) => {
       if (!authToken) return { ok: false, error: 'Yetkisiz.' };
       try {
-        const res = await fetch(`${apiUrl}/api/admin/users?q=${encodeURIComponent(query)}`, {
+        const res = await fetch(`${apiUrl}/api/admin/users?q=${encodeURIComponent(query)}&filter=${encodeURIComponent(filter)}&page=${page}`, {
           headers: { Authorization: `Bearer ${authToken}` },
         });
         return (await res.json()) as {
           ok: boolean;
+          total?: number; pages?: number; page?: number;
           users?: Array<UserProfile & { online: boolean; activeRoomCode?: string }>;
           error?: string;
         };
@@ -794,10 +806,10 @@ export function useAuthAndSocial() {
     [apiUrl, authToken]
   );
 
-  const adminGetLiveRooms = useCallback(async () => {
+  const adminGetLiveRooms = useCallback(async (code: string) => {
     if (!authToken) return { ok: false, error: 'Yetkisiz.' };
     try {
-      const res = await fetch(`${apiUrl}/api/admin/rooms`, {
+      const res = await fetch(`${apiUrl}/api/admin/rooms?code=${encodeURIComponent(code)}`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       return (await res.json()) as {
@@ -874,6 +886,18 @@ export function useAuthAndSocial() {
     } catch {
       return { ok: false, error: 'Sunucu hatası.' };
     }
+  }, [apiUrl, authToken]);
+
+  const adminReadSiteConfig = useCallback(async () => {
+    try {
+      const res = await fetch(apiUrl + '/api/admin/site', { headers: { Authorization: 'Bearer ' + authToken } });
+      const data = await res.json() as { config?: SiteConfig };
+      if (res.ok && data.config) {
+        setSiteConfig(data.config);
+        return data.config;
+      }
+    } catch { /* Panel reports the failed refresh. */ }
+    return null;
   }, [apiUrl, authToken]);
 
   const adminUpdateSiteConfig = useCallback(
@@ -960,56 +984,6 @@ export function useAuthAndSocial() {
     setIncomingInvites((prev) => prev.filter((i) => i.id !== inviteId));
   }, []);
 
-  const createFreshAccount = useCallback(
-    async (opts?: { silent?: boolean }): Promise<{ ok: boolean; authToken?: string; error?: string }> => {
-      try {
-        const preferredName = localStorage.getItem('chess_username') || 'Oyuncu';
-        const tsToken = await getTurnstileToken();
-        const res = await fetch(`${apiUrl}/api/auth/register`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
-          },
-          body: JSON.stringify({ username: preferredName }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          authToken?: string;
-          accountCode?: string;
-          profile?: UserProfile;
-          activeSessions?: number;
-          error?: string;
-        };
-        if (!res.ok || !data.ok || !data.authToken || !data.accountCode || !data.profile) {
-          const errMsg = data.error || 'Yeni hesap oluşturulamadı.';
-          if (!opts?.silent) showNotice(errMsg);
-          return { ok: false, error: errMsg };
-        }
-        localStorage.removeItem(LOGGED_OUT_KEY);
-        localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
-        localStorage.setItem(ACCOUNT_CODE_KEY, data.accountCode);
-        localStorage.setItem('chess_username', data.profile.username);
-        setBannedNotice(null);
-        setAuthToken(data.authToken);
-        setAccountCode(data.accountCode);
-        setProfile(data.profile);
-        setFriends([]);
-        setIncomingRequests([]);
-        setBlockedUsers([]);
-        setIncomingInvites([]);
-        setActiveSessions(data.activeSessions ?? 1);
-        if (!opts?.silent) showNotice('Yeni anonim hesap oluşturuldu.');
-        return { ok: true, authToken: data.authToken };
-      } catch {
-        const errMsg = 'Sunucuya ulaşılamadı.';
-        if (!opts?.silent) showNotice(errMsg);
-        return { ok: false, error: errMsg };
-      }
-    },
-    [apiUrl, showNotice]
-  );
-
   const joinQueue = useCallback(
     (_rawKey: string, rawTimeControl: TimeControl) => {
       const { timeControl, timeKey } = normalizeTimeControl(rawTimeControl);
@@ -1023,18 +997,8 @@ export function useAuthAndSocial() {
       }
 
       pendingQueueRef.current = { timeKey, timeControl };
-      if (!authToken) {
-        void createFreshAccount({ silent: true }).then((res) => {
-          if (!res.ok) {
-            pendingQueueRef.current = null;
-            setActiveQueueKey(null);
-            setQueueSearchRange(null);
-            showNotice(res.error || 'Eşleştirme için hesap açılamadı.');
-          }
-        });
-      }
     },
-    [authToken, hubConnected, sendHub, createFreshAccount, showNotice]
+    [authToken, hubConnected, sendHub]
   );
 
   const leaveQueue = useCallback(() => {
@@ -1080,7 +1044,7 @@ export function useAuthAndSocial() {
           localStorage.removeItem(ACCOUNT_CODE_KEY);
           wsRef.current?.close();
           setAuthToken('');
-          setAccountCode('');
+          setLoginMethod('');
           setProfile(null);
           setFriends([]);
           setIncomingRequests([]);
@@ -1718,7 +1682,7 @@ export function useAuthAndSocial() {
 
   return {
     authToken,
-    accountCode,
+    loginMethod,
     profile,
     friends,
     incomingRequests,
@@ -1738,9 +1702,8 @@ export function useAuthAndSocial() {
     refreshSiteConfig,
     setPresenceRoom,
     refreshOpenRooms,
-    loginWithCode,
+    authenticate,
     logoutAllDevices,
-    createFreshAccount,
     updateUsername,
     sendFriendRequest,
     respondFriendRequest,
@@ -1780,6 +1743,7 @@ export function useAuthAndSocial() {
     adminClearQueue,
     adminPurgeOpenRooms,
     adminUpdateSiteConfig,
+    adminReadSiteConfig,
     adminBroadcastNotice,
     adminGetAuditLog,
     adminFetchFairPlayFlags,

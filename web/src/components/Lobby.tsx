@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -39,7 +39,7 @@ import {
   type ClockOddsId,
   type OddsPresetId,
 } from '../../../shared/odds';
-import { ensureMaiaLoaded, isMaiaLoaded, MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
+import { ensureMaiaLoaded, getBotProfile, isMaiaLoaded, MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 import { BLINDFOLD_MODES, type BlindfoldMode } from '../storage/settings';
@@ -59,6 +59,7 @@ export type LobbySection = 'play' | 'open' | 'bot';
 
 interface LobbyProps {
   profile: UserProfile | null;
+  legacyAccount: boolean;
   authToken: string;
   section?: LobbySection;
   onChangeSection?: (s: LobbySection) => void;
@@ -108,31 +109,39 @@ interface LobbyProps {
   onOpenLicenses: () => void;
 }
 
-const TIME_PRESETS = [
-  { key: '1+0', label: '1 + 0', tag: 'Bullet', initialMs: 60_000, incrementMs: 0 },
-  { key: '3+0', label: '3 + 0', tag: 'Blitz', initialMs: 180_000, incrementMs: 0 },
-  { key: '3+2', label: '3 + 2', tag: 'Blitz', initialMs: 180_000, incrementMs: 2_000 },
-  { key: '5+0', label: '5 + 0', tag: 'Blitz', initialMs: 300_000, incrementMs: 0 },
-  { key: '5+3', label: '5 + 3', tag: 'Blitz', initialMs: 300_000, incrementMs: 3_000 },
-  { key: '10+0', label: '10 + 0', tag: 'Rapid', initialMs: 600_000, incrementMs: 0 },
-  { key: '10+5', label: '10 + 5', tag: 'Rapid', initialMs: 600_000, incrementMs: 5_000 },
-  { key: '15+10', label: '15 + 10', tag: 'Rapid', initialMs: 900_000, incrementMs: 10_000 },
-];
+function clock(minutes: number, seconds: number) {
+  return {
+    key: `${minutes}+${seconds}`,
+    label: `${minutes} + ${seconds}`,
+    tc: { initialMs: minutes * 60_000, incrementMs: seconds * 1_000 },
+  };
+}
 
-const CORRESPONDENCE_PRESETS: Array<{ key: string; label: string; days: 1 | 2 | 3 }> = [
-  { key: '1d', label: '1 Gün/Hamle', days: 1 },
-  { key: '2d', label: '2 Gün/Hamle', days: 2 },
-  { key: '3d', label: '3 Gün/Hamle', days: 3 },
-];
+function daily(daysPerMove: 1 | 2 | 3) {
+  return {
+    key: `${daysPerMove}d`,
+    label: String(daysPerMove),
+    tc: { initialMs: daysPerMove * 86_400_000, incrementMs: 0, daysPerMove },
+  };
+}
 
-const TIME_TAG_SYMBOL: Record<string, string> = {
-  Bullet: '/art/symbols/symbol_bullet.webp',
-  Blitz: '/art/symbols/symbol_blitz.webp',
-  Rapid: '/art/symbols/symbol_rapid.webp',
+const TEMPOS = {
+  bullet: [clock(1, 0)],
+  blitz: [clock(3, 0), clock(3, 2), clock(5, 0), clock(5, 3)],
+  rapid: [clock(10, 0), clock(10, 5), clock(15, 10)],
+  daily: [daily(1), daily(2), daily(3)],
+};
+type Tempo = keyof typeof TEMPOS;
+const TEMPO_LABELS = {
+  bullet: { tr: 'Bullet', en: 'Bullet' },
+  blitz: { tr: 'Yıldırım', en: 'Blitz' },
+  rapid: { tr: 'Rapid', en: 'Rapid' },
+  daily: { tr: 'Günlük', en: 'Daily' },
 };
 
 export function Lobby({
   profile,
+  legacyAccount,
   authToken,
   section: controlledSection,
   onChangeSection,
@@ -182,11 +191,31 @@ export function Lobby({
     setLocalSection(next);
     onChangeSection?.(next);
   };
-  const [presetIdx, setPresetIdx] = useState(4); // 5+3
+  const [tempo, setTempo] = useState<Tempo>('blitz');
+  const [tempoChoices, setTempoChoices] = useState({ bullet: 0, blitz: 3, rapid: 0, daily: 0 });
   const [customMode, setCustomMode] = useState(false);
   const [customMin, setCustomMin] = useState(7);
   const [customInc, setCustomInc] = useState(3);
-  const [daysPerMove, setDaysPerMove] = useState<1 | 2 | 3 | null>(null);
+  const timeChosen = useRef(false);
+  useEffect(() => {
+    const tc = siteConfig?.defaultTimeControl;
+    if (!tc || timeChosen.current) return;
+    for (const speed of ['bullet', 'blitz', 'rapid'] as const) {
+      const index = TEMPOS[speed].findIndex(item =>
+        item.tc.initialMs === tc.initialMs && item.tc.incrementMs === tc.incrementMs);
+      if (index >= 0) {
+        setCustomMode(false);
+        setTempo(speed);
+        setTempoChoices(prev => ({ ...prev, [speed]: index }));
+        return;
+      }
+    }
+    setCustomMode(true);
+    setCustomMin(tc.initialMs / 60000);
+    setCustomInc(tc.incrementMs / 1000);
+  }, [siteConfig?.defaultTimeControl.initialMs, siteConfig?.defaultTimeControl.incrementMs]);
+  const preset = TEMPOS[tempo][tempoChoices[tempo]];
+  const daysPerMove = !customMode && 'daysPerMove' in preset.tc ? preset.tc.daysPerMove : null;
   const [chess960Mode, setChess960Mode] = useState(false);
   const [chess960IndexInput, setChess960IndexInput] = useState('');
   const [colorPref, setColorPref] = useState<ColorPreference>('random');
@@ -206,6 +235,7 @@ export function Lobby({
   );
   const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   const [botId, setBotId] = useState<BotPersonalityId>('mert');
+  const selectedBot = getBotProfile(botId);
   const [botColorPref, setBotColorPref] = useState<ColorPreference>('w');
   const [botOddsPreset, setBotOddsPreset] = useState<OddsPresetId>('none');
   const [botOddsSide, setBotOddsSide] = useState<'bot' | 'player'>('bot');
@@ -244,19 +274,10 @@ export function Lobby({
   const displayName = profile?.username || localStorage.getItem('chess_username') || t('lobby.playerDefault');
 
   const getSelectedTimeControl = (): { key: string; tc: TimeControl } => {
-    if (daysPerMove !== null) {
-      return {
-        key: `${daysPerMove}d`,
-        tc: { initialMs: daysPerMove * 86_400_000, incrementMs: 0, daysPerMove },
-      };
-    }
-    if (customMode) {
-      const m = Math.max(1, Math.min(120, Math.round(customMin || 5)));
-      const inc = Math.max(0, Math.min(60, Math.round(customInc || 0)));
-      return { key: `${m}+${inc}`, tc: { initialMs: m * 60_000, incrementMs: inc * 1000 } };
-    }
-    const p = TIME_PRESETS[presetIdx];
-    return { key: p.key, tc: { initialMs: p.initialMs, incrementMs: p.incrementMs } };
+    if (!customMode) return preset;
+    const m = Math.max(1, Math.min(120, Math.round(customMin || 5)));
+    const inc = Math.max(0, Math.min(120, Math.round(customInc || 0)));
+    return clock(m, inc);
   };
 
   const hasRoomHandicap = roomOddsPreset !== 'none' || (daysPerMove === null && roomClockOdds !== 'none');
@@ -374,16 +395,14 @@ export function Lobby({
   };
 
   const handleQuickQueue = () => {
+    if (activeQueueKey) return onLeaveQueue();
     if (daysPerMove !== null || chess960Mode) {
       void handleCreateRoom();
       return;
     }
     const { key, tc } = getSelectedTimeControl();
-    if (activeQueueKey === key) {
-      onLeaveQueue();
-    } else {
-      onJoinQueue(key, tc);
-    }
+    if (!authToken) return onOpenFriends();
+    onJoinQueue(key, tc);
   };
 
   const selectedTime = getSelectedTimeControl();
@@ -565,6 +584,12 @@ export function Lobby({
                     )}
                   </div>
 
+                  {profile && legacyAccount && (
+                    <button onClick={onOpenFriends} className="text-left text-xs text-safran font-semibold hover:underline">
+                      {lang === 'en' ? 'Protect your account · Set up sign-in →' : 'Hesabını koru · Giriş yöntemi ekle →'}
+                    </button>
+                  )}
+
                   {heroSubtitle && <p className="text-sm text-metin-soluk">{heroSubtitle}</p>}
 
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
@@ -654,12 +679,12 @@ export function Lobby({
                     type="button"
                     onClick={handleQuickQueue}
                     className={`btn-tok ${
-                      activeQueueKey === selectedTime.key ? 'btn-tehlike' : 'btn-tok-ana'
+                      activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
                     } w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm touch-manipulation`}
                   >
                     <Zap className="w-4 h-4" />
-                    {activeQueueKey === selectedTime.key
-                      ? `${t('lobby.searching')} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
+                    {activeQueueKey
+                      ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
                       : daysPerMove !== null || chess960Mode
                         ? `${t('lobby.createRoom')} (${chess960Mode ? '960' : selectedTimeLabel})`
                         : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
@@ -667,8 +692,8 @@ export function Lobby({
                   {!authToken && daysPerMove === null && !chess960Mode && (
                     <p className="w-full text-[11px] leading-snug text-metin-soluk">
                       {lang === 'en'
-                        ? 'Quick Match creates an account. Save your account code to sign in on another device.'
-                        : 'Hızlı eşleştirme bir hesap oluşturur. Başka cihazda giriş için hesap kodunu sakla.'}
+                        ? 'Sign in or create an account to play a rated match.'
+                        : 'Reytingli maç için giriş yap veya ücretsiz hesap oluştur.'}
                     </p>
                   )}
                   <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="btn-tok btn-ikincil inline-flex flex-1 items-center justify-center gap-2 text-sm">
@@ -691,15 +716,15 @@ export function Lobby({
                 </div>
               </div>
 
-              <div className="relative h-32 sm:h-auto bg-yuzey-ic overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
+              <div className="relative min-h-32 aspect-[3/1] w-full sm:aspect-auto sm:min-h-48 bg-[#26231e] overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
                 <img
-                  src="/queen-hero-800.webp"
-                  srcSet="/queen-hero-480.webp 480w, /queen-hero-800.webp 800w, /queen-hero-1200.webp 1200w"
-                  sizes="(min-width: 640px) 50vw, 100vw"
+                  src="/queen-hero-gold-1200.webp"
+                  srcSet="/queen-hero-gold-600.webp 600w, /queen-hero-gold-1200.webp 1200w, /queen-hero-gold-1800.webp 1800w"
+                  sizes="(min-width: 640px) 900px, (min-width: 420px) 100vw, 390px"
                   alt={t('lobby.heroAlt')}
                   width={1200}
-                  height={896}
-                  className="w-full h-full object-cover object-top sm:object-center"
+                  height={400}
+                  className="absolute inset-0 h-full w-full object-cover object-center"
                   loading="eager"
                   fetchPriority="high"
                 />
@@ -755,16 +780,13 @@ export function Lobby({
             )}
 
             {/* Hızlı Eşleştirme + Oda Kur + Oda Koduyla Katıl */}
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 items-start">
               <div className="kart p-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-metin">{t('lobby.timeAndRoom')}</h2>
                   <button
                     type="button"
-                    onClick={() => {
-                      setDaysPerMove(null);
-                      setCustomMode((v) => !v);
-                    }}
+                    onClick={() => { timeChosen.current = true; setCustomMode((v) => !v); }}
                     className="inline-flex items-center gap-1 text-[11px] text-ana font-medium hover:underline"
                   >
                     <Clock className="w-3.5 h-3.5" />
@@ -773,82 +795,56 @@ export function Lobby({
                 </div>
 
                 {!customMode ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {TIME_PRESETS.map((p, idx) => {
-                        const qCount = queueCounts?.[p.key] ?? 0;
-                        const active = daysPerMove === null && presetIdx === idx;
-                        const symbolSrc = TIME_TAG_SYMBOL[p.tag];
+                  <div className="space-y-3">
+                    <div role="group" aria-label={lang === 'en' ? 'Game speed' : 'Oyun temposu'}
+                      className="grid grid-cols-4 gap-1 rounded-xl border border-cizgi bg-zemin p-1">
+                      {(Object.keys(TEMPOS) as Tempo[]).map((speed) => (
+                        <button
+                          key={speed}
+                          type="button"
+                          aria-pressed={speed === tempo}
+                          onClick={() => { timeChosen.current = true; setTempo(speed); }}
+                          className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition-colors sm:flex-row sm:gap-1.5 ${
+                            speed === tempo ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:bg-yuzey-2 hover:text-metin'
+                          }`}
+                        >
+                          <img src={`/art/symbols/symbol_${speed}.webp`} alt="" className="rounded-full" width={20} height={20} />
+                          {TEMPO_LABELS[speed][lang]}
+                        </button>
+                      ))}
+                    </div>
+                    <div role="group" aria-label={TEMPO_LABELS[tempo][lang]} className="flex gap-1.5">
+                      {TEMPOS[tempo].map((option, idx) => {
+                        const active = option.key === preset.key;
+                        const count = queueCounts?.[option.key] ?? 0;
                         return (
                           <button
-                            key={p.key}
+                            key={option.key}
                             type="button"
-                            onClick={() => {
-                              setDaysPerMove(null);
-                              setPresetIdx(idx);
-                            }}
-                            className={`relative py-2.5 px-1.5 rounded-xl border text-center transition-colors touch-manipulation ${
-                              active
-                                ? 'bg-safran text-safran-ustu border-safran font-bold'
-                                : 'bg-zemin text-metin border-cizgi hover:border-ana/60'
+                            aria-pressed={active}
+                            onClick={() => { timeChosen.current = true; setTempoChoices((prev) => ({ ...prev, [tempo]: idx })); }}
+                            className={`relative min-h-11 flex-1 rounded-xl border py-2 text-center font-mono text-sm font-bold transition-colors ${
+                              active ? 'bg-safran text-safran-ustu border-safran' : 'bg-zemin text-metin border-cizgi hover:border-safran'
                             }`}
                           >
-                            <div className="text-xs font-mono font-bold leading-none">{p.label}</div>
-                            <div
-                              className={`text-[10px] mt-1 inline-flex items-center justify-center gap-1 ${
-                                active ? 'text-safran-ustu/85' : 'text-metin-soluk'
-                              }`}
-                            >
-                              {symbolSrc && (
-                                <img
-                                  src={symbolSrc}
-                                  alt=""
-                                  aria-hidden="true"
-                                  width={16}
-                                  height={16}
-                                  className="w-4 h-4 rounded-full object-cover object-center shrink-0"
-                                />
-                              )}
-                              <span>{p.tag}</span>
-                            </div>
-                            {qCount > 0 && (
-                              <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-ana text-ana-ustu text-[9px] font-mono font-bold">
-                                {qCount}
+                            {option.label}
+                            {tempo === 'daily' && <span className="block text-[10px] font-medium">{t('lobby.dayPerMove')}</span>}
+                            {count > 0 && (
+                              <span className="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full bg-ana text-ana-ustu text-[9px]">
+                                {count}
                               </span>
                             )}
                           </button>
                         );
                       })}
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {CORRESPONDENCE_PRESETS.map((cp) => {
-                        const active = daysPerMove === cp.days;
-                        return (
-                          <button
-                            key={cp.key}
-                            type="button"
-                            onClick={() => setDaysPerMove(cp.days)}
-                            className={`py-1.5 px-2 rounded-xl border text-[11px] font-mono inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation ${
-                              active
-                                ? 'bg-safran text-safran-ustu border-safran font-bold'
-                                : 'bg-zemin text-metin-soluk border-cizgi hover:border-ana/60 hover:text-metin'
-                            }`}
-                          >
-                            <img
-                              src="/art/symbols/symbol_daily.webp"
-                              alt=""
-                              aria-hidden="true"
-                              width={16}
-                              height={16}
-                              className="w-4 h-4 rounded-full object-cover object-center shrink-0"
-                            />
-                            <span>
-                              {cp.days} {t('lobby.dayPerMove')}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <p aria-live="polite" className="text-xs text-metin-soluk">
+                      {daysPerMove !== null
+                        ? (lang === 'en' ? 'Daily games are played in a room.' : 'Günlük oyunlar oda kurularak oynanır.')
+                        : lang === 'en'
+                          ? `${preset.tc.initialMs / 60_000} min per player · ${preset.tc.incrementMs ? '+' + preset.tc.incrementMs / 1000 + ' sec per move' : 'No increment'}`
+                          : `Oyuncu başına ${preset.tc.initialMs / 60_000} dk · ${preset.tc.incrementMs ? 'Hamle başına +' + preset.tc.incrementMs / 1000 + ' sn' : 'Artırmasız'}`}
+                    </p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2.5 bg-zemin p-3 rounded-xl border border-cizgi">
@@ -868,7 +864,7 @@ export function Lobby({
                       <input
                         type="number"
                         min={0}
-                        max={60}
+                        max={120}
                         value={customInc}
                         onChange={(e) => setCustomInc(Number(e.target.value))}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
@@ -926,176 +922,187 @@ export function Lobby({
                   </div>
                 </div>
 
-                {/* Varyant seçimi: Standart / Chess960 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zemin border border-cizgi">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-metin-soluk">{t('lobby.variant')}:</span>
-                    <button
-                      type="button"
-                      onClick={() => setChess960Mode(false)}
-                      className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
-                        !chess960Mode
-                          ? 'bg-yuzey-2 border-ana text-metin font-semibold'
-                          : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      {t('lobby.standard')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChess960Mode(true)}
-                      className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
-                        chess960Mode
-                          ? 'bg-safran/20 border-safran/55 text-safran font-semibold'
-                          : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      Chess960
-                    </button>
-                  </div>
-                  {chess960Mode && !customFen.trim() && roomOddsPreset === 'none' && (
-                    <p className="text-xs text-safran" role="status">
-                      {lang === 'en'
-                        ? 'Limited castling. Only positions with the king on e and rooks on a and h allow castling (18 of 960).'
-                        : 'Rok kısıtlı. Yalnızca şah e, kaleler a ve h sütunlarındayken rok yapılabilir (960 dizilimden 18’i).'}
-                    </p>
-                  )}
-                  {chess960Mode && !customFen.trim() && (
-                    <input
-                      type="number"
-                      min={0}
-                      max={959}
-                      value={chess960IndexInput}
-                      onChange={(e) => setChess960IndexInput(e.target.value)}
-                      placeholder={t('lobby.chess960Placeholder')}
-                      className="w-52 max-w-full px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-[11px] text-metin focus:outline-none focus:border-ana"
-                    />
-                  )}
-                </div>
-
-                {/* İsteğe bağlı özel başlangıç FEN */}
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none">
-                    {t('lobby.customFenSummary')}
+                <details>
+                  <summary className="cursor-pointer py-1.5 text-xs font-semibold text-metin">
+                    {lang === 'en' ? 'Advanced room settings' : 'Gelişmiş oda ayarları'}
+                    <span className="ml-2 text-[11px] text-metin-soluk">
+                      {customFen.trim() ? 'FEN' : chess960Mode && roomOddsPreset === 'none' ? 'Chess960' : t('lobby.standard')}
+                      {hasRoomHandicap && (lang === 'en' ? ' · Handicap' : ' · Handikap')}
+                    </span>
                   </summary>
-                  <input
-                    value={customFen}
-                    onChange={(e) => setCustomFen(e.target.value)}
-                    placeholder={t('lobby.customFenPlaceholder')}
-                    className="mt-2 w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
-                  />
-                </details>
-
-                {/* İsteğe bağlı Avantaj / Handikap */}
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none flex items-center gap-1.5">
-                    <span>{t('odds.title')}</span>
-                    {hasRoomHandicap && (
-                      <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran text-[10px] font-semibold">
-                        Aktif
-                      </span>
-                    )}
-                  </summary>
-                  <div className="mt-2 p-3 rounded-xl bg-zemin border border-cizgi space-y-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
-                        <div className="flex items-center gap-1">
-                          {(['w', 'b'] as const).map((c) => (
-                            <button
-                              key={c}
-                              type="button"
-                              onClick={() => setRoomOddsColor(c)}
-                              className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
-                                roomOddsColor === c
-                                  ? 'bg-yuzey-2 border-ana text-metin font-semibold'
-                                  : 'border-cizgi text-metin-soluk'
-                              }`}
-                            >
-                              {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
-                            </button>
-                          ))}
-                        </div>
+                  <div className="pt-2 space-y-3">
+                    {/* Varyant seçimi: Standart / Chess960 */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zemin border border-cizgi">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="text-metin-soluk">{t('lobby.variant')}:</span>
+                        <button
+                          type="button"
+                          onClick={() => setChess960Mode(false)}
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                            !chess960Mode
+                              ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                              : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                        >
+                          {t('lobby.standard')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChess960Mode(true)}
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                            chess960Mode
+                              ? 'bg-safran/20 border-safran/55 text-safran font-semibold'
+                              : 'bg-transparent border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                        >
+                          Chess960
+                        </button>
                       </div>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
-                        {ODDS_PRESETS.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setRoomOddsPreset(p.id)}
-                            title={lang === 'en' ? p.descEn : p.descTr}
-                            className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
-                              roomOddsPreset === p.id
-                                ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
-                                : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
-                            }`}
-                          >
-                            {lang === 'en' ? p.labelEn : p.labelTr}
-                          </button>
-                        ))}
-                      </div>
+                      {chess960Mode && !customFen.trim() && roomOddsPreset === 'none' && (
+                        <p className="text-xs text-safran" role="status">
+                          {lang === 'en'
+                            ? 'Limited castling. Only positions with the king on e and rooks on a and h allow castling (18 of 960).'
+                            : 'Rok kısıtlı. Yalnızca şah e, kaleler a ve h sütunlarındayken rok yapılabilir (960 dizilimden 18’i).'}
+                        </p>
+                      )}
+                      {chess960Mode && !customFen.trim() && (
+                        <input
+                          type="number"
+                          min={0}
+                          max={959}
+                          value={chess960IndexInput}
+                          onChange={(e) => setChess960IndexInput(e.target.value)}
+                          placeholder={t('lobby.chess960Placeholder')}
+                          className="w-52 max-w-full px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-[11px] text-metin focus:outline-none focus:border-ana"
+                        />
+                      )}
                     </div>
 
-                    {daysPerMove === null && (
-                      <div className="space-y-1.5 pt-2 border-t border-cizgi">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-metin">{t('odds.clock')}</span>
-                          <div className="flex items-center gap-1">
-                            {(['w', 'b'] as const).map((c) => (
+                    {/* İsteğe bağlı özel başlangıç FEN */}
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none">
+                        {t('lobby.customFenSummary')}
+                      </summary>
+                      <input
+                        value={customFen}
+                        onChange={(e) => setCustomFen(e.target.value)}
+                        placeholder={t('lobby.customFenPlaceholder')}
+                        className="mt-2 w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
+                      />
+                    </details>
+
+                    {/* İsteğe bağlı Avantaj / Handikap */}
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-metin-soluk hover:text-metin select-none flex items-center gap-1.5">
+                        <span>{t('odds.title')}</span>
+                        {hasRoomHandicap && (
+                          <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran text-[10px] font-semibold">
+                            Aktif
+                          </span>
+                        )}
+                      </summary>
+                      <div className="mt-2 p-3 rounded-xl bg-zemin border border-cizgi space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
+                            <div className="flex items-center gap-1">
+                              {(['w', 'b'] as const).map((c) => (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  onClick={() => setRoomOddsColor(c)}
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                                    roomOddsColor === c
+                                      ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                                      : 'border-cizgi text-metin-soluk'
+                                  }`}
+                                >
+                                  {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
+                            {ODDS_PRESETS.map((p) => (
                               <button
-                                key={c}
+                                key={p.id}
                                 type="button"
-                                onClick={() => setRoomClockStrongColor(c)}
-                                className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
-                                  roomClockStrongColor === c
-                                    ? 'bg-yuzey-2 border-ana text-metin font-semibold'
-                                    : 'border-cizgi text-metin-soluk'
+                                onClick={() => setRoomOddsPreset(p.id)}
+                                title={lang === 'en' ? p.descEn : p.descTr}
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                                  roomOddsPreset === p.id
+                                    ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
+                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
                                 }`}
                               >
-                                {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
+                                {lang === 'en' ? p.labelEn : p.labelTr}
                               </button>
                             ))}
                           </div>
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
-                          {CLOCK_ODDS_PRESETS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => setRoomClockOdds(c.id)}
-                              className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
-                                roomClockOdds === c.id
-                                  ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
-                                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
-                              }`}
-                            >
-                              {lang === 'en' ? c.labelEn : c.labelTr}
-                            </button>
-                          ))}
-                        </div>
+
+                        {daysPerMove === null && (
+                          <div className="space-y-1.5 pt-2 border-t border-cizgi">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-metin">{t('odds.clock')}</span>
+                              <div className="flex items-center gap-1">
+                                {(['w', 'b'] as const).map((c) => (
+                                  <button
+                                    key={c}
+                                    type="button"
+                                    onClick={() => setRoomClockStrongColor(c)}
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                                      roomClockStrongColor === c
+                                        ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                                        : 'border-cizgi text-metin-soluk'
+                                    }`}
+                                  >
+                                    {c === 'w' ? t('odds.whiteGives') : t('odds.blackGives')}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
+                              {CLOCK_ODDS_PRESETS.map((c) => (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => setRoomClockOdds(c.id)}
+                                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                                    roomClockOdds === c.id
+                                      ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
+                                      : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                                  }`}
+                                >
+                                  {lang === 'en' ? c.labelEn : c.labelTr}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </details>
+
                   </div>
                 </details>
-
                 {/* Ana Aksiyonlar */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={handleQuickQueue}
-                    disabled={daysPerMove !== null || chess960Mode || hasRoomHandicap}
+                    disabled={!activeQueueKey && (daysPerMove !== null || chess960Mode || hasRoomHandicap)}
                     title={
-                      daysPerMove !== null || chess960Mode || hasRoomHandicap
+                      !activeQueueKey && (daysPerMove !== null || chess960Mode || hasRoomHandicap)
                         ? t('lobby.startWithRoomHint')
                         : undefined
                     }
                     className={`btn-tok ${
-                      activeQueueKey === selectedTime.key ? 'btn-tehlike' : 'btn-tok-ana'
+                      activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
                     } flex items-center justify-center gap-2 text-sm disabled:opacity-45 touch-manipulation`}
                   >
                     <Zap className="w-4 h-4" />
-                    {activeQueueKey === selectedTime.key
-                      ? `${t('lobby.searching')} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
+                    {activeQueueKey
+                      ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
                       : daysPerMove !== null || chess960Mode || hasRoomHandicap
                         ? t('lobby.startWithRoom')
                         : `${t('lobby.ratedMatch')} (${selectedTime.key})`}
@@ -1164,34 +1171,34 @@ export function Lobby({
                 <button
                   type="button"
                   onClick={onOpenTournaments}
-                  className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
+                  className="group text-left kart overflow-hidden hover:border-ana transition-colors flex items-center sm:items-stretch sm:flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_tournaments.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
                     {activeTournamentsCount > 0 ? (
-                      <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-ana/50 text-ana font-bold">
+                      <span className="absolute bottom-0 right-0 sm:bottom-auto sm:top-2 sm:right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-ana/50 text-ana font-bold">
                         {activeTournamentsCount}
                       </span>
                     ) : (
-                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
+                      <span className="absolute bottom-0 right-0 sm:bottom-auto sm:top-2 sm:right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
                         Arena/Swiss
                       </span>
                     )}
                   </div>
-                  <div className="p-3.5 space-y-1.5">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="tournaments" className="w-[18px] h-[18px] text-ana shrink-0" />
-                      <span className="truncate">{t('lobby.tournamentsTitle')}</span>
+                      <span className="leading-snug">{t('lobby.tournamentsTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {t('lobby.tournamentsDesc')}
@@ -1206,28 +1213,28 @@ export function Lobby({
                   <button
                     type="button"
                     onClick={onOpenClubs}
-                    className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
+                    className="group text-left kart overflow-hidden hover:border-ana transition-colors flex items-center sm:items-stretch sm:flex-col"
                   >
-                    <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                    <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
                       <img
                         src="/art/modes/mode_clubs.webp"
                         alt=""
                         aria-hidden="true"
                         width={640}
                         height={360}
-                        className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                        className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                         loading="lazy"
                         decoding="async"
                       />
                       <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                      <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
+                      <span className="absolute bottom-0 right-0 sm:bottom-auto sm:top-2 sm:right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
                         {t('lobby.clubsBadge')}
                       </span>
                     </div>
-                    <div className="p-3.5 space-y-1.5">
+                    <div className="p-2.5 sm:p-3.5 space-y-1.5">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                         <StudioMenuIcon name="clubs" className="w-[18px] h-[18px] text-ana shrink-0" />
-                        <span className="truncate">{t('lobby.clubsTitle')}</span>
+                        <span className="leading-snug">{t('lobby.clubsTitle')}</span>
                       </div>
                       <p className="text-[11px] text-metin-soluk leading-snug">
                         {t('lobby.clubsDesc')}
@@ -1242,28 +1249,28 @@ export function Lobby({
                 <button
                   type="button"
                   onClick={onOpenLeaderboard}
-                  className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
+                  className="group text-left kart overflow-hidden hover:border-safran transition-colors flex items-center sm:items-stretch sm:flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_leaderboard.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                    <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
+                    <span className="absolute bottom-0 right-0 sm:bottom-auto sm:top-2 sm:right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
                       Glicko-2
                     </span>
                   </div>
-                  <div className="p-3.5 space-y-1.5">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="leaderboard" className="w-[18px] h-[18px] text-safran shrink-0" />
-                      <span className="truncate">{t('lobby.leaderboardTitle')}</span>
+                      <span className="leading-snug">{t('lobby.leaderboardTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {t('lobby.leaderboardDesc')}
@@ -1317,37 +1324,37 @@ export function Lobby({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <button
                   type="button"
                   onClick={() => onOpenPuzzles('storm')}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_storm.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                    <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-safran/45 text-safran font-bold">
+                    <span className="absolute top-1 right-1 sm:top-2 sm:right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-safran/45 text-safran font-bold">
                       3m
                     </span>
                   </div>
-                  <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="storm" className="w-[18px] h-[18px] text-safran shrink-0" />
-                      <span className="truncate">{t('lobby.stormTitle')}</span>
+                      <span className="leading-snug">{t('lobby.stormTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {t('lobby.stormDesc')}
                     </p>
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5 mt-auto tabular">
+                    <div className="flex items-center flex-wrap gap-1.5 sm:gap-3 text-[11px] font-mono text-metin pt-0.5 mt-auto tabular">
                       <span className={stormStats.bestScore > 0 ? 'text-ana font-bold' : 'text-metin-soluk'}>
                         {stormStats.bestScore > 0 ? `Rekor: ${stormStats.bestScore}` : '—'}
                       </span>
@@ -1360,39 +1367,39 @@ export function Lobby({
                   onClick={() => onOpenPuzzles('daily')}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_puzzles.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
                     {dailyDoneToday ? (
-                      <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-ana/45 text-ana">
+                      <span className="absolute top-1 right-1 sm:top-2 sm:right-2 inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-ana/45 text-ana">
                         <CheckCircle2 className="w-3 h-3" /> OK
                       </span>
                     ) : (
-                      <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
+                      <span className="absolute top-1 right-1 sm:top-2 sm:right-2 inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
                         <Calendar className="w-3 h-3" />
                         {dailyRating ? `${dailyRating}` : t('lobby.dailyReady')}
                       </span>
                     )}
                   </div>
-                  <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="puzzles" className="w-[18px] h-[18px] text-ana shrink-0" />
-                      <span className="truncate">{t('lobby.puzzlesTitle')}</span>
+                      <span className="leading-snug">{t('lobby.puzzlesTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {puzzleDbCount.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR')} Lichess &amp;{' '}
                       {t('lobby.dailyReady')}.
                     </p>
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-metin pt-0.5 mt-auto tabular">
+                    <div className="flex items-center flex-wrap gap-1.5 sm:gap-3 text-[11px] font-mono text-metin pt-0.5 mt-auto tabular">
                       <span className="inline-flex items-center gap-1">
                         <Trophy className="w-3 h-3 text-ana" /> {puzzleStats.rating}
                       </span>
@@ -1413,26 +1420,26 @@ export function Lobby({
                   onClick={onOpenCoordinates}
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_coordinates.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                    <span className="absolute top-2 right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
+                    <span className="absolute top-1 right-1 sm:top-2 sm:right-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-cizgi text-metin font-semibold">
                       30s
                     </span>
                   </div>
-                  <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="coordinates" className="w-[18px] h-[18px] text-ana shrink-0" />
-                      <span className="truncate">{t('lobby.coordTitle')}</span>
+                      <span className="leading-snug">{t('lobby.coordTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {t('lobby.coordDesc')}
@@ -1452,26 +1459,26 @@ export function Lobby({
                   onClick={onOpenTv}
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-yuzey-ic border-b border-cizgi">
+                  <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
                     <img
                       src="/art/modes/mode_tv.webp"
                       alt=""
                       aria-hidden="true"
                       width={640}
                       height={360}
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                      className="absolute inset-0 w-full h-full object-contain object-center motion-safe:transition-[filter] group-hover:brightness-110"
                       loading="lazy"
                       decoding="async"
                     />
                     <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                    <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-tehlike/45 text-tehlike">
+                    <span className="absolute top-1 right-1 sm:top-2 sm:right-2 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-yuzey/90 backdrop-blur-xs border border-tehlike/45 text-tehlike">
                       <span className="w-1.5 h-1.5 rounded-full bg-tehlike animate-pulse" /> LIVE
                     </span>
                   </div>
-                  <div className="p-3.5 space-y-1.5 flex-1 flex flex-col">
+                  <div className="p-2.5 sm:p-3.5 space-y-1.5 flex-1 flex flex-col">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-metin min-w-0">
                       <StudioMenuIcon name="tv" className="w-[18px] h-[18px] text-tehlike shrink-0" />
-                      <span className="truncate">{t('lobby.tvTitle')}</span>
+                      <span className="leading-snug">{t('lobby.tvTitle')}</span>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-snug">
                       {t('lobby.tvDesc')}
@@ -1497,7 +1504,7 @@ export function Lobby({
                   aria-hidden="true"
                   width={128}
                   height={72}
-                  className="w-16 h-9 rounded-lg object-cover object-center border border-cizgi shrink-0"
+                  className="w-16 h-9 rounded-lg object-contain object-center border border-cizgi shrink-0"
                 />
                 <div className="min-w-0">
                   <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
@@ -1569,7 +1576,7 @@ export function Lobby({
                     aria-hidden="true"
                     width={640}
                     height={360}
-                    className="mx-auto w-44 aspect-[16/9] rounded-xl object-cover object-center border border-cizgi shadow-xs"
+                    className="mx-auto w-44 aspect-video rounded-xl object-contain object-center border border-cizgi shadow-xs"
                   />
                   <p className="text-xs text-metin-soluk">{t('lobby.noOpenRooms')}</p>
                   <button
@@ -1653,153 +1660,130 @@ export function Lobby({
 
         {/* 3. MAİA-3 KİŞİLİKLİ BOTLAR (Odaklı Görünüm) */}
         {section === 'bot' && (
-          <div className="kart p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
-                  <StudioMenuIcon name="bot" className="w-5 h-5 text-ana shrink-0" />
-                  <span>{lang === 'en' ? 'Maia-3 bots with human playing styles' : 'Maia-3 ile farklı oyun tarzları'}</span>
-                </h1>
-                <p className="text-xs text-metin-soluk mt-1">
-                  {lang === 'en'
-                    ? 'Maia learns from millions of human games and runs in your browser. Review the game with Stockfish afterwards.'
-                    : 'Milyonlarca insan maçıyla eğitilen Maia tarayıcında çalışır. Maç bitince Stockfish ile analiz yapabilirsin.'}
-                </p>
-                {!saveData && (
-                  <button
-                    type="button"
-                    className="mt-2 text-xs font-semibold text-ana hover:underline disabled:text-metin-soluk"
-                    disabled={maiaPreload === 'loading' || maiaPreload === 'ready'}
-                    onClick={async () => {
-                      setMaiaPreload('loading');
-                      const ok = await ensureMaiaLoaded();
-                      setMaiaPreload(ok ? 'ready' : 'failed');
-                    }}
-                  >
-                    {maiaPreload === 'ready' ? (lang === 'en' ? 'Maia ready' : 'Maia hazır')
-                      : maiaPreload === 'loading' ? (lang === 'en' ? 'Loading Maia…' : 'Maia yükleniyor…')
-                      : maiaPreload === 'failed' ? (lang === 'en' ? 'Retry loading Maia' : 'Maia yüklenemedi, tekrar dene')
-                      : lang === 'en' ? 'Preload Maia (~37 MB)' : 'Maia’yı önceden yükle (~37 MB)'}
-                  </button>
-                )}
-              </div>
-              <img
-                src="/art/modes/mode_maia.webp"
-                alt=""
-                aria-hidden="true"
-                width={640}
-                height={360}
-                className="hidden sm:block w-40 aspect-[16/9] rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
-              />
+          <section className="kart p-3 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-base font-extrabold text-metin sm:text-xl">
+                {lang === 'en' ? 'Choose your opponent' : 'Rakibini seç'}
+              </h1>
+              <span className="text-xs font-medium text-metin-soluk">Maia-3</span>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="flex items-center gap-3 sm:gap-6 rounded-2xl border border-cizgi bg-zemin overflow-hidden">
+              <img
+                src={selectedBot.portraitImg}
+                alt={selectedBot.name}
+                width={384}
+                height={384}
+                className="w-[38%] max-w-52 aspect-square object-contain object-center shrink-0 rounded-xl"
+                fetchPriority="high"
+              />
+              <div aria-live="polite" aria-atomic="true" className="min-w-0 py-3 pr-2 space-y-1 sm:space-y-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <TitleBadge title={selectedBot.title} size="xs" />
+                  <h2 className="text-xl font-extrabold text-metin sm:text-3xl">{selectedBot.name}</h2>
+                  <span className="font-mono text-[11px] sm:text-sm font-bold text-safran">{selectedBot.elo} ELO</span>
+                </div>
+                <p className="font-bold text-ana text-xs sm:text-base">{lang === 'en' ? selectedBot.styleEn : selectedBot.styleLabel}</p>
+                <p className="text-[11px] sm:text-sm text-metin-soluk leading-snug">{lang === 'en' ? selectedBot.bioEn : selectedBot.shortBio}</p>
+              </div>
+            </div>
+            <div role="group" aria-label={t('lobby.tabBot')} className="grid grid-cols-4 md:grid-cols-8 gap-1.5 sm:gap-2">
               {MAIA_BOTS.map((b) => (
                 <button
                   key={b.id}
                   type="button"
+                  aria-pressed={botId === b.id}
                   onClick={() => setBotId(b.id)}
-                  className={`p-3 rounded-xl border text-left transition-colors flex flex-col gap-1.5 touch-manipulation ${
+                  className={`relative p-1.5 rounded-xl border text-center transition-colors flex flex-col items-center gap-1 touch-manipulation ${
                     botId === b.id
-                      ? 'bg-yuzey-2 border-ana text-metin'
-                      : 'bg-zemin border-cizgi text-metin hover:border-ana/40'
+                      ? 'bg-ana/10 border-ana ring-1 ring-ana text-metin'
+                      : 'bg-zemin border-cizgi text-metin hover:border-ana/60'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={b.avatarImg}
-                      alt={b.name}
-                      width={44}
-                      height={44}
-                      className="w-11 h-11 rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <TitleBadge title={b.title} size="xs" />
-                        <span className="text-xs font-bold truncate">{b.name}</span>
-                      </div>
-                      <div className="font-mono text-[11px] text-metin-soluk">{b.elo} ELO</div>
-                    </div>
-                  </div>
-                  <div className="text-[11px] font-semibold text-ana leading-none">
-                    {lang === 'en' ? b.styleEn : b.styleLabel}
-                  </div>
-                  <div className="text-[10px] text-metin-soluk leading-snug">{lang === 'en' ? b.bioEn : b.shortBio}</div>
+                  <img src={b.avatarImg} alt="" width={72} height={72}
+                    className="w-full max-w-[72px] aspect-square object-contain object-center rounded-lg" />
+                  <span className="text-xs font-bold">{b.name}</span>
+                  <span className="font-mono text-[10px] text-metin-soluk">{b.elo}</span>
+                  {botId === b.id && <CheckCircle2 className="absolute right-0.5 top-0.5 w-4 h-4 text-ana bg-zemin rounded-full" />}
                 </button>
               ))}
             </div>
 
-            {/* Bot Avantaj / Handikap & Körleme Seçenekleri */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-zemin border border-cizgi text-xs">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
-                  {botOddsPreset !== 'none' && (
-                    <div className="flex items-center gap-1">
-                      {(['bot', 'player'] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          onClick={() => setBotOddsSide(side)}
-                          className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
-                            botOddsSide === side
-                              ? 'bg-yuzey-2 border-ana text-metin font-semibold'
-                              : 'border-cizgi text-metin-soluk'
-                          }`}
-                        >
-                          {side === 'bot' ? t('odds.botGives') : t('odds.playerGives')}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+            <details className="rounded-xl border border-cizgi bg-zemin">
+              <summary className="cursor-pointer p-3 text-xs font-semibold text-metin">
+                {lang === 'en' ? 'Handicap and blindfold' : 'Handikap ve körleme'}
+                {botOddsPreset !== 'none' && <span className="text-safran"> · {getOddsPresetLabel(botOddsPreset, lang)}</span>}
+                {botBlindfold !== 'off' && <span className="text-safran"> · {t('blindfold.label')}</span>}
+              </summary>
+              {/* Bot Avantaj / Handikap & Körleme Seçenekleri */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 border-t border-cizgi text-xs">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-metin">{t('odds.material')}</span>
+                    {botOddsPreset !== 'none' && (
+                      <div className="flex items-center gap-1">
+                        {(['bot', 'player'] as const).map((side) => (
+                          <button
+                            key={side}
+                            type="button"
+                            onClick={() => setBotOddsSide(side)}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-medium ${
+                              botOddsSide === side
+                                ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                                : 'border-cizgi text-metin-soluk'
+                            }`}
+                          >
+                            {side === 'bot' ? t('odds.botGives') : t('odds.playerGives')}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {ODDS_PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setBotOddsPreset(p.id)}
+                        title={lang === 'en' ? p.descEn : p.descTr}
+                        className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                          botOddsPreset === p.id
+                            ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
+                            : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        {lang === 'en' ? p.labelEn : p.labelTr}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {ODDS_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setBotOddsPreset(p.id)}
-                      title={lang === 'en' ? p.descEn : p.descTr}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
-                        botOddsPreset === p.id
-                          ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
-                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      {lang === 'en' ? p.labelEn : p.labelTr}
-                    </button>
-                  ))}
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-metin block">
+                    {t('blindfold.label')}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {BLINDFOLD_MODES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setBotBlindfold(m.id)}
+                        title={lang === 'en' ? m.descEn : m.descTr}
+                        className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                          botBlindfold === m.id
+                            ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
+                            : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        {lang === 'en' ? m.labelEn : m.labelTr}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-metin block">
-                  {t('blindfold.label')}
-                </span>
-                <div className="grid grid-cols-2 gap-1">
-                  {BLINDFOLD_MODES.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setBotBlindfold(m.id)}
-                      title={lang === 'en' ? m.descEn : m.descTr}
-                      className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
-                        botBlindfold === m.id
-                          ? 'bg-ana/15 border-ana/60 text-ana font-semibold'
-                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      {lang === 'en' ? m.labelEn : m.labelTr}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
+            </details>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs text-metin-soluk mr-1">{t('lobby.yourColor')}</span>
                 {(
                   [
@@ -1851,10 +1835,33 @@ export function Lobby({
                 }}
                 className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm touch-manipulation"
               >
-                <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" /> {t('lobby.startBot')}
+                <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" /> {lang === 'en' ? `Play against ${selectedBot.name}` : `${selectedBot.name} ile oyna`}
               </button>
             </div>
-          </div>
+            <div className="border-t border-cizgi pt-3 text-xs text-metin-soluk">
+              {lang === 'en' ? 'Maia runs in your browser. Review your game with Stockfish afterwards.'
+                : 'Maia tarayıcında çalışır. Maç bitince Stockfish ile analiz yapabilirsin.'}
+              <div>
+                {!saveData && (
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-semibold text-ana hover:underline disabled:text-metin-soluk"
+                    disabled={maiaPreload === 'loading' || maiaPreload === 'ready'}
+                    onClick={async () => {
+                      setMaiaPreload('loading');
+                      const ok = await ensureMaiaLoaded();
+                      setMaiaPreload(ok ? 'ready' : 'failed');
+                    }}
+                  >
+                    {maiaPreload === 'ready' ? (lang === 'en' ? 'Maia ready' : 'Maia hazır')
+                      : maiaPreload === 'loading' ? (lang === 'en' ? 'Loading Maia…' : 'Maia yükleniyor…')
+                      : maiaPreload === 'failed' ? (lang === 'en' ? 'Retry loading Maia' : 'Maia yüklenemedi, tekrar dene')
+                      : lang === 'en' ? 'Preload Maia (~37 MB)' : 'Maia’yı önceden yükle (~37 MB)'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
         )}
 
         {err && (

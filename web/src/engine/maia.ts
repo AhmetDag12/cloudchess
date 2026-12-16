@@ -25,6 +25,7 @@ export interface MaiaBotProfile {
   avatarBg: string;
   avatarInitials: string;
   avatarImg: string;
+  portraitImg: string;
   fallbackDifficulty: BotDifficulty;
   traits: MaiaBotTraits;
   remarks: {
@@ -50,7 +51,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Doğal insan hataları yapar, temel açılışları dener.',
     avatarBg: 'bg-emerald-700/80 text-emerald-100',
     avatarInitials: 'EC',
-    avatarImg: '/art/bots/bot_ece.webp',
+    avatarImg: '/art/bots/ece-128.webp',
+    portraitImg: '/art/bots/ece-384.webp',
     fallbackDifficulty: 'beginner',
     traits: {
       temperature: 0.95,
@@ -82,7 +84,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Şah çekmeyi ve taş fedâlı hücumları sever.',
     avatarBg: 'bg-amber-700/80 text-amber-100',
     avatarInitials: 'KR',
-    avatarImg: '/art/bots/bot_kerem.webp',
+    avatarImg: '/art/bots/kerem-128.webp',
+    portraitImg: '/art/bots/kerem-384.webp',
     fallbackDifficulty: 'easy',
     traits: {
       temperature: 0.72,
@@ -114,7 +117,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Taş değişiminden çekinmez, sağlam piyon yapısı kurar.',
     avatarBg: 'bg-sky-700/80 text-sky-100',
     avatarInitials: 'ZN',
-    avatarImg: '/art/bots/bot_zeynep.webp',
+    avatarImg: '/art/bots/zeynep-128.webp',
+    portraitImg: '/art/bots/zeynep-384.webp',
     fallbackDifficulty: 'easy',
     traits: {
       temperature: 0.48,
@@ -146,7 +150,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Tempo ve taş aktivitesi için piyon feda edebilir.',
     avatarBg: 'bg-orange-700/80 text-orange-100',
     avatarInitials: 'MR',
-    avatarImg: '/art/bots/bot_mert.webp',
+    avatarImg: '/art/bots/mert-128.webp',
+    portraitImg: '/art/bots/mert-384.webp',
     fallbackDifficulty: 'medium',
     traits: {
       temperature: 0.45,
@@ -178,7 +183,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Zayıf kareleri hedefler ve uzun vadeli baskı kurar.',
     avatarBg: 'bg-teal-700/80 text-teal-100',
     avatarInitials: 'DF',
-    avatarImg: '/art/bots/bot_defne.webp',
+    avatarImg: '/art/bots/defne-128.webp',
+    portraitImg: '/art/bots/defne-384.webp',
     fallbackDifficulty: 'medium',
     traits: {
       temperature: 0.32,
@@ -210,7 +216,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Kulüp üstü seviye; çatal, açmaz ve kombinezonları yakalar.',
     avatarBg: 'bg-rose-700/80 text-rose-100',
     avatarInitials: 'KN',
-    avatarImg: '/art/bots/bot_kaan.webp',
+    avatarImg: '/art/bots/kaan-128.webp',
+    portraitImg: '/art/bots/kaan-384.webp',
     fallbackDifficulty: 'hard',
     traits: {
       temperature: 0.25,
@@ -243,7 +250,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Disiplinli, soğukkanlı ve oyunsonunda çok tehlikeli.',
     avatarBg: 'bg-slate-800 text-amber-300',
     avatarInitials: 'EL',
-    avatarImg: '/art/bots/bot_elif.webp',
+    avatarImg: '/art/bots/elif-128.webp',
+    portraitImg: '/art/bots/elif-384.webp',
     fallbackDifficulty: 'hard',
     traits: {
       temperature: 0.18,
@@ -276,7 +284,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     shortBio: 'Maia sinir ağının zirve seviyesi — insan gibi ama acımasız.',
     avatarBg: 'bg-safran text-safran-ustu',
     avatarInitials: 'GM',
-    avatarImg: '/art/bots/bot_kaspar.webp',
+    avatarImg: '/art/bots/kaspar-128.webp',
+    portraitImg: '/art/bots/kaspar-384.webp',
     fallbackDifficulty: 'master',
     traits: {
       temperature: 0.08,

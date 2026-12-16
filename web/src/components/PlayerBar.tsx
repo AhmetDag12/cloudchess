@@ -7,6 +7,7 @@ import { TitleBadge } from './TitleBadge';
 interface PlayerBarProps {
   side: Color;
   name: string;
+  avatar?: string;
   handle?: string;
   isGuest?: boolean;
   title?: PlayerTitle;
@@ -84,6 +85,7 @@ function formatClock(ms: number): string {
 export function PlayerBar({
   side,
   name,
+  avatar,
   handle,
   isGuest = false,
   title,
@@ -159,6 +161,7 @@ export function PlayerBar({
           : 'bg-yuzey border-cizgi'
       }`}
     >
+      {avatar && <img src={avatar} alt="" width={28} height={28} className="size-7 rounded-lg object-contain shrink-0" />}
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <span

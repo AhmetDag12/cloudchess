@@ -1,3 +1,5 @@
+import { TitleBadge } from './TitleBadge';
+import { PLAYER_TITLES } from '../../../shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
 import {
@@ -111,7 +113,7 @@ export interface LichessPlayViewProps {
   onAnalyzeGame: (ctx: ReviewContext) => void;
 }
 
-const KNOWN_TITLES = new Set<string>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+const KNOWN_TITLES = new Set<string>(PLAYER_TITLES);
 function toKnownTitle(title?: string): PlayerTitle | undefined {
   return title && KNOWN_TITLES.has(title) ? (title as PlayerTitle) : undefined;
 }
@@ -2120,11 +2122,7 @@ export function LichessPlayView({
         <section className="kart p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              {acct.title && (
-                <span className="px-1.5 py-0.5 rounded bg-safran text-safran-ustu text-[10px] font-extrabold font-mono">
-                  {acct.title}
-                </span>
-              )}
+              <TitleBadge title={toKnownTitle(acct.title)} />
               <span className="text-base font-extrabold text-metin truncate">{acct.username}</span>
               <span className="px-2 py-0.5 rounded-full bg-yuzey-2 border border-cizgi text-[10px] font-mono text-metin-soluk">
                 {session.authMethod === 'oauth'

@@ -44,6 +44,13 @@ import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
 
+const themeGroups = [
+  { label: 'Karışık', themes: ['mix'] },
+  { label: 'Mat', themes: ['mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'smotheredMate'] },
+  { label: 'Taktik', themes: ['fork', 'pin', 'skewer', 'hangingPiece', 'trappedPiece', 'sacrifice', 'discoveredAttack'] },
+  { label: 'Oyunsonu', themes: ['endgame', 'promotion'] },
+];
+
 interface PuzzleViewProps {
   initialMode?: 'daily' | 'training' | 'storm';
   initialTheme?: string;
@@ -65,6 +72,7 @@ export function PuzzleView({
 }: PuzzleViewProps) {
   const [mode, setMode] = useState<'daily' | 'training' | 'storm'>(initialMode);
   const [theme, setTheme] = useState<string>(initialTheme || 'mix');
+  const group = themeGroups.find((item) => item.themes.includes(theme));
   const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
   const [stats, setStats] = useState<PuzzleStats>(() => loadPuzzleStats());
   const [dbCount, setDbCount] = useState<number>(12000);
@@ -714,21 +722,39 @@ export function PuzzleView({
                 ))}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {PUZZLE_FILTER_THEMES.map((t) => (
+              <div className="flex flex-wrap gap-1 rounded-xl bg-zemin p-1" role="group" aria-label="Tema grubu">
+                {themeGroups.map((item) => (
                   <button
-                    key={t.id}
-                    onClick={() => setTheme(t.id)}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
-                      theme === t.id
-                        ? 'bg-yuzey-2 border-ana text-ana'
-                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    key={item.label}
+                    aria-pressed={group === item}
+                    onClick={() => { if (item !== group) setTheme(item.themes[0]); }}
+                    className={`min-h-10 px-1.5 flex-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                      item === group ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:bg-yuzey-2'
                     }`}
                   >
-                    {t.label}
+                    {item.label}
                   </button>
                 ))}
               </div>
+              {group && group.themes.length > 1 && (
+                <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={group.label}>
+                  {PUZZLE_FILTER_THEMES.filter((item) => group.themes.includes(item.id)).map((item) => (
+                    <button
+                      key={item.id}
+                      aria-pressed={theme === item.id}
+                      onClick={() => setTheme(item.id)}
+                      className={`min-h-10 px-2 rounded-lg border text-xs font-medium transition-colors ${
+                        theme === item.id
+                          ? 'bg-safran/10 border-safran text-safran'
+                          : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!group && <p className="text-xs text-safran">{themeLabelTr(theme)}</p>}
             </div>
           )}
 

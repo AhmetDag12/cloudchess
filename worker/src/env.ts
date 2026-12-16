@@ -7,6 +7,8 @@ export interface Env {
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   ALLOWED_ORIGINS?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   ADMIN_ACCOUNT_CODES?: string;
   /** Cloudflare Turnstile gizli anahtarı (wrangler secret). Tanımsızsa doğrulama atlanır. */
   TURNSTILE_SECRET?: string;

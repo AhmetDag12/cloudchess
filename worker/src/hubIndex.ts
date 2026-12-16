@@ -1,3 +1,4 @@
+import { PLAYER_TITLES } from '../../shared/protocol.ts';
 import type { LeaderboardEntry, PlayerTitle, UserRating, UserRole, UserStats } from '../../shared/protocol';
 
 export interface HubUserIndexSource {
@@ -105,7 +106,7 @@ function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-const VALID_TITLES = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+const VALID_TITLES = new Set<PlayerTitle>(PLAYER_TITLES);
 
 function toTitle(raw: string | null): PlayerTitle | undefined {
   if (!raw) return undefined;
@@ -437,32 +438,37 @@ export class HubSqlIndex {
     };
   }
 
-  searchUserIds(queryLower: string, limit = 120): string[] {
-    if (!queryLower) {
-      return this.sql
-        .exec<SqlUserIdRow>(
-          'SELECT user_id FROM users_index ORDER BY rating DESC, created_at DESC LIMIT ?',
-          limit
-        )
-        .toArray()
-        .map((r) => r.user_id);
+  searchUserIds(query: string, filter: string, page: number) {
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (query) {
+      const pattern = '%' + escapeLike(query) + '%';
+      where.push(`(handle_lower LIKE ? ESCAPE '\\' OR username_lower LIKE ? ESCAPE '\\' OR lower(user_id) LIKE ? ESCAPE '\\')`);
+      args.push(pattern, pattern, pattern);
     }
-    const pat = `%${escapeLike(queryLower)}%`;
-    return this.sql
-      .exec<SqlUserIdRow>(
-        `SELECT user_id FROM users_index
-         WHERE handle_lower LIKE ? ESCAPE '\\'
-            OR username_lower LIKE ? ESCAPE '\\'
-            OR lower(user_id) LIKE ? ESCAPE '\\'
-         ORDER BY rating DESC, created_at DESC
-         LIMIT ?`,
-        pat,
-        pat,
-        pat,
-        limit
-      )
-      .toArray()
-      .map((r) => r.user_id);
+    if (filter === 'banned') {
+      where.push('banned = 1 AND (banned_until IS NULL OR banned_until > ?)');
+      args.push(Date.now());
+    } else if (filter === 'muted') {
+      where.push('muted_until > ?');
+      args.push(Date.now());
+    } else if (filter === 'titled') {
+      where.push('title IS NOT NULL');
+    } else if (filter === 'admin' || filter === 'mod') {
+      where.push('role = ?');
+      args.push(filter);
+    }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = this.sql.exec<SqlCountRow>('SELECT COUNT(*) AS cnt FROM users_index' + clause, ...args).one().cnt;
+    const size = 30;
+    const pages = Math.max(1, Math.ceil(total / size));
+    const current = Math.max(1, Math.min(pages, Math.trunc(page) || 1));
+    const order = filter === 'recent' ? 'created_at DESC, user_id' : 'rating DESC, created_at DESC, user_id';
+    const ids = this.sql.exec<SqlUserIdRow>(
+      'SELECT user_id FROM users_index' + clause + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?',
+      ...args, size, (current - 1) * size
+    ).toArray().map(row => row.user_id);
+    return { ids, total, pages, page: current };
   }
 
   getLeaderboard(opts: {

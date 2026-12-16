@@ -444,7 +444,7 @@ export default function App() {
     const oauthCode = params.get('code');
     const oauthState = params.get('state');
     const oauthError = params.get('error');
-    if (hasPendingLichessOAuth() && ((oauthCode && oauthState) || oauthError)) {
+    if (!oauthState?.startsWith('ccg-') && hasPendingLichessOAuth() && ((oauthCode && oauthState) || oauthError)) {
       window.history.replaceState({}, '', window.location.pathname);
       setScreen({ kind: 'lichess' });
       if (oauthError) {
@@ -703,7 +703,7 @@ export default function App() {
             onClick={() => setFriendsOpen(true)}
             className="px-2.5 py-1 rounded-lg bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu font-semibold"
           >
-            Başka Hesap Koduyla Gir
+            Başka Hesapla Gir
           </button>
         </div>
       )}
@@ -751,6 +751,7 @@ export default function App() {
       >
         {screen.kind === 'lobby' && (
           <Lobby
+            legacyAccount={social.loginMethod === 'legacy'}
             profile={social.profile}
             authToken={social.authToken}
             section={lobbySection}
@@ -1011,7 +1012,7 @@ export default function App() {
           <AccountFriendsDrawer
             open={friendsOpen}
             profile={social.profile}
-            accountCode={social.accountCode}
+            loginMethod={social.loginMethod}
             hubConnected={social.hubConnected}
             friends={social.friends}
             incomingRequests={social.incomingRequests}
@@ -1019,9 +1020,8 @@ export default function App() {
             activeSessions={social.activeSessions}
             onClose={() => setFriendsOpen(false)}
             onUpdateUsername={social.updateUsername}
-            onLoginWithCode={social.loginWithCode}
+            onAuthenticate={social.authenticate}
             onLogoutAllDevices={social.logoutAllDevices}
-            onCreateFreshAccount={social.createFreshAccount}
             onUnblockUser={social.unblockUser}
             onSendFriendRequest={social.sendFriendRequest}
             onRespondRequest={social.respondFriendRequest}
@@ -1080,6 +1080,7 @@ export default function App() {
             roomAction={social.adminRoomAction}
             clearQueue={social.adminClearQueue}
             purgeOpenRooms={social.adminPurgeOpenRooms}
+            readSiteConfig={social.adminReadSiteConfig}
             updateSiteConfig={social.adminUpdateSiteConfig}
             broadcastNotice={social.adminBroadcastNotice}
             fetchAuditLog={social.adminGetAuditLog}

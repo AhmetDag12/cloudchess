@@ -418,6 +418,7 @@ export class ChessRoom extends DurableObject<Env> {
 
   private async executeAdminRoomAction(opts: {
     adminHandle: string;
+    adminTitle?: PlayerTitle;
     action: 'abort' | 'force_result' | 'system_message' | 'clear_chat' | 'adjust_clock' | 'kick_player';
     result?: '1-0' | '0-1' | '1/2-1/2' | '*';
     reason?: string;
@@ -436,7 +437,7 @@ export class ChessRoom extends DurableObject<Env> {
         id: crypto.randomUUID(),
         sender: opts.adminHandle,
         role: 'spectator',
-        title: 'GM',
+        title: opts.adminTitle,
         text: `Maç yönetici tarafından iptal edildi${reason}.`,
         ts: Date.now(),
       };
@@ -449,7 +450,10 @@ export class ChessRoom extends DurableObject<Env> {
 
     if (opts.action === 'force_result') {
       if (room.status === 'finished') return { ok: false, error: 'Maç zaten tamamlanmış.' };
-      const resVal = opts.result || '*';
+      if (!opts.result || !['1-0','0-1','1/2-1/2','*'].includes(opts.result)) {
+        return { ok: false, error: 'Geçerli sonuç seçin.' };
+      }
+      const resVal = opts.result;
       const term: TerminationReason =
         resVal === '*' ? 'aborted' : resVal === '1/2-1/2' ? 'draw_agreement' : 'resign';
       await this.finishGame(resVal, term);
@@ -458,7 +462,7 @@ export class ChessRoom extends DurableObject<Env> {
         id: crypto.randomUUID(),
         sender: opts.adminHandle,
         role: 'spectator',
-        title: 'GM',
+        title: opts.adminTitle,
         text: `Yönetici kararıyla sonuçlandırıldı: ${resVal}${reason}`,
         ts: Date.now(),
       };
@@ -476,7 +480,7 @@ export class ChessRoom extends DurableObject<Env> {
         id: crypto.randomUUID(),
         sender: opts.adminHandle,
         role: 'spectator',
-        title: 'GM',
+        title: opts.adminTitle,
         text,
         ts: Date.now(),
       };
@@ -521,7 +525,7 @@ export class ChessRoom extends DurableObject<Env> {
         id: crypto.randomUUID(),
         sender: opts.adminHandle,
         role: 'spectator',
-        title: 'GM',
+        title: opts.adminTitle,
         text: `${side === 'w' ? 'Beyaz' : 'Siyah'} saatine yönetici tarafından ${sign}sn uygulandı.`,
         ts: now,
       };
@@ -556,12 +560,11 @@ export class ChessRoom extends DurableObject<Env> {
           // ignore
         }
       }
-      if (kicked) {
-        room.disconnectedAt[side] = Date.now();
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
-      }
+      if (!kicked) return { ok: false, error: 'Bu tarafta bağlı oyuncu yok.' };
+      room.disconnectedAt[side] = Date.now();
+      await this.save();
+      await this.scheduleNextAlarm();
+      this.broadcastState();
       return { ok: true };
     }
 
@@ -570,6 +573,7 @@ export class ChessRoom extends DurableObject<Env> {
 
   async adminControlRoom(opts: {
     adminHandle: string;
+    adminTitle?: PlayerTitle;
     action: 'abort' | 'force_result' | 'system_message' | 'clear_chat' | 'adjust_clock' | 'kick_player';
     result?: '1-0' | '0-1' | '1/2-1/2' | '*';
     reason?: string;
@@ -1135,9 +1139,11 @@ export class ChessRoom extends DurableObject<Env> {
     ) {
       if (!meta.userId) return;
       let isAdmin = false;
+      let adminTitle: PlayerTitle | undefined;
       try {
         const mod = await getHubStub(this.env).getModerationState(meta.userId);
         isAdmin = mod.role === 'admin' && !mod.banned;
+        adminTitle = mod.title;
       } catch {
         isAdmin = false;
       }
@@ -1168,18 +1174,18 @@ export class ChessRoom extends DurableObject<Env> {
       }
 
       if (msg.type === 'admin_clear_chat') {
-        await this.executeAdminRoomAction({ adminHandle, action: 'clear_chat' });
+        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'clear_chat' });
         return;
       }
 
       if (msg.type === 'admin_system_message') {
-        await this.executeAdminRoomAction({ adminHandle, action: 'system_message', message: msg.text });
+        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'system_message', message: msg.text });
         return;
       }
 
       if (msg.type === 'admin_adjust_clock') {
         await this.executeAdminRoomAction({
-          adminHandle,
+          adminHandle, adminTitle,
           action: 'adjust_clock',
           side: msg.side,
           deltaSeconds: msg.deltaSeconds,
@@ -1189,7 +1195,7 @@ export class ChessRoom extends DurableObject<Env> {
 
       if (msg.type === 'admin_kick_player') {
         await this.executeAdminRoomAction({
-          adminHandle,
+          adminHandle, adminTitle,
           action: 'kick_player',
           side: msg.side,
           reason: msg.reason,
@@ -1198,13 +1204,13 @@ export class ChessRoom extends DurableObject<Env> {
       }
 
       if (msg.type === 'admin_abort_room') {
-        await this.executeAdminRoomAction({ adminHandle, action: 'abort', reason: msg.reason });
+        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'abort', reason: msg.reason });
         return;
       }
 
       if (msg.type === 'admin_force_result') {
         await this.executeAdminRoomAction({
-          adminHandle,
+          adminHandle, adminTitle,
           action: 'force_result',
           result: msg.result,
           reason: msg.reason,

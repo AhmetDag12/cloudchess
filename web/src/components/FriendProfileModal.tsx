@@ -144,7 +144,6 @@ export function FriendProfileModal({
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-4 h-4 text-ana shrink-0" />
-            {profile && <TitleBadge title={profile.title} size="xs" />}
             <span className="font-semibold text-sm text-metin truncate">
               {profile ? `${profile.handle} — Profil & Maçlar` : 'Oyuncu Profili'}
             </span>
@@ -178,6 +177,7 @@ export function FriendProfileModal({
             </div>
           ) : profile ? (
             <>
+              <TitleBadge title={profile.title} expanded />
               {/* Reyting & İstatistik kartları */}
               <div className="grid grid-cols-5 gap-2 text-center">
                 <div className="p-2.5 rounded-xl bg-zemin border border-safran/35">

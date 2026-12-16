@@ -1,3 +1,5 @@
+import { PLAYER_TITLES } from '../../shared/protocol.ts';
+import type { Credentials } from './account';
 import { DurableObject } from 'cloudflare:workers';
 import {
   normalizeTimeControl,
@@ -329,13 +331,11 @@ export class LobbyHub extends DurableObject<Env> {
     if (isAdminAccountCode(user.accountCode, this.env)) {
       if (
         user.role !== 'admin' ||
-        user.title !== 'GM' ||
         user.banned ||
         user.bannedUntil ||
         user.mutedUntil
       ) {
         user.role = 'admin';
-        user.title = 'GM';
         user.banned = false;
         user.bannedUntil = undefined;
         user.banReason = undefined;
@@ -1100,35 +1100,57 @@ export class LobbyHub extends DurableObject<Env> {
     return user;
   }
 
-  async registerUser(usernameRaw: string): Promise<{
-    ok: true;
-    authToken: string;
-    accountCode: string;
-    profile: UserProfile;
-    activeSessions: number;
-  }> {
-    const accountCode = await this.generateUniqueAccountCode();
-    const user = await this.createUserRecord({
-      username: usernameRaw,
-      accountCode,
-      role: 'user',
-    });
-    const { token } = await this.createSession(user);
+  async passwordSalt(key: string) {
+    const entry = await this.ctx.storage.get<Credentials>('identity:' + key);
+    return entry?.method === 'password' ? entry.salt : undefined;
+  }
 
-    return {
-      ok: true,
-      authToken: token,
-      accountCode,
-      profile: toProfile(user),
-      activeSessions: user.sessionHashes.length,
-    };
+  async authenticateAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string) {
+    return this.ctx.blockConcurrencyWhile(() => this.resolveAccount(credentials, username, register, linkToken));
+  }
+
+  private async resolveAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string) {
+    const storage = this.ctx.storage;
+    const index = 'identity:' + credentials.key;
+    const invalid = { ok: false, status: 401, error: 'Giriş bilgileri eşleşmedi. Hesabın yoksa önce kayıt ol.' };
+    const conflict = { ok: false, status: 409, error: 'Bu giriş yöntemi zaten kullanımda.' };
+    const existing = await storage.get<Credentials & { userId: string }>(index);
+    let user: StoredUser | null;
+    if (linkToken || register) {
+      if (existing) return conflict;
+      if (linkToken) {
+        const auth = await this.requireUser(linkToken);
+        if (!auth.ok) return auth;
+        user = auth.user;
+        if (await storage.get('method:' + user.userId)) return conflict;
+      } else {
+        user = await this.createUserRecord({
+          username, accountCode: await this.generateUniqueAccountCode(), role: 'user',
+        });
+      }
+      // Keep the internal code for role checks, but retire code login upon migration.
+      await storage.put({
+        [index]: { ...credentials, userId: user.userId },
+        ['method:' + user.userId]: credentials.key,
+      });
+    } else {
+      if (!existing || existing.method !== credentials.method) return invalid;
+      if (existing.method === 'password' && (credentials.method !== 'password' ||
+        !crypto.subtle.timingSafeEqual(new TextEncoder().encode(existing.digest),
+                                       new TextEncoder().encode(credentials.digest)))) return invalid;
+      user = await this.getUser(existing.userId);
+      if (!user || this.isUserBanned(user) ||
+        (user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env))) return invalid;
+    }
+    const { token } = await this.createSession(user);
+    return { ok: true, status: 200, authToken: token, profile: toProfile(user),
+      activeSessions: user.sessionHashes.length, loginMethod: credentials.method };
   }
 
   async loginWithCode(codeRaw: string): Promise<{
     ok: boolean;
     status: number;
     authToken?: string;
-    accountCode?: string;
     profile?: UserProfile;
     activeSessions?: number;
     error?: string;
@@ -1210,7 +1232,6 @@ export class LobbyHub extends DurableObject<Env> {
         }
         rotatedAdmin.accountCode = normalized;
         rotatedAdmin.role = 'admin';
-        rotatedAdmin.title = 'GM';
         rotatedAdmin.banned = false;
         rotatedAdmin.bannedUntil = undefined;
         rotatedAdmin.banReason = undefined;
@@ -1223,7 +1244,6 @@ export class LobbyHub extends DurableObject<Env> {
           ok: true,
           status: 200,
           authToken: token,
-          accountCode: rotatedAdmin.accountCode,
           profile: toProfile(rotatedAdmin),
           activeSessions: rotatedAdmin.sessionHashes.length,
         };
@@ -1240,7 +1260,6 @@ export class LobbyHub extends DurableObject<Env> {
         ok: true,
         status: 200,
         authToken: token,
-        accountCode: adminUser.accountCode,
         profile: toProfile(adminUser),
         activeSessions: adminUser.sessionHashes.length,
       };
@@ -1253,6 +1272,10 @@ export class LobbyHub extends DurableObject<Env> {
     const user = await this.getUser(userId);
     if (!user) {
       return { ok: false, status: 404, error: 'Hesap kaydı bulunamadı.' };
+    }
+
+    if (await this.ctx.storage.get('method:' + user.userId)) {
+      return { ok: false, status: 401, error: 'Bu hesabın eski kodu artık geçersiz.' };
     }
 
     if (this.isUserBanned(user)) {
@@ -1270,7 +1293,6 @@ export class LobbyHub extends DurableObject<Env> {
       ok: true,
       status: 200,
       authToken: token,
-      accountCode: user.accountCode,
       profile: toProfile(user),
       activeSessions: user.sessionHashes.length,
     };
@@ -1282,7 +1304,7 @@ export class LobbyHub extends DurableObject<Env> {
     banned?: boolean;
     rotatedToken?: string;
     activeSessions?: number;
-    accountCode?: string;
+    loginMethod?: string;
     profile?: UserProfile;
     friends?: FriendSummary[];
     incomingRequests?: FriendRequestItem[];
@@ -1318,7 +1340,7 @@ export class LobbyHub extends DurableObject<Env> {
       status: 200,
       rotatedToken,
       activeSessions: Math.max(1, user.sessionHashes.length),
-      accountCode: user.accountCode,
+      loginMethod: (await this.ctx.storage.get<string>('method:' + user.userId))?.split(':')[0] || 'legacy',
       profile: toProfile(user),
       friends,
       incomingRequests: user.incomingRequests,
@@ -2687,7 +2709,7 @@ export class LobbyHub extends DurableObject<Env> {
   ): Promise<{ ok: boolean; status: number; entries?: AdminAuditEntry[]; error?: string }> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
-    const clamped = Math.max(10, Math.min(300, Math.round(limit || 100)));
+    const clamped = Math.max(10, Math.min(MAX_AUDIT_ENTRIES, Math.round(limit || 100)));
     const list = (await this.ctx.storage.get<AdminAuditEntry[]>('admin_audit')) ?? [];
     return { ok: true, status: 200, entries: list.slice(0, clamped) };
   }
@@ -2874,6 +2896,9 @@ export class LobbyHub extends DurableObject<Env> {
   ): Promise<{ ok: boolean; status: number; report?: ModerationReport; error?: string }> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
+    if (!['open', 'resolved', 'dismissed'].includes(nextStatus)) {
+      return { ok: false, status: 400, error: 'Geçersiz inceleme durumu.' };
+    }
     const caller = auth.user;
 
     const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
@@ -2919,6 +2944,9 @@ export class LobbyHub extends DurableObject<Env> {
   ): Promise<{ ok: boolean; status: number; updatedCount?: number; error?: string }> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
+    if (!['open', 'resolved', 'dismissed'].includes(nextStatus)) {
+      return { ok: false, status: 400, error: 'Geçersiz inceleme durumu.' };
+    }
 
     const reports = (await this.ctx.storage.get<ModerationReport[]>('reports')) ?? [];
     let updatedCount = 0;
@@ -2948,10 +2976,15 @@ export class LobbyHub extends DurableObject<Env> {
 
   async adminSearchUsers(
     authToken: string,
-    queryRaw: string
+    queryRaw: string,
+    filter = 'all',
+    page = 1
   ): Promise<{
     ok: boolean;
     status: number;
+    total?: number;
+    pages?: number;
+    page?: number;
     users?: Array<UserProfile & { online: boolean; activeRoomCode?: string }>;
     error?: string;
   }> {
@@ -2960,23 +2993,11 @@ export class LobbyHub extends DurableObject<Env> {
 
     const q = queryRaw.trim().toLowerCase();
     const online = this.getOnlineMap();
-    const matchedIds = new Set(this.hubIndex.searchUserIds(q, 120));
-    for (const uid of online.keys()) {
-      if (!q || uid.toLowerCase().includes(q)) matchedIds.add(uid);
-    }
-    const loaded = await Promise.all(Array.from(matchedIds).map((uid) => this.getUser(uid)));
+    const { ids, ...pagination } = this.hubIndex.searchUserIds(q, filter, page);
+    const loaded = await Promise.all(ids.map(uid => this.getUser(uid)));
     const list: Array<UserProfile & { online: boolean; activeRoomCode?: string }> = [];
-
     for (const user of loaded) {
       if (!user) continue;
-      if (
-        q &&
-        !user.handle.toLowerCase().includes(q) &&
-        !user.username.toLowerCase().includes(q) &&
-        !user.userId.toLowerCase().includes(q)
-      ) {
-        continue;
-      }
       const live = online.get(user.userId);
       list.push({
         ...toProfile(user),
@@ -2985,14 +3006,7 @@ export class LobbyHub extends DurableObject<Env> {
       });
     }
 
-    list.sort(
-      (a, b) =>
-        Number(b.online) - Number(a.online) ||
-        b.rating.rating - a.rating.rating ||
-        b.createdAt - a.createdAt
-    );
-
-    return { ok: true, status: 200, users: list.slice(0, 60) };
+    return { ok: true, status: 200, users: list, ...pagination };
   }
 
   async adminGetUserDetail(
@@ -3028,6 +3042,7 @@ export class LobbyHub extends DurableObject<Env> {
         friendsCount: target.friendIds.length,
         blockedCount: target.blockedUserIds.length,
         activeSessions: validSessions,
+        loginMethod: (await this.ctx.storage.get<string>('method:' + target.userId))?.split(':')[0] || 'legacy',
         recentGames: recentGames.slice(0, 20),
         reportsAgainst: reportsAgainst.slice(0, 25),
       },
@@ -3052,7 +3067,7 @@ export class LobbyHub extends DurableObject<Env> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
 
-    const allowedTitles = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+    const allowedTitles = new Set<PlayerTitle>(PLAYER_TITLES);
     const title = opts.title && allowedTitles.has(opts.title) ? opts.title : undefined;
     const role: UserRole = opts.role === 'mod' ? 'mod' : 'user';
     const cleanName = sanitizeRegisteredUsername(opts.username || 'Oyuncu', {
@@ -3132,6 +3147,9 @@ export class LobbyHub extends DurableObject<Env> {
     const targetIsAdmin =
       target.role === 'admin' || isAdminAccountCode(target.accountCode, this.env);
 
+    if (patch.title != null && !PLAYER_TITLES.includes(patch.title)) {
+      return { ok: false, status: 400, error: 'Geçersiz unvan.' };
+    }
     if (patch.role !== undefined) {
       if ((patch.role as string) === 'admin') {
         return {
@@ -3143,10 +3161,15 @@ export class LobbyHub extends DurableObject<Env> {
       if (targetIsAdmin) {
         return { ok: false, status: 400, error: 'Admin hesabının rolü değiştirilemez.' };
       }
-      target.role = patch.role === 'mod' ? 'mod' : 'user';
+      if (patch.role !== 'mod' && patch.role !== 'user') {
+        return { ok: false, status: 400, error: 'Geçersiz rol.' };
+      }
+      target.role = patch.role;
     }
 
     const changes: string[] = [];
+    if (patch.role) changes.push('rol=' + patch.role);
+    const oldRating = target.rating.rating;
 
     if (patch.username !== undefined) {
       const nextName = sanitizeRegisteredUsername(patch.username, { allowReserved: true });
@@ -3170,8 +3193,8 @@ export class LobbyHub extends DurableObject<Env> {
       }
     }
 
-    if (patch.title !== undefined && !targetIsAdmin) {
-      const allowedTitles = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+    if (patch.title !== undefined) {
+      const allowedTitles = new Set<PlayerTitle>(PLAYER_TITLES);
       target.title = patch.title && allowedTitles.has(patch.title) ? patch.title : undefined;
       changes.push(`unvan=${target.title || 'yok'}`);
     }
@@ -3211,6 +3234,12 @@ export class LobbyHub extends DurableObject<Env> {
           : sumGames;
       target.stats = { wins, draws, losses, gamesPlayed };
       changes.push(`istatistik=${wins}/${draws}/${losses}`);
+    }
+
+    if (oldRating !== target.rating.rating) {
+      target.ratingHistory = [...(target.ratingHistory || []), {
+        ts: Date.now(), rating: target.rating.rating, delta: target.rating.rating - oldRating,
+      }].slice(-MAX_RATING_HISTORY);
     }
 
     if (patch.clearGames) {
@@ -3284,6 +3313,8 @@ export class LobbyHub extends DurableObject<Env> {
       await this.ctx.storage.delete(`lichess_claimed:${target.userId}:${gid}`);
     }
     await this.ctx.storage.delete(`lichess_sess_list:${target.userId}`);
+    const identity = await this.ctx.storage.get<string>('method:' + target.userId);
+    if (identity) await this.ctx.storage.delete(['identity:' + identity, 'method:' + target.userId]);
     await this.ctx.storage.delete(`idx:code:${target.accountCode}`);
     await this.ctx.storage.delete(`idx:handle:${target.handle.toLowerCase()}`);
     await this.removeUsernameIndex(target.username, target.userId);
@@ -3343,6 +3374,12 @@ export class LobbyHub extends DurableObject<Env> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
 
+    if (!['mute','unmute','ban','unban','set_title','revoke_sessions','delete_account'].includes(opts.action) ||
+        (opts.title != null && !PLAYER_TITLES.includes(opts.title)) ||
+        (opts.durationMinutes !== undefined && (!Number.isFinite(opts.durationMinutes) || opts.durationMinutes < 0)) ||
+        (opts.reason !== undefined && typeof opts.reason !== 'string')) {
+      return { ok: false, status: 400, error: 'Geçersiz moderasyon işlemi.' };
+    }
     const target = await this.getUser(opts.targetUserId);
     if (!target) return { ok: false, status: 404, error: 'Hedef kullanıcı bulunamadı.' };
 
@@ -3458,7 +3495,7 @@ export class LobbyHub extends DurableObject<Env> {
       target.bannedUntil = undefined;
       target.banReason = undefined;
     } else if (opts.action === 'set_title') {
-      const allowedTitles = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+      const allowedTitles = new Set<PlayerTitle>(PLAYER_TITLES);
       target.title = opts.title && allowedTitles.has(opts.title) ? opts.title : undefined;
     }
 
@@ -3466,11 +3503,15 @@ export class LobbyHub extends DurableObject<Env> {
     const prof = toProfile(target);
     this.broadcastToUsers([target.userId], { type: 'profile_updated', profile: prof }, online);
     await this.pushFriendsUpdate([target.userId, ...target.friendIds], online);
+    const until = opts.action === 'mute' ? target.mutedUntil : target.bannedUntil;
+    const duration = until ? Math.round((until - now) / 60000) + ' dk' : 'Süresiz';
     await this.recordAdminAudit(
       auth.user.handle,
       `user_${opts.action}`,
       target.handle,
-      opts.reason ? sanitizeText(opts.reason, 120) : opts.title ?? undefined
+      opts.action === 'mute' || opts.action === 'ban'
+        ? (duration + ' ' + sanitizeText(opts.reason || '', 120)).trim()
+        : opts.title ?? undefined
     );
 
     return { ok: true, status: 200, profile: prof };
@@ -3478,7 +3519,7 @@ export class LobbyHub extends DurableObject<Env> {
 
   // --- Oda, Kuyruk & Genel Duyuru Kontrolü ---
 
-  async adminGetLiveRooms(authToken: string): Promise<{
+  async adminGetLiveRooms(authToken: string, lookup = ''): Promise<{
     ok: boolean;
     status: number;
     rooms?: AdminLiveRoomItem[];
@@ -3487,6 +3528,13 @@ export class LobbyHub extends DurableObject<Env> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
 
+    const code = lookup.trim().toUpperCase();
+    if (code) {
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) return { ok: false, status: 400, error: 'Oda kodu geçersiz.' };
+      const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(code));
+      const room = await stub.getRoomSummary();
+      return { ok: true, status: 200, rooms: room ? [room] : [] };
+    }
     const codes = new Set<string>();
     const open = await this.getPrunedOpenRooms();
     for (const r of open) codes.add(r.roomCode);
@@ -3538,6 +3586,10 @@ export class LobbyHub extends DurableObject<Env> {
       return { ok: false, status: 400, error: 'Geçersiz oda kodu.' };
     }
 
+    if ((opts.action === 'force_result' && !['1-0','0-1','1/2-1/2','*'].includes(opts.result || '')) ||
+        (['kick_player', 'adjust_clock'].includes(opts.action) && opts.side !== 'w' && opts.side !== 'b')) {
+      return { ok: false, status: 400, error: 'Sonuç veya taraf geçersiz.' };
+    }
     if (opts.action === 'delete_listing') {
       await this.removeRoomListing(roomCode);
       await this.recordAdminAudit(auth.user.handle, 'room_delete_listing', roomCode);
@@ -3547,6 +3599,7 @@ export class LobbyHub extends DurableObject<Env> {
     const stub = this.env.CHESS_ROOM.get(this.env.CHESS_ROOM.idFromName(roomCode));
     const res = await stub.adminControlRoom({
       adminHandle: auth.user.handle,
+      adminTitle: auth.user.title,
       action: opts.action,
       result: opts.result,
       reason: opts.reason,
@@ -3567,7 +3620,7 @@ export class LobbyHub extends DurableObject<Env> {
       auth.user.handle,
       `room_${opts.action}`,
       roomCode,
-      opts.message || opts.result || opts.reason
+      opts.message || opts.result || opts.reason || [opts.side, opts.deltaSeconds].filter(Boolean).join(' ')
     );
 
     return { ok: true, status: 200 };
@@ -5012,6 +5065,9 @@ export class LobbyHub extends DurableObject<Env> {
   ): Promise<{ ok: boolean; status: number; flag?: FairPlayFlag; error?: string }> {
     const auth = await this.requireUser(authToken, { requireRole: 'admin' });
     if (!auth.ok) return auth;
+    if (!['pending', 'reviewed', 'cleared'].includes(status)) {
+      return { ok: false, status: 400, error: 'Geçersiz inceleme durumu.' };
+    }
 
     const flags = (await this.ctx.storage.get<FairPlayFlag[]>('fair_play_flags')) ?? [];
     const idx = flags.findIndex((f) => f.id === flagId);
@@ -5024,6 +5080,7 @@ export class LobbyHub extends DurableObject<Env> {
       reviewedAt: Date.now(),
     };
     await this.ctx.storage.put('fair_play_flags', flags);
+    await this.recordAdminAudit(auth.user.handle, 'fair_play_' + status, flags[idx].targetHandle, flagId);
     return { ok: true, status: 200, flag: flags[idx] };
   }
 

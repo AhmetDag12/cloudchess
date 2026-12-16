@@ -2066,3 +2066,27 @@ test('weekly starter plan adapts to analysis while preserving work already start
   assert.equal(plan.days[3].theme, 'deflection');
   assert.deepEqual(loadOrCreateWeeklyPlan(starter), plan);
 });
+
+test('Google sign-in uses the configured redirect, PKCE and Google subject, rejects untrusted origins', async (t) => {
+  const { googleIdentity } = await import('../worker/src/account.ts');
+  const origin = 'https://cloudchess.online';
+  const config = { ALLOWED_ORIGINS: origin, GOOGLE_CLIENT_ID: 'test-id', GOOGLE_CLIENT_SECRET: 'test-secret' };
+  const form = { googleCode: 'example-code', verifier: 'a'.repeat(43) };
+  const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://oauth2.googleapis.com/token') {
+      assert.equal(options.body.get('redirect_uri'), origin + '/');
+      assert.equal(options.body.get('code_verifier'), form.verifier);
+      assert.equal(options.body.get('client_id'), config.GOOGLE_CLIENT_ID);
+      return Response.json({ access_token: 'mock-token' });
+    }
+    assert.equal(url, 'https://openidconnect.googleapis.com/v1/userinfo');
+    assert.equal(options.headers.Authorization, 'Bearer mock-token');
+    return Response.json({ sub: 'subject123', given_name: 'Aslı' });
+  });
+  assert.equal(await googleIdentity(config, 'https://example.org', form), null);
+  assert.equal(await googleIdentity(config, origin, { ...form, verifier: '' }), null);
+  assert.equal(mock.mock.callCount(), 0);
+  assert.deepEqual(await googleIdentity(config, origin, form), { key: 'google:subject123', username: 'Aslı' });
+  mock.mock.mockImplementation(async () => Response.json({}, { status: 401 }));
+  assert.equal(await googleIdentity(config, origin, form), null);
+});

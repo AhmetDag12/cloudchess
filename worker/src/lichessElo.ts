@@ -1,3 +1,4 @@
+import { PLAYER_TITLES } from '../../shared/protocol.ts';
 import {
   normalizeTimeControl,
   type LichessClaimSkipReason,
@@ -28,7 +29,7 @@ const FINISHED_LICHESS_STATUSES = new Set([
   'draw',
 ]);
 
-const KNOWN_PLAYER_TITLES = new Set<PlayerTitle>(['GM', 'IM', 'FM', 'NM', 'CM', 'WGM']);
+const KNOWN_PLAYER_TITLES = new Set<PlayerTitle>(PLAYER_TITLES);
 const STANDARD_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export interface LichessExportPlayer {

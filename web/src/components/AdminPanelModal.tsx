@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { PLAYER_TITLES } from '../../../shared/protocol';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -53,7 +54,7 @@ import { TitleBadge } from './TitleBadge';
 type AdminUserItem = UserProfile & { online: boolean; activeRoomCode?: string };
 type AdminTab = 'overview' | 'users' | 'rooms' | 'reports' | 'fairplay' | 'site' | 'audit';
 
-const TITLE_OPTIONS: Array<PlayerTitle | ''> = ['', 'GM', 'IM', 'FM', 'CM', 'NM', 'WGM'];
+const TITLE_OPTIONS: Array<PlayerTitle | ''> = ['', ...PLAYER_TITLES];
 
 const TONE_LABELS: Record<SiteBannerTone, string> = {
   info: 'Bilgi',
@@ -89,7 +90,8 @@ interface AdminPanelModalProps {
     status: ReportStatus,
     onlyOpen?: boolean
   ) => Promise<{ ok: boolean; updatedCount?: number; error?: string }>;
-  searchUsers: (query: string) => Promise<{
+  searchUsers: (query: string, filter: string, page: number) => Promise<{
+    total?: number; pages?: number; page?: number;
     ok: boolean;
     users?: AdminUserItem[];
     error?: string;
@@ -133,7 +135,8 @@ interface AdminPanelModalProps {
     reason?: string;
     title?: PlayerTitle | null;
   }) => Promise<{ ok: boolean; profile?: UserProfile; error?: string }>;
-  fetchLiveRooms: () => Promise<{
+  readSiteConfig: () => Promise<SiteConfig | null>;
+  fetchLiveRooms: (code: string) => Promise<{
     ok: boolean;
     rooms?: AdminLiveRoomItem[];
     error?: string;
@@ -196,6 +199,7 @@ export function AdminPanelModal({
   editUser,
   moderateUser,
   fetchLiveRooms,
+  readSiteConfig,
   roomAction,
   clearQueue,
   purgeOpenRooms,
@@ -219,7 +223,16 @@ export function AdminPanelModal({
   const [broadcastTone, setBroadcastTone] = useState<SiteBannerTone>('info');
 
   // Kullanıcılar
+  const [roomLookup, setRoomLookup] = useState('');
+  const [roomInput, setRoomInput] = useState('');
   const [userQuery, setUserQuery] = useState('');
+  const [userFilter, setUserFilter] = useState('all');
+  const [userPage, setUserPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, pages: 1, page: 1 });
+  const [auditQuery, setAuditQuery] = useState('');
+  const [penalty, setPenalty] = useState<{ id: string; name: string; action: 'mute' | 'ban'; reason?: string } | null>(null);
+  const requestId = useRef(0);
+  const detailRequest = useRef(0);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [newUsername, setNewUsername] = useState('');
@@ -251,6 +264,7 @@ export function AdminPanelModal({
   const [roomMessages, setRoomMessages] = useState<Record<string, string>>({});
 
   // Şikayetler
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [reportFilter, setReportFilter] = useState<ReportStatus | 'all'>('open');
   const [reports, setReports] = useState<ModerationReport[]>([]);
 
@@ -281,6 +295,9 @@ export function AdminPanelModal({
   // Denetim Kaydı
   const [auditEntries, setAuditEntries] = useState<AdminAuditEntry[]>([]);
 
+  const visibleAudit = auditEntries.filter(entry =>
+    [entry.action, entry.adminHandle, entry.target, entry.detail].join(' ').toLocaleLowerCase('tr')
+      .includes(auditQuery.trim().toLocaleLowerCase('tr')));
   const clearFeedback = () => {
     setActionMsg(null);
     setErrorMsg(null);
@@ -305,8 +322,10 @@ export function AdminPanelModal({
     setCfgDefaultInc(String(Math.max(0, Math.round(cfg.defaultTimeControl.incrementMs / 1000))));
   }, []);
 
+  const configLoaded = useRef(false);
   useEffect(() => {
-    if (siteConfig) {
+    if (siteConfig && !configLoaded.current) {
+      configLoaded.current = true;
       syncFormFromConfig(siteConfig);
     }
   }, [siteConfig, syncFormFromConfig]);
@@ -327,45 +346,55 @@ export function AdminPanelModal({
 
   const loadTabData = useCallback(
     async (targetTab: AdminTab) => {
+      const id = ++requestId.current;
       setLoading(true);
       setErrorMsg(null);
       try {
         if (targetTab === 'overview') {
           const res = await fetchStats();
+          if (id !== requestId.current) return;
           if (res.ok && res.stats) setStats(res.stats);
           else if (res.error) setErrorMsg(res.error);
         } else if (targetTab === 'users') {
-          const res = await searchUsers(userQuery);
-          if (res.ok && res.users) setUsers(res.users);
+          const res = await searchUsers(userQuery.trim(), userFilter, userPage);
+          if (id !== requestId.current) return;
+          if (res.ok && res.users) {
+            setUsers(res.users);
+            setPagination({ total: res.total ?? res.users.length, page: res.page ?? 1, pages: res.pages ?? 1 });
+          }
           else if (res.error) setErrorMsg(res.error);
         } else if (targetTab === 'rooms') {
-          const res = await fetchLiveRooms();
+          const res = await fetchLiveRooms(roomLookup);
+          if (id !== requestId.current) return;
           if (res.ok && res.rooms) setRooms(res.rooms);
           else if (res.error) setErrorMsg(res.error);
         } else if (targetTab === 'reports') {
           const res = await fetchReports(reportFilter);
+          if (id !== requestId.current) return;
           if (res.ok && res.reports) setReports(res.reports);
           else if (res.error) setErrorMsg(res.error);
         } else if (targetTab === 'fairplay') {
           if (onFetchFairPlayFlags) {
             const res = await onFetchFairPlayFlags(fairPlayFilter);
+          if (id !== requestId.current) return;
             if (res.ok && res.flags) setFairPlayFlags(res.flags);
             else if (res.error) setErrorMsg(res.error);
           }
         } else if (targetTab === 'audit') {
-          const res = await fetchAuditLog(150);
+          const res = await fetchAuditLog(500);
+          if (id !== requestId.current) return;
           if (res.ok && res.entries) setAuditEntries(res.entries);
           else if (res.error) setErrorMsg(res.error);
         }
       } finally {
-        setLoading(false);
+        if (id === requestId.current) setLoading(false);
       }
     },
     [
       fetchStats,
       searchUsers,
-      userQuery,
-      fetchLiveRooms,
+      userQuery, userFilter, userPage,
+      fetchLiveRooms, roomLookup,
       fetchReports,
       reportFilter,
       onFetchFairPlayFlags,
@@ -377,20 +406,22 @@ export function AdminPanelModal({
   useEffect(() => {
     if (!open) return;
     setConfirmKey(null);
-    loadTabData(tab);
+    const timer = setTimeout(() => void loadTabData(tab), tab === 'users' ? 220 : 0);
+    return () => { clearTimeout(timer); requestId.current++; };
   }, [open, tab, reportFilter, fairPlayFilter, loadTabData]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (selectedDetail) setSelectedDetail(null);
+        if (penalty) setPenalty(null);
+        else if (selectedDetail) setSelectedDetail(null);
         else onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, selectedDetail, onClose]);
+  }, [open, selectedDetail, onClose, penalty]);
 
   if (!open) return null;
 
@@ -484,9 +515,12 @@ export function AdminPanelModal({
     setConfirmKey(null);
     setLoading(true);
     try {
+      const seq = ++detailRequest.current;
       const res = await getUserDetail(uid);
+      if (seq !== detailRequest.current) return;
       if (res.ok && res.detail) {
         setSelectedDetail(res.detail);
+        document.getElementById('admin-content')?.scrollTo({ top: 0 });
         populateEditFields(res.detail.profile);
       } else {
         setErrorMsg(res.error || 'Kullanıcı detayı alınamadı.');
@@ -499,6 +533,8 @@ export function AdminPanelModal({
   const handleSaveUserEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDetail) return;
+    if ((editResetRating || editResetStats || editClearGames) &&
+        !window.confirm(selectedDetail.profile.handle + ' için seçili veriler sıfırlanacak. Devam edilsin mi?')) return;
     clearFeedback();
     setLoading(true);
     try {
@@ -527,6 +563,18 @@ export function AdminPanelModal({
           ...(Number.isFinite(d) ? { draws: Math.max(0, d) } : {}),
           ...(Number.isFinite(l) ? { losses: Math.max(0, l) } : {}),
         };
+      }
+      // Never overwrite live game results when editing an unrelated field.
+      const original = selectedDetail.profile;
+      if (patch.username === original.username) delete patch.username;
+      if (patch.title === (original.title ?? null)) delete patch.title;
+      if (patch.role === original.role) delete patch.role;
+      if (patch.rating === original.rating.rating) delete patch.rating;
+      if (patch.rd === original.rating.rd) delete patch.rd;
+      if (patch.stats) {
+        for (const field of ['wins', 'draws', 'losses'] as const)
+          if (patch.stats[field] === original.stats[field]) delete patch.stats[field];
+        if (!Object.keys(patch.stats).length) delete patch.stats;
       }
       const res = await editUser(selectedDetail.profile.userId, patch);
       if (res.ok && res.profile) {
@@ -576,7 +624,7 @@ export function AdminPanelModal({
           populateEditFields(refreshed.detail.profile);
         }
       }
-      void loadTabData('users');
+      void loadTabData(tab);
     } else {
       setErrorMsg(res.error || 'İşlem başarısız.');
     }
@@ -588,6 +636,15 @@ export function AdminPanelModal({
     successLabel: string
   ) => {
     clearFeedback();
+    const confirmation = {
+      abort: 'Maç iptal edilsin mi?',
+      force_result: 'Maç ' + opts.result + ' sonucuyla bitirilsin mi?',
+      kick_player: (opts.side === 'w' ? 'Beyaz' : 'Siyah') + ' oyuncunun bağlantısı kesilsin mi?',
+      clear_chat: 'Sohbet geçmişi silinsin mi?',
+      delete_listing: 'Oda açık odalar listesinden kaldırılsın mı?',
+      system_message: '', adjust_clock: '',
+    }[opts.action];
+    if (confirmation && !window.confirm(roomCode + ' · ' + confirmation)) return;
     const res = await roomAction(roomCode, opts);
     if (res.ok) {
       setActionMsg(`${roomCode}: ${successLabel}`);
@@ -602,7 +659,7 @@ export function AdminPanelModal({
 
   const handleReportStatus = async (reportId: string, status: ReportStatus) => {
     clearFeedback();
-    const res = await updateReport(reportId, status);
+    const res = await updateReport(reportId, status, notes[reportId]?.trim());
     if (res.ok) {
       setActionMsg('Şikayet durumu güncellendi.');
       void loadTabData('reports');
@@ -613,6 +670,7 @@ export function AdminPanelModal({
 
   const handleBulkReports = async (status: ReportStatus) => {
     clearFeedback();
+    if (!window.confirm(status === 'resolved' ? 'Tüm açık şikayetler çözüldü olarak işaretlensin mi?' : 'Tüm açık şikayetler kapatılsın mı?')) return;
     const res = await bulkUpdateReports(status, true);
     if (res.ok) {
       setActionMsg(`${res.updatedCount ?? 0} açık şikayet güncellendi.`);
@@ -638,9 +696,9 @@ export function AdminPanelModal({
     clearFeedback();
     setLoading(true);
     try {
-      const maxRooms = Math.max(1, Math.min(20, Number.parseInt(cfgMaxOpenRooms, 10) || 3));
-      const min = Math.max(1, Math.min(180, Number.parseInt(cfgDefaultMin, 10) || 5));
-      const inc = Math.max(0, Math.min(60, Number.parseInt(cfgDefaultInc, 10) || 0));
+      const maxRooms = Math.max(1, Math.min(10, Number.parseInt(cfgMaxOpenRooms, 10) || 3));
+      const min = Math.max(1, Math.min(120, Number.parseInt(cfgDefaultMin, 10) || 5));
+      const inc = Math.max(0, Math.min(120, Number.parseInt(cfgDefaultInc, 10) || 0));
       const res = await updateSiteConfig({
         siteName: cfgSiteName.trim() || 'CloudChess',
         heroTitle: cfgHeroTitle.trim() || 'CloudChess',
@@ -693,7 +751,7 @@ export function AdminPanelModal({
       aria-modal="true"
       aria-label="Süper Yönetici Merkezi"
     >
-      <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-metin">
+      <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-metin">
         {/* Başlık */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi bg-zemin/40">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -710,7 +768,16 @@ export function AdminPanelModal({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => loadTabData(tab)}
+              onClick={() => {
+                if (tab === 'site') {
+                  clearFeedback();
+                  void readSiteConfig().then(cfg => {
+                    if (cfg) syncFormFromConfig(cfg);
+                    else setErrorMsg('Ayarlar alınamadı.');
+                  });
+                }
+                else void loadTabData(tab);
+              }}
               className="p-2 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
               title="Yenile"
             >
@@ -727,21 +794,23 @@ export function AdminPanelModal({
           </div>
         </div>
 
-        {/* Sekmeler — mobilde yatay kaydırmalı */}
-        <div className="flex items-center gap-1.5 px-3 sm:px-4 py-2 border-b border-cizgi bg-zemin/60 overflow-x-auto no-scrollbar">
+        {/* Sekmeler */}
+        <div className="flex flex-wrap gap-1 px-2 sm:px-4 py-2 border-b border-cizgi bg-zemin/60">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
               <button
                 key={t.id}
+                aria-pressed={active}
                 type="button"
                 onClick={() => {
                   clearFeedback();
                   setConfirmKey(null);
                   setTab(t.id);
+                  document.getElementById('admin-content')?.scrollTo({ top: 0 });
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                className={`inline-flex flex-auto justify-center items-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-safran text-safran-ustu'
                     : 'bg-yuzey-2 text-metin-soluk hover:text-metin border border-cizgi'
@@ -789,8 +858,40 @@ export function AdminPanelModal({
           </div>
         )}
 
+        {penalty && (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Yaptırımı onayla">
+            <form className="bg-yuzey text-metin p-4 rounded-2xl space-y-4 w-full max-w-sm border border-cizgi text-sm"
+              onSubmit={e => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                const duration = Number(data.get('duration'));
+                setPenalty(null);
+                void handleUserModeration(penalty.id, penalty.action, {
+                  durationMinutes: duration || undefined, reason: String(data.get('reason')).trim(),
+                });
+              }}>
+              <h3 className="font-bold break-all">{penalty.name} · {penalty.action === 'ban' ? 'Yasaklama' : 'Susturma'}</h3>
+              <label className="block">Süre
+                <select name="duration" autoFocus defaultValue="60" className="block w-full bg-zemin p-2 rounded-lg mt-1">
+                  <option value="15">15 dakika</option><option value="60">1 saat</option>
+                  <option value="1440">1 gün</option><option value="10080">7 gün</option>
+                  <option value="43200">30 gün</option>
+                  {penalty.action === 'ban' && <option value="0">Süresiz</option>}
+                </select>
+              </label>
+              <label className="block">Gerekçe
+                <input name="reason" required pattern=".*\S.*" maxLength={120} defaultValue={penalty.reason?.slice(0,120)}
+                  className="block w-full bg-zemin p-2 rounded-lg mt-1" />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" className="p-2" onClick={() => setPenalty(null)}>Vazgeç</button>
+                <button className="bg-tehlike text-white rounded-lg p-2">Onayla ve uygula</button>
+              </div>
+            </form>
+          </div>
+        )}
         {/* İçerik */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+        <div id="admin-content" className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
           {/* 1. ÖZET SEKMESİ */}
           {tab === 'overview' && (
             <div className="space-y-4">
@@ -907,11 +1008,11 @@ export function AdminPanelModal({
                 <div className="flex-1 min-w-[200px] flex gap-2">
                   <input
                     value={userQuery}
-                    onChange={(e) => setUserQuery(e.target.value)}
+                    onChange={(e) => { setUserPage(1); setUserQuery(e.target.value); }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void loadTabData('users');
                     }}
-                    placeholder="Kullanıcı adı, #etiket veya kullanıcı ID ara..."
+                    placeholder="Ad, #etiket veya ID ara"
                     className="flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin"
                   />
                   <button
@@ -936,6 +1037,27 @@ export function AdminPanelModal({
                 </button>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select aria-label="Kullanıcı filtresi" value={userFilter}
+                  onChange={e => { setUserPage(1); setUserFilter(e.target.value); }}
+                  className="rounded-lg border border-cizgi bg-zemin py-2 px-2 text-metin">
+                  <option value="all">Tümü · Reyting</option>
+                  <option value="recent">Yeni kayıtlar</option>
+                  <option value="titled">Unvanlı oyuncular</option>
+                  <option value="admin">Yöneticiler</option>
+                  <option value="mod">Moderatörler</option>
+                  <option value="muted">Susturulanlar</option>
+                  <option value="banned">Yasaklılar</option>
+                </select>
+                <span className="text-metin-soluk">{pagination.total} hesap</span>
+                <div className="ml-auto flex items-center gap-2">
+                  <button disabled={loading || pagination.page <= 1} className="p-2 bg-yuzey-2 rounded-lg disabled:opacity-40"
+                    onClick={() => setUserPage(pagination.page - 1)}>Önceki</button>
+                  <span>{pagination.page} / {pagination.pages}</span>
+                  <button disabled={loading || pagination.page >= pagination.pages} className="p-2 bg-yuzey-2 rounded-lg disabled:opacity-40"
+                    onClick={() => setUserPage(pagination.page + 1)}>Sonraki</button>
+                </div>
+              </div>
               {showCreateUser && (
                 <form
                   onSubmit={handleCreateUser}
@@ -1084,6 +1206,14 @@ export function AdminPanelModal({
                     </div>
                   </div>
 
+                  <div className="text-xs text-metin-soluk space-y-1">
+                    <p>Giriş yöntemi · {selectedDetail.loginMethod === 'password' ? 'Şifre' : selectedDetail.loginMethod === 'google' ? 'Google' : 'Eski hesap kodu'}</p>
+                    {selectedDetail.profile.banned && <p>Yasak · {selectedDetail.profile.bannedUntil ? new Date(selectedDetail.profile.bannedUntil).toLocaleString('tr') : 'Süresiz'} · {selectedDetail.profile.banReason}</p>}
+                    {!!selectedDetail.reportsAgainst.length && <details>
+                      <summary className="cursor-pointer text-safran">Oyuncu hakkındaki şikayetler</summary>
+                      {selectedDetail.reportsAgainst.map(r => <p key={r.id} className="py-1 break-words">{r.reporterHandle} · {REPORT_CATEGORY_LABELS[r.category]} · {r.reason}</p>)}
+                    </details>}
+                  </div>
                   <form onSubmit={handleSaveUserEdit} className="space-y-2.5">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                       <label className="space-y-1">
@@ -1098,6 +1228,7 @@ export function AdminPanelModal({
                       <label className="space-y-1">
                         <span className="text-[11px] text-metin-soluk">Unvan</span>
                         <select
+                          aria-label="Unvan"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value as PlayerTitle | '')}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin"
@@ -1112,11 +1243,12 @@ export function AdminPanelModal({
                       <label className="space-y-1">
                         <span className="text-[11px] text-metin-soluk">Yetki Rolü</span>
                         <select
-                          value={editRole}
+                          value={selectedDetail.profile.role === 'admin' ? 'admin' : editRole}
                           disabled={selectedDetail.profile.role === 'admin'}
                           onChange={(e) => setEditRole(e.target.value as 'user' | 'mod')}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin disabled:opacity-50"
                         >
+                          {selectedDetail.profile.role === 'admin' && <option value="admin">Yönetici</option>}
                           <option value="user">Oyuncu (user)</option>
                           <option value="mod">Moderatör (mod)</option>
                         </select>
@@ -1373,9 +1505,7 @@ export function AdminPanelModal({
                           Detay / Düzenle
                         </button>
 
-                        {!isAdminTarget && (
-                          <>
-                            <select
+                        <select
                               aria-label={`${u.handle} unvanı`}
                               value={u.title ?? ''}
                               onChange={(e) => {
@@ -1393,6 +1523,8 @@ export function AdminPanelModal({
                               ))}
                             </select>
 
+                        {!isAdminTarget && (
+                          <>
                             {isMuted ? (
                               <button
                                 type="button"
@@ -1405,13 +1537,11 @@ export function AdminPanelModal({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void handleUserModeration(u.userId, 'mute', {
-                                    durationMinutes: 60,
-                                  })
+                                  setPenalty({ id: u.userId, name: u.handle, action: 'mute' })
                                 }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-safran/20 text-safran font-semibold"
                               >
-                                <MessageSquareOff className="w-3 h-3" /> 1s Sustur
+                                <MessageSquareOff className="w-3 h-3" /> Sustur
                               </button>
                             )}
 
@@ -1427,13 +1557,11 @@ export function AdminPanelModal({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void handleUserModeration(u.userId, 'ban', {
-                                    reason: 'Yönetici tarafından yasaklandı',
-                                  })
+                                  setPenalty({ id: u.userId, name: u.handle, action: 'ban' })
                                 }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-tehlike/20 text-tehlike font-semibold"
                               >
-                                <Ban className="w-3 h-3" /> Banla
+                                <Ban className="w-3 h-3" /> Yasakla
                               </button>
                             )}
                           </>
@@ -1481,9 +1609,21 @@ export function AdminPanelModal({
                 </div>
               </div>
 
+              <form className="flex flex-wrap gap-2 text-xs" onSubmit={e => {
+                e.preventDefault();
+                const code = roomInput.trim().toUpperCase();
+                if (code === roomLookup) void loadTabData('rooms');
+                else { setRooms([]); setRoomLookup(code); }
+              }}>
+                <input value={roomInput} placeholder="Oda kodu" aria-label="Oda kodu" maxLength={12}
+                  onChange={e => setRoomInput(e.target.value.toUpperCase())}
+                  className="min-w-0 flex-1 bg-zemin rounded-lg px-3 py-2 border border-cizgi" />
+                <button className="bg-ana text-ana-ustu font-semibold px-3 py-2 rounded-lg">Odayı bul</button>
+                {roomLookup && <button type="button" onClick={() => { setRoomInput(''); setRoomLookup(''); }}>Listeye dön</button>}
+              </form>
               {rooms.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
-                  Şu anda aktif veya açık oda yok.
+                  {roomLookup ? 'Bu kodla oda bulunamadı.' : 'Şu anda aktif veya açık oda yok.'}
                 </p>
               )}
 
@@ -1640,14 +1780,26 @@ export function AdminPanelModal({
                     </button>
                   </div>
 
-                  {/* Oda içi [GM] mesaj gönderimi */}
+                  {r.status !== 'finished' && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {(['w','b'] as const).map(side => {
+                        const name = side === 'w' ? r.whiteName : r.blackName;
+                        if (!name) return null;
+                        return <button key={side} className="text-tehlike rounded-lg border border-tehlike/30 px-2 py-1"
+                          onClick={() => void handleRoomCmd(r.roomCode, { action: 'kick_player', side }, name + ' bağlantısı kesildi')}>
+                          {side === 'w' ? 'Beyaz' : 'Siyah'} bağlantısını kes
+                        </button>;
+                      })}
+                    </div>
+                  )}
+                  {/* Oda içi mesaj */}
                   <div className="flex gap-1.5">
                     <input
                       value={roomMessages[r.roomCode] || ''}
                       onChange={(e) =>
                         setRoomMessages((prev) => ({ ...prev, [r.roomCode]: e.target.value }))
                       }
-                      placeholder="Bu odaya [GM] duyurusu gönder..."
+                      placeholder="Odaya yönetici duyurusu gönder…"
                       maxLength={220}
                       className="flex-1 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-xs text-metin"
                     />
@@ -1664,7 +1816,7 @@ export function AdminPanelModal({
                       }}
                       className="px-3 py-1.5 rounded-lg bg-safran text-safran-ustu text-xs font-bold shrink-0"
                     >
-                      [GM] Gönder
+                      Gönder
                     </button>
                   </div>
                 </div>
@@ -1676,8 +1828,8 @@ export function AdminPanelModal({
           {tab === 'reports' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs">
-                  {(['open', 'resolved', 'all'] as const).map((f) => (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {(['open', 'resolved', 'dismissed', 'all'] as const).map((f) => (
                     <button
                       key={f}
                       type="button"
@@ -1688,7 +1840,7 @@ export function AdminPanelModal({
                           : 'border-cizgi text-metin-soluk hover:text-metin'
                       }`}
                     >
-                      {f === 'open' ? 'Açık' : f === 'resolved' ? 'Çözülen' : 'Tümü'}
+                      {f === 'open' ? 'Açık' : f === 'resolved' ? 'Çözülen' : f === 'dismissed' ? 'Kapatılan' : 'Tümü'}
                     </button>
                   ))}
                 </div>
@@ -1739,6 +1891,23 @@ export function AdminPanelModal({
                     </span>
                   </div>
 
+                  {rep.chatSnippet && rep.chatSnippet.length > 0 && (
+                    <details className="text-xs space-y-1 text-metin-soluk">
+                      <summary className="text-ana cursor-pointer">Sohbet kaydı ({rep.chatSnippet.length})</summary>
+                      {rep.chatSnippet.map(msg => <p key={msg.id} className="break-words"><b>{msg.sender}</b> · {msg.text}</p>)}
+                    </details>
+                  )}
+                  {rep.status === 'open' ? (
+                    <input className="w-full p-2 rounded-lg bg-yuzey border border-cizgi text-xs"
+                      maxLength={300} placeholder="İnceleme notu (isteğe bağlı)"
+                      value={notes[rep.id] ?? rep.resolutionNote ?? ''}
+                      onChange={e => setNotes({ ...notes, [rep.id]: e.target.value })} />
+                  ) : (
+                    <div className="flex flex-wrap gap-2 items-center text-xs">
+                      <span className="break-words">{rep.resolvedBy} · {rep.resolutionNote || 'Not yok'}</span>
+                      <button className="p-2 text-ana" onClick={() => void handleReportStatus(rep.id, 'open')}>Yeniden aç</button>
+                    </div>
+                  )}
                   {rep.reason && (
                     <p className="text-xs text-metin bg-yuzey rounded-lg px-2.5 py-2 border border-cizgi">
                       {rep.reason}
@@ -1746,6 +1915,9 @@ export function AdminPanelModal({
                   )}
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {rep.targetUserId && <button className="text-ana p-2" onClick={() => {
+                      setTab('users'); void handleOpenUserDetail(rep.targetUserId!);
+                    }}>Oyuncuyu incele</button>}
                     {rep.pgn && (
                       <button
                         type="button"
@@ -1777,25 +1949,20 @@ export function AdminPanelModal({
                         <button
                           type="button"
                           onClick={() =>
-                            void handleUserModeration(rep.targetUserId!, 'mute', {
-                              durationMinutes: 60,
-                              reason: rep.reason,
-                            })
+                            setPenalty({ id: rep.targetUserId!, name: rep.targetHandle, action: 'mute', reason: rep.reason })
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-safran/20 text-safran font-semibold"
                         >
-                          <MessageSquareOff className="w-3.5 h-3.5" /> 1s Sustur
+                          <MessageSquareOff className="w-3.5 h-3.5" /> Sustur
                         </button>
                         <button
                           type="button"
                           onClick={() =>
-                            void handleUserModeration(rep.targetUserId!, 'ban', {
-                              reason: rep.reason || 'Kural ihlali',
-                            })
+                            setPenalty({ id: rep.targetUserId!, name: rep.targetHandle, action: 'ban', reason: rep.reason })
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-tehlike/20 text-tehlike font-semibold"
                         >
-                          <Ban className="w-3.5 h-3.5" /> Banla
+                          <Ban className="w-3.5 h-3.5" /> Yasakla
                         </button>
                       </>
                     )}
@@ -1853,7 +2020,7 @@ export function AdminPanelModal({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {(['pending', 'reviewed', 'cleared', 'all'] as const).map((f) => (
                   <button
                     key={f}
@@ -1930,6 +2097,9 @@ export function AdminPanelModal({
                   </ul>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button className="text-ana p-2" onClick={() => {
+                        setTab('users'); void handleOpenUserDetail(flag.targetUserId);
+                      }}>Oyuncuyu incele</button>
                     {flag.pgn && (
                       <button
                         type="button"
@@ -1952,7 +2122,7 @@ export function AdminPanelModal({
                             const res = await onUpdateFairPlayFlag(flag.id, 'reviewed');
                             if (res.ok && res.flag) {
                               setFairPlayFlags((prev) =>
-                                prev.map((x) => (x.id === flag.id ? res.flag! : x))
+                                prev.map((x) => (x.id === flag.id ? res.flag! : x)).filter(x => fairPlayFilter === 'all' || x.status === fairPlayFilter)
                               );
                               setActionMsg(`${flag.targetHandle} kaydı incelendi olarak işaretlendi.`);
                             } else {
@@ -1970,7 +2140,7 @@ export function AdminPanelModal({
                             const res = await onUpdateFairPlayFlag(flag.id, 'cleared');
                             if (res.ok && res.flag) {
                               setFairPlayFlags((prev) =>
-                                prev.map((x) => (x.id === flag.id ? res.flag! : x))
+                                prev.map((x) => (x.id === flag.id ? res.flag! : x)).filter(x => fairPlayFilter === 'all' || x.status === fairPlayFilter)
                               );
                               setActionMsg(`${flag.targetHandle} kaydı temiz olarak işaretlendi.`);
                             } else {
@@ -2147,7 +2317,7 @@ export function AdminPanelModal({
                     <input
                       type="number"
                       min={1}
-                      max={20}
+                      max={10}
                       value={cfgMaxOpenRooms}
                       onChange={(e) => setCfgMaxOpenRooms(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-metin font-mono"
@@ -2158,7 +2328,7 @@ export function AdminPanelModal({
                     <input
                       type="number"
                       min={1}
-                      max={180}
+                      max={120}
                       value={cfgDefaultMin}
                       onChange={(e) => setCfgDefaultMin(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-metin font-mono"
@@ -2169,7 +2339,7 @@ export function AdminPanelModal({
                     <input
                       type="number"
                       min={0}
-                      max={60}
+                      max={120}
                       value={cfgDefaultInc}
                       onChange={(e) => setCfgDefaultInc(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-metin font-mono"
@@ -2194,13 +2364,25 @@ export function AdminPanelModal({
           {/* 6. DENETİM KAYDI SEKMESİ */}
           {tab === 'audit' && (
             <div className="space-y-2">
-              {auditEntries.length === 0 && !loading && (
+              <div className="flex flex-wrap gap-2 text-xs items-center">
+                <input type="search" placeholder="Yönetici, işlem veya hedef ara" value={auditQuery}
+                  onChange={e => setAuditQuery(e.target.value)} className="min-w-0 flex-1 p-2 bg-zemin border border-cizgi rounded-lg" />
+                <span>{visibleAudit.length} / {auditEntries.length}</span>
+                <button disabled={!visibleAudit.length} className="bg-yuzey-2 p-2 rounded-lg" onClick={() => {
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([JSON.stringify(visibleAudit, null, 2)], { type: 'application/json' }));
+                  a.download = 'cloudchess-denetim.json';
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                }}>JSON indir</button>
+              </div>
+              {visibleAudit.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
                   Henüz denetim kaydı bulunmuyor.
                 </p>
               )}
 
-              {auditEntries.map((entry) => (
+              {visibleAudit.map((entry) => (
                 <div
                   key={entry.id}
                   className="rounded-xl bg-zemin border border-cizgi px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"

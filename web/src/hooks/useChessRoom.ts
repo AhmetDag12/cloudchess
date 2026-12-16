@@ -254,7 +254,9 @@ export function useChessRoom(
         if (unmounted || wsRef.current !== ws) return;
 
         if (ev.code === 4003) {
-          setFatalError('Hesabınız askıya alındığı için odadan çıkarıldınız.');
+          setFatalError(ev.reason === 'Kicked by admin'
+            ? 'Yönetici oda bağlantınızı sonlandırdı.'
+            : 'Hesabınız askıya alındığı için odadan çıkarıldınız.');
           return;
         }
 

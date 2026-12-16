@@ -1,3 +1,4 @@
+import { googleIdentity, passwordDigest, type AccountRequest, type Credentials } from './account';
 import { generateChess960Position } from '../../shared/chess960';
 import {
   normalizeTimeControl,
@@ -176,6 +177,50 @@ async function sha256Prefix(input: string): Promise<string> {
     .join('');
 }
 
+async function accountRequest(request: Request, env: Env, register: boolean) {
+  const parsed = await readJson<AccountRequest>(request);
+  if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+  const input = parsed.data;
+  const fail = (error: string, status = 400) => jsonResponse(request, env, { ok: false, error }, status);
+  const hub = getHubStub(env);
+  const link = input?.link === true && !register;
+  const token = link ? extractAuthToken(request) : undefined;
+  if (link && !token) return fail('Önce mevcut hesabına giriş yap.', 401);
+  const limit = async (id: string) => {
+    const key = 'login:identity:' + await sha256Prefix(id);
+    const rl = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 15, 15 * 60_000);
+    if (!rl.allowed) return rateLimitResponse(request, env, 'Çok fazla deneme yapıldı.', rl.retryAfterSec);
+  };
+  if (!register && !link && typeof input?.accountCode === 'string') {
+    const blocked = await limit(normalizeAccountCode(input.accountCode) || input.accountCode);
+    if (blocked) return blocked;
+    const result = await hub.loginWithCode(input.accountCode);
+    return jsonResponse(request, env, result, result.status);
+  }
+
+  let credentials: Credentials;
+  let username: string;
+  if (input?.googleCode) {
+    const google = await googleIdentity(env, request.headers.get('Origin') || '', input).catch(() => null);
+    if (!google) return fail('Google doğrulaması başarısız oldu. Tekrar dene.', 401);
+    credentials = { method: 'google', key: google.key };
+    username = google.username;
+  } else {
+    if (typeof input?.loginName !== 'string' || !/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/.test(input.loginName))
+      return fail('Kullanıcı adı 3–20 harf, rakam veya alt çizgi içermeli.');
+    if (typeof input.password !== 'string' || input.password.length < 10 || input.password.length > 128)
+      return fail('Şifre 10–128 karakter olmalı.');
+    username = typeof input.username === 'string' ? input.username : input.loginName;
+    const key = 'password:' + input.loginName.replace(/İ/g, 'i').toLowerCase();
+    const blocked = await limit(key);
+    if (blocked) return blocked;
+    const salt = (!register && !link && await hub.passwordSalt(key)) || crypto.randomUUID();
+    credentials = { method: 'password', key, salt, digest: await passwordDigest(input.password, salt) };
+  }
+  const result = await hub.authenticateAccount(credentials, username, register, token || undefined);
+  return jsonResponse(request, env, result, result.status);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const cors = buildCorsHeaders(request, env);
@@ -219,6 +264,10 @@ export default {
       }
 
       // --- Hesap, Çoklu Oturum Yönetimi & WS Bileti ---
+
+      if (request.method === 'GET' && url.pathname === '/api/auth/google') {
+        return jsonResponse(request, env, { clientId: env.GOOGLE_CLIENT_SECRET ? env.GOOGLE_CLIENT_ID : null });
+      }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/register') {
         const ua = request.headers.get('User-Agent') || '';
@@ -279,10 +328,7 @@ export default {
             blocked.retryAfterSec
           );
         }
-        const parsed = await readJson<{ username?: string }>(request);
-        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
-        const result = await getHubStub(env).registerUser(parsed.data.username || 'Oyuncu');
-        return jsonResponse(request, env, result, 200);
+        return await accountRequest(request, env, true);
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/login') {
@@ -300,30 +346,7 @@ export default {
           );
         }
 
-        const parsed = await readJson<{ accountCode?: string }>(request);
-        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
-        if (!parsed.data.accountCode) {
-          return jsonResponse(request, env, { ok: false, error: 'Hesap kodu zorunludur.' }, 400);
-        }
-
-        const normalized = normalizeAccountCode(parsed.data.accountCode) || parsed.data.accountCode;
-        const codeHash = await sha256Prefix(normalized);
-        const codeRl = await getRateLimitStub(env, `code:login:${codeHash}`).checkPersistentRateLimit(
-          `code:login:${codeHash}`,
-          15,
-          15 * 60_000
-        );
-        if (!codeRl.allowed) {
-          return rateLimitResponse(
-            request,
-            env,
-            'Bu hesap kodu için çok fazla deneme yapıldı. Lütfen bekleyin.',
-            codeRl.retryAfterSec
-          );
-        }
-
-        const result = await getHubStub(env).loginWithCode(parsed.data.accountCode);
-        return jsonResponse(request, env, result, result.status);
+        return await accountRequest(request, env, false);
       }
 
       if (request.method === 'GET' && url.pathname === '/api/auth/me') {
@@ -622,7 +645,7 @@ export default {
           return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
         }
         const q = url.searchParams.get('q') || '';
-        const result = await getHubStub(env).adminSearchUsers(authToken, q);
+        const result = await getHubStub(env).adminSearchUsers(authToken, q, url.searchParams.get('filter') || 'all', Number(url.searchParams.get('page')));
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -756,7 +779,7 @@ export default {
         if (!authToken) {
           return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
         }
-        const result = await getHubStub(env).adminGetLiveRooms(authToken);
+        const result = await getHubStub(env).adminGetLiveRooms(authToken, url.searchParams.get('code') || '');
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -804,7 +827,7 @@ export default {
           side: parsed.data.side,
           deltaSeconds: parsed.data.deltaSeconds,
         });
-        if (res.ok && (parsed.data.action === 'abort' || parsed.data.action === 'delete_listing')) {
+        if (res.ok && (['abort', 'force_result', 'delete_listing'].includes(parsed.data.action))) {
           cachedOpenRooms = null;
         }
         return jsonResponse(request, env, res, res.status);

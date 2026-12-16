@@ -299,7 +299,7 @@ test('2. Blocks crawler UAs on registration and sanitizes # and reserved names',
   const hashRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'Ahmet#1234' }),
+    body: JSON.stringify({ loginName: 'KaleUstasi', password: 'OnlyInTests_123', username: 'Ahmet#1234' }),
   });
   assert.equal(hashRes.status, 200);
   const hashData = await hashRes.json();
@@ -308,7 +308,7 @@ test('2. Blocks crawler UAs on registration and sanitizes # and reserved names',
   const reservedRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'GM Admin' }),
+    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'GM Admin' }),
   });
   assert.equal(reservedRes.status, 200);
   const reservedData = await reservedRes.json();
@@ -338,7 +338,7 @@ test('3. Rejects legacy admin code (401/404) and accepts configured secret admin
   const targetRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'BannedTarget' }),
+    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'BannedTarget' }),
   });
   assert.equal(targetRes.status, 200);
   const targetData = await targetRes.json();
@@ -436,12 +436,12 @@ test('4. Hub WS requires auth first and ignores client timeKey spoofing', async 
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'QueueOne' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'QueueOne' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'QueueTwo' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'QueueTwo' }),
     }).then((r) => r.json()),
   ]);
 
@@ -610,7 +610,7 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
     method: 'POST',
     headers: adminHeaders,
     body: JSON.stringify({
-      username: 'TestOyuncu',
+      username: 'TestOyuncu', title: 'WIM',
       rating: 1620,
       role: 'user',
     }),
@@ -635,6 +635,21 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
     'Content-Type': 'application/json',
     Authorization: `Bearer ${userToken}`,
   };
+
+  const migrated = await apiFetch('/api/auth/login', {
+    method: 'POST', headers: userHeaders,
+    body: JSON.stringify({ link: true, loginName: 'MyNewName', password: crypto.randomUUID() }),
+  });
+  assert.equal(migrated.status, 200);
+  const linked = await migrated.json();
+  assert.equal(linked.profile.userId, targetUserId);
+  assert.equal(linked.profile.title, 'WIM');
+  assert.equal(linked.accountCode, undefined);
+  const retired = await apiFetch('/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountCode: createdUser.accountCode }),
+  });
+  assert.equal(retired.status, 401);
 
   // Non-admin must be denied (403) on all Super Admin endpoints
   const nonAdminChecks = await Promise.all([
@@ -704,6 +719,49 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
   assert.equal(edited.profile.role, 'mod');
   assert.equal(edited.profile.rating.rating, 1950);
   assert.equal(edited.profile.stats.wins, 12);
+
+  // A moderator cannot use the admin endpoints, even with an active session.
+  for (const route of ['stats','users','reports','fair-play','audit','site','rooms']) {
+    assert.equal((await apiFetch('/api/admin/' + route, { headers: userHeaders })).status, 403);
+  }
+  const adminCall = (route, data, method = 'POST') => apiFetch('/api/admin/' + route, {
+    method, headers: adminHeaders, body: JSON.stringify(data),
+  });
+  const adminGet = async route => {
+    const response = await apiFetch('/api/admin/' + route, { headers: adminHeaders });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal(detailData.detail.loginMethod, 'password');
+  const adminId = adminData.profile.userId;
+  assert.equal((await adminCall('users/' + adminId, { title: 'IM' }, 'PATCH')).status, 200);
+  assert.equal((await adminGet('users/' + adminId)).detail.profile.title, 'IM');
+  assert.equal((await adminCall('users/' + adminId, { title: 'GM' }, 'PATCH')).status, 200);
+  const found = await adminGet('users?q=modoyuncu&filter=mod&page=999');
+  assert.equal(found.total, 1);
+  assert.equal(found.page, 1);
+  assert.equal(found.users[0].userId, targetUserId);
+  assert.equal((await adminGet('users?q=modoyuncu&filter=admin')).total, 0);
+  assert.equal((await adminGet('users?q=modoyuncu&filter=titled')).total, 1);
+  assert.equal((await adminCall('moderate', { targetUserId, action: 'bad_action' })).status, 400);
+  for (const [action, filter] of [['mute', 'muted'], ['ban', 'banned']]) {
+    const result = await adminCall('moderate', { targetUserId, action, durationMinutes: 15, reason: 'Test' });
+    assert.equal(result.status, 200);
+    assert.equal((await adminGet('users?q=modoyuncu&filter=' + filter)).total, 1);
+    assert.equal((await adminCall('moderate', { targetUserId, action: 'un' + action })).status, 200);
+    assert.equal((await adminGet('users?q=modoyuncu&filter=' + filter)).total, 0);
+  }
+  const filed = await apiFetch('/api/reports', {
+    method: 'POST', headers: adminHeaders, body: JSON.stringify({ targetUserId, category: 'abuse', reason: 'Admin test' }),
+  });
+  assert.equal(filed.status, 200);
+  const reportId = (await filed.json()).report.id;
+  assert.equal((await adminCall('reports/' + reportId, { status: 'resolved', resolutionNote: 'Kontrol' })).status, 200);
+  const resolved = await adminGet('reports?status=resolved');
+  assert.equal(resolved.reports.find(r => r.id === reportId).resolutionNote, 'Kontrol');
+  assert.equal((await adminCall('reports/' + reportId, { status: 'open' })).status, 200);
+  assert.equal((await adminCall('reports/bulk', { status: 'dismissed', onlyOpen: true })).status, 200);
+  assert.equal((await apiFetch('/api/admin/reports/' + reportId, { method: 'DELETE', headers: adminHeaders })).status, 200);
 
   // Admin protection guards
   const promoteAdminRes = await apiFetch(`/api/admin/users/${targetUserId}`, {
@@ -775,6 +833,21 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
   });
   assert.equal(msgRoomRes.status, 200);
 
+  const lookup = await adminGet('rooms?code=' + adminRoomCode);
+  assert.equal(lookup.rooms[0].roomCode, adminRoomCode);
+  const control = data => adminCall('rooms/' + adminRoomCode + '/action', data);
+  assert.equal((await control({ action: 'force_result', result: 'invalid' })).status, 400);
+  assert.equal((await control({ action: 'adjust_clock', side: 'b', deltaSeconds: 60 })).status, 200);
+  assert.equal((await control({ action: 'clear_chat' })).status, 200);
+  const player = await connectWs('/ws/' + adminRoomCode);
+  try {
+    player.ws.send(JSON.stringify({ type: 'auth', name: 'TestPlayer', spectate: false }));
+    const welcome = await player.waitFor(m => m.type === 'welcome');
+    assert.equal((await control({ action: 'kick_player', side: welcome.role })).status, 200);
+    assert.equal((await player.waitClose()).code, 4003);
+    assert.equal((await control({ action: 'kick_player', side: welcome.role })).status, 400);
+  } finally { player.close(); }
+
   const abortRoomRes = await apiFetch(`/api/admin/rooms/${adminRoomCode}/action`, {
     method: 'POST',
     headers: adminHeaders,
@@ -806,6 +879,29 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
   });
   assert.equal(afterDelRes.status, 404);
 
+  const createAdminRoom = async () => {
+    const created = await apiFetch('/api/rooms', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ isPublic: true, initialMs: 300000, incrementMs: 3000 }),
+    });
+    assert.equal(created.status, 200);
+    return (await created.json()).roomCode;
+  };
+  const forceCode = await createAdminRoom();
+  assert.ok((await adminGet('rooms')).rooms.some(r => r.roomCode === forceCode));
+  assert.equal((await adminCall('rooms/' + forceCode + '/action', { action: 'delete_listing' })).status, 200);
+  assert.equal((await adminGet('rooms')).rooms.some(r => r.roomCode === forceCode), false);
+  const result = await adminCall('rooms/' + forceCode + '/action', { action: 'force_result', result: '1/2-1/2' });
+  assert.equal(result.status, 200);
+  const finished = (await adminGet('rooms?code=' + forceCode)).rooms[0];
+  assert.equal(finished.status, 'finished');
+  assert.equal(finished.result, '1/2-1/2');
+  assert.equal((await adminCall('rooms/' + forceCode + '/action', { action: 'abort' })).status, 400);
+  await createAdminRoom();
+  assert.ok((await (await adminCall('rooms/purge-open', {})).json()).purgedCount >= 1);
+  assert.equal((await adminCall('queue/clear', {})).status, 200);
+  assert.equal((await adminCall('reports/bulk', { status: 'invalid' })).status, 400);
+
   // Broadcast & audit log verification
   const broadcastRes = await apiFetch('/api/admin/broadcast', {
     method: 'POST',
@@ -822,7 +918,8 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
     'site_config_update',
     'user_create',
     'user_edit',
-    'room_system_message',
+    'room_system_message', 'room_adjust_clock', 'room_kick_player', 'room_force_result',
+    'open_rooms_purge', 'queue_clear', 'room_clear_chat', 'room_delete_listing',
     'room_abort',
     'user_revoke_sessions',
     'user_delete',
@@ -837,12 +934,12 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'ArenaHost' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'ArenaHost' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'ArenaGuest' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'ArenaGuest' }),
     }).then((r) => r.json()),
   ]);
   assert.equal(pA.ok, true);
@@ -1162,12 +1259,12 @@ test('8. Wave 3-4 endpoints: SVG board share, Push VAPID, Chess960/correspondenc
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'Wave4Host' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'Wave4Host' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'Wave4Guest' }),
+      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'Wave4Guest' }),
     }).then((r) => r.json()),
   ]);
   assert.equal(u1.ok, true);
@@ -1301,7 +1398,7 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   const regA = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'LiSyncA' }),
+    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'LiSyncA' }),
   });
   assert.equal(regA.status, 200);
   const uA = await regA.json();
@@ -1309,7 +1406,7 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   const regB = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'LiSyncB' }),
+    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'LiSyncB' }),
   });
   assert.equal(regB.status, 200);
   const uB = await regB.json();
@@ -1558,3 +1655,20 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
 
 
 
+
+
+test('Password login preserves identity, rejects wrong password and does not expose legacy codes', async () => {
+  const login = password => apiFetch('/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName: 'kaleustasi', password }),
+  });
+  assert.equal((await login('IncorrectPassword')).status, 401);
+  const response = await login('OnlyInTests_123');
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.profile.username, 'Ahmet1234');
+  assert.equal(data.loginMethod, 'password');
+  assert.equal(data.accountCode, undefined);
+  const me = await apiFetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + data.authToken } });
+  assert.equal((await me.json()).accountCode, undefined);
+});

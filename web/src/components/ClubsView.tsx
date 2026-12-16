@@ -248,7 +248,7 @@ export function ClubsView({
             aria-hidden="true"
             width={56}
             height={32}
-            className="w-14 h-8 rounded-lg object-cover object-center border border-cizgi shrink-0"
+            className="w-14 h-8 rounded-lg object-contain object-center border border-cizgi shrink-0"
           />
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">

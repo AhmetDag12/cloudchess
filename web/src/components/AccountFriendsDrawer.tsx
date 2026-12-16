@@ -1,3 +1,5 @@
+import type { AuthForm } from '../utils/googleAuth';
+import { AccountAccess } from './AccountAccess';
 import { useState } from 'react';
 import {
   Ban,
@@ -29,7 +31,7 @@ import { TitleBadge } from './TitleBadge';
 interface AccountFriendsDrawerProps {
   open: boolean;
   profile: UserProfile | null;
-  accountCode: string;
+  loginMethod: string;
   hubConnected: boolean;
   friends: FriendSummary[];
   incomingRequests: FriendRequestItem[];
@@ -37,9 +39,8 @@ interface AccountFriendsDrawerProps {
   activeSessions: number;
   onClose: () => void;
   onUpdateUsername: (name: string) => Promise<{ ok: boolean; error?: string }>;
-  onLoginWithCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  onAuthenticate: (form: AuthForm) => Promise<{ ok: boolean; error?: string }>;
   onLogoutAllDevices: (keepCurrent: boolean) => Promise<{ ok: boolean; error?: string }>;
-  onCreateFreshAccount: () => Promise<{ ok: boolean; error?: string }>;
   onUnblockUser: (targetUserId: string) => Promise<{ ok: boolean; error?: string }>;
   onSendFriendRequest: (target: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onRespondRequest: (fromUserId: string, accept: boolean) => void;
@@ -59,7 +60,7 @@ const QUICK_CHALLENGE_TC: Array<{ label: string; tc: TimeControl }> = [
 export function AccountFriendsDrawer({
   open,
   profile,
-  accountCode,
+  loginMethod,
   hubConnected,
   friends,
   incomingRequests,
@@ -67,9 +68,8 @@ export function AccountFriendsDrawer({
   activeSessions,
   onClose,
   onUpdateUsername,
-  onLoginWithCode,
+  onAuthenticate,
   onLogoutAllDevices,
-  onCreateFreshAccount,
   onUnblockUser,
   onSendFriendRequest,
   onRespondRequest,
@@ -78,11 +78,10 @@ export function AccountFriendsDrawer({
   onSpectateRoom,
   onOpenUserProfile,
 }: AccountFriendsDrawerProps) {
-  const [tab, setTab] = useState<'friends' | 'account'>('friends');
+  const [tab, setTab] = useState<'friends' | 'account'>(profile && loginMethod !== 'legacy' ? 'friends' : 'account');
   const [friendInput, setFriendInput] = useState('');
   const [friendMsg, setFriendMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [nameInput, setNameInput] = useState('');
-  const [loginCodeInput, setLoginCodeInput] = useState('');
   const [accountMsg, setAccountMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [challengeTargetId, setChallengeTargetId] = useState<string | null>(null);
@@ -117,20 +116,6 @@ export function AccountFriendsDrawer({
     if (res.ok) setNameInput('');
   };
 
-  const handleCodeLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!loginCodeInput.trim()) return;
-    const res = await onLoginWithCode(loginCodeInput);
-    setAccountMsg({
-      ok: res.ok,
-      text: res.ok ? 'Hesaba başarıyla geçildi!' : res.error || 'Geçersiz hesap kodu.',
-    });
-    if (res.ok) {
-      setLoginCodeInput('');
-      setConfirmLogoutAll(false);
-    }
-  };
-
   const handleCloseOtherSessions = async () => {
     setSessionBusy(true);
     const res = await onLogoutAllDevices(true);
@@ -151,18 +136,8 @@ export function AccountFriendsDrawer({
     setAccountMsg({
       ok: res.ok,
       text: res.ok
-        ? 'Tüm cihazlardan çıkış yapıldı. İstediğiniz hesap koduyla yeniden girebilirsiniz.'
+        ? 'Tüm cihazlardan çıkış yapıldı.'
         : res.error || 'Çıkış yapılamadı.',
-    });
-  };
-
-  const handleCreateFresh = async () => {
-    setSessionBusy(true);
-    const res = await onCreateFreshAccount();
-    setSessionBusy(false);
-    setAccountMsg({
-      ok: res.ok,
-      text: res.ok ? 'Yeni hesap oluşturuldu!' : res.error || 'Hesap oluşturulamadı.',
     });
   };
 
@@ -182,7 +157,7 @@ export function AccountFriendsDrawer({
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-cizgi bg-yuzey">
           <div className="flex items-center gap-2 font-semibold text-metin">
             <Users className="w-4 h-4 text-ana" />
-            <span>Arkadaşlar & Hesabım</span>
+            <span>{profile ? 'Arkadaşlar & Hesabım' : 'CloudChess hesabı'}</span>
             <span
               className={`w-2 h-2 rounded-full ${hubConnected ? 'bg-ana' : 'bg-cizgi'}`}
               title={hubConnected ? 'Çevrimiçi' : 'Bağlanıyor'}
@@ -237,7 +212,7 @@ export function AccountFriendsDrawer({
         )}
 
         {/* Sekmeler */}
-        <div className="grid grid-cols-2 gap-1 p-2 border-b border-cizgi bg-yuzey/40 text-xs font-medium">
+        {profile && <div className="grid grid-cols-2 gap-1 p-2 border-b border-cizgi bg-yuzey/40 text-xs font-medium">
           <button
             onClick={() => setTab('friends')}
             className={`py-1.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
@@ -257,48 +232,13 @@ export function AccountFriendsDrawer({
               tab === 'account' ? 'bg-yuzey-2 text-metin font-semibold' : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <KeyRound className="w-3.5 h-3.5" /> Hesap Kodu & Güvenlik
+            <KeyRound className="w-3.5 h-3.5" /> Hesap & Güvenlik
           </button>
-        </div>
+        </div>}
 
         {/* İçerik */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {tab === 'friends' ? (
-            !profile ? (
-              <div className="p-4 rounded-2xl bg-yuzey border border-cizgi space-y-3 text-center">
-                <div className="w-10 h-10 rounded-xl bg-ana/15 text-ana mx-auto flex items-center justify-center">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-metin">Misafir Oturumu</h3>
-                  <p className="text-xs text-metin-soluk leading-relaxed">
-                    Arkadaş eklemek, reytingli maç geçmişi tutmak ve davet göndermek için ücretsiz hesap oluştur veya mevcut hesap kodunla gir.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={sessionBusy}
-                    onClick={handleCreateFresh}
-                    className="btn-tok btn-tok-ana text-xs"
-                  >
-                    {sessionBusy ? 'Hazırlanıyor...' : 'Hesap Oluştur'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('account')}
-                    className="btn-tok btn-ikincil text-xs"
-                  >
-                    Hesap Koduyla Giriş Yap
-                  </button>
-                </div>
-                {accountMsg && (
-                  <p className={`text-[11px] ${accountMsg.ok ? 'text-ana' : 'text-tehlike'}`}>
-                    {accountMsg.text}
-                  </p>
-                )}
-              </div>
-            ) : (
+          {tab === 'friends' && profile ? (
               <>
                 {/* Arkadaş Ekle */}
                 <form onSubmit={handleAddFriend} className="space-y-2">
@@ -465,56 +405,18 @@ export function AccountFriendsDrawer({
                   ))
                 )}
               </div>
-            </>
-            )
+              </>
           ) : (
             <div className="space-y-4">
-              {!profile ? (
-                <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
-                  <div className="text-xs font-semibold text-metin">Oturum Aktif Değil</div>
-                  <p className="text-[11px] text-metin-soluk leading-relaxed">
-                    Aktif bir oturumun yok. Mevcut hesap kodunla giriş yapabilir veya yeni bir
-                    anonim hesap oluşturabilirsin.
-                  </p>
-                  <button
-                    disabled={sessionBusy}
-                    onClick={handleCreateFresh}
-                    className="btn-tok btn-tok-ana w-full text-xs"
-                  >
-                    Yeni Hesap Oluştur
-                  </button>
-                </div>
+              {(!profile || loginMethod === 'legacy') ? (
+                <AccountAccess key={profile?.userId || 'guest'} userId={profile?.userId} onAuthenticate={onAuthenticate} />
               ) : (
+                <div className="rounded-xl border border-ana/30 bg-ana/10 p-3 text-xs text-ana">
+                  {loginMethod === 'google' ? 'Google hesabın bağlı' : 'Kullanıcı adı ve şifreyle giriş etkin'}
+                </div>
+              )}
+              {profile && (
                 <>
-                  {/* Şifresiz Hesap Kodu */}
-                  <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2">
-                    <div className="text-xs font-semibold text-metin">
-                      Şifresiz Hesap Giriş Kodun
-                    </div>
-                    <p className="text-[11px] text-metin-soluk leading-relaxed">
-                      CloudChess şifre istemez. Başka bir cihazda giriş yapmak veya oturum kapandıktan
-                      sonra geri dönmek için bu kodu sakla.
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 px-3 py-2 rounded-lg bg-zemin border border-cizgi font-mono text-sm font-bold text-ana tracking-wider text-center">
-                        {accountCode || 'Oluşturuluyor...'}
-                      </div>
-                      {accountCode && (
-                        <button
-                          onClick={() => copyText('code', accountCode)}
-                          className="px-3 py-2 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-medium text-metin flex items-center gap-1"
-                        >
-                          {copiedKey === 'code' ? (
-                            <Check className="w-3.5 h-3.5 text-ana" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          Kopyala
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
                   {/* İsim değiştir */}
                   <form
                     onSubmit={handleSaveName}
@@ -572,7 +474,7 @@ export function AccountFriendsDrawer({
                       ) : (
                         <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 space-y-2">
                           <p className="text-[11px] text-tehlike leading-relaxed">
-                            Çıkış yapmadan önce hesap kodunu ({accountCode}) kaydettiğinden emin ol.
+                            {loginMethod === 'legacy' && 'Çıkmadan önce hesabına bir giriş yöntemi ekle. '}
                             Bu cihaz dahil tüm oturumlar sonlandırılacak.
                           </p>
                           <div className="flex gap-2">
@@ -598,27 +500,6 @@ export function AccountFriendsDrawer({
                   </div>
                 </>
               )}
-
-              {/* Başka Hesap Koduyla Giriş */}
-              <form
-                onSubmit={handleCodeLogin}
-                className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2"
-              >
-                <div className="text-xs font-semibold text-metin">
-                  Mevcut Hesaba Kodla Giriş Yap
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    value={loginCodeInput}
-                    onChange={(e) => setLoginCodeInput(e.target.value.toUpperCase())}
-                    placeholder="CC-XXXX-XXXX"
-                    className="flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-metin focus:outline-none focus:border-safran"
-                  />
-                  <button className="px-3.5 py-2 rounded-xl bg-ana hover:bg-ana-hover text-xs font-semibold text-ana-ustu">
-                    Giriş Yap
-                  </button>
-                </div>
-              </form>
 
               {/* Engellenen Kullanıcılar */}
               {profile && (

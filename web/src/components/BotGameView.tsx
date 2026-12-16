@@ -663,6 +663,7 @@ export function BotGameView({
               <PlayerBar
                 side={topColor}
                 name={topColor === 'w' ? whiteName : blackName}
+                avatar={!zen && topColor === botColor ? botMeta.avatarImg : undefined}
                 title={topColor === botColor ? botMeta.title : undefined}
                 rating={topColor === botColor ? botMeta.elo : playerRating}
                 connected={true}
@@ -725,6 +726,7 @@ export function BotGameView({
               <PlayerBar
                 side={bottomColor}
                 name={bottomColor === 'w' ? whiteName : blackName}
+                avatar={!zen && bottomColor === botColor ? botMeta.avatarImg : undefined}
                 title={bottomColor === botColor ? botMeta.title : undefined}
                 rating={bottomColor === botColor ? botMeta.elo : playerRating}
                 connected={true}
@@ -758,12 +760,12 @@ export function BotGameView({
                   alt={botMeta.name}
                   width={44}
                   height={44}
-                  className="w-11 h-11 rounded-xl object-cover object-center border border-cizgi shrink-0 shadow-xs"
+                  className="w-14 h-14 rounded-xl object-contain object-center border border-cizgi shrink-0 shadow-xs"
                   loading="lazy"
                   decoding="async"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <TitleBadge title={botMeta.title} size="xs" />
                     <span className="font-bold text-metin">{botMeta.name}</span>
                     <span className="font-mono text-ana">{botMeta.elo}</span>
