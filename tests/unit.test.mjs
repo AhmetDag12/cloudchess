@@ -605,6 +605,12 @@ test('formatLichessStatus, isLichessGameOver, and buildLichessAnalysisPgn format
   assert.ok(pgn.includes('[White "Ahmet"]'));
   assert.ok(pgn.includes('[Result "1-0"]'));
   assert.ok(pgn.includes('1. e4 c5 2. Nf3'));
+  const game = new Chess();
+  game.loadPgn(pgn);
+  assert.equal(game.getHeaders().White,'Ahmet');
+  assert.equal(game.getHeaders().Result,'1-0');
+  assert.equal(pgn.match(/\[Result /g).length,1);
+  assert.ok(pgn.endsWith('1-0'));
 });
 
 test('Lichess PKCE S256 challenge matches RFC 7636 Appendix B test vector and builds valid OAuth URL', async () => {
@@ -685,7 +691,7 @@ test('resolveEffectiveLichessMoves, tryApplyLichessUciMove, and invalidInitialFe
   assert.equal(tryApplyLichessUciMove('rk2r3/pppppppp/8/8/8/8/PPPPPPPP/RK2R3 w AEae - 0 1', '', 'b1c3').ok, false);
 });
 
-test('streamNdjson handles blank keep-alives, split TCP JSON chunks, 401 LichessApiError, and AbortController abort', async () => {
+test('streamNdjson handles blank keep-alives, split TCP JSON chunks, 401 LichessApiError, and AbortController abort', async (t) => {
   const server = http.createServer((req, res) => {
     if (req.url === '/unauth') {
       res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -707,7 +713,14 @@ test('streamNdjson handles blank keep-alives, split TCP JSON chunks, 401 Lichess
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
-  const baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  const baseUrl = 'https://lichess.org/api';
+  const local = 'http://127.0.0.1:' + addr.port;
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    assert.equal(init.redirect, 'error');
+    assert.equal(new URL(url).origin, 'https://lichess.org');
+    return nativeFetch(local + new URL(url).pathname.slice(4), {signal: init.signal});
+  });
 
   try {
     // 1) Chunked NDJSON + blank keep-alives
@@ -2167,4 +2180,101 @@ test('Keep the twelve most recent active seasons', () => {
   assert.equal(c.history.length,12);
   assert.equal(c.history[0].season,'2026-03');
   assert.equal(c.history.at(-1).season,'2025-04');
+});
+
+import {
+  clearLichessSession, completeLichessOAuthCallback, hasPendingLichessOAuth, loadLichessSession,
+  removePersistentLichessKeys, startLichessOAuth, EXPLORER_PAT_KEY,
+} from '../web/src/lichess/auth.ts';
+import { readNdjson, streamLichessEvents } from '../web/src/lichess/boardApi.ts';
+
+test('Lichess login is bound to the tab, original path, one-use state and expiry', async t => {
+  const previous = globalThis.window;
+  t.after(() => { if (previous) globalThis.window = previous; else delete globalThis.window; });
+  const storage = () => {
+    const values = new Map();
+    return {getItem:key=>values.get(key) ?? null, setItem:(key,value)=>values.set(key,value), removeItem:key=>values.delete(key)};
+  };
+  let redirect;
+  const location = {origin:'https://cloudchess.online', pathname:'/lichess', assign:url=>{redirect=new URL(url);}};
+  const localStorage = storage(), sessionStorage = storage();
+  globalThis.window = {location,localStorage,sessionStorage,dispatchEvent:()=>true};
+  const legacy = 'cloudchess_lichess_session_v1';
+  localStorage.setItem(legacy,'old');
+  localStorage.setItem(EXPLORER_PAT_KEY,'old');
+  removePersistentLichessKeys();
+  assert.equal(localStorage.getItem(legacy),null);
+  assert.equal(localStorage.getItem(EXPLORER_PAT_KEY),null);
+  const request = t.mock.method(globalThis,'fetch',async (url,init) => {
+    assert.equal(init.redirect,'error');
+    assert.equal(init.credentials,'omit');
+    if (url === 'https://lichess.org/api/token') return Response.json({access_token:'test-only'});
+    assert.equal(url,'https://lichess.org/api/account');
+    return Response.json({id:'local_test',username:'Local_Test',email:'test@example.invalid'});
+  });
+  await startLichessOAuth();
+  const state = redirect.searchParams.get('state');
+  assert.equal(hasPendingLichessOAuth(state),true);
+  await assert.rejects(completeLichessOAuthCallback('code','invalid'),/INVALID/);
+  location.pathname='/';
+  await assert.rejects(completeLichessOAuthCallback('code',state),/INVALID/);
+  location.pathname='/lichess';
+  assert.equal(request.mock.callCount(),0);
+  await completeLichessOAuthCallback('code',state);
+  assert.equal(loadLichessSession().account.id,'local_test');
+  assert.equal(loadLichessSession().account.email,undefined);
+  assert.equal(localStorage.getItem(legacy),null);
+  await assert.rejects(completeLichessOAuthCallback('code',state),/MISSING/);
+  sessionStorage.setItem(EXPLORER_PAT_KEY,'test-only');
+  clearLichessSession();
+  assert.equal(loadLichessSession(),null);
+  assert.equal(sessionStorage.getItem(EXPLORER_PAT_KEY),null);
+  await startLichessOAuth();
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+16*60000);
+  assert.equal(hasPendingLichessOAuth(),false);
+  await assert.rejects(completeLichessOAuthCallback('code',redirect.searchParams.get('state')),/INVALID/);
+  assert.equal(request.mock.callCount(),2);
+});
+
+test('Lichess stream handles split UTF-8, limits line size and stops immediately on cancel', async () => {
+  const body = new Response('{"name":"şah"}\ninvalid\n{"name":"vezir"}').body;
+  const ac = new AbortController();
+  const seen=[];
+  await assert.rejects(readNdjson(body,event=>{seen.push(event);ac.abort()},ac.signal),{name:'AbortError'});
+  assert.deepEqual(seen,[{name:'şah'}]);
+  const split = new ReadableStream({start(c){
+    const bytes = new TextEncoder().encode('{"name":"şah"}\r\n\n{"last":true}');
+    c.enqueue(bytes.slice(0,10)); c.enqueue(bytes.slice(10)); c.close();
+  }});
+  const events=[];
+  await readNdjson(split,e=>events.push(e),new AbortController().signal);
+  assert.deepEqual(events,[{name:'şah'},{last:true}]);
+  await assert.rejects(readNdjson(new Response('a'.repeat(524289)).body,()=>{},new AbortController().signal),/too large/);
+});
+
+test('Lichess events open only after success and honor the rate limit', async t => {
+  const request = t.mock.method(globalThis,'fetch',async () => new Response('',{status:429,headers:{'Retry-After':'90'}}));
+  const signal=new AbortController().signal;
+  let opened=false;
+  await assert.rejects(streamNdjson('https://example.invalid/api/stream/event','test',()=>{},signal),/destination/);
+  assert.equal(request.mock.callCount(),0);
+  await assert.rejects(streamLichessEvents('test',()=>{},signal,()=>{opened=true}),
+    e=>e instanceof LichessApiError && e.retryAfterMs===90000);
+  assert.equal(opened,false);
+  assert.equal(new LichessApiError('busy',429).retryAfterMs,60000);
+});
+
+test('Lichess analysis accepts SAN exports and UCI streams with the same player names and result', () => {
+  const metadata = {gameId:'Abcd1234xxxx',whiteName:'Blue',blackName:'Red',result:'0-1'};
+  const san = buildLichessAnalysisPgn({...metadata,moves:'e4 e5 Nf3 Nc6'});
+  const uci = buildLichessAnalysisPgn({...metadata,moves:'e2e4 e7e5 g1f3 b8c6'});
+  assert.equal(uci,san);
+  const loaded = new Chess();
+  loaded.loadPgn(uci);
+  assert.equal(loaded.getHeaders().Site,'https://lichess.org/Abcd1234');
+  assert.equal(loaded.getHeaders().Result,'0-1');
+  assert.equal(loaded.getHeaders().Black,'Red');
+  assert.deepEqual(loaded.history(),['e4','e5','Nf3','Nc6']);
+  assert.equal(buildLichessAnalysisPgn({...metadata,moves:'e4 invalid'}),'');
 });

@@ -4,7 +4,26 @@ export const LICHESS_SCOPES = 'board:play challenge:read challenge:write';
 export const LICHESS_PERSONAL_TOKEN_URL =
   'https://lichess.org/account/oauth/token/create?scopes[]=board:play&scopes[]=challenge:read&scopes[]=challenge:write&description=CloudChess';
 
-const LS_SESSION_KEY = 'cloudchess_lichess_session_v1';
+const SESSION_KEY = 'cloudchess_lichess_session_v1';
+export const EXPLORER_PAT_KEY = 'cloudchess_lichess_explorer_pat_v1';
+export const LICHESS_CLEARED = 'cloudchess:lichess-cleared';
+let generation = 0;
+
+export function removePersistentLichessKeys() {
+  try {
+    for (const key of [SESSION_KEY, EXPLORER_PAT_KEY, 'cloudchess_lichess_sessions_v1']) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage may be disabled.
+  }
+}
+
+function validAccount(value: Partial<LichessAccount> | null | undefined): value is LichessAccount {
+  return typeof value?.id === 'string' && /^[a-zA-Z0-9_-]{2,32}$/.test(value.id)
+    && typeof value.username === 'string' && !!value.username.trim();
+}
+
 const SS_PKCE_KEY = 'cloudchess_lichess_pkce_v1';
 const PKCE_TTL_MS = 15 * 60 * 1000;
 
@@ -93,14 +112,13 @@ export function buildLichessAuthUrl(opts: {
 export function loadLichessSession(): LichessSession | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(LS_SESSION_KEY);
+    const raw = window.sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<LichessSession>;
     if (
       typeof parsed?.accessToken !== 'string' ||
-      !parsed.accessToken.trim() ||
-      !parsed.account ||
-      typeof parsed.account.username !== 'string'
+      !/^[\x21-\x7e]{1,512}$/.test(parsed.accessToken) ||
+      !validAccount(parsed.account)
     ) {
       return null;
     }
@@ -118,33 +136,41 @@ export function loadLichessSession(): LichessSession | null {
 export function saveLichessSession(session: LichessSession): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(LS_SESSION_KEY, JSON.stringify(session));
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
-    // ignore storage quota errors
+    throw new Error('Tarayıcı sekme depolamasına izin vermiyor.');
   }
 }
 
 export function clearLichessSession(): void {
   if (typeof window === 'undefined') return;
+  generation++;
+  removePersistentLichessKeys();
+  clearPendingLichessOAuth();
   try {
-    window.localStorage.removeItem(LS_SESSION_KEY);
+    window.sessionStorage.removeItem(SESSION_KEY);
+    window.sessionStorage.removeItem(EXPLORER_PAT_KEY);
   } catch {
     // ignore
   }
+  window.dispatchEvent(new Event(LICHESS_CLEARED));
 }
 
-export function hasPendingLichessOAuth(): boolean {
+function validPending(parsed: Partial<PendingPkceState> | null): parsed is PendingPkceState {
+  return typeof parsed?.verifier === 'string' && /^[a-zA-Z0-9_-]{43,128}$/.test(parsed.verifier)
+    && typeof parsed.state === 'string' && parsed.state.length >= 24
+    && parsed.redirectUri === window.location.origin + window.location.pathname
+    && typeof parsed.createdAt === 'number' && parsed.createdAt <= Date.now()
+    && Date.now() - parsed.createdAt < PKCE_TTL_MS;
+}
+
+export function hasPendingLichessOAuth(state?: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const raw = window.sessionStorage.getItem(SS_PKCE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw) as Partial<PendingPkceState>;
-    return Boolean(
-      typeof parsed?.verifier === 'string' &&
-        typeof parsed?.state === 'string' &&
-        typeof parsed?.createdAt === 'number' &&
-        Date.now() - parsed.createdAt < PKCE_TTL_MS
-    );
+    return validPending(parsed) && (state === undefined || parsed.state === state);
   } catch {
     return false;
   }
@@ -159,8 +185,11 @@ export function clearPendingLichessOAuth(): void {
   }
 }
 
-export async function fetchLichessAccount(accessToken: string): Promise<LichessAccount> {
+export async function fetchLichessAccount(accessToken: string, signal?: AbortSignal): Promise<LichessAccount> {
+  if (!/^[\x21-\x7e]{1,512}$/.test(accessToken)) throw new Error('LICHESS_UNAUTHORIZED');
   const res = await fetch(`${LICHESS_HOST}/api/account`, {
+    redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
@@ -175,13 +204,16 @@ export async function fetchLichessAccount(accessToken: string): Promise<LichessA
     throw new Error(body.error || `Lichess account error (${res.status})`);
   }
 
-  return (await res.json()) as LichessAccount;
+  const account = await res.json();
+  if (!validAccount(account)) throw new Error('Lichess hesap bilgisi alınamadı.');
+  const { id, username, title, perfs } = account;
+  return { id, username, title, perfs };
 }
 
 export async function startLichessOAuth(): Promise<void> {
   if (typeof window === 'undefined') return;
   const verifier = generateRandomBase64Url(48);
-  const state = generateRandomBase64Url(24);
+  const state = 'ccl-' + generateRandomBase64Url(24);
   const redirectUri = `${window.location.origin}${window.location.pathname}`;
   const codeChallenge = await computePkceChallenge(verifier);
 
@@ -211,20 +243,14 @@ export async function completeLichessOAuthCallback(
     throw new Error('Browser environment required');
   }
   const raw = window.sessionStorage.getItem(SS_PKCE_KEY);
-  window.sessionStorage.removeItem(SS_PKCE_KEY);
-  if (!raw) {
-    throw new Error('LICHESS_PKCE_MISSING');
-  }
-
-  const pending = JSON.parse(raw) as PendingPkceState;
-  if (
-    !pending.verifier ||
-    !pending.state ||
-    pending.state !== state ||
-    Date.now() - pending.createdAt > PKCE_TTL_MS
-  ) {
+  if (!raw) throw new Error('LICHESS_PKCE_MISSING');
+  let pending: PendingPkceState | null = null;
+  try { pending = JSON.parse(raw); } catch { /* rejected below */ }
+  if (!validPending(pending) || !code || pending.state !== state) {
     throw new Error('LICHESS_PKCE_INVALID');
   }
+  const attempt = ++generation;
+  clearPendingLichessOAuth();
 
   const form = new URLSearchParams();
   form.set('grant_type', 'authorization_code');
@@ -234,7 +260,7 @@ export async function completeLichessOAuthCallback(
   form.set('client_id', LICHESS_CLIENT_ID);
 
   const res = await fetch(`${LICHESS_HOST}/api/token`, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       Accept: 'application/json',
@@ -261,6 +287,7 @@ export async function completeLichessOAuthCallback(
     account,
     connectedAt: Date.now(),
   };
+  if (attempt !== generation) throw new Error('Lichess bağlantısı iptal edildi.');
   saveLichessSession(session);
   return session;
 }
@@ -270,6 +297,7 @@ export async function connectWithPersonalToken(rawKey: string): Promise<LichessS
   if (!trimmed) {
     throw new Error('LICHESS_EMPTY_KEY');
   }
+  const attempt = ++generation;
   const account = await fetchLichessAccount(trimmed);
   const session: LichessSession = {
     accessToken: trimmed,
@@ -277,17 +305,17 @@ export async function connectWithPersonalToken(rawKey: string): Promise<LichessS
     account,
     connectedAt: Date.now(),
   };
+  if (attempt !== generation) throw new Error('Lichess bağlantısı iptal edildi.');
   saveLichessSession(session);
   return session;
 }
 
 export async function disconnectLichessSession(session: LichessSession | null): Promise<void> {
   clearLichessSession();
-  clearPendingLichessOAuth();
   if (session?.authMethod === 'oauth' && session.accessToken) {
     try {
       await fetch(`${LICHESS_HOST}/api/token`, {
-        method: 'DELETE',
+        method: 'DELETE', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
         },

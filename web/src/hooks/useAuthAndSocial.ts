@@ -39,6 +39,7 @@ import {
   type UserStats,
 } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
+import { clearLichessSession, removePersistentLichessKeys } from '../lichess/auth';
 import { getTurnstileToken } from '../utils/turnstile';
 import { getWorkerApiUrl, getWorkerWsUrl } from './useChessRoom';
 
@@ -76,6 +77,15 @@ export function useAuthAndSocial() {
   const pendingQueueRef = useRef<{ timeKey: string; timeControl: TimeControl } | null>(null);
 
   const apiUrl = getWorkerApiUrl();
+
+  useEffect(() => {
+    removePersistentLichessKeys();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || (event.key === AUTH_TOKEN_KEY && !event.newValue)) clearLichessSession();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const showNotice = useCallback((msg: string) => {
     setSocialNotice(msg);
@@ -192,6 +202,7 @@ export function useAuthAndSocial() {
           localStorage.removeItem(AUTH_TOKEN_KEY);
           localStorage.removeItem(ACCOUNT_CODE_KEY);
           if (!cancelled) {
+            clearLichessSession();
             setAuthToken('');
             setLoginMethod('');
             setProfile(null);
@@ -322,6 +333,7 @@ export function useAuthAndSocial() {
               localStorage.removeItem(AUTH_TOKEN_KEY);
               localStorage.removeItem(ACCOUNT_CODE_KEY);
               localStorage.setItem(LOGGED_OUT_KEY, '1');
+              clearLichessSession();
               setAuthToken('');
               setLoginMethod('');
               setProfile(null);
@@ -1055,6 +1067,7 @@ export function useAuthAndSocial() {
           localStorage.removeItem(AUTH_TOKEN_KEY);
           localStorage.removeItem(ACCOUNT_CODE_KEY);
           wsRef.current?.close();
+          clearLichessSession();
           setAuthToken('');
           setLoginMethod('');
           setProfile(null);
@@ -1578,7 +1591,7 @@ export function useAuthAndSocial() {
       if (!authToken) return { ok: false, error: 'Önce CloudChess hesabı ile oturum açmalısın.' };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/link`, {
-          method: 'POST',
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
@@ -1593,7 +1606,7 @@ export function useAuthAndSocial() {
         if (!res.ok || !data.ok || !data.profile) {
           return { ok: false, error: data.error || 'Lichess hesabı bağlanamadı.' };
         }
-        setProfile(data.profile);
+        setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
         return { ok: true, profile: data.profile };
       } catch {
         return { ok: false, error: 'Sunucuya ulaşılamadı.' };
@@ -1610,7 +1623,7 @@ export function useAuthAndSocial() {
     if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
     try {
       const res = await fetch(`${apiUrl}/api/lichess/unlink`, {
-        method: 'POST',
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
         headers: {
           Authorization: `Bearer ${authToken}`,
         },
@@ -1623,7 +1636,7 @@ export function useAuthAndSocial() {
       if (!res.ok || !data.ok || !data.profile) {
         return { ok: false, error: data.error || 'Lichess bağlantısı kaldırılamadı.' };
       }
-      setProfile(data.profile);
+      setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
       return { ok: true, profile: data.profile };
     } catch {
       return { ok: false, error: 'Sunucuya ulaşılamadı.' };
@@ -1631,11 +1644,11 @@ export function useAuthAndSocial() {
   }, [apiUrl, authToken]);
 
   const registerLichessSession = useCallback(
-    async (gameId: string): Promise<{ ok: boolean; gameId?: string; error?: string }> => {
+    async (gameId: string): Promise<{ ok: boolean; gameId?: string; retryable?: boolean; error?: string }> => {
       if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/session`, {
-          method: 'POST',
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
@@ -1648,11 +1661,11 @@ export function useAuthAndSocial() {
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Lichess maç oturumu kaydedilemedi.' };
+          return { ok: false, retryable: res.status === 404 || res.status >= 500, error: data.error || 'Lichess maç oturumu kaydedilemedi.' };
         }
         return { ok: true, gameId: data.gameId };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, retryable: true, error: 'Sunucuya ulaşılamadı.' };
       }
     },
     [apiUrl, authToken]
@@ -1665,7 +1678,7 @@ export function useAuthAndSocial() {
       }
       try {
         const res = await fetch(`${apiUrl}/api/lichess/claim-game`, {
-          method: 'POST',
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
@@ -1674,19 +1687,20 @@ export function useAuthAndSocial() {
         });
         const data = (await res.json().catch(() => ({}))) as LichessClaimResult;
         if (data.profile) {
-          setProfile(data.profile);
+          setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
         }
         if (!res.ok || !data.ok) {
           return {
             ok: false,
             applied: false,
+            retryable: res.status === 404 || res.status >= 500,
             profile: data.profile,
             error: data.error || 'Lichess maçı CloudChess ELO’suna eklenemedi.',
           };
         }
         return data;
       } catch {
-        return { ok: false, applied: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, applied: false, retryable: true, error: 'Sunucuya ulaşılamadı.' };
       }
     },
     [apiUrl, authToken]

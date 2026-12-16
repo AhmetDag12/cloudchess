@@ -104,7 +104,8 @@ export function replayLichessMoves(
     sanMoves,
     lastMoves,
     currentFen: chess.fen(),
-    pgn: chess.pgn(),
+    // The live board only needs positions. Serialize move text on export.
+    get pgn() { return chess.pgn(); },
     turn: chess.turn() as 'w' | 'b',
     inCheck: chess.inCheck(),
     invalidCount,
@@ -240,10 +241,6 @@ export function formatLichessStatus(
   }
 }
 
-function escapePgnHeaderValue(val: string): string {
-  return val.replace(/\\/g, '\\\\').replace(/"/g, '\\"').trim() || '?';
-}
-
 export function buildLichessAnalysisPgn(opts: {
   pgn?: string;
   moves?: string;
@@ -265,34 +262,28 @@ export function buildLichessAnalysisPgn(opts: {
     }
   }
 
-  const replay = replayLichessMoves(opts.initialFen, opts.moves || '');
-  const site = opts.gameId ? `https://lichess.org/${opts.gameId}` : 'https://lichess.org';
-  const result = opts.result || '*';
-  const headers: string[] = [
-    `[Event "Lichess Game"]`,
-    `[Site "${escapePgnHeaderValue(site)}"]`,
-    `[White "${escapePgnHeaderValue(opts.whiteName)}"]`,
-    `[Black "${escapePgnHeaderValue(opts.blackName)}"]`,
-    `[Result "${escapePgnHeaderValue(result)}"]`,
-  ];
-
-  const defaultFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-  if (replay.initialFen && replay.initialFen !== defaultFen) {
-    headers.push(`[SetUp "1"]`);
-    headers.push(`[FEN "${escapePgnHeaderValue(replay.initialFen)}"]`);
+  // Exports use SAN. Board streams use UCI, including king-to-rook castling.
+  const moves = opts.moves?.trim() || '';
+  const position = opts.initialFen && opts.initialFen !== 'startpos' ? opts.initialFen : undefined;
+  let game: Chess;
+  try { game = new Chess(position); } catch { return ''; }
+  if (/^[a-h][1-8][a-h][1-8][qrbn]?(?:\s|$)/i.test(moves)) {
+    const replay = replayLichessMoves(position, moves);
+    if (replay.invalidCount || replay.invalidInitialFen) return '';
+    for (const san of replay.sanMoves) game.move(san);
+  } else if (moves) {
+    try {
+      for (const san of moves.split(/\s+/)) game.move(san);
+    } catch {
+      return '';
+    }
   }
-
-  const movetext = replay.pgn.trim();
-  const hasResultSuffix =
-    movetext.endsWith('1-0') ||
-    movetext.endsWith('0-1') ||
-    movetext.endsWith('1/2-1/2') ||
-    movetext.endsWith('*');
-  const body = movetext
-    ? hasResultSuffix
-      ? movetext
-      : `${movetext} ${result}`
-    : result;
-
-  return `${headers.join('\n')}\n\n${body}`;
+  const name = (text: string) => text.replace(/["\\\r\n]/g, ' ').trim() || '?';
+  const gameId = opts.gameId?.match(/^([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?$/)?.[1];
+  game.setHeader('Event', 'Lichess Game');
+  game.setHeader('Site', gameId ? 'https://lichess.org/' + gameId : 'https://lichess.org');
+  game.setHeader('White', name(opts.whiteName));
+  game.setHeader('Black', name(opts.blackName));
+  game.setHeader('Result', opts.result || '*');
+  return game.pgn();
 }

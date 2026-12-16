@@ -1,7 +1,7 @@
 import { cloudAnalysisEnabled } from './cloudEval.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict, normFen, type OpeningInfo } from '../hooks/useOpening.ts';
-import { loadLichessSession } from '../lichess/auth.ts';
+import { EXPLORER_PAT_KEY, loadLichessSession } from '../lichess/auth.ts';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
 export type ExplorerSourceKind = 'masters' | 'lichess' | 'offline_eco' | 'my_games';
@@ -26,13 +26,12 @@ export interface ExplorerResult {
   error?: string;
 }
 
-const EXPLORER_PAT_KEY = 'cloudchess_lichess_explorer_pat_v1';
 const ROOT_NORM_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
 
 export function getSavedExplorerToken(): string {
   try {
-    if (typeof localStorage === 'undefined') return '';
-    return localStorage.getItem(EXPLORER_PAT_KEY) || '';
+    if (typeof sessionStorage === 'undefined') return '';
+    return sessionStorage.getItem(EXPLORER_PAT_KEY) || '';
   } catch {
     return '';
   }
@@ -40,17 +39,17 @@ export function getSavedExplorerToken(): string {
 
 export function saveExplorerToken(token: string): void {
   try {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof sessionStorage === 'undefined') return;
     const clean = token.trim();
-    if (clean) localStorage.setItem(EXPLORER_PAT_KEY, clean);
-    else localStorage.removeItem(EXPLORER_PAT_KEY);
+    if (clean) sessionStorage.setItem(EXPLORER_PAT_KEY, clean);
+    else sessionStorage.removeItem(EXPLORER_PAT_KEY);
   } catch {
     // ignore
   }
 }
 
 export function resolveExplorerBearer(): string {
-  return loadLichessSession()?.accessToken || getSavedExplorerToken() || '';
+  return getSavedExplorerToken() || loadLichessSession()?.accessToken || '';
 }
 
 export function hasExplorerAuth(): boolean {
@@ -137,7 +136,8 @@ export async function queryLichessExplorer(
 
   try {
     const res = await fetch(url, {
-      signal,
+      redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${bearer}`,

@@ -95,6 +95,7 @@ export function OpeningsRepertoireView({
   const [explorerOpening, setExplorerOpening] = useState<OpeningInfo | null>(null);
   const [explorerAuthRequired, setExplorerAuthRequired] = useState(false);
   const [explorerLoading, setExplorerLoading] = useState(false);
+  const [tokenVersion, setTokenVersion] = useState(0);
   const [patInput, setPatInput] = useState(() => getSavedExplorerToken());
   const [storedGames, setStoredGames] = useState<StoredGameRecord[]>([]);
 
@@ -161,7 +162,7 @@ export function OpeningsRepertoireView({
       });
 
     return () => controller.abort();
-  }, [tab, explorerSource, currentFen, storedGames, ecoDict]);
+  }, [tab, explorerSource, currentFen, storedGames, ecoDict, tokenVersion]);
 
   const currentOpeningInfo = useMemo(() => {
     if (explorerOpening) return explorerOpening;
@@ -634,7 +635,7 @@ export function OpeningsRepertoireView({
                       <KeyRound className="w-3.5 h-3.5 text-metin-soluk shrink-0" />
                       <input
                         type="password"
-                        value={patInput}
+                        autoComplete="off" value={patInput}
                         onChange={(e) => setPatInput(e.target.value)}
                         placeholder={t('openings.patPlaceholder')}
                         className="flex-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px]"
@@ -643,7 +644,7 @@ export function OpeningsRepertoireView({
                         type="button"
                         onClick={() => {
                           saveExplorerToken(patInput);
-                          setExplorerSource((s) => (s === 'masters' ? 'lichess' : 'masters'));
+                          setTokenVersion(v => v + 1);
                         }}
                         className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold"
                       >

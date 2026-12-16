@@ -367,6 +367,7 @@ export type LichessClaimSkipReason =
   | 'daily_cap';
 
 export interface LichessClaimResult {
+  retryable?: boolean;
   ok: boolean;
   applied: boolean;
   alreadyClaimed?: boolean;

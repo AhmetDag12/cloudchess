@@ -334,7 +334,7 @@ export default function App() {
     }
 
     const sp = new URLSearchParams(window.location.search);
-    if (sp.has('room') || sp.has('tournament') || sp.has('code')) return;
+    if (sp.has('room') || sp.has('tournament') || sp.has('code') || sp.has('error')) return;
 
     const targetPath = screenToPath(screen, lobbySection);
     if (targetPath && window.location.pathname !== targetPath) {
@@ -444,12 +444,17 @@ export default function App() {
     const oauthCode = params.get('code');
     const oauthState = params.get('state');
     const oauthError = params.get('error');
-    if (!oauthState?.startsWith('ccg-') && hasPendingLichessOAuth() && ((oauthCode && oauthState) || oauthError)) {
+    if (!oauthState?.startsWith('ccg-') && (oauthCode || oauthError)
+        && (window.location.pathname === '/lichess' || oauthState?.startsWith('ccl-') || hasPendingLichessOAuth())) {
       window.history.replaceState({}, '', window.location.pathname);
       setScreen({ kind: 'lichess' });
+      if (!oauthState || !hasPendingLichessOAuth(oauthState)) {
+        setLichessNotice(lang === 'en' ? 'Please reconnect to Lichess in this tab.' : 'Bu sekmede Lichess bağlantısını yeniden başlat.');
+        return;
+      }
       if (oauthError) {
         clearPendingLichessOAuth();
-        setLichessNotice(params.get('error_description') || oauthError);
+        setLichessNotice(lang === 'en' ? 'Lichess sign-in was canceled.' : 'Lichess girişi iptal edildi.');
         return;
       }
       if (oauthCode && oauthState) {

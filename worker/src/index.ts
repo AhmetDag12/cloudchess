@@ -17,7 +17,7 @@ import {
 import { ChessRoom } from './ChessRoom';
 import { LobbyHub } from './LobbyHub';
 import { RateLimiter } from './RateLimiter';
-import type { LichessExportGame } from './lichessElo';
+import { normalizeLichessGameId, type LichessExportGame } from './lichessElo';
 import {
   generateCode,
   getAllRateLimitStubs,
@@ -46,22 +46,39 @@ let cachedSiteConfig: { ts: number; config: SiteConfig } | null = null;
 let cachedTournaments: { ts: number; data: unknown } | null = null;
 let cachedClubs: { ts: number; data: unknown } | null = null;
 
-function getLichessApiBase(env: Env): string {
-  return (env.LICHESS_API_BASE || 'https://lichess.org').replace(/\/+$/, '');
-}
-
-async function fetchWithTimeout(
-  targetUrl: string,
-  init: RequestInit,
-  timeoutMs = 8_000
-): Promise<Response> {
+// Never forward a credential to a redirect or to a configurable third-party host.
+// The local Worker integration suite uses an isolated loopback fixture.
+async function lichessJson<T>(env: Env, path: string, bearer?: string) {
+  const local = env.LICHESS_API_BASE;
+  const origin = local && /^http:\/\/127\.0\.0\.1:\d+$/.test(local) ? local : 'https://lichess.org';
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    return await fetch(targetUrl, { ...init, signal: controller.signal });
+    const response = await fetch(origin + path, {
+      signal: controller.signal, redirect: 'manual',
+      headers: { Accept: 'application/json', 'User-Agent': 'CloudChess (https://cloudchess.online)',
+        ...(bearer && { Authorization: 'Bearer ' + bearer }) },
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { status: response.status };
+    }
+    const data = await response.json() as T;
+    if (!data || typeof data !== 'object') return { status: 502 };
+    return { status: 200, data };
+  } catch {
+    return { status: 502 };
   } finally {
     clearTimeout(timer);
   }
+}
+
+function lichessFailure(request: Request, env: Env, status: number) {
+  if (status === 429) return rateLimitResponse(request, env, 'Lichess istek sınırına ulaşıldı. Bir dakika sonra tekrar dene.', 60);
+  if (status === 404) return jsonResponse(request, env, { ok: false, applied: false, error: 'Lichess maçı henüz yayınlanmadı.' }, 404);
+  if (status === 401 || status === 403)
+    return jsonResponse(request, env, { ok: false, applied: false, error: 'Lichess oturumu doğrulanamadı. Yeniden bağlan.' }, 400);
+  return jsonResponse(request, env, { ok: false, applied: false, error: 'Lichess verisi şu an alınamadı.' }, 502);
 }
 
 function isOriginAllowed(origin: string, env: Env): boolean {
@@ -1452,61 +1469,26 @@ export default {
         const parsed = await readJson<{ lichessAccessToken?: string }>(request);
         if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
         const lichessAccessToken =
-          typeof parsed.data.lichessAccessToken === 'string'
+          typeof parsed.data?.lichessAccessToken === 'string'
             ? parsed.data.lichessAccessToken.trim()
             : '';
-        if (!lichessAccessToken || lichessAccessToken.length > 512) {
+        if (!/^[\x21-\x7e]{1,512}$/.test(lichessAccessToken)) {
           return jsonResponse(request, env, { ok: false, error: 'Geçersiz Lichess erişim anahtarı.' }, 400);
         }
 
-        let liRes: Response;
-        try {
-          liRes = await fetchWithTimeout(`${getLichessApiBase(env)}/api/account`, {
-            headers: {
-              Authorization: `Bearer ${lichessAccessToken}`,
-              Accept: 'application/json',
-            },
-          });
-        } catch {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, error: 'Lichess sunucusuna şu an ulaşılamıyor.' },
-            502
-          );
-        }
-
-        if (liRes.status === 401 || liRes.status === 403) {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, error: 'Lichess oturumu doğrulanamadı. Lütfen yeniden bağlanın.' },
-            400
-          );
-        }
-        if (!liRes.ok) {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, error: 'Lichess hesap bilgisi alınamadı.' },
-            502
-          );
-        }
-
-        let acct: { id?: string; username?: string };
-        try {
-          acct = (await liRes.json()) as { id?: string; username?: string };
-        } catch {
-          return jsonResponse(request, env, { ok: false, error: 'Geçersiz Lichess yanıtı.' }, 502);
-        }
-
+        const hub = getHubStub(env);
+        const access = await hub.checkLichessAccess(token);
+        if (!access.ok) return jsonResponse(request, env, access, access.status);
+        const account = await lichessJson<{ id?: string; username?: string }>(env, '/api/account', lichessAccessToken);
+        if (!account.data) return lichessFailure(request, env, account.status);
+        const acct = account.data;
         const lid = typeof acct.id === 'string' ? acct.id.trim() : '';
         const lusername = typeof acct.username === 'string' ? acct.username.trim() : lid;
         if (!lid) {
           return jsonResponse(request, env, { ok: false, error: 'Lichess hesap kimliği bulunamadı.' }, 502);
         }
 
-        const res = await getHubStub(env).linkLichessAccount(token, { id: lid, username: lusername });
+        const res = await hub.linkLichessAccount(token, { id: lid, username: lusername });
         return jsonResponse(request, env, res, res.status);
       }
 
@@ -1537,8 +1519,22 @@ export default {
 
         const parsed = await readJson<{ gameId?: string }>(request);
         if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
-        const gameId = typeof parsed.data.gameId === 'string' ? parsed.data.gameId : '';
-        const res = await getHubStub(env).registerLichessSession(token, gameId);
+        const gameId = typeof parsed.data?.gameId === 'string' ? parsed.data.gameId : '';
+        const gid = normalizeLichessGameId(gameId);
+        if (!gid) return jsonResponse(request, env, { ok: false, error: 'Geçersiz maç kimliği.' }, 400);
+        const hub = getHubStub(env);
+        const access = await hub.checkLichessAccess(token, gid);
+        if (!access.ok) return jsonResponse(request, env, access, access.status);
+        if (access.registered) return jsonResponse(request, env, { ok: true, gameId: gid });
+        const live = await lichessJson<LichessExportGame>(env,
+          '/game/export/' + gid + '?moves=false&clocks=false&evals=false');
+        if (!live.data) return lichessFailure(request, env, live.status);
+        const game = live.data;
+        const participant = [game.players?.white, game.players?.black].some(player =>
+          typeof player?.user?.id === 'string' && player.user.id.toLowerCase() === access.lichessId);
+        if (game.id !== gid || game.status !== 'started' || !participant)
+          return jsonResponse(request, env, { ok: false, error: 'Bağlı hesap için devam eden bir maç doğrulanamadı.' }, 403);
+        const res = await hub.registerLichessSession(token, gid, access.lichessId!, access.linkedAt);
         return jsonResponse(request, env, res, res.status);
       }
 
@@ -1571,7 +1567,7 @@ export default {
         if (!parsed.ok) {
           return jsonResponse(request, env, { ok: false, applied: false, error: parsed.error }, parsed.status);
         }
-        const rawGameId = typeof parsed.data.gameId === 'string' ? parsed.data.gameId : '';
+        const rawGameId = typeof parsed.data?.gameId === 'string' ? parsed.data.gameId : '';
 
         const hub = getHubStub(env);
         const prep = await hub.prepareLichessClaim(token, rawGameId);
@@ -1596,53 +1592,10 @@ export default {
         }
 
         const gid = prep.gameId;
-        let expRes: Response;
-        try {
-          expRes = await fetchWithTimeout(
-            `${getLichessApiBase(env)}/game/export/${encodeURIComponent(gid)}?pgnInJson=true&opening=true&moves=true`,
-            {
-              headers: { Accept: 'application/json' },
-            }
-          );
-        } catch {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, applied: false, error: 'Lichess maç verisine şu an ulaşılamıyor.' },
-            502
-          );
-        }
-
-        if (expRes.status === 404) {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, applied: false, error: 'Lichess maçı bulunamadı veya henüz yayınlanmadı.' },
-            404
-          );
-        }
-        if (!expRes.ok) {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, applied: false, error: 'Lichess maç verisi alınamadı.' },
-            502
-          );
-        }
-
-        let exportGame: LichessExportGame;
-        try {
-          exportGame = (await expRes.json()) as LichessExportGame;
-        } catch {
-          return jsonResponse(
-            request,
-            env,
-            { ok: false, applied: false, error: 'Geçersiz Lichess maç yanıtı.' },
-            502
-          );
-        }
-
-        const fin = await hub.finalizeLichessClaim(token, gid, exportGame);
+        const exported = await lichessJson<LichessExportGame>(env,
+          '/game/export/' + gid + '?pgnInJson=true&opening=true&moves=true&clocks=false&evals=false');
+        if (!exported.data) return lichessFailure(request, env, exported.status);
+        const fin = await hub.finalizeLichessClaim(token, gid, exported.data);
         return jsonResponse(request, env, fin, fin.status);
       }
 

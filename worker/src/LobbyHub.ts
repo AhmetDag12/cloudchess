@@ -2187,7 +2187,31 @@ export class LobbyHub extends DurableObject<Env> {
     return new Date(ts).toISOString().slice(0, 10);
   }
 
-  async linkLichessAccount(
+  async checkLichessAccess(token: string, gid?: string): Promise<{
+    ok: boolean; status: number; error?: string; lichessId?: string; linkedAt?: number; registered?: boolean;
+  }> {
+    const auth = await this.requireUser(token);
+    if (!auth.ok) return auth;
+    if (!gid) return { ok: true, status: 200 };
+    const { user } = auth;
+    if (!user.lichessId) return { ok: false, status: 400, error: 'Önce Lichess hesabını bağlamalısın.' };
+    return { ok: true, status: 200, lichessId: user.lichessId, linkedAt: user.lichessLinkedAt,
+      registered: await this.hasLiveRegistration(user, gid) };
+  }
+
+  private async hasLiveRegistration(user: StoredUser, gid: string) {
+    const session = await this.ctx.storage.get<{ verified?: boolean; lichessId: string; linkedAt?: number }>(
+      `lichess_sess:${user.userId}:${gid}`
+    );
+    return session?.verified === true && session.lichessId === user.lichessId &&
+      session.linkedAt === user.lichessLinkedAt;
+  }
+
+  async linkLichessAccount(authToken: string, lichess: { id: string; username: string }) {
+    return this.ctx.blockConcurrencyWhile(() => this.linkVerifiedLichess(authToken, lichess));
+  }
+
+  private async linkVerifiedLichess(
     authToken: string,
     lichess: { id: string; username: string }
   ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
@@ -2217,9 +2241,9 @@ export class LobbyHub extends DurableObject<Env> {
       await this.ctx.storage.delete(`idx:lichess:${user.lichessId}`);
     }
 
+    if (user.lichessId !== lid) user.lichessLinkedAt = Date.now();
     user.lichessId = lid;
     user.lichessUsername = lusername;
-    user.lichessLinkedAt = Date.now();
     await this.ctx.storage.put(`idx:lichess:${lid}`, user.userId);
     await this.saveUser(user);
 
@@ -2228,7 +2252,11 @@ export class LobbyHub extends DurableObject<Env> {
     return { ok: true, status: 200, profile };
   }
 
-  async unlinkLichessAccount(
+  async unlinkLichessAccount(authToken: string) {
+    return this.ctx.blockConcurrencyWhile(() => this.removeLichessLink(authToken));
+  }
+
+  private async removeLichessLink(
     authToken: string
   ): Promise<{ ok: boolean; status: number; profile?: UserProfile; error?: string }> {
     const auth = await this.requireUser(authToken);
@@ -2248,15 +2276,18 @@ export class LobbyHub extends DurableObject<Env> {
     return { ok: true, status: 200, profile };
   }
 
-  async registerLichessSession(
-    authToken: string,
-    rawGameId: string
+  async registerLichessSession(token: string, gid: string, lid: string, linkedAt?: number) {
+    return this.ctx.blockConcurrencyWhile(() => this.saveLichessSession(token, gid, lid, linkedAt));
+  }
+
+  private async saveLichessSession(
+    authToken: string, rawGameId: string, lid: string, linkedAt?: number
   ): Promise<{ ok: boolean; status: number; gameId?: string; error?: string }> {
     const auth = await this.requireUser(authToken);
     if (!auth.ok) return auth;
     const { user } = auth;
 
-    if (!user.lichessId) {
+    if (!user.lichessId || user.lichessId !== lid || user.lichessLinkedAt !== linkedAt) {
       return { ok: false, status: 400, error: 'Önce Lichess hesabını bağlamalısın.' };
     }
     const gid = normalizeLichessGameId(rawGameId);
@@ -2278,7 +2309,7 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     await this.ctx.storage.put(`lichess_sess:${user.userId}:${gid}`, {
-      startedAt: Date.now(),
+      verified: true, linkedAt, startedAt: Date.now(),
       lichessId: user.lichessId,
     });
 
@@ -2322,10 +2353,7 @@ export class LobbyHub extends DurableObject<Env> {
       };
     }
 
-    const sess = await this.ctx.storage.get<{ startedAt: number; lichessId: string }>(
-      `lichess_sess:${user.userId}:${gid}`
-    );
-    if (!sess || sess.lichessId !== user.lichessId) {
+    if (!(await this.hasLiveRegistration(user, gid))) {
       return {
         ok: false,
         status: 403,
@@ -2343,7 +2371,12 @@ export class LobbyHub extends DurableObject<Env> {
     };
   }
 
-  async finalizeLichessClaim(
+  // External requests happen before this short, serialized check-and-commit.
+  async finalizeLichessClaim(token: string, gid: string, game: LichessExportGame) {
+    return this.ctx.blockConcurrencyWhile(() => this.applyLichessResult(token, gid, game));
+  }
+
+  private async applyLichessResult(
     authToken: string,
     rawGameId: string,
     exportGame: LichessExportGame
@@ -2371,10 +2404,7 @@ export class LobbyHub extends DurableObject<Env> {
       };
     }
 
-    const sess = await this.ctx.storage.get<{ startedAt: number; lichessId: string }>(
-      `lichess_sess:${user.userId}:${gid}`
-    );
-    if (!sess || sess.lichessId !== user.lichessId) {
+    if (!(await this.hasLiveRegistration(user, gid))) {
       return {
         ok: false,
         status: 403,
@@ -2399,6 +2429,12 @@ export class LobbyHub extends DurableObject<Env> {
       };
     }
 
+    const recordId = `lichess_${gid}`;
+    const existingRecord = await this.ctx.storage.get<CloudGameRecord>(`game:${recordId}`);
+    const claimant = check.myColor === 'w' ? existingRecord?.white : existingRecord?.black;
+    if (claimant?.userId) {
+      return { ok: false, status: 409, applied: false, error: 'Bu oyuncunun maç sonucu zaten aktarıldı.' };
+    }
     const day = this.utcDayKey();
     const pairKey = `lichess_pair:${user.userId}:${check.opponentLichessId}:${day}`;
     const pairCount = (await this.ctx.storage.get<number>(pairKey)) ?? 0;
@@ -2432,8 +2468,6 @@ export class LobbyHub extends DurableObject<Env> {
       check.score
     );
     const nowTs = Date.now();
-    const recordId = `lichess_${gid}`;
-
     user.rating = next;
     user.stats.gamesPlayed += 1;
     if (check.score === 1) {
@@ -2454,11 +2488,6 @@ export class LobbyHub extends DurableObject<Env> {
       -MAX_RATING_HISTORY
     );
 
-    await this.ctx.storage.put(pairKey, pairCount + 1);
-    await this.ctx.storage.put(dayKey, dayCount + 1);
-    await this.saveUser(user);
-
-    const existingRecord = await this.ctx.storage.get<CloudGameRecord>(`game:${recordId}`);
     const mySidePlayer = {
       userId: user.userId,
       name: user.username,
@@ -2492,14 +2521,11 @@ export class LobbyHub extends DurableObject<Env> {
       externalUrl: `https://lichess.org/${gid}`,
     };
 
-    await this.ctx.storage.put(`game:${recordId}`, record);
     const existingGames = (await this.ctx.storage.get<CloudGameRecord[]>(`games:${user.userId}`)) ?? [];
     const nextGames = [record, ...existingGames.filter((g) => g.id !== recordId)].slice(
       0,
       MAX_GAMES_PER_USER
     );
-    await this.ctx.storage.put(`games:${user.userId}`, nextGames);
-
     const claimResult: LichessClaimResult = {
       ok: true,
       applied: true,
@@ -2508,7 +2534,17 @@ export class LobbyHub extends DurableObject<Env> {
       ratingDelta: delta,
       game: record,
     };
-    await this.ctx.storage.put(claimKey, claimResult);
+    // Queue writes without an intervening await so Durable Object storage commits them together.
+    await Promise.all([
+      this.saveUser(user),
+      this.ctx.storage.put({
+        [pairKey]: pairCount + 1,
+        [dayKey]: dayCount + 1,
+        [`game:${recordId}`]: record,
+        [`games:${user.userId}`]: nextGames,
+        [claimKey]: claimResult,
+      }),
+    ]);
 
     const profile = toProfile(user);
     const online = this.getOnlineMap();

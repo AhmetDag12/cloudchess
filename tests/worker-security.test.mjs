@@ -179,7 +179,8 @@ before(async () => {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(game));
+      const live = reqUrl.searchParams.get('moves') === 'false' && gid !== 'Ended001';
+      res.end(JSON.stringify(live ? { id: game.id, status: 'started', players: game.players } : game));
       return;
     }
 
@@ -1523,6 +1524,19 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   });
   assert.equal(noSessClaim.status, 403);
 
+  const sync = (path, gameId, token = uA.authToken) => apiFetch('/api/lichess/' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ gameId }),
+  });
+  mockLichessGames.set('Ended001', makeMockGame('Ended001'));
+  mockLichessGames.set('Other001', makeMockGame('Other001', {
+    players: { white: {user:{id:'other'}}, black: {user:{id:'bob_li'}} },
+  }));
+  assert.equal((await sync('session','Ended001')).status,403);
+  assert.equal((await sync('session','Other001')).status,403);
+  assert.equal((await sync('session','BadId')).status,400);
+  assert.equal((await sync('session','AbCd1234','expired')).status,401);
+
   // Register session and claim valid rated game
   const regSessRes = await apiFetch('/api/lichess/session', {
     method: 'POST',
@@ -1536,16 +1550,12 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   const regSessData = await regSessRes.json();
   assert.equal(regSessData.gameId, 'AbCd1234');
 
-  const claimRes = await apiFetch('/api/lichess/claim-game', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${uA.authToken}`,
-    },
-    body: JSON.stringify({ gameId: 'AbCd1234' }),
-  });
-  assert.equal(claimRes.status, 200);
-  const claimData = await claimRes.json();
+  const concurrent = await Promise.all([sync('claim-game','AbCd1234'),sync('claim-game','AbCd1234')]);
+  assert.ok(concurrent.every(response => response.status === 200));
+  const results = await Promise.all(concurrent.map(response => response.json()));
+  assert.equal(results.filter(r => r.alreadyClaimed).length, 1);
+  assert.ok(results.every(r => r.profile.stats.gamesPlayed === 1));
+  const claimData = results.find(r => !r.alreadyClaimed);
   assert.equal(claimData.ok, true);
   assert.equal(claimData.applied, true);
   assert.equal(claimData.ratingBefore, 1500);
@@ -1680,6 +1690,17 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   assert.equal(linkBRes.status, 200);
   const linkBData = await linkBRes.json();
   assert.equal(linkBData.profile.lichessId, 'alice_li');
+  assert.equal((await sync('session', 'AbCd1234', uB.authToken)).status,200);
+  assert.equal((await sync('claim-game', 'AbCd1234', uB.authToken)).status,409);
+  assert.equal((await sync('session', 'NoSess12', uB.authToken)).status,200);
+  const changeLink = async tok => apiFetch('/api/lichess/link', {
+    method: 'POST', headers: { 'Content-Type':'application/json', Authorization:'Bearer ' + uB.authToken },
+    body: JSON.stringify({lichessAccessToken:tok}),
+  });
+  assert.equal((await changeLink('tok-bob')).status,200);
+  assert.equal((await changeLink('tok-alice')).status,200);
+  assert.equal((await sync('claim-game', 'NoSess12', uB.authToken)).status,403);
+
 });
 
 

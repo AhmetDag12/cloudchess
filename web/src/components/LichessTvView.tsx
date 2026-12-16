@@ -9,6 +9,7 @@ import {
   Settings,
   Tv,
 } from 'lucide-react';
+import { LichessApiError, readNdjson } from '../lichess/boardApi';
 import { soundEngine } from '../audio/sounds';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
@@ -77,6 +78,7 @@ export function LichessTvView({
   const prevPiecesRef = useRef<number>(32);
 
   useEffect(() => {
+    setGame(null);
     const controller = new AbortController();
     let retryTimer: number | undefined;
     let retries = 0;
@@ -91,93 +93,73 @@ export function LichessTvView({
           : `https://lichess.org/api/tv/${channel}/feed`;
 
       try {
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok || !res.body) throw new Error('Stream açılamadı');
-        retries = 0;
+        const res = await fetch(url, { signal: controller.signal, credentials: 'omit' });
+        if (!res.ok || !res.body) throw new LichessApiError('Stream açılamadı', res.status, res.headers.get('Retry-After'));
+        await readNdjson<{
+          t?: string;
+          d?: {
+            id?: string;
+            orientation?: 'white' | 'black';
+            players?: TvPlayer[];
+            fen?: string;
+            lm?: string;
+            wc?: number;
+            bc?: number;
+          };
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
+        }>(res.body, msg => {
+          retries = 0;
+          if (msg.t === 'featured' && msg.d?.fen) {
+            const white = msg.d.players?.find((p) => p.color === 'white');
+            const black = msg.d.players?.find((p) => p.color === 'black');
+            prevPiecesRef.current = countPieces(msg.d.fen);
+            setGame({
+              id: msg.d.id || '',
+              orientation: msg.d.orientation || 'white',
+              fen: msg.d.fen,
+              lastMove: undefined,
+              white,
+              black,
+              wcMs: (white?.seconds ?? 0) * 1000,
+              bcMs: (black?.seconds ?? 0) * 1000,
+              syncKey: Date.now(),
+            });
+            setStatus('live');
+          } else if (msg.t === 'fen' && msg.d?.fen) {
+            const nextFen = msg.d.fen;
+            const nextPieces = countPieces(nextFen);
+            const lm =
+              msg.d.lm && msg.d.lm.length >= 4
+                ? ([msg.d.lm.slice(0, 2) as Key, msg.d.lm.slice(2, 4) as Key] as [Key, Key])
+                : undefined;
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
+            if (nextPieces < prevPiecesRef.current) soundEngine.play('capture');
+            else soundEngine.play('move');
+            prevPiecesRef.current = nextPieces;
 
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              const msg = JSON.parse(trimmed) as {
-                t?: string;
-                d?: {
-                  id?: string;
-                  orientation?: 'white' | 'black';
-                  players?: TvPlayer[];
-                  fen?: string;
-                  lm?: string;
-                  wc?: number;
-                  bc?: number;
-                };
-              };
-
-              if (msg.t === 'featured' && msg.d?.fen) {
-                const white = msg.d.players?.find((p) => p.color === 'white');
-                const black = msg.d.players?.find((p) => p.color === 'black');
-                prevPiecesRef.current = countPieces(msg.d.fen);
-                setGame({
-                  id: msg.d.id || '',
-                  orientation: msg.d.orientation || 'white',
-                  fen: msg.d.fen,
-                  lastMove: undefined,
-                  white,
-                  black,
-                  wcMs: (white?.seconds ?? 0) * 1000,
-                  bcMs: (black?.seconds ?? 0) * 1000,
-                  syncKey: Date.now(),
-                });
-                setStatus('live');
-              } else if (msg.t === 'fen' && msg.d?.fen) {
-                const nextFen = msg.d.fen;
-                const nextPieces = countPieces(nextFen);
-                const lm =
-                  msg.d.lm && msg.d.lm.length >= 4
-                    ? ([msg.d.lm.slice(0, 2) as Key, msg.d.lm.slice(2, 4) as Key] as [Key, Key])
-                    : undefined;
-
-                if (nextPieces < prevPiecesRef.current) soundEngine.play('capture');
-                else soundEngine.play('move');
-                prevPiecesRef.current = nextPieces;
-
-                setGame((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        fen: nextFen,
-                        lastMove: lm,
-                        wcMs: msg.d?.wc !== undefined ? msg.d.wc * 1000 : prev.wcMs,
-                        bcMs: msg.d?.bc !== undefined ? msg.d.bc * 1000 : prev.bcMs,
-                        syncKey: prev.syncKey + 1,
-                      }
-                    : prev
-                );
-              }
-            } catch {
-              // bozuk satırı geç
-            }
+            setGame((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    fen: nextFen,
+                    lastMove: lm,
+                    wcMs: msg.d?.wc !== undefined ? msg.d.wc * 1000 : prev.wcMs,
+                    bcMs: msg.d?.bc !== undefined ? msg.d.bc * 1000 : prev.bcMs,
+                    syncKey: prev.syncKey + 1,
+                  }
+                : prev
+            );
           }
-        }
+        }, controller.signal);
 
         // Yayın normal kapandığında (maç değişimi vb.) yeni maça bağlan
         if (!controller.signal.aborted) {
           retryTimer = window.setTimeout(connectStream, 1500);
         }
-      } catch {
+      } catch (error) {
         if (!controller.signal.aborted) {
           setStatus('error');
-          const delay = Math.min(2000 * 2 ** retries++, 15_000);
+          const delay = Math.max(error instanceof LichessApiError ? error.retryAfterMs : 0, Math.min(2000 * 2 ** retries++, 15_000));
           retryTimer = window.setTimeout(connectStream, delay);
         }
       }

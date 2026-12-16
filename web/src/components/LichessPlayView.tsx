@@ -35,11 +35,10 @@ import { useI18n } from '../i18n';
 import {
   connectWithPersonalToken,
   disconnectLichessSession,
-  fetchLichessAccount,
   LICHESS_HOST,
+  LICHESS_CLEARED,
   LICHESS_PERSONAL_TOKEN_URL,
   loadLichessSession,
-  saveLichessSession,
   startLichessOAuth,
   type LichessSession,
 } from '../lichess/auth';
@@ -106,7 +105,7 @@ export interface LichessPlayViewProps {
   onUnlinkLichess?: () => Promise<{ ok: boolean; profile?: UserProfile; error?: string }>;
   onRegisterLichessSession?: (
     gameId: string
-  ) => Promise<{ ok: boolean; gameId?: string; error?: string }>;
+  ) => Promise<{ ok: boolean; gameId?: string; retryable?: boolean; error?: string }>;
   onClaimLichessGame?: (gameId: string) => Promise<LichessClaimResult>;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -116,32 +115,6 @@ export interface LichessPlayViewProps {
 const KNOWN_TITLES = new Set<string>(PLAYER_TITLES);
 function toKnownTitle(title?: string): PlayerTitle | undefined {
   return title && KNOWN_TITLES.has(title) ? (title as PlayerTitle) : undefined;
-}
-
-const LICHESS_SESSIONS_STORAGE_KEY = 'cloudchess_lichess_sessions_v1';
-function loadRegisteredLichessSessions(): Set<string> {
-  try {
-    const raw = localStorage.getItem(LICHESS_SESSIONS_STORAGE_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((x): x is string => typeof x === 'string').slice(-40));
-  } catch {
-    return new Set();
-  }
-}
-
-function persistRegisteredLichessSession(gid: string): void {
-  try {
-    const set = loadRegisteredLichessSessions();
-    set.add(gid);
-    localStorage.setItem(
-      LICHESS_SESSIONS_STORAGE_KEY,
-      JSON.stringify(Array.from(set).slice(-40))
-    );
-  } catch {
-    // ignore storage errors
-  }
 }
 
 const POOL_PRESETS: Array<{
@@ -295,17 +268,17 @@ export function LichessPlayView({
   const serverPlyRef = useRef(0);
   const pendingOptimisticRef = useRef<OptimisticLichessMove | null>(null);
   pendingOptimisticRef.current = pendingOptimistic;
-  const autoLinkedKeyRef = useRef<string | null>(null);
-  const registeredSessionsRef = useRef<Set<string> | null>(null);
-  if (!registeredSessionsRef.current) {
-    registeredSessionsRef.current = loadRegisteredLichessSessions();
-  }
+  const lobbyRequest = useRef<AbortController | null>(null);
+  const activeGameRef = useRef(activeGameId);
+  activeGameRef.current = activeGameId;
+  const registeredSessionsRef = useRef(new Set<string>());
   const sessionPromisesRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const claimedGamesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setClaimStatus(null);
-  }, [activeGameId]);
+    if (!activeGameId) claimedGamesRef.current.clear();
+  }, [activeGameId, cloudProfile?.userId, cloudProfile?.lichessLinkedAt]);
 
   useEffect(() => {
     onActiveGameChange?.(Boolean(activeGameId));
@@ -314,6 +287,26 @@ export function LichessPlayView({
 
   useEffect(() => {
     setSession(loadLichessSession());
+    const clear = () => {
+      lobbyRequest.current?.abort();
+      seekAbortRef.current?.abort();
+      expectingNewGameRef.current = false;
+      registeredSessionsRef.current.clear();
+      sessionPromisesRef.current.clear();
+      claimedGamesRef.current.clear();
+      knownOngoingIdsRef.current.clear();
+      setSession(null);
+      setActiveGameId(null);
+      setPendingOptimistic(null);
+      setSeeking(false);
+      setNowPlaying([]);
+      setIncomingChallenges([]);
+      setOutgoingChallenges([]);
+      setRecentGames([]);
+      setPatInput('');
+    };
+    window.addEventListener(LICHESS_CLEARED, clear);
+    return () => window.removeEventListener(LICHESS_CLEARED, clear);
   }, [sessionVersion]);
 
   useEffect(() => {
@@ -324,45 +317,34 @@ export function LichessPlayView({
   }, [initialNotice, onClearInitialNotice]);
 
   const handleUnauthorized = useCallback(async () => {
-    seekAbortRef.current?.abort();
-    seekAbortRef.current = null;
-    expectingNewGameRef.current = false;
-    setSeeking(false);
-    setActiveGameId(null);
     await disconnectLichessSession(null);
-    setSession(null);
     setErrorMsg(t('lichess.sessionExpired'));
   }, [t]);
 
   const loadLobbyData = useCallback(
     async (tok: string, username: string) => {
+      if (lobbyRequest.current && !lobbyRequest.current.signal.aborted) return;
+      const controller = new AbortController();
+      lobbyRequest.current = controller;
+      const { signal } = controller;
       setLoadingRecent(true);
       try {
-        const [playing, recent, freshAccount] = await Promise.all([
-          fetchNowPlaying(tok),
-          fetchRecentLichessGames(tok, username, 10).catch(() => [] as LichessRecentGame[]),
-          fetchLichessAccount(tok).catch(() => null),
-        ]);
-        knownOngoingIdsRef.current = new Set(playing.map((g) => g.gameId));
+        const playing = await fetchNowPlaying(tok, signal);
+        if (signal.aborted) return;
+        knownOngoingIdsRef.current = new Set(playing.map(g => g.gameId));
         setNowPlaying(playing);
+        const recent = await fetchRecentLichessGames(tok, username, 10, signal);
+        if (signal.aborted) return;
         setRecentGames(recent);
-        if (freshAccount) {
-          setSession((prev) => {
-            if (!prev) return prev;
-            const updated: LichessSession = { ...prev, account: freshAccount };
-            saveLichessSession(updated);
-            return updated;
-          });
-        }
       } catch (err) {
-        if (
-          (err instanceof LichessApiError && err.status === 401) ||
-          (err instanceof Error && err.message === 'LICHESS_UNAUTHORIZED')
-        ) {
-          await handleUnauthorized();
-        }
+        if (signal.aborted) return;
+        if (err instanceof LichessApiError && err.status === 401) await handleUnauthorized();
+        else setErrorMsg(err instanceof Error ? err.message : 'Lichess bağlantı hatası');
       } finally {
-        setLoadingRecent(false);
+        if (lobbyRequest.current === controller) {
+          lobbyRequest.current = null;
+          setLoadingRecent(false);
+        }
       }
     },
     [handleUnauthorized]
@@ -376,51 +358,56 @@ export function LichessPlayView({
     let retryTimer: number | undefined;
     let currentController: AbortController | null = null;
 
-    loadLobbyData(session.accessToken, session.account.username);
+    let refreshTimer: number | undefined;
+    const refresh = (delay: number) => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        if (!disposed) void loadLobbyData(session.accessToken, session.account.username);
+      }, delay);
+    };
+    refresh(150);
 
     const connectStream = async () => {
       if (disposed) return;
       const controller = new AbortController();
       currentController = controller;
-      const streamOpenedAt = Date.now();
+      let streamOpenedAt = Date.now();
+      let retryAfter = 0;
+      let stop = false;
       try {
-        setStreamConnected(true);
         await streamLichessEvents(
           session.accessToken,
           (ev) => {
-            attempt = 0;
+            if (disposed) return;
+            if (Date.now() - streamOpenedAt > 10000) attempt = 0;
             if (ev.type === 'gameStart') {
-              const gid = ev.game.gameId || ev.game.id;
-              seekAbortRef.current?.abort();
-              seekAbortRef.current = null;
-              setSeeking(false);
-              setOutgoingChallenges((prev) => prev.filter((c) => c.id !== gid));
-              setIncomingChallenges((prev) => prev.filter((c) => c.id !== gid));
-              fetchNowPlaying(session.accessToken)
-                .then(setNowPlaying)
-                .catch(() => {});
-
+              const gid = (ev.game.gameId || ev.game.id)?.slice(0, 8);
+              if (!gid || !/^[a-zA-Z0-9]{8}$/.test(gid)) return;
+              setOutgoingChallenges(prev => prev.filter(c => c.id !== gid));
+              setIncomingChallenges(prev => prev.filter(c => c.id !== gid));
+              if (knownOngoingIdsRef.current.has(gid) && !expectingNewGameRef.current) return;
+              refresh(300);
               const shouldAutoEnter =
                 expectingNewGameRef.current ||
                 (Date.now() - streamOpenedAt > 2500 && !knownOngoingIdsRef.current.has(gid));
               knownOngoingIdsRef.current.add(gid);
 
-              if (shouldAutoEnter) {
+              if (shouldAutoEnter && !activeGameRef.current) {
+                seekAbortRef.current?.abort();
+                seekAbortRef.current = null;
+                setSeeking(false);
                 expectingNewGameRef.current = false;
                 setActiveGameId(gid);
                 soundEngine.play('gameStart');
               }
             } else if (ev.type === 'gameFinish') {
-              const gid = ev.game.gameId || ev.game.id;
+              const gid = (ev.game.gameId || ev.game.id)?.slice(0, 8);
+              if (!gid || !/^[a-zA-Z0-9]{8}$/.test(gid)) return;
               knownOngoingIdsRef.current.delete(gid);
-              fetchNowPlaying(session.accessToken)
-                .then(setNowPlaying)
-                .catch(() => {});
-              fetchRecentLichessGames(session.accessToken, session.account.username, 10)
-                .then(setRecentGames)
-                .catch(() => {});
+              refresh(600);
             } else if (ev.type === 'challenge') {
               const ch = ev.challenge;
+              if (!ch?.challenger?.id) return;
               const isMine =
                 ch.challenger.id.toLowerCase() === session.account.id.toLowerCase();
               if (isMine) {
@@ -434,18 +421,27 @@ export function LichessPlayView({
               setOutgoingChallenges((prev) => prev.filter((x) => x.id !== ev.challenge.id));
             }
           },
-          controller.signal
+          controller.signal,
+          () => {
+            if (disposed) return;
+            streamOpenedAt = Date.now();
+            setStreamConnected(true);
+            setIncomingChallenges([]);
+            setOutgoingChallenges([]);
+          }
         );
       } catch (err) {
         if (disposed || controller.signal.aborted) return;
-        if (err instanceof LichessApiError && err.status === 401) {
-          await handleUnauthorized();
-          return;
+        if (err instanceof LichessApiError) {
+          retryAfter = err.retryAfterMs;
+          stop = err.status === 401 || err.status === 403;
+          if (err.status === 401) await handleUnauthorized();
+          else if (stop || retryAfter) setErrorMsg(err.message);
         }
       } finally {
-        if (!disposed) {
-          setStreamConnected(false);
-          const delay = Math.min(10_000, 2_000 * 2 ** attempt);
+        if (!disposed) setStreamConnected(false);
+        if (!disposed && !stop) {
+          const delay = Math.max(retryAfter, Math.min(30000, 2000 * 2 ** attempt));
           attempt += 1;
           retryTimer = window.setTimeout(connectStream, delay);
         }
@@ -456,6 +452,8 @@ export function LichessPlayView({
 
     return () => {
       disposed = true;
+      window.clearTimeout(refreshTimer);
+      lobbyRequest.current?.abort();
       setStreamConnected(false);
       if (retryTimer) window.clearTimeout(retryTimer);
       currentController?.abort();
@@ -513,8 +511,8 @@ export function LichessPlayView({
       if (disposed || ended) return;
       const controller = new AbortController();
       currentController = controller;
+      let retryAfter = 0;
       try {
-        setGameStreamConnected(true);
         await streamLichessGame(
           session.accessToken,
           activeGameId,
@@ -522,13 +520,15 @@ export function LichessPlayView({
             if (disposed) return;
             attempt = 0;
             if (ev.type === 'gameFull') {
+              if (ev.id !== activeGameId) return;
+              setGameStreamConnected(true);
+              setPendingOptimistic(null);
               setGameFull(ev);
               setGameState(ev.state);
               setClockSyncKey((k) => k + 1);
               latestGameStatusRef.current = ev.state.status;
               if (isLichessGameOver(ev.state.status)) ended = true;
-              const initReplay = replayLichessMoves(ev.initialFen, ev.state.moves);
-              prevPliesRef.current = initReplay.sanMoves.length;
+              prevPliesRef.current = (ev.state.moves || '').trim().split(/\s+/).filter(Boolean).length;
               prevStatusRef.current = ev.state.status;
             } else if (ev.type === 'gameState') {
               setGameState(ev);
@@ -554,16 +554,17 @@ export function LichessPlayView({
         );
       } catch (err) {
         if (disposed || controller.signal.aborted) return;
-        if (err instanceof LichessApiError && err.status === 401) {
-          ended = true;
-          await handleUnauthorized();
-          return;
+        if (err instanceof LichessApiError) {
+          retryAfter = err.retryAfterMs;
+          ended = [400, 401, 403, 404].includes(err.status);
+          if (err.status === 401) await handleUnauthorized();
+          else if (ended || retryAfter) setErrorMsg(err.message);
         }
       } finally {
         if (!disposed) {
           setGameStreamConnected(false);
           if (!ended && !isLichessGameOver(latestGameStatusRef.current ?? undefined)) {
-            const delay = Math.min(10_000, 1_500 * 2 ** attempt);
+            const delay = Math.max(retryAfter, Math.min(30000, 1500 * 2 ** attempt));
             attempt += 1;
             retryTimer = window.setTimeout(connectGameStream, delay);
           }
@@ -620,8 +621,9 @@ export function LichessPlayView({
   );
 
   const replay = useMemo(() => {
+    if (effectiveMoves === (gameState?.moves || '').trim()) return serverReplay;
     return replayLichessMoves(gameFull?.initialFen, effectiveMoves);
-  }, [gameFull?.initialFen, effectiveMoves]);
+  }, [gameFull?.initialFen, effectiveMoves, gameState?.moves, serverReplay]);
 
   const myColor: Color = useMemo(() => {
     if (!gameFull || !session) return 'w';
@@ -700,77 +702,16 @@ export function LichessPlayView({
     [t]
   );
 
-  // Automatic one-time CloudChess <-> Lichess ownership link
+  // Account verification is an explicit choice, including after unlink or a user switch.
   useEffect(() => {
-    if (!session || !cloudProfile) {
-      setLinkStatus('idle');
-      setLinkError(null);
-      return;
-    }
-
-    const liId = session.account.id.toLowerCase();
-    if (cloudProfile.lichessId === liId) {
-      setLinkStatus('linked');
-      setLinkError(null);
-      return;
-    }
-
-    if (cloudProfile.lichessId && cloudProfile.lichessId !== liId) {
-      setLinkStatus('mismatch');
-      setLinkError(null);
-      return;
-    }
-
-    if (!onLinkLichess) {
-      setLinkStatus('idle');
-      return;
-    }
-
-    const pairKey = `${cloudProfile.userId}:${liId}`;
-    if (autoLinkedKeyRef.current === `unlinked:${pairKey}`) {
-      setLinkStatus('idle');
-      return;
-    }
-    if (autoLinkedKeyRef.current === pairKey) {
-      return;
-    }
-
-    autoLinkedKeyRef.current = pairKey;
-    let cancelled = false;
-    let settled = false;
-    setLinkStatus('linking');
     setLinkError(null);
-
-    void onLinkLichess(session.accessToken).then((res) => {
-      settled = true;
-      if (cancelled) return;
-      if (res.ok) {
-        setLinkStatus('linked');
-        setLinkError(null);
-      } else {
-        setLinkStatus('error');
-        setLinkError(res.error || 'Lichess hesabı eşlenemedi.');
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      if (!settled && autoLinkedKeyRef.current === pairKey) {
-        autoLinkedKeyRef.current = null;
-      }
-    };
-  }, [
-    session?.accessToken,
-    session?.account.id,
-    cloudProfile?.userId,
-    cloudProfile?.lichessId,
-    onLinkLichess,
-  ]);
+    const lid = session?.account.id.toLowerCase();
+    if (!lid || !cloudProfile?.lichessId) setLinkStatus('idle');
+    else setLinkStatus(cloudProfile.lichessId === lid ? 'linked' : 'mismatch');
+  }, [session?.account.id, cloudProfile?.userId, cloudProfile?.lichessId]);
 
   const handleLinkToCloudChess = useCallback(async () => {
     if (!session || !cloudProfile || !onLinkLichess) return;
-    const liId = session.account.id.toLowerCase();
-    autoLinkedKeyRef.current = `${cloudProfile.userId}:${liId}`;
     setLinkStatus('linking');
     setLinkError(null);
     const res = await onLinkLichess(session.accessToken);
@@ -785,8 +726,6 @@ export function LichessPlayView({
 
   const handleUnlinkCloudChess = useCallback(async () => {
     if (!session || !cloudProfile || !onUnlinkLichess) return;
-    const liId = session.account.id.toLowerCase();
-    autoLinkedKeyRef.current = `unlinked:${cloudProfile.userId}:${liId}`;
     setLinkError(null);
     const res = await onUnlinkLichess();
     if (res.ok) {
@@ -799,7 +738,7 @@ export function LichessPlayView({
 
   // Register live CloudChess-played Lichess session so post-game claim is eligible
   useEffect(() => {
-    if (!gameFull || !session || !cloudProfile || !onRegisterLichessSession) return;
+    if (!gameFull || activeGameId !== gameFull.id || !session || !cloudProfile || !onRegisterLichessSession) return;
     const liId = session.account.id.toLowerCase();
     if (cloudProfile.lichessId !== liId) return;
     if (isLichessGameOver(gameFull.state.status)) return;
@@ -816,22 +755,26 @@ export function LichessPlayView({
     }
 
     const gid = gameFull.id.slice(0, 8);
-    if (registeredSessionsRef.current?.has(gid) || sessionPromisesRef.current.has(gid)) {
+    const key = [cloudProfile.userId, liId, cloudProfile.lichessLinkedAt, gid].join(':');
+    if (registeredSessionsRef.current?.has(key) || sessionPromisesRef.current.has(key)) {
       return;
     }
 
-    const p = onRegisterLichessSession(gid)
-      .then((res) => {
-        if (res.ok) {
-          registeredSessionsRef.current?.add(gid);
-          persistRegisteredLichessSession(gid);
-          return true;
-        }
-        return false;
-      })
+    const register = async () => {
+      let res = await onRegisterLichessSession(gid);
+      if (res.retryable) {
+        await new Promise(resolve => window.setTimeout(resolve, 2000));
+        if (activeGameRef.current !== gid || isLichessGameOver(latestGameStatusRef.current ?? undefined)) return false;
+        res = await onRegisterLichessSession(gid);
+      }
+      return res.ok;
+    };
+    const p = register()
+      .then(ok => { if (ok) registeredSessionsRef.current.add(key); return ok; })
       .catch(() => false);
-    sessionPromisesRef.current.set(gid, p);
-  }, [gameFull, session?.account.id, cloudProfile?.userId, cloudProfile?.lichessId, onRegisterLichessSession]);
+    sessionPromisesRef.current.set(key, p);
+    void p.finally(() => sessionPromisesRef.current.delete(key));
+  }, [gameFull, activeGameId, session?.account.id, cloudProfile?.userId, cloudProfile?.lichessId, cloudProfile?.lichessLinkedAt, onRegisterLichessSession]);
 
   // Claim CloudChess ELO automatically once a live Lichess game finishes
   useEffect(() => {
@@ -841,20 +784,21 @@ export function LichessPlayView({
     if (cloudProfile.lichessId !== liId) return;
 
     const gid = gameFull.id.slice(0, 8);
-    if (claimedGamesRef.current.has(gid)) return;
+    const key = [cloudProfile.userId, liId, cloudProfile.lichessLinkedAt, gid].join(':');
+    if (claimedGamesRef.current.has(key)) return;
 
     if (!gameFull.rated) {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('casual') });
       return;
     }
     if (gameFull.white.aiLevel != null || gameFull.black.aiLevel != null) {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('ai_game') });
       return;
     }
     if (gameFull.variant.key !== 'standard') {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('non_standard') });
       return;
     }
@@ -864,55 +808,43 @@ export function LichessPlayView({
       initFen !== 'startpos' &&
       initFen !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
     ) {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('custom_fen') });
       return;
     }
     if (gameFull.speed === 'ultraBullet') {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('ineligible_speed') });
       return;
     }
     if (serverReplay.sanMoves.length < 4) {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('too_short') });
       return;
     }
     if (gameState.status === 'aborted' || gameState.status === 'noStart') {
-      claimedGamesRef.current.add(gid);
+      claimedGamesRef.current.add(key);
       setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('not_finished') });
       return;
     }
 
     let cancelled = false;
     let finished = false;
-    claimedGamesRef.current.add(gid);
+    claimedGamesRef.current.add(key);
 
     const run = async () => {
-      const pendingReg = sessionPromisesRef.current.get(gid);
-      if (pendingReg && !registeredSessionsRef.current?.has(gid)) {
-        await pendingReg;
-      }
-      if (cancelled) return;
-
-      if (!registeredSessionsRef.current?.has(gid)) {
-        finished = true;
-        setClaimStatus({ state: 'skipped', reason: formatClaimSkipReason('not_session') });
-        return;
-      }
-
       setClaimStatus({ state: 'pending' });
-      await new Promise((r) => window.setTimeout(r, 1200));
+      await sessionPromisesRef.current.get(key);
       if (cancelled) return;
-
+      // The Worker owns the registration, including after a tab reload.
       let res = await onClaimLichessGame(gid);
-      if (!cancelled && res.ok && !res.applied && res.skippedReason === 'not_finished') {
-        await new Promise((r) => window.setTimeout(r, 2500));
+      for (const delay of [1800, 4000]) {
+        if (res.skippedReason !== 'not_finished' && !res.retryable) break;
+        await new Promise(resolve => window.setTimeout(resolve, delay));
         if (cancelled) return;
         res = await onClaimLichessGame(gid);
       }
       if (cancelled) return;
-
       finished = true;
       if (
         res.ok &&
@@ -936,7 +868,7 @@ export function LichessPlayView({
     return () => {
       cancelled = true;
       if (!finished) {
-        claimedGamesRef.current.delete(gid);
+        claimedGamesRef.current.delete(key);
       }
     };
   }, [
@@ -946,6 +878,7 @@ export function LichessPlayView({
     session?.account.id,
     cloudProfile?.userId,
     cloudProfile?.lichessId,
+    cloudProfile?.lichessLinkedAt,
     onClaimLichessGame,
     formatClaimSkipReason,
     t,
@@ -975,18 +908,7 @@ export function LichessPlayView({
   };
 
   const handleDisconnect = async () => {
-    seekAbortRef.current?.abort();
-    seekAbortRef.current = null;
-    expectingNewGameRef.current = false;
-    setSeeking(false);
-    setActiveGameId(null);
-    setPendingOptimistic(null);
     await disconnectLichessSession(session);
-    setSession(null);
-    setNowPlaying([]);
-    setIncomingChallenges([]);
-    setOutgoingChallenges([]);
-    setRecentGames([]);
   };
 
   const handleBackToLichessLobby = useCallback(() => {
@@ -1053,8 +975,8 @@ export function LichessPlayView({
         );
       }
     } catch (err) {
-      expectingNewGameRef.current = false;
       if (!controller.signal.aborted) {
+        expectingNewGameRef.current = false;
         if (err instanceof LichessApiError && err.status === 401) {
           await handleUnauthorized();
         } else {
@@ -1064,8 +986,8 @@ export function LichessPlayView({
     } finally {
       if (seekAbortRef.current === controller) {
         seekAbortRef.current = null;
+        setSeeking(false);
       }
-      setSeeking(false);
     }
   };
 
@@ -1138,7 +1060,7 @@ export function LichessPlayView({
         !gameFull ||
         !gameState ||
         isLichessGameOver(gameState.status) ||
-        pendingOptimisticRef.current ||
+        !gameStreamConnected || pendingOptimisticRef.current ||
         serverReplay.turn !== myColor
       ) {
         setResetSig((s) => s + 1);
@@ -1146,8 +1068,8 @@ export function LichessPlayView({
       }
 
       const uci = `${from}${to}${promo || ''}`;
-      const probe = tryApplyLichessUciMove(gameFull.initialFen, gameState.moves || '', uci);
-      if (!probe.ok) {
+      const probe = tryApplyLichessUciMove(serverReplay.currentFen, '', uci);
+      if (!probe.ok || serverReplay.invalidCount || serverReplay.invalidInitialFen) {
         setResetSig((s) => s + 1);
         return;
       }
@@ -1181,7 +1103,7 @@ export function LichessPlayView({
         }
       }
     },
-    [session, gameFull, gameState, serverReplay.turn, myColor, handleUnauthorized]
+    [session, gameFull, gameState, serverReplay, gameStreamConnected, myColor, handleUnauthorized]
   );
 
   const handleBoardMove = useCallback(
@@ -1213,6 +1135,7 @@ export function LichessPlayView({
   );
 
   const handleOpenRecentAnalysis = (g: LichessRecentGame) => {
+    if (!isLichessGameOver(g.status)) return;
     const whiteName =
       g.players.white.user?.name ||
       (g.players.white.aiLevel ? `Stockfish Lv.${g.players.white.aiLevel}` : 'White');
@@ -1229,12 +1152,16 @@ export function LichessPlayView({
       result: statusInfo.pgnResult,
       gameId: g.id,
     });
+    if (!pgn) {
+      setErrorMsg(lang === 'en' ? 'Cannot read this game.' : 'Bu maçın hamleleri okunamadı.');
+      return;
+    }
     onAnalyzeGame({
       id: `lichess_${g.id}`,
       userColor: session?.account.username.toLowerCase() === whiteName.toLowerCase()
         ? 'w' : session?.account.username.toLowerCase() === blackName.toLowerCase() ? 'b' : undefined,
       pgn,
-      initialFen: g.initialFen,
+      initialFen: g.initialFen === 'startpos' ? undefined : g.initialFen,
       result: statusInfo.pgnResult,
       whiteName,
       blackName,
@@ -1243,8 +1170,8 @@ export function LichessPlayView({
     });
   };
 
-  const handleAnalyzeFinishedActiveGame = () => {
-    if (!gameFull || !gameState) return;
+  const finishedReview = useMemo(() => {
+    if (!gameFull || !gameState || !isLichessGameOver(gameState.status)) return;
     const whiteName =
       gameFull.white.name ||
       (gameFull.white.aiLevel ? `Stockfish Lv.${gameFull.white.aiLevel}` : 'White');
@@ -1260,6 +1187,13 @@ export function LichessPlayView({
       result: statusInfo.pgnResult,
       gameId: gameFull.id,
     });
+    if (!pgn) return;
+    return { pgn, whiteName, blackName, statusInfo };
+  }, [gameFull, gameState, lang]);
+
+  const handleAnalyzeFinishedActiveGame = () => {
+    if (!gameFull || !finishedReview) return;
+    const { pgn, whiteName, blackName, statusInfo } = finishedReview;
     onAnalyzeGame({
       id: `lichess_${gameFull.id}`,
       userColor: myColor,
@@ -1277,7 +1211,7 @@ export function LichessPlayView({
   const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
   const isViewingLive = viewPly === null || viewPly >= totalPlies;
   const isOver = Boolean(gameState && isLichessGameOver(gameState.status));
-  const isMyTurnLive = Boolean(gameFull && gameState && !isOver && replay.turn === myColor);
+  const isMyTurnLive = Boolean(gameStreamConnected && gameFull && gameState && !isOver && replay.turn === myColor);
 
   useEffect(() => {
     if (!activeGameId || !gameFull) return;
@@ -1399,7 +1333,8 @@ export function LichessPlayView({
 
             <button
               type="button"
-              onClick={() => startLichessOAuth()}
+              onClick={() => startLichessOAuth().catch(() => setErrorMsg(lang === 'en'
+                ? 'Enable tab storage and try again.' : 'Sekme depolamasına izin verip tekrar dene.'))}
               className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm"
             >
               <StudioMenuIcon name="lichess" active className="w-4 h-4 shrink-0" />
@@ -1729,13 +1664,13 @@ export function LichessPlayView({
                 orientation={orientation}
                 theme={settings.boardTheme}
                 movableColor={
-                  unsupportedVariant || isOver || !isViewingLive
+                  !gameStreamConnected || unsupportedVariant || isOver || !isViewingLive
                     ? undefined
                     : myColor === 'w'
                       ? 'white'
                       : 'black'
                 }
-                premoveEnabled={!unsupportedVariant && !isOver && isViewingLive}
+                premoveEnabled={gameStreamConnected && !unsupportedVariant && !isOver && isViewingLive}
                 lastMove={displayLastMove}
                 resetSignal={resetSig}
                 onMove={handleBoardMove}
@@ -1920,7 +1855,7 @@ export function LichessPlayView({
             <MoveList
               moves={replay.sanMoves}
               activePly={activePly}
-              pgn={replay.pgn}
+              pgn={finishedReview?.pgn || ''}
               startTurn={replay.startTurn}
               allowPgnExport={isOver}
               onSelectPly={(ply) => setViewPly(ply >= totalPlies ? null : ply)}
@@ -2071,7 +2006,7 @@ export function LichessPlayView({
             <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
           </div>
           <span
-            className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+            className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
               streamConnected
                 ? 'bg-ana/10 border-ana/30 text-ana'
                 : 'bg-yuzey-2 border-cizgi text-metin-soluk'
@@ -2434,6 +2369,7 @@ export function LichessPlayView({
 
               <button
                 type="button"
+                disabled={!seeking && !streamConnected}
                 onClick={handleToggleSeek}
                 className={`btn-tok w-full inline-flex items-center justify-center gap-2 text-sm ${
                   seeking ? 'btn-tehlike' : 'btn-tok-ana'

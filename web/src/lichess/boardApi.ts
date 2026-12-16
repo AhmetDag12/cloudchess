@@ -3,10 +3,15 @@ import { LICHESS_HOST } from './auth.ts';
 export class LichessApiError extends Error {
   readonly status: number;
 
-  constructor(message: string, status: number) {
+  readonly retryAfterMs: number;
+
+  constructor(message: string, status: number, retryAfter?: string | null) {
     super(message);
     this.name = 'LichessApiError';
     this.status = status;
+    const seconds = Number(retryAfter);
+    const wait = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter || '') - Date.now();
+    this.retryAfterMs = Math.min(86400000, Math.max(status === 429 ? 60000 : 0, wait || 0));
   }
 }
 
@@ -157,6 +162,10 @@ async function parseLichessError(res: Response): Promise<string> {
   return text.slice(0, 180);
 }
 
+const privateRequest = {
+  redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+} as const;
+
 async function lichessJson<T>(
   path: string,
   accessToken: string,
@@ -167,11 +176,11 @@ async function lichessJson<T>(
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
 
   const res = await fetch(`${LICHESS_HOST}${path}`, {
-    ...init,
-    headers,
+    ...init, ...privateRequest, headers,
+    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
   });
   if (!res.ok) {
-    throw new LichessApiError(await parseLichessError(res), res.status);
+    throw new LichessApiError(await parseLichessError(res), res.status, res.headers.get('Retry-After'));
   }
   if (res.status === 204) return {} as T;
   const text = await res.text();
@@ -183,56 +192,71 @@ export async function streamNdjson<T>(
   accessToken: string,
   onEvent: (event: T) => void,
   signal: AbortSignal,
-  init: RequestInit = {}
+  onOpen?: () => void
 ): Promise<void> {
-  const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${accessToken}`);
-  headers.set('Accept', 'application/x-ndjson');
-
-  const res = await fetch(url, {
-    ...init,
-    headers,
-    signal,
-  });
-
-  if (!res.ok) {
-    throw new LichessApiError(await parseLichessError(res), res.status);
+  const target = new URL(url);
+  if (target.origin !== LICHESS_HOST || !target.pathname.startsWith('/api/')) {
+    throw new Error('Invalid Lichess API destination');
   }
+  const controller = new AbortController();
+  const combined = AbortSignal.any([signal, controller.signal]);
+  const resetIdle = () => setTimeout(() => controller.abort(), 45000);
+  let timer = resetIdle();
+  try {
+    const res = await fetch(target, {
+      ...privateRequest, signal: combined,
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/x-ndjson' },
+    });
+    if (!res.ok) {
+      throw new LichessApiError(await parseLichessError(res), res.status, res.headers.get('Retry-After'));
+    }
+    if (!res.body) throw new Error('Empty Lichess stream');
+    combined.throwIfAborted();
+    onOpen?.();
+    await readNdjson(res.body, onEvent, combined, () => {
+      clearTimeout(timer);
+      timer = resetIdle();
+    });
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
 
-  if (!res.body) return;
-  const reader = res.body.getReader();
+export async function readNdjson<T>(
+  body: ReadableStream<Uint8Array>, onEvent: (event: T) => void, signal: AbortSignal, onData?: () => void
+) {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-
-  const flushLine = (rawLine: string) => {
-    const line = rawLine.trim();
-    if (!line) return;
-    try {
-      const parsed = JSON.parse(line) as T;
-      onEvent(parsed);
-    } catch {
-      // Ignore malformed line
-    }
-  };
-
+  const maxLine = 512 * 1024;
+  function flush(raw: string) {
+    if (raw.length > maxLine) throw new Error('Lichess stream record too large');
+    if (!raw.trim()) return;
+    let parsed: T;
+    try { parsed = JSON.parse(raw); } catch { return; }
+    if (parsed && typeof parsed === 'object') onEvent(parsed);
+  }
   try {
-    while (true) {
+    for (;;) {
+      signal.throwIfAborted();
       const { value, done } = await reader.read();
+      signal.throwIfAborted();
       if (done) break;
+      onData?.();
       buffer += decoder.decode(value, { stream: true });
-      let nl = buffer.indexOf('\n');
-      while (nl !== -1) {
-        const line = buffer.slice(0, nl);
-        buffer = buffer.slice(nl + 1);
-        flushLine(line);
-        nl = buffer.indexOf('\n');
+      let start = 0;
+      for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n', start)) {
+        signal.throwIfAborted();
+        flush(buffer.slice(start, nl));
+        start = nl + 1;
       }
+      buffer = buffer.slice(start);
+      if (buffer.length > maxLine) throw new Error('Lichess stream record too large');
     }
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      flushLine(buffer);
-    }
+    flush(buffer + decoder.decode());
   } finally {
+    void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
@@ -252,13 +276,14 @@ export async function fetchNowPlaying(
 export function streamLichessEvents(
   accessToken: string,
   onEvent: (event: LichessEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onOpen?: () => void
 ): Promise<void> {
   return streamNdjson<LichessEvent>(
     `${LICHESS_HOST}/api/stream/event`,
     accessToken,
     onEvent,
-    signal
+    signal, onOpen
   );
 }
 
@@ -266,13 +291,14 @@ export function streamLichessGame(
   accessToken: string,
   gameId: string,
   onEvent: (event: LichessGameStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onOpen?: () => void
 ): Promise<void> {
   return streamNdjson<LichessGameStreamEvent>(
     `${LICHESS_HOST}/api/board/game/stream/${encodeURIComponent(gameId)}`,
     accessToken,
     onEvent,
-    signal
+    signal, onOpen
   );
 }
 
@@ -302,6 +328,7 @@ export async function createLichessSeek(
   }
 
   const res = await fetch(`${LICHESS_HOST}/api/board/seek`, {
+    ...privateRequest,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -312,7 +339,7 @@ export async function createLichessSeek(
   });
 
   if (!res.ok) {
-    throw new LichessApiError(await parseLichessError(res), res.status);
+    throw new LichessApiError(await parseLichessError(res), res.status, res.headers.get('Retry-After'));
   }
 
   // Real-time seek keeps the HTTP stream open until matched or canceled.
@@ -488,22 +515,13 @@ export async function fetchRecentLichessGames(
   max = 10,
   signal?: AbortSignal
 ): Promise<LichessRecentGame[]> {
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  signal?.addEventListener('abort', onAbort, { once: true });
-
   const games: LichessRecentGame[] = [];
-  try {
-    await streamNdjson<LichessRecentGame>(
-      `${LICHESS_HOST}/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&opening=true&clocks=false`,
-      accessToken,
-      (g) => {
-        if (g && g.id) games.push(g);
-      },
-      controller.signal
-    );
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
+  const timeout = AbortSignal.timeout(20000);
+  await streamNdjson<LichessRecentGame>(
+    `${LICHESS_HOST}/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&opening=true&clocks=false&evals=false`,
+    accessToken,
+    g => { if (g.id && games.length < max) games.push(g); },
+    signal ? AbortSignal.any([signal, timeout]) : timeout
+  );
   return games;
 }

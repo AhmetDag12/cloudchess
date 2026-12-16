@@ -97,7 +97,8 @@ export async function importLichessGames(
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(url, { headers, signal: opts?.signal });
+  const res = await fetch(url, { headers, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+    signal: opts?.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000) });
   if (res.status === 404) throw new Error(`Lichess kullanıcısı bulunamadı: ${cleanUser}`);
   if (res.status === 429) throw new Error('Lichess istek sınırı aşıldı, biraz bekleyin.');
   if (!res.ok) throw new Error(`Lichess API hatası (${res.status})`);

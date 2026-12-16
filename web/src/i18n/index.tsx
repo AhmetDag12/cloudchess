@@ -213,8 +213,8 @@ const TR = {
     'Yüz binlerce oyunculu Lichess havuzunda beklemeden maç bul; CloudChess’in temaları, sesleri, klavye hamle girişi ve maç sonu Stockfish analiziyle oyna.',
   'lichess.featPool': 'Rapid (10+0, 15+10), Klasik & Yazışmalı Lichess havuzu — Davet & AI ile Blitz destekli',
   'lichess.featDirect':
-    'Token yalnızca tarayıcında saklanır ve sunucuda tutulmaz; CloudChess ELO eşitlemesi için hesap sahipliği tek seferlik doğrulanır',
-  'lichess.featFairPlay': 'Fair Play: Canlı maç sırasında motor kilidi açık, maç bitiminde Stockfish analizi hazır',
+    'Erişim anahtarı bu sekmede saklanır. ELO eşitlemeyi seçersen hesap doğrulaması için CloudChess sunucusuna gönderilir ve orada saklanmaz.',
+  'lichess.featFairPlay': 'Fair Play: Canlı maç sırasında motor analizi kapalı, maç bitiminde Stockfish analizi hazır',
   'lichess.tokenSummary': 'Gelişmiş: Kişisel API Token ile Bağlan',
   'lichess.tokenHint': 'Lichess üzerinde "board:play", "challenge:read" ve "challenge:write" izinleriyle yeni token oluştur:',
   'lichess.tokenCreateLink': 'Lichess Token Sayfasını Aç',
@@ -617,7 +617,7 @@ const EN: Record<I18nKey, string> = {
     'Find matches instantly in Lichess’s massive player pool and play using CloudChess themes, sounds, keyboard move input, and post-game Stockfish review.',
   'lichess.featPool': 'Rapid (10+0, 15+10), Classical & Correspondence pool — Blitz via Direct Challenge & AI',
   'lichess.featDirect':
-    'Token stays in your browser and is never saved on our servers; used once to verify account ownership for CloudChess ELO sync',
+    'Your token is stored in this tab. Enabling rating sync sends it to CloudChess for verification without saving it on the server.',
   'lichess.featFairPlay': 'Fair Play: Engine analysis locked during live games, ready right after the match',
   'lichess.tokenSummary': 'Advanced: Connect with Personal API Token',
   'lichess.tokenHint': 'Create a personal token on Lichess with "board:play", "challenge:read" and "challenge:write" scopes:',
