@@ -2278,3 +2278,35 @@ test('Lichess analysis accepts SAN exports and UCI streams with the same player 
   assert.deepEqual(loaded.history(),['e4','e5','Nf3','Nc6']);
   assert.equal(buildLichessAnalysisPgn({...metadata,moves:'e4 invalid'}),'');
 });
+
+import { queryOfflineEcoMoves, queryMyGamesExplorer } from '../web/src/utils/openingExplorer.ts';
+
+test('offline explorer uses legal successor positions and isolates cached results', async (t) => {
+  const board = new Chess();
+  const root = board.fen();
+  const after = board.move('e4').after.split(' ').slice(0, 4).join(' ');
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ [after]: { eco: 'B00', name: 'King pawn' } }),
+  }));
+  const first = await queryOfflineEcoMoves(root);
+  assert.deepEqual(first.moves.map(m => m.uci), ['e2e4']);
+  first.moves[0].san = 'edited';
+  assert.equal((await queryOfflineEcoMoves(root)).moves[0].san, 'e4');
+  assert.deepEqual((await queryOfflineEcoMoves('bad fen')).moves, []);
+});
+
+test('personal opening index handles filters, same-length PGN edits and result changes', () => {
+  const board = new Chess();
+  const root = board.fen();
+  const game = { id: '1', pgn: '1. e4 e5 *', result: '1-0', userColor: 'w' };
+  const games = [game, { ...game, id: '2', userColor: 'b', result: '0-1' }];
+  assert.equal(queryMyGamesExplorer(root, games).moves[0].total, 2);
+  assert.equal(queryMyGamesExplorer(root, games, 'w').moves[0].total, 1);
+  assert.equal(queryMyGamesExplorer(board.move('e4').after, games, 'b').moves[0].san, 'e5');
+  assert.equal(queryMyGamesExplorer(root, games).moves[0].white, 1);
+  game.result = '0-1';
+  assert.equal(queryMyGamesExplorer(root, games).moves[0].black, 2);
+  game.pgn = '1. d4 d5 *';
+  assert.deepEqual(queryMyGamesExplorer(root, games).moves.map(m => m.san), ['d4', 'e4']);
+});

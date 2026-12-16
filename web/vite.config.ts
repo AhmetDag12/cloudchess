@@ -30,7 +30,8 @@ export default defineConfig({
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return undefined;
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
-          if (/node_modules\/(chess\.js|@lichess-org)\//.test(id)) return 'vendor-chess';
+          if (id.includes('/chess.js/')) return 'vendor-chess';
+          if (id.includes('/@lichess-org/')) return 'vendor-board';
           if (id.includes('lucide-react')) return 'vendor-icons';
           return undefined;
         },
@@ -99,19 +100,14 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         ignoreURLParametersMatching: [/^v$/],
         importScripts: ['/push-sw.js'],
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,wasm,json}'],
+        // Keep local play and training available offline. Online-only screens
+        // and large installation artwork need not block service worker activation.
+        globPatterns: [
+          'index.html', 'assets/*.{js,css}', 'favicon.ico', 'icon-192.png',
+          'icon.svg', 'queen-hero-gold-600.webp', 'registerSW.js',
+        ],
         globIgnores: [
-          'models/**',
-          'ort/**',
-          'puzzles/**',
-          'stockfish/**',
-          'pieces/**',
-          'art/**',
-          'openings.json',
-          'og-image.png',
-          '**/*.woff',
-          '**/*cyrillic*',
-          '**/*vietnamese*',
+          'assets/{AdminPanelModal,ClubsView,LeaderboardView,LichessPlayView,LichessTvView,RoomView,TournamentsView}-*.js',
         ],
         navigateFallbackDenylist: [
           /^\/(models|ort|stockfish|puzzles|pieces|art)\//,

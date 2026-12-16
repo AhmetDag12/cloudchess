@@ -56,7 +56,19 @@ export function hasExplorerAuth(): boolean {
   return Boolean(resolveExplorerBearer());
 }
 
+const ecoCache = new Map<string, ExplorerResult>();
+
+function copyEco(result: ExplorerResult): ExplorerResult {
+  return {
+    ...result,
+    moves: result.moves.map(move => ({ ...move })),
+    opening: result.opening ? { ...result.opening } : null,
+  };
+}
+
 export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult> {
+  const cached = ecoCache.get(fen);
+  if (cached) return copyEco(cached);
   const dict = await loadOpeningsDict();
   const currentOpening = dict[normFen(fen)] ?? null;
   const chess = new Chess();
@@ -70,9 +82,7 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
   const moves: ExplorerMoveItem[] = [];
 
   for (const m of legal) {
-    chess.move(m);
-    const info = dict[normFen(chess.fen())];
-    chess.undo();
+    const info = dict[normFen(m.after)];
     if (info) {
       moves.push({
         uci: `${m.from}${m.to}${m.promotion ?? ''}`,
@@ -111,11 +121,14 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
     }
   }
 
-  return {
+  const result: ExplorerResult = {
     moves: moves.slice(0, 12),
     source: 'offline_eco',
     opening: currentOpening,
   };
+  if (ecoCache.size >= 128) ecoCache.delete(ecoCache.keys().next().value!);
+  ecoCache.set(fen, result);
+  return copyEco(result);
 }
 
 export async function queryLichessExplorer(
@@ -193,72 +206,81 @@ export async function queryLichessExplorer(
   }
 }
 
-const myGamesPathCache = new Map<
-  string,
-  Array<{ normFen: string; uci: string; san: string; color: 'w' | 'b'; result: string }>
->();
+interface OpeningPly {
+  normFen: string;
+  uci: string;
+  san: string;
+  color: 'w' | 'b';
+}
 
-function extractOpeningPlies(g: StoredGameRecord) {
-  const key = `${g.id}|${g.pgn.length}`;
+const myGamesPathCache = new Map<string, OpeningPly[]>();
+
+function extractOpeningPlies(g: StoredGameRecord): OpeningPly[] {
+  if (!g.pgn) return [];
+  const key = (g.initialFen || '') + '|' + g.pgn;
   const cached = myGamesPathCache.get(key);
   if (cached) return cached;
 
-  const list: Array<{
-    normFen: string;
-    uci: string;
-    san: string;
-    color: 'w' | 'b';
-    result: string;
-  }> = [];
-  if (!g.pgn) {
-    myGamesPathCache.set(key, list);
-    return list;
-  }
-
-  const c = new Chess();
+  const list: OpeningPly[] = [];
   try {
-    c.loadPgn(g.pgn);
+    const chess = new Chess();
+    chess.loadPgn(g.pgn);
+    const history = chess.history({ verbose: true }).slice(0, 24);
+    // Only replay if the saved setup overrides the PGN starting position.
+    const replay = g.initialFen && g.initialFen !== history[0]?.before
+      ? new Chess(g.initialFen) : null;
+    for (const h of history) {
+      list.push({
+        normFen: normFen(replay?.fen() ?? h.before),
+        uci: h.lan,
+        san: h.san,
+        color: h.color,
+      });
+      replay?.move(h);
+    }
   } catch {
-    myGamesPathCache.set(key, list);
-    return list;
+    list.length = 0;
   }
-
-  const startFen = g.initialFen || c.getHeaders().FEN;
-  const replay = startFen ? new Chess(startFen) : new Chess();
-  const hist = c.history({ verbose: true }).slice(0, 24);
-  for (const h of hist) {
-    const nFen = normFen(replay.fen());
-    list.push({
-      normFen: nFen,
-      uci: `${h.from}${h.to}${h.promotion ?? ''}`,
-      san: h.san,
-      color: h.color,
-      result: g.result,
-    });
-    replay.move(h);
-  }
-
+  if (myGamesPathCache.size >= 256) myGamesPathCache.delete(myGamesPathCache.keys().next().value!);
   myGamesPathCache.set(key, list);
   return list;
 }
 
-export function queryMyGamesExplorer(
-  fen: string,
-  games: StoredGameRecord[],
-  colorFilter: 'w' | 'b' | 'both' = 'both'
-): ExplorerResult {
-  const targetNorm = normFen(fen);
-  const agg = new Map<
-    string,
-    { uci: string; san: string; white: number; draws: number; black: number }
-  >();
+type ColorFilter = 'w' | 'b' | 'both';
+type MoveCounts = Pick<ExplorerMoveItem, 'uci' | 'san' | 'white' | 'draws' | 'black'>;
+type GameSnapshot = Pick<StoredGameRecord, 'pgn' | 'initialFen' | 'userColor' | 'result'>;
 
+// One index per live collection. Snapshot only fields affecting the counts so
+// edits are visible even when a caller mutates records in place.
+const indexes = new WeakMap<StoredGameRecord[], {
+  filter: ColorFilter;
+  snapshot: GameSnapshot[];
+  positions: Map<string, Map<string, MoveCounts>>;
+}>();
+
+function gamePositions(games: StoredGameRecord[], colorFilter: ColorFilter) {
+  const cached = indexes.get(games);
+  if (cached?.filter === colorFilter && cached.snapshot.length === Math.min(games.length, 200)
+    && cached.snapshot.every((old, i) => {
+      const game = games[i];
+      return old.pgn === game.pgn && old.initialFen === game.initialFen
+        && old.userColor === game.userColor && old.result === game.result;
+    })) return cached.positions;
+
+  const positions = new Map<string, Map<string, MoveCounts>>();
+  const snapshot: GameSnapshot[] = [];
   for (const g of games.slice(0, 200)) {
+    const { pgn, initialFen, userColor, result } = g;
+    snapshot.push({ pgn, initialFen, userColor, result });
     if (colorFilter !== 'both' && g.userColor && g.userColor !== colorFilter) continue;
     const plies = extractOpeningPlies(g);
     for (const step of plies) {
-      if (step.normFen !== targetNorm) continue;
       if (colorFilter !== 'both' && step.color !== colorFilter) continue;
+      let agg = positions.get(step.normFen);
+      if (!agg) {
+        agg = new Map();
+        positions.set(step.normFen, agg);
+      }
       const cur = agg.get(step.uci) ?? {
         uci: step.uci,
         san: step.san,
@@ -266,13 +288,24 @@ export function queryMyGamesExplorer(
         draws: 0,
         black: 0,
       };
-      if (step.result === '1-0') cur.white += 1;
-      else if (step.result === '0-1') cur.black += 1;
+      if (g.result === '1-0') cur.white += 1;
+      else if (g.result === '0-1') cur.black += 1;
       else cur.draws += 1;
       agg.set(step.uci, cur);
     }
   }
 
+  indexes.set(games, { filter: colorFilter, snapshot, positions });
+  return positions;
+}
+
+export function queryMyGamesExplorer(
+  fen: string,
+  games: StoredGameRecord[],
+  colorFilter: ColorFilter = 'both'
+): ExplorerResult {
+  const agg = gamePositions(games, colorFilter).get(normFen(fen));
+  if (!agg) return { moves: [], source: 'my_games' };
   const moves: ExplorerMoveItem[] = Array.from(agg.values())
     .map((m) => ({
       ...m,

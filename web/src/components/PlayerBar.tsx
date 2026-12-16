@@ -117,16 +117,24 @@ export function PlayerBar({
     if (!active || !clockRunning || hideClock) return;
 
     const startPerf = performance.now();
-    const id = window.setInterval(() => {
+    let id: number;
+    // Wake at the next displayed boundary and always recompute from the sync time.
+    function schedule(ms: number) {
+      if (ms <= 0) return;
+      const unit = ms >= 86_400_000 ? 3_600_000 : ms >= 3_600_000 ? 60_000 : ms >= 20_000 ? 1000 : 100;
+      id = window.setTimeout(tick, Math.floor(ms % unit) + 1);
+    }
+    function tick() {
       const rem = Math.max(0, baseMs - (performance.now() - startPerf));
       setDisplayMs(rem);
       if (rem <= 10_000 && rem > 0 && !lowTimeFiredRef.current) {
         lowTimeFiredRef.current = true;
         onLowTimeRef.current?.();
       }
-    }, 100);
-
-    return () => clearInterval(id);
+      schedule(rem);
+    }
+    schedule(baseMs);
+    return () => clearTimeout(id);
   }, [baseMs, active, clockRunning, syncKey, hideClock]);
 
   useEffect(() => {

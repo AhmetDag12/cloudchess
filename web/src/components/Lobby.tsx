@@ -52,8 +52,7 @@ import {
   loadStormStats,
   todayIsoDate,
 } from '../storage/training';
-import { formatTimeControl } from '../utils/chessHelpers';
-import { fetchDailyPuzzle, loadPuzzleIndex } from '../utils/lichessApi';
+import { formatTimeControl } from '../utils/timeControl';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
@@ -259,20 +258,29 @@ export function Lobby({
     if (initialError) setErr(initialError);
   }, [initialError]);
 
+  const dailyCard = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    const card = dailyCard.current;
+    if (!card) return;
     const controller = new AbortController();
-    fetchDailyPuzzle(controller.signal)
-      .then((item) => {
-        if (item) setDailyRating(item.rating);
-      })
-      .catch(() => {});
-    loadPuzzleIndex()
-      .then((idx) => {
-        if (idx?.totalCount) setPuzzleDbCount(idx.totalCount);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+    const { signal } = controller;
+    const stop = whenNear(card, () => {
+      void import('../utils/lichessApi').then(({ fetchDailyPuzzle, loadPuzzleIndex }) => {
+        if (signal.aborted) return;
+        // A preview should never download an entire offline puzzle bucket.
+        void fetchDailyPuzzle(signal, false).then(item => {
+          if (item && !signal.aborted) setDailyRating(item.rating);
+        }).catch(() => {});
+        void loadPuzzleIndex().then(idx => {
+          if (idx?.totalCount && !signal.aborted) setPuzzleDbCount(idx.totalCount);
+        }).catch(() => {});
+      }).catch(() => {});
+    });
+    return () => {
+      stop();
+      controller.abort();
+    };
+  }, [section]);
 
   const apiUrl = getWorkerApiUrl();
   const displayName = profile?.username || localStorage.getItem('chess_username') || t('lobby.playerDefault');
@@ -1181,7 +1189,7 @@ export function Lobby({
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex items-center sm:items-stretch sm:flex-col"
                 >
                   <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_tournaments.webp"
                       alt=""
                       aria-hidden="true"
@@ -1223,7 +1231,7 @@ export function Lobby({
                     className="group text-left kart overflow-hidden hover:border-ana transition-colors flex items-center sm:items-stretch sm:flex-col"
                   >
                     <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                      <img
+                      <ModeImage
                         src="/art/modes/mode_clubs.webp"
                         alt=""
                         aria-hidden="true"
@@ -1259,7 +1267,7 @@ export function Lobby({
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex items-center sm:items-stretch sm:flex-col"
                 >
                   <div className="relative aspect-video w-[36%] ml-2.5 rounded-lg sm:rounded-none sm:ml-0 sm:w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_leaderboard.webp"
                       alt=""
                       aria-hidden="true"
@@ -1338,7 +1346,7 @@ export function Lobby({
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
                   <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_storm.webp"
                       alt=""
                       aria-hidden="true"
@@ -1370,12 +1378,13 @@ export function Lobby({
                 </button>
 
                 <button
+                  ref={dailyCard}
                   type="button"
                   onClick={() => onOpenPuzzles('daily')}
                   className="group text-left kart overflow-hidden hover:border-safran transition-colors flex flex-col"
                 >
                   <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_puzzles.webp"
                       alt=""
                       aria-hidden="true"
@@ -1428,7 +1437,7 @@ export function Lobby({
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
                   <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_coordinates.webp"
                       alt=""
                       aria-hidden="true"
@@ -1467,7 +1476,7 @@ export function Lobby({
                   className="group text-left kart overflow-hidden hover:border-ana transition-colors flex flex-col"
                 >
                   <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-yuzey-ic">
-                    <img
+                    <ModeImage
                       src="/art/modes/mode_tv.webp"
                       alt=""
                       aria-hidden="true"
@@ -1896,4 +1905,27 @@ export function Lobby({
       </footer>
     </div>
   );
+}
+
+function whenNear(element: Element, load: () => void) {
+  if (typeof IntersectionObserver === 'undefined') {
+    load();
+    return () => {};
+  }
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    load();
+  }, { rootMargin: '240px' });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+function ModeImage({ src, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (ref.current) return whenNear(ref.current, () => setVisible(true));
+  }, []);
+  return <img {...props} ref={ref} src={visible ? src : undefined} />;
 }

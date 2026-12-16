@@ -230,7 +230,7 @@ function decodeTuple(
   }
 }
 
-export async function fetchDailyPuzzle(signal?: AbortSignal): Promise<PuzzleItem | null> {
+export async function fetchDailyPuzzle(signal?: AbortSignal, allowLocalFallback = true): Promise<PuzzleItem | null> {
   const dateKey = new Date().toISOString().slice(0, 10);
   if (dailyCache && dailyCache.dateKey === dateKey) return dailyCache.item;
 
@@ -251,6 +251,7 @@ export async function fetchDailyPuzzle(signal?: AbortSignal): Promise<PuzzleItem
     // Çevrimdışıysa yerel 12.000+ Lichess veritabanından günün indeksine göre seç
   }
 
+  if (signal?.aborted || !allowLocalFallback) return null;
   const index = await loadPuzzleIndex();
   if (!index || index.buckets.length === 0) return null;
   const targetBucket = index.buckets.find((b) => b.id === 'b2') || index.buckets[0];
