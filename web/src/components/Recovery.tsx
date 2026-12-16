@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 
 export function Recovery({ token }: { token?: string }) {
+  const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState('');
   const [message, setMessage] = useState('');
   const field = 'mt-1 w-full rounded-xl border border-cizgi bg-zemin p-3 text-base';
   return <details className="text-sm" onToggle={e => {
-    if (!e.currentTarget.open) { setSecret(''); setMessage(''); }
+    if (!e.currentTarget.open) {
+      revision.current++;
+      e.currentTarget.querySelector('form')?.reset();
+      setSecret('');
+      setMessage('');
+    }
   }}>
     <summary className="cursor-pointer py-3 font-semibold text-ana">{token ? 'Kurtarma kodu oluştur' : 'Şifremi unuttum'}</summary>
     <p className="text-xs text-metin-soluk mb-3">{token
@@ -15,6 +21,8 @@ export function Recovery({ token }: { token?: string }) {
       : 'Hesap ayarlarında daha önce oluşturduğun kodu kullan. İşlem tüm oturumları kapatır. Google ile kaydolduysan Google üzerinden giriş yap.'}</p>
     <form className="grid gap-3" onSubmit={async e => {
       e.preventDefault();
+      if (busy) return;
+      const requestRevision = revision.current;
       const form = e.currentTarget;
       const data = new FormData(form);
       setMessage(''); setSecret('');
@@ -28,12 +36,13 @@ export function Recovery({ token }: { token?: string }) {
             ...(!token && {code: String(data.get('code')).trim()})}),
         });
         const result = await response.json();
+        if (requestRevision !== revision.current) return;
         if (!result.ok) return setMessage(result.error || 'İşlem tamamlanamadı.');
         form.reset();
         if (token) setSecret(result.code);
         else setMessage('Şifren değişti. Yeni şifrenle giriş yapıp yeni bir kurtarma kodu oluştur.');
       } catch {
-        setMessage('Yanıt alınamadı. Bağlantını kontrol et.');
+        if (requestRevision === revision.current) setMessage('Yanıt alınamadı. Bağlantını kontrol et.');
       } finally { setBusy(false); }
     }}>
       <label>Giriş adı<input required name="loginName" autoComplete="username" autoCapitalize="none" className={field}/></label>

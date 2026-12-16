@@ -1136,10 +1136,14 @@ export class LobbyHub extends DurableObject<Env> {
       await this.saveUser(user);
       await storage.put(index, { method: 'password', userId: user.userId, key, salt, digest });
       for (const ws of this.ctx.getWebSockets()) {
-        const meta = ws.deserializeAttachment() as HubSessionMeta | null;
-        if (meta?.authenticated && meta.userId === user.userId) {
-          this.sendWs(ws, { type: 'kicked', reason: 'Şifre değiştirildi.', revoked: true });
-          ws.close(4001, 'Password reset');
+        try {
+          const meta = ws.deserializeAttachment() as HubSessionMeta | null;
+          if (meta?.authenticated && meta.userId === user.userId) {
+            this.sendWs(ws, { type: 'kicked', reason: 'Şifre değiştirildi.', revoked: true });
+            ws.close(4001, 'Password reset');
+          }
+        } catch {
+          // A disconnected socket must not interrupt revocation on other devices.
         }
       }
       return { ok: true };
@@ -3792,6 +3796,7 @@ export class LobbyHub extends DurableObject<Env> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const auth = await this.requireUser(token);
       if (!auth.ok) return { ok: false, status: 401 };
+      if (auth.user.career?.frame === id) return { ok: true, status: 200, career: auth.user.career };
       const career = equip(auth.user.career, id, buy);
       if (!career) return { ok: false, status: 400 };
       auth.user.career = career;

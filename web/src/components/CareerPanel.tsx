@@ -31,8 +31,20 @@ export function CareerPanel({ career, token, onUpdate }: { career?: Career; toke
   const c = currentCareer(career, now);
   const next = leagues.find(t => t.min > c.points);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      const day = 86_400_000;
+      timer = window.setTimeout(refresh, day - time % day);
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -40,7 +52,7 @@ export function CareerPanel({ career, token, onUpdate }: { career?: Career; toke
     setLeaders(undefined);
     fetch(getWorkerApiUrl() + '/api/season', {signal: controller.signal})
       .then(r => r.json()).then(data => {
-        if (!controller.signal.aborted) setLeaders(data.season === c.season ? data.entries : null);
+        if (!controller.signal.aborted) setLeaders(data.season === c.season && Array.isArray(data.entries) ? data.entries : null);
       }).catch(() => { if (!controller.signal.aborted) setLeaders(null); });
     return () => controller.abort();
   }, [open, c.season, c.points]);

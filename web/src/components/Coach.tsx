@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { AnalyzedMove } from '../engine/analyzer';
 import { trainableMoves, type ReviewSide } from '../utils/training';
@@ -6,7 +6,8 @@ import { trainableMoves, type ReviewSide } from '../utils/training';
 export function Coach({moves, side, jump}: {
   moves: AnalyzedMove[]; side?: ReviewSide; jump: (ply: number) => void;
 }) {
-  const critical = trainableMoves(moves, side).sort((a,b) => b.winDrop - a.winDrop).slice(0,3);
+  const critical = useMemo(() => trainableMoves(moves, side)
+    .sort((a,b) => b.winDrop - a.winDrop).slice(0,3), [moves, side]);
   if (!critical.length) return null;
   const key = critical.map(m => [m.ply,m.fenBefore,m.bestMoveUci].join('/')).join('|');
   return <Session key={key} critical={critical} jump={jump}/>;
@@ -58,7 +59,10 @@ function Exercise({move:m, jump, attempt, update}: {
   move: AnalyzedMove; jump: (ply:number)=>void; attempt?: Attempt; update: (attempt: Attempt)=>void;
 }) {
   const {answer = '', show = false, retry = false} = attempt ?? {};
-  const choices = [...new Set([m.bestMoveSan,m.san,...new Chess(m.fenBefore).moves()])].filter(Boolean).slice(0,3).sort();
+  const choices = useMemo(() => {
+    const legal = new Chess(m.fenBefore).moves();
+    return [...new Set([m.bestMoveSan, m.san, ...legal])].filter(Boolean).slice(0,3).sort();
+  }, [m.fenBefore, m.bestMoveSan, m.san]);
   return <>
     <p>{Math.ceil(m.ply/2)}. hamlede {m.color === 'w' ? 'beyaz' : 'siyah'} oynuyor. En güçlü devam yolu hangisi?</p>
     <div className="flex gap-2 flex-wrap">
