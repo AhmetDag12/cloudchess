@@ -509,7 +509,7 @@ export function Lobby({
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 py-4 sm:py-5 space-y-4">
         {/* Mobil Oyun Modu Seçici — masaüstünde gizli (sol yan panel tek gezinme kaynağı) */}
-        <div className="md:hidden grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
+        <div className="md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
             type="button"
             onClick={() => setSection('play')}
@@ -567,12 +567,15 @@ export function Lobby({
           <>
             {/* Vezir Kapak Kartı (sade, işlev odaklı) */}
             <section className="kart overflow-hidden grid grid-cols-1 sm:grid-cols-[1fr_240px] items-stretch">
-              <div className="p-5 sm:p-6 flex flex-col justify-between gap-4">
+              <div className="min-w-0 p-4 sm:p-6 flex flex-col justify-between gap-4">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-metin leading-none">
+                    <div className="flex items-center gap-3 min-w-0">
+                    <img src="/queen-hero-gold-600.webp" alt="" className="sm:hidden w-14 h-14 object-cover rounded-2xl" />
+                    <h1 className="truncate text-2xl sm:text-3xl font-extrabold tracking-tight text-metin leading-none">
                       {heroTitle}
                     </h1>
+                    </div>
                     {isAdmin && onOpenAdmin && (
                       <button
                         type="button"
@@ -690,11 +693,10 @@ export function Lobby({
                         : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
                   </button>
                   {!authToken && daysPerMove === null && !chess960Mode && (
-                    <p className="w-full text-[11px] leading-snug text-metin-soluk">
-                      {lang === 'en'
-                        ? 'Sign in or create an account to play a rated match.'
-                        : 'Reytingli maç için giriş yap veya ücretsiz hesap oluştur.'}
-                    </p>
+                    <button type="button" onClick={onOpenFriends}
+                      className="w-full min-h-11 rounded-xl bg-ana/10 border border-ana/30 text-ana text-sm font-semibold">
+                      {lang === 'en' ? 'Sign in or create a free account' : 'Giriş yap veya ücretsiz hesap oluştur'}
+                    </button>
                   )}
                   <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="btn-tok btn-ikincil inline-flex flex-1 items-center justify-center gap-2 text-sm">
                     <StudioMenuIcon name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
@@ -716,7 +718,7 @@ export function Lobby({
                 </div>
               </div>
 
-              <div className="relative min-h-32 aspect-[3/1] w-full sm:aspect-auto sm:min-h-48 bg-[#26231e] overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
+              <div className="relative hidden sm:block min-h-32 aspect-[3/1] w-full sm:aspect-auto sm:min-h-48 bg-[#26231e] overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
                 <img
                   src="/queen-hero-gold-1200.webp"
                   srcSet="/queen-hero-gold-600.webp 600w, /queen-hero-gold-1200.webp 1200w, /queen-hero-gold-1800.webp 1800w"
