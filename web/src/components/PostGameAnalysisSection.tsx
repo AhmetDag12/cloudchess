@@ -1,3 +1,4 @@
+import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useState } from 'react';
 import { BarChart3, FileSpreadsheet, Sparkles } from 'lucide-react';
 import type { GameAnalysis } from '../engine/analyzer';
@@ -9,6 +10,7 @@ import { SummaryCard } from './SummaryCard';
 
 interface PostGameAnalysisSectionProps {
   analysis: GameAnalysis;
+  userColor?: ReviewSide;
   selectedPly: number;
   pgn: string;
   opening: OpeningInfo | null;
@@ -22,6 +24,7 @@ interface PostGameAnalysisSectionProps {
 
 export function PostGameAnalysisSection({
   analysis,
+  userColor,
   selectedPly,
   pgn,
   opening,
@@ -32,15 +35,10 @@ export function PostGameAnalysisSection({
   onSelectPly,
   onStartMistakeTrainer,
 }: PostGameAnalysisSectionProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState<'moves' | 'report'>('moves');
 
-  const trainableMistakes = analysis.moves.filter(
-    (m) =>
-      m.classification === 'Blunder' ||
-      m.classification === 'Mistake' ||
-      m.classification === 'Miss'
-  ).length;
+  const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
 
   return (
     <div className="space-y-2.5">
@@ -68,10 +66,10 @@ export function PostGameAnalysisSection({
           <button
             type="button"
             onClick={onStartMistakeTrainer}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
+            className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
           >
             <Sparkles className="w-3 h-3" />
-            <span>{trainableMistakes}</span>
+            <span>{trainingLabel(userColor, lang)} ({trainableMistakes})</span>
           </button>
         )}
       </div>
@@ -122,6 +120,7 @@ export function PostGameAnalysisSection({
         </div>
       ) : (
         <SummaryCard
+          userColor={userColor}
           analysis={analysis}
           opening={opening}
           pgn={pgn}

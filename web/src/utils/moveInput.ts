@@ -1,8 +1,6 @@
 import { Chess } from 'chess.js';
 import type { PromotionPiece } from '../../../shared/protocol';
 
-const VALID_PROMOS: PromotionPiece[] = ['q', 'r', 'b', 'n'];
-
 const TR_PIECE_MAP: Record<string, string> = {
   Ş: 'K',
   ş: 'K',
@@ -59,25 +57,19 @@ export function parseKeyboardMove(
   const raw = rawInput.trim();
   if (!raw) return null;
 
-  try {
-    const chess = new Chess(fen);
-    const uciMatch = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(raw);
-    if (uciMatch) {
+  const uciMatch = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(raw);
+  if (uciMatch) {
+    try {
       const from = uciMatch[1].toLowerCase();
       const to = uciMatch[2].toLowerCase();
-      const promoRaw = uciMatch[3]?.toLowerCase() as PromotionPiece | undefined;
-      const promo = promoRaw && VALID_PROMOS.includes(promoRaw) ? promoRaw : undefined;
-      const m = chess.move({ from, to, ...(promo ? { promotion: promo } : {}) });
-      if (m) {
-        return {
-          from: m.from,
-          to: m.to,
-          promotion: (m.promotion as PromotionPiece | undefined) || promo,
-        };
-      }
+      const promotion = uciMatch[3]?.toLowerCase() as PromotionPiece | undefined;
+      const move = new Chess(fen).move({ from, to, promotion });
+      // chess.js sıradan hamlelerde gereksiz terfi ekini sessizce yok sayıyor.
+      if (move.promotion !== promotion) return null;
+      return { from: move.from, to: move.to, promotion };
+    } catch {
+      return null;
     }
-  } catch {
-    // UCI değilse SAN olarak dene
   }
 
   const normalizedBasic = raw

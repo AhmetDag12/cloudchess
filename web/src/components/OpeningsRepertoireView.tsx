@@ -19,6 +19,7 @@ import {
 import type { PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { loadOpeningsDict, normFen, type OpeningInfo } from '../hooks/useOpening';
+import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { useI18n } from '../i18n';
 import {
   deleteRepertoireEntry,
@@ -88,7 +89,7 @@ export function OpeningsRepertoireView({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [ecoDict, setEcoDict] = useState<Record<string, OpeningInfo>>({});
   const [explorerSource, setExplorerSource] = useState<ExplorerSourceKind>(() =>
-    hasExplorerAuth() ? 'masters' : 'offline_eco'
+    cloudAnalysisEnabled() && hasExplorerAuth() ? 'masters' : 'offline_eco'
   );
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const [explorerOpening, setExplorerOpening] = useState<OpeningInfo | null>(null);
@@ -582,6 +583,9 @@ export function OpeningsRepertoireView({
                     <button
                       key={s.id}
                       type="button"
+                      disabled={!cloudAnalysisEnabled() && (s.id === 'masters' || s.id === 'lichess')}
+                      title={!cloudAnalysisEnabled() && (s.id === 'masters' || s.id === 'lichess')
+                        ? (lang === 'en' ? 'Local analysis only' : 'Sadece yerel analiz açık') : undefined}
                       onClick={() => setExplorerSource(s.id)}
                       className={`px-2.5 py-1 rounded-lg border transition-colors ${
                         explorerSource === s.id

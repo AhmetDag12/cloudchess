@@ -1229,6 +1229,8 @@ export function LichessPlayView({
     });
     onAnalyzeGame({
       id: `lichess_${g.id}`,
+      userColor: session?.account.username.toLowerCase() === whiteName.toLowerCase()
+        ? 'w' : session?.account.username.toLowerCase() === blackName.toLowerCase() ? 'b' : undefined,
       pgn,
       initialFen: g.initialFen,
       result: statusInfo.pgnResult,
@@ -1258,6 +1260,7 @@ export function LichessPlayView({
     });
     onAnalyzeGame({
       id: `lichess_${gameFull.id}`,
+      userColor: myColor,
       pgn,
       initialFen: gameFull.initialFen === 'startpos' ? undefined : gameFull.initialFen,
       result: statusInfo.pgnResult,

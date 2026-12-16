@@ -35,10 +35,19 @@ import { buildOddsFen, ODDS_PRESETS } from '../shared/odds.ts';
 import { parseRoutePath, screenToPath } from '../web/src/utils/routes.ts';
 import { normalizeTurkishSan, parseKeyboardMove } from '../web/src/utils/moveInput.ts';
 import { extractPgnClockSeconds, formatPgnClock } from '../web/src/utils/pgnClocks.ts';
+import { parsePgnAsync } from '../web/src/utils/pgnImport.ts';
 import { parseMultiPgn } from '../web/src/utils/gameImporter.ts';
+import { trainableMoves } from '../web/src/utils/training.ts';
+import {
+  cloudAnalysisEnabled,
+  fetchLichessCloudEval,
+  setCloudAnalysisEnabled,
+} from '../web/src/utils/cloudEval.ts';
 import { explainMistake } from '../web/src/engine/mistakeExplainer.ts';
 import {
   buildWeeklyPuzzlePlan,
+  loadOrCreateWeeklyPlan,
+  recordWeeklyPlanPuzzleSolved,
   computePersonalInsights,
 } from '../web/src/utils/insightsEngine.ts';
 import {
@@ -1249,6 +1258,17 @@ test('parseKeyboardMove supports UCI, English SAN, and Turkish piece letters', (
   assert.equal(parseKeyboardMove(startFen, 'Ke5'), null);
 });
 
+test('UCI accepts promotions only when a pawn reaches the last rank', () => {
+  const start = new Chess().fen();
+  assert.equal(parseKeyboardMove(start, 'e2e4q'), null);
+  assert.equal(parseKeyboardMove(start, 'g1f3n'), null);
+  const fen = '7k/4P3/8/8/8/8/8/4K3 w - - 0 1';
+  assert.equal(parseKeyboardMove(fen, 'e7e8'), null);
+  for (const promotion of ['q', 'n', 'b', 'r']) {
+    assert.deepEqual(parseKeyboardMove(fen, 'e7e8' + promotion), { from: 'e7', to: 'e8', promotion });
+  }
+});
+
 test('buildOddsFen generates legal chess.js positions and strips castling rights when rook is removed', () => {
   assert.equal(buildOddsFen('none', 'w'), undefined);
   for (const preset of ODDS_PRESETS) {
@@ -1323,6 +1343,48 @@ INVALID CHUNK THAT SHOULD BE SKIPPED
   assert.equal(parsed[1].userColor, 'b');
   assert.equal(parsed[1].eco, 'B20');
   assert.equal(parsed[1].result, '0-1');
+});
+
+test('PGN imports distinguish games sharing the first ten plies and deduplicate reimports', () => {
+  const prefix = '[White "A"]\n[Black "B"]\n[Date "2026.01.01"]\n\n' +
+    '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. ';
+  const [a, b] = parseMultiPgn(prefix + 'Re1 *\n\n' + prefix + 'd3 *');
+  assert.equal(a.legacyExternalKey, b.legacyExternalKey);
+  assert.notEqual(a.externalKey, b.externalKey);
+  const [again] = parseMultiPgn(prefix + 'Re1 {note} *');
+  assert.equal(a.externalKey, again.externalKey);
+  assert.notEqual(a.id, again.id);
+});
+
+test('PGN progress is bounded and reaches 100 even with a damaged final game', () => {
+  const progress = [];
+  const games = parseMultiPgn('1. e4 e5 *\n\n'.repeat(50) + 'INVALID', {
+    onProgress: (value) => progress.push(value),
+  });
+  assert.equal(games.length, 50);
+  assert.equal(progress.at(-1), 100);
+  assert.ok(progress.length > 1 && progress.length <= 20);
+  assert.ok(progress.every((value, i) => value > (progress[i - 1] ?? 0)));
+});
+
+test('PGN import terminates a pending worker when cancelled', async () => {
+  const original = globalThis.Worker;
+  let terminated = 0;
+  globalThis.Worker = class {
+    postMessage() {}
+    terminate() { terminated++; }
+  };
+  try {
+    const controller = new AbortController();
+    const pending = parsePgnAsync('1. e4 e5 *\n\n'.repeat(100), '', controller.signal, () => {});
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.equal(terminated, 1);
+    await assert.rejects(parsePgnAsync('1. e4 *', '', controller.signal, () => {}), { name: 'AbortError' });
+  } finally {
+    if (original === undefined) delete globalThis.Worker;
+    else globalThis.Worker = original;
+  }
 });
 
 test('explainMistake identifies tactical motifs accurately in TR/EN and ignores Best moves', () => {
@@ -1905,3 +1967,102 @@ test('getWorkerApiUrl and getWorkerWsUrl default to same-origin on deployed doma
 
 
 
+
+function useTestStorage(t) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, String(value)),
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+}
+
+test('local-only analysis never queries or reuses a cloud evaluation', async (t) => {
+  useTestStorage(t);
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ depth: 16, pvs: [{ cp: 12, moves: 'e2e4' }] })
+  );
+  const fen = new Chess().fen();
+  setCloudAnalysisEnabled(false);
+  assert.equal(cloudAnalysisEnabled(), false);
+  assert.equal(await fetchLichessCloudEval(fen, 1), null);
+  assert.equal(request.mock.callCount(), 0);
+  setCloudAnalysisEnabled(true);
+  assert.equal((await fetchLichessCloudEval(fen, 1)).source, 'cloud');
+  setCloudAnalysisEnabled(false);
+  assert.equal(await fetchLichessCloudEval(fen, 1), null);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test('review excludes unidentified and study games and trains only the selected side', () => {
+  const game = {
+    id: 'manual', source: 'pgn', whiteName: 'A', blackName: 'B',
+    whiteAccuracy: 95.1, blackAccuracy: 18.9, result: '1-0',
+  };
+  assert.equal(computePersonalInsights([game]).totalGames, 0);
+  assert.equal(computePersonalInsights([game], ['A', 'B']).avgAccuracy, null);
+  assert.equal(computePersonalInsights([{ ...game, userColor: null }], ['A']).avgAccuracy, null);
+  assert.equal(computePersonalInsights([{ ...game, userColor: 'b' }], ['A']).avgAccuracy, 18.9);
+  assert.equal(computePersonalInsights([game], ['A']).avgAccuracy, 95.1);
+  const moves = [
+    { color: 'b', classification: 'Blunder', bestMoveUci: 'g7g6' },
+    { color: 'w', classification: 'Mistake', bestMoveUci: 'd1h5' },
+    { color: 'b', classification: 'Miss', bestMoveUci: '' },
+    { color: 'b', classification: 'Best', bestMoveUci: 'e7e5' },
+  ];
+  assert.deepEqual(trainableMoves(moves, 'b'), [moves[0]]);
+  assert.deepEqual(trainableMoves(moves, 'w'), [moves[1]]);
+  assert.deepEqual(trainableMoves(moves, null), moves.slice(0, 2));
+});
+
+test('time pressure multiplier requires comparable data and a nonzero baseline', () => {
+  const stats = (lowMoves, normalMistakes) => computePersonalInsights([{
+    id: 'clock', userColor: 'w',
+    analysisSummary: {
+      mistakes: [],
+      timePressureStats: {
+        lowClockMoves: { w: lowMoves }, lowClockMistakes: { w: 1 },
+        normalMoves: { w: 20 }, normalMistakes: { w: normalMistakes },
+      },
+    },
+  }]).timePressure;
+  assert.equal(stats(1, 0).multiplier, null);
+  assert.equal(stats(4, 0).multiplier, null);
+  assert.equal(stats(1, 2).multiplier, null);
+  assert.equal(stats(4, 2).multiplier, 2.5);
+});
+
+test('weekly progress credits only today’s matching theme and caps it at the target', (t) => {
+  useTestStorage(t);
+  const plan = loadOrCreateWeeklyPlan(computePersonalInsights([]));
+  for (const themes of [[], ['deflection'], [plan.days[1].theme]]) {
+    assert.deepEqual(recordWeeklyPlanPuzzleSolved(themes), plan);
+  }
+  for (let i = 0; i < 7; i++) {
+    const result = recordWeeklyPlanPuzzleSolved([plan.days[0].theme, plan.days[1].theme]);
+    assert.equal(result.days[0].completedCount, Math.min(i + 1, 5));
+    assert.deepEqual(result.days.slice(1), plan.days.slice(1));
+  }
+});
+
+test('weekly starter plan adapts to analysis while preserving work already started', (t) => {
+  useTestStorage(t);
+  const starter = computePersonalInsights([]);
+  loadOrCreateWeeklyPlan(starter);
+  recordWeeklyPlanPuzzleSolved(['fork']);
+  const report = { ...starter, topMistakeMotifs: [{ puzzleTheme: 'deflection' }, { puzzleTheme: 'skewer' }] };
+  const plan = loadOrCreateWeeklyPlan(report);
+  assert.equal(plan.personalized, true);
+  assert.equal(plan.days[0].theme, 'fork');
+  assert.equal(plan.days[0].completedCount, 1);
+  assert.equal(plan.days[1].theme, 'skewer');
+  assert.equal(plan.days[3].theme, 'deflection');
+  assert.deepEqual(loadOrCreateWeeklyPlan(starter), plan);
+});

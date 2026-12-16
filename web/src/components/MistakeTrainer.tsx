@@ -1,3 +1,4 @@
+import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -16,22 +17,17 @@ import { PromotionModal } from './PromotionModal';
 
 interface MistakeTrainerProps {
   analysis: GameAnalysis;
+  userColor?: ReviewSide;
   theme: BoardTheme;
   onClose: () => void;
 }
 
-export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps) {
+export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeTrainerProps) {
   const { lang } = useI18n();
+  const en = lang === 'en';
   const puzzles = useMemo(
-    () =>
-      analysis.moves.filter(
-        (m) =>
-          (m.classification === 'Blunder' ||
-            m.classification === 'Mistake' ||
-            m.classification === 'Miss') &&
-          m.bestMoveUci.length >= 4
-      ),
-    [analysis]
+    () => trainableMoves(analysis.moves, userColor),
+    [analysis.moves, userColor]
   );
 
   const [index, setIndex] = useState(0);
@@ -39,7 +35,7 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
-  const [solvedFen, setSolvedFen] = useState<string | null>(null);
+  const [solved, setSolved] = useState<{ fen: string; san: string; from: Key; to: Key; alternate: boolean } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [solvedCount, setSolvedCount] = useState(0);
 
@@ -48,12 +44,12 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
   if (!current) {
     return (
       <div className="bg-yuzey border border-cizgi rounded-2xl p-6 text-center space-y-3">
-        <p className="text-sm text-metin-soluk">Bu maçta çözülecek büyük hata bulunamadı!</p>
+        <p className="text-sm text-metin-soluk">{en ? 'No major mistakes to practice in this game.' : 'Bu maçta çözülecek büyük hata bulunamadı!'}</p>
         <button
           onClick={onClose}
           className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
         >
-          Analize Dön
+          {en ? 'Back to analysis' : 'Analize Dön'}
         </button>
       </div>
     );
@@ -66,7 +62,7 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
   const arrows: DrawShape[] = [];
   if (showSolution || status === 'solved') {
-    arrows.push({ orig: bestOrig, dest: bestDest, brush: 'green' });
+    arrows.push({ orig: solved?.from ?? bestOrig, dest: solved?.to ?? bestDest, brush: 'green' });
   } else if (showHint) {
     arrows.push({ orig: bestOrig, brush: 'yellow' });
   }
@@ -87,9 +83,9 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
     if (matchesBest || isAltMate) {
       soundEngine.play('solved');
-      setSolvedFen(probe.fen());
+      setSolved({ fen: probe.fen(), san: probe.history()[0], from: from as Key, to: to as Key, alternate: !matchesBest });
       setStatus('solved');
-      setSolvedCount((c) => c + 1);
+      if (!showHint && !showSolution) setSolvedCount((c) => c + 1);
     } else {
       soundEngine.play('wrong');
       setStatus('wrong');
@@ -110,7 +106,7 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
     if (index + 1 < puzzles.length) {
       setIndex((i) => i + 1);
       setStatus('solving');
-      setSolvedFen(null);
+      setSolved(null);
       setPendingPromo(null);
       setShowHint(false);
       setShowSolution(false);
@@ -132,21 +128,21 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           </button>
           <div>
             <div className="text-xs font-bold text-ana flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" /> Hatalarımı Çöz ({index + 1} / {puzzles.length})
+              <Sparkles className="w-3.5 h-3.5" /> {trainingLabel(userColor, lang)} ({index + 1} / {puzzles.length})
             </div>
             <div className="text-[11px] text-metin-soluk flex items-center gap-1.5 flex-wrap">
-              <span>Maçta oynanan:</span>
+              <span>{en ? 'Played in the game' : 'Maçta oynanan:'}</span>
               <span className="font-mono text-tehlike inline-flex items-center gap-1">
                 {Math.ceil(current.ply / 2)}
                 {current.color === 'w' ? '.' : '...'} {current.san}
                 <MoveBadge classification={current.classification} size="xs" />
               </span>
-              <span>— Daha iyi hamleyi bul!</span>
+              <span>{en ? 'Find a better move!' : '— Daha iyi hamleyi bul!'}</span>
             </div>
           </div>
         </div>
         <span className="text-xs font-mono text-ana font-semibold">
-          {solvedCount} doğru
+          {solvedCount} {en ? 'unassisted' : 'yardımsız'}
         </span>
       </div>
 
@@ -156,7 +152,7 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           board={
             <Board
               fill
-              fen={status === 'solved' && solvedFen ? solvedFen : current.fenBefore}
+              fen={solved?.fen ?? current.fenBefore}
               orientation={orientation}
               theme={theme}
               movableColor={status === 'solved' ? undefined : orientation}
@@ -185,7 +181,9 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
         <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
           <div className="text-sm font-semibold text-metin">
-            {current.color === 'w' ? 'Beyaz' : 'Siyah'} oynar ve en iyi hamleyi bulur
+            {en
+              ? `${current.color === 'w' ? 'White' : 'Black'} to move. Find the best move.`
+              : `${current.color === 'w' ? 'Beyaz' : 'Siyah'} oynar. En iyi hamleyi bul.`}
           </div>
 
           {showHint && status !== 'solved' && !showSolution && current.explanation && (
@@ -197,23 +195,23 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
 
           {status === 'wrong' && (
             <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike">
-              Bu en iyi hamle değil. Tekrar dene veya ipucu al!
+              {en ? 'Try a better move or ask for a hint.' : 'Bu en iyi hamle değil. Tekrar dene veya ipucu al!'}
             </div>
           )}
 
           {status === 'solved' && (
             <div className="p-3 rounded-xl bg-ana/15 border border-ana/40 text-ana space-y-1">
               <div className="flex items-center gap-1.5 font-bold">
-                <CheckCircle2 className="w-4 h-4" /> Harika! Doğru hamle: {current.bestMoveSan}
+                <CheckCircle2 className="w-4 h-4" /> {en ? 'Correct move' : 'Doğru hamle'} · {solved?.san}
               </div>
-              {current.explanation && (
+              {!solved?.alternate && current.explanation && (
                 <div className="text-[11px] text-metin leading-snug">
                   {lang === 'en' ? current.explanation.textEn : current.explanation.textTr}
                 </div>
               )}
-              {current.pvSan.length > 0 && (
+              {!solved?.alternate && current.pvSan.length > 0 && (
                 <div className="font-mono text-[11px] text-metin-soluk">
-                  Devam yolu: {current.pvSan.join(' ')}
+                  {en ? 'Continuation' : 'Devam yolu'} · {current.pvSan.join(' ')}
                 </div>
               )}
             </div>
@@ -222,7 +220,7 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
           {showSolution && status !== 'solved' && (
             <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/45 text-metin space-y-1">
               <div>
-                Çözüm: <strong className="font-mono">{current.bestMoveSan}</strong>
+                {en ? 'Solution' : 'Çözüm'} · <strong className="font-mono">{current.bestMoveSan}</strong>
               </div>
               {current.explanation && (
                 <div className="text-[11px] text-metin-soluk leading-snug">
@@ -243,14 +241,14 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
               disabled={status === 'solved'}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-ana" /> İpucu
+              <HelpCircle className="w-3.5 h-3.5 text-ana" /> {en ? 'Hint' : 'İpucu'}
             </button>
             <button
               onClick={() => setShowSolution(true)}
               disabled={status === 'solved'}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
             >
-              <Eye className="w-3.5 h-3.5 text-ana" /> Çözümü Göster
+              <Eye className="w-3.5 h-3.5 text-ana" /> {en ? 'Show solution' : 'Çözümü Göster'}
             </button>
           </div>
 
@@ -263,14 +261,14 @@ export function MistakeTrainer({ analysis, theme, onClose }: MistakeTrainerProps
                 }}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Tekrar Dene
+                <RotateCcw className="w-3.5 h-3.5" /> {en ? 'Try again' : 'Tekrar Dene'}
               </button>
             )}
             <button
               onClick={nextPuzzle}
               className="flex-1 py-2 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
             >
-              {index + 1 < puzzles.length ? 'Sonraki Bulmaca' : 'Analize Dön'}
+              {index + 1 < puzzles.length ? (en ? 'Next puzzle' : 'Sonraki Bulmaca') : (en ? 'Back to analysis' : 'Analize Dön')}
             </button>
           </div>
         </div>

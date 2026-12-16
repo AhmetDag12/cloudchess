@@ -51,6 +51,7 @@ import { ChatBox } from './ChatBox';
 import { EvalBar } from './EvalBar';
 import { InlineMoveStrip } from './InlineMoveStrip';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
+import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
@@ -323,6 +324,7 @@ export function RoomView({
       savedGameIdRef.current = detId;
       saveGame({
         id: detId,
+        userColor: role === 'w' || role === 'b' ? role : null,
         date: new Date().toISOString(),
         roomCode: state.roomCode,
         whiteName: state.players.w?.handle || state.players.w?.name || 'Beyaz',
@@ -335,6 +337,7 @@ export function RoomView({
       });
     }
   }, [
+    role,
     state?.status,
     state?.pgn,
     state?.ply,
@@ -381,7 +384,7 @@ export function RoomView({
           buildPersistedAnalysisSummary(res, state.pgn, settings.analysisDepth, opening)
         );
       }
-      if (state.gameId && authToken) {
+      if (state.gameId && authToken && cloudAnalysisEnabled()) {
         fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(state.gameId)}/accuracy`, {
           method: 'POST',
           headers: {
@@ -584,6 +587,7 @@ export function RoomView({
           {state?.chess960Index !== undefined && (
             <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran font-mono text-[10px] font-bold shrink-0">
               960 #{state.chess960Index}
+              {state.initialFen?.split(' ')[2] === '-' && (lang === 'en' ? ' · No castling' : ' · Rok yok')}
             </span>
           )}
           {state?.timeControl.daysPerMove && state.timeControl.daysPerMove > 0 && (
@@ -828,6 +832,7 @@ export function RoomView({
       {mistakeTrainerOpen && analysis ? (
         <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4">
           <MistakeTrainer
+            userColor={role === 'w' || role === 'b' ? role : null}
             analysis={analysis}
             theme={settings.boardTheme}
             onClose={() => setMistakeTrainerOpen(false)}
@@ -1368,6 +1373,7 @@ export function RoomView({
 
                 {activeTab === 'analysis' && analysis && state && (
                   <PostGameAnalysisSection
+                    userColor={role === 'w' || role === 'b' ? role : null}
                     analysis={analysis}
                     selectedPly={activePly}
                     pgn={state.pgn}

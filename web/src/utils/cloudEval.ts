@@ -1,6 +1,27 @@
 import { Chess } from 'chess.js';
 import type { EngineEval, PvLine } from '../engine/stockfish';
 
+const CLOUD_SETTING = 'cloudchess_cloud_analysis_v1';
+let sessionPreference: boolean | undefined;
+
+export function cloudAnalysisEnabled(): boolean {
+  try {
+    return sessionPreference ?? (localStorage.getItem(CLOUD_SETTING) !== 'off');
+  } catch {
+    return sessionPreference ?? false;
+  }
+}
+
+export function setCloudAnalysisEnabled(enabled: boolean) {
+  sessionPreference = enabled;
+  try {
+    localStorage.setItem(CLOUD_SETTING, enabled ? 'on' : 'off');
+    sessionPreference = undefined;
+  } catch {
+    // Keep the preference in memory when persistent storage is unavailable.
+  }
+}
+
 const CLOUD_CACHE_MAX = 250;
 const cloudEvalCache = new Map<string, EngineEval | null>();
 let cloudCooldownUntil = 0;
@@ -85,6 +106,7 @@ export async function fetchLichessCloudEval(
   multiPv = 3,
   signal?: AbortSignal
 ): Promise<EngineEval | null> {
+  if (!cloudAnalysisEnabled() || signal?.aborted) return null;
   const clampedPv = Math.max(1, Math.min(3, Math.round(multiPv)));
   const cacheKey = `${normalizeCloudFen(fen)}|${clampedPv}`;
   if (cloudEvalCache.has(cacheKey)) {

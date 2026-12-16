@@ -76,6 +76,8 @@ export function BotGameView({
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
   const chessRef = useRef<Chess>(config.initialFen ? new Chess(config.initialFen) : new Chess());
+  const [gameNumber, setGameNumber] = useState(0);
+  const maiaReadyRef = useRef<Promise<boolean> | null>(null);
   const sfFallbackRef = useRef<StockfishClient | null>(null);
   const botAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
@@ -120,9 +122,11 @@ export function BotGameView({
 
   useEffect(() => {
     let active = true;
-    ensureMaiaLoaded((pct) => {
+    const ready = ensureMaiaLoaded((pct) => {
       if (active) setMaiaProgress(pct < 100 ? pct : null);
-    }).then((ok) => {
+    });
+    maiaReadyRef.current = ready;
+    ready.then((ok) => {
       if (active) {
         setMaiaProgress(null);
         setUsingFallback(!ok);
@@ -135,8 +139,42 @@ export function BotGameView({
       botAbortRef.current?.abort();
       analysisAbortRef.current?.abort();
       sfFallbackRef.current?.terminate();
+      sfFallbackRef.current = null;
     };
-  }, []);
+  }, [gameNumber]);
+
+  const finishGame = useCallback(
+    (res: '1-0' | '0-1' | '1/2-1/2', reason: string) => {
+      chessRef.current.setHeader('White', whiteName);
+      chessRef.current.setHeader('Black', blackName);
+      chessRef.current.setHeader('Result', res);
+      const finalPgn = chessRef.current.pgn();
+      setPgn(finalPgn);
+      setStatus('finished');
+      setResult(res);
+      setEndReason(reason);
+      setPendingPromo(null);
+
+      const hist = chessRef.current.history({ verbose: true });
+      if (!hist.length) return;
+      const id = `BOT_${Date.now()}`;
+      const date = new Date().toISOString();
+      savedIdRef.current = id;
+      loadOpeningsDict().then((dict) => {
+        let openingLabel = '';
+        for (let i = 0; i < Math.min(hist.length, 40); i++) {
+          const match = dict[normFen(hist[i].after)];
+          if (match) openingLabel = `${match.eco} ${match.name}`;
+        }
+        saveGame({
+          id, date, roomCode: 'MAIA', userColor: config.playerColor, whiteName, blackName,
+          result: res, termination: reason, opening: openingLabel,
+          pgn: finalPgn, initialFen: config.initialFen,
+        });
+      });
+    },
+    [whiteName, blackName, config.initialFen, config.playerColor]
+  );
 
   const syncFromChess = useCallback(
     (
@@ -145,9 +183,7 @@ export function BotGameView({
     ) => {
       const c = chessRef.current;
       const nextFen = c.fen();
-      const nextPgn = c.pgn();
       setFen(nextFen);
-      setPgn(nextPgn);
       setViewPly(null);
 
       if (played) {
@@ -175,15 +211,10 @@ export function BotGameView({
           reason = 'Üçlü Tekrar';
         } else if (c.isInsufficientMaterial()) {
           reason = 'Yetersiz Materyal';
+        } else if (c.isDrawByFiftyMoves()) {
+          reason = '50 Hamle Kuralı';
         }
-        c.setHeader('White', whiteName);
-        c.setHeader('Black', blackName);
-        c.setHeader('Result', res);
-        const finalPgn = c.pgn();
-        setPgn(finalPgn);
-        setStatus('finished');
-        setResult(res);
-        setEndReason(reason);
+        finishGame(res, reason);
 
         if (res === '1/2-1/2') {
           setBotRemark(botMeta.remarks.draw);
@@ -196,32 +227,11 @@ export function BotGameView({
           if (res === '1/2-1/2') soundEngine.play('draw');
           else soundEngine.play((res === '1-0') === (config.playerColor === 'w') ? 'victory' : 'defeat');
         }, 180);
-
-        const id = `BOT_${Date.now()}`;
-        savedIdRef.current = id;
-        loadOpeningsDict().then((dict) => {
-          let openingLabel = '';
-          const hist = c.history({ verbose: true });
-          for (let i = 0; i < Math.min(hist.length, 40); i++) {
-            const match = dict[normFen(hist[i].after)];
-            if (match) openingLabel = `${match.eco} ${match.name}`;
-          }
-          saveGame({
-            id,
-            date: new Date().toISOString(),
-            roomCode: 'MAIA',
-            whiteName,
-            blackName,
-            result: res,
-            termination: reason,
-            opening: openingLabel,
-            pgn: finalPgn,
-            initialFen: config.initialFen,
-          });
-        });
+      } else {
+        setPgn(c.pgn());
       }
     },
-    [whiteName, blackName, config.initialFen, config.playerColor, botColor, botMeta.remarks]
+    [finishGame, config.playerColor, botColor, botMeta.remarks]
   );
 
   // Bot sırası gelince Maia-3 (veya yedek Stockfish) hamlesi üret
@@ -237,17 +247,20 @@ export function BotGameView({
     const delayId = window.setTimeout(async () => {
       try {
         const currentFen = chessRef.current.fen();
-        const priorFens = replay.fens.slice(0, Math.max(0, replay.fens.length - 1));
+        const priorFens = replay.fens.slice(-9, -1);
         let uci = '';
         let winProb: number | undefined;
 
-        const maiaRes = await getMaiaBotMove({
+        // If loading failed, use Stockfish for this game instead of downloading on every turn.
+        const ready = await maiaReadyRef.current;
+        if (controller.signal.aborted) return;
+        const maiaRes = ready ? await getMaiaBotMove({
           fen: currentFen,
           priorFens,
           bot: botMeta,
           playerElo: playerRating,
           signal: controller.signal,
-        });
+        }) : null;
 
         if (controller.signal.aborted) return;
 
@@ -282,7 +295,7 @@ export function BotGameView({
       clearTimeout(delayId);
       controller.abort();
     };
-  }, [fen, status, botColor, botMeta, playerRating, replay.fens, syncFromChess]);
+  }, [gameNumber, fen, status, botColor, botMeta, playerRating, replay.fens, syncFromChess]);
 
   const handlePlayerMove = (from: string, to: string, isPremove: boolean) => {
     if (status !== 'playing' || chessRef.current.turn() !== config.playerColor) return;
@@ -329,6 +342,7 @@ export function BotGameView({
       chessRef.current.undo();
     }
     const last = chessRef.current.history({ verbose: true }).at(-1);
+    setViewPly(null);
     setLastMove(last ? [last.from as Key, last.to as Key] : undefined);
     setFen(chessRef.current.fen());
     setPgn(chessRef.current.pgn());
@@ -339,9 +353,7 @@ export function BotGameView({
     botAbortRef.current?.abort();
     setBotThinking(false);
     const res = config.playerColor === 'w' ? '0-1' : '1-0';
-    setStatus('finished');
-    setResult(res);
-    setEndReason('Terk');
+    finishGame(res, 'Terk');
     setBotRemark(botMeta.remarks.win);
     soundEngine.play('defeat');
   };
@@ -349,7 +361,11 @@ export function BotGameView({
   const handleRestart = () => {
     botAbortRef.current?.abort();
     analysisAbortRef.current?.abort();
+    savedIdRef.current = null;
+    setPendingPromo(null);
     chessRef.current = config.initialFen ? new Chess(config.initialFen) : new Chess();
+    // İlk bot hamlesinden önce yeniden başlatılırsa FEN değişmez.
+    setGameNumber((n) => n + 1);
     setFen(chessRef.current.fen());
     setPgn(chessRef.current.pgn());
     setLastMove(undefined);
@@ -373,11 +389,14 @@ export function BotGameView({
     try {
       const res = await analyzePgn(
         pgn,
-        (cur, total) => setAnalyzing({ cur, total }),
+        (cur, total) => {
+          if (!controller.signal.aborted) setAnalyzing({ cur, total });
+        },
         settings.analysisDepth,
         controller.signal,
         config.initialFen
       );
+      if (controller.signal.aborted) return;
       setAnalysis(res);
       setViewPly(res.moves.length);
       if (savedIdRef.current) {
@@ -391,7 +410,7 @@ export function BotGameView({
     } catch {
       // ignore
     } finally {
-      setAnalyzing(null);
+      if (!controller.signal.aborted) setAnalyzing(null);
     }
   };
 
@@ -587,6 +606,7 @@ export function BotGameView({
       {mistakeTrainerOpen && analysis ? (
         <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4">
           <MistakeTrainer
+            userColor={config.playerColor}
             analysis={analysis}
             theme={settings.boardTheme}
             onClose={() => setMistakeTrainerOpen(false)}
@@ -617,7 +637,7 @@ export function BotGameView({
                           ? `${botMeta.name} ${t('bot.thinking')}`
                           : status === 'finished' && opening
                             ? `${opening.eco} — ${opening.name}`
-                            : `${botMeta.styleLabel}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
+                            : `${(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
                     </span>
                   </div>
                   {!isViewingLive && !analysis && (
@@ -747,7 +767,7 @@ export function BotGameView({
                     <TitleBadge title={botMeta.title} size="xs" />
                     <span className="font-bold text-metin">{botMeta.name}</span>
                     <span className="font-mono text-ana">{botMeta.elo}</span>
-                    <span className="text-metin-soluk">• {botMeta.styleLabel}</span>
+                    <span className="text-metin-soluk">• {(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}</span>
                   </div>
                   <p className="text-xs text-metin-soluk mt-0.5 leading-snug">&ldquo;{botRemark}&rdquo;</p>
                 </div>
@@ -826,6 +846,7 @@ export function BotGameView({
 
             {analysis ? (
               <PostGameAnalysisSection
+                userColor={config.playerColor}
                 analysis={analysis}
                 selectedPly={activePly}
                 pgn={pgn}

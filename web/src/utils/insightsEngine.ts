@@ -42,7 +42,7 @@ export interface TimePressureInsight {
   normalMoves: number;
   normalMistakes: number;
   normalRate: number;
-  multiplier: number;
+  multiplier: number | null;
 }
 
 export interface PersonalInsightsReport {
@@ -72,6 +72,7 @@ export interface WeeklyPlanDay {
 }
 
 export interface WeeklyPuzzlePlan {
+  personalized?: boolean;
   createdAtIso: string;
   days: WeeklyPlanDay[];
 }
@@ -87,14 +88,18 @@ const FALLBACK_THEMES = [
   'skewer',
 ];
 
-function resolveUserColor(g: StoredGameRecord, normalizedNames: Set<string>): 'w' | 'b' {
+export function resolveUserColor(
+  g: Partial<StoredGameRecord>,
+  normalizedNames: Set<string>
+): 'w' | 'b' | null {
+  if (g.userColor === null) return null;
   if (g.userColor === 'w' || g.userColor === 'b') return g.userColor;
   const wLower = (g.whiteName || '').trim().toLowerCase();
   const bLower = (g.blackName || '').trim().toLowerCase();
   if (g.userUsername) {
     const u = g.userUsername.trim().toLowerCase();
     if (u && bLower === u && wLower !== u) return 'b';
-    if (u && wLower === u) return 'w';
+    if (u && wLower === u && bLower !== u) return 'w';
   }
   if (normalizedNames.size > 0) {
     const wMatch = normalizedNames.has(wLower);
@@ -102,10 +107,11 @@ function resolveUserColor(g: StoredGameRecord, normalizedNames: Set<string>): 'w
     if (bMatch && !wMatch) return 'b';
     if (wMatch && !bMatch) return 'w';
   }
-  if (g.source === 'bot' || g.roomCode === 'MAIA' || g.id.startsWith('BOT_')) {
-    if (wLower.includes('maia') && !bLower.includes('maia')) return 'b';
+  if (g.source === 'bot' || g.roomCode === 'MAIA' || g.id?.startsWith('BOT_')) {
+    if (wLower.startsWith('maia') && !bLower.startsWith('maia')) return 'b';
+    if (bLower.startsWith('maia') && !wLower.startsWith('maia')) return 'w';
   }
-  return 'w';
+  return null;
 }
 
 function outcomeForColor(result: string, color: 'w' | 'b'): 'win' | 'draw' | 'loss' | null {
@@ -145,6 +151,7 @@ export function computePersonalInsights(
     return ta - tb;
   });
 
+  let totalGames = 0;
   let analyzedGames = 0;
   let accSum = 0;
   let accCount = 0;
@@ -194,6 +201,8 @@ export function computePersonalInsights(
 
   for (const g of chronological) {
     const color = resolveUserColor(g, normalizedNames);
+    if (!color) continue;
+    totalGames++;
     const summary = g.analysisSummary;
     const playerAcc =
       color === 'w'
@@ -327,14 +336,11 @@ export function computePersonalInsights(
   const hasClockData = lowClockMoves + normalMoves > 0;
   const lowClockRate = lowClockMoves > 0 ? lowClockMistakes / lowClockMoves : 0;
   const normalRate = normalMoves > 0 ? normalMistakes / normalMoves : 0;
+  // Do not compare a single observation or divide by a zero baseline.
   const multiplier =
-    lowClockMoves > 0 && normalMoves > 0
-      ? normalRate > 0
-        ? Number((lowClockRate / normalRate).toFixed(1))
-        : lowClockRate > 0
-          ? 2.0
-          : 1.0
-      : 1.0;
+    lowClockMoves >= 2 && normalMoves >= 2 && normalRate > 0
+      ? Number((lowClockRate / normalRate).toFixed(1))
+      : null;
 
   const finalizeOpenings = (m: Map<string, OpeningAccBucket>): OpeningInsightStat[] =>
     Array.from(m.values())
@@ -351,9 +357,9 @@ export function computePersonalInsights(
       .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
 
   return {
-    totalGames: games.length,
+    totalGames,
     analyzedGames,
-    unanalyzedGames: Math.max(0, games.length - analyzedGames),
+    unanalyzedGames: Math.max(0, totalGames - analyzedGames),
     avgAccuracy: accCount > 0 ? Number((accSum / accCount).toFixed(1)) : null,
     accuracyTrend: trend.slice(-20),
     phaseAverages,
@@ -401,6 +407,7 @@ export function buildWeeklyPuzzlePlan(
   if (insights.weakestPhase === 'endgame' && !targeted.includes('endgame')) {
     targeted.push('endgame');
   }
+  const personalized = targeted.length > 0;
   for (const fb of FALLBACK_THEMES) {
     if (targeted.length >= 3) break;
     if (!targeted.includes(fb)) targeted.push(fb);
@@ -422,6 +429,7 @@ export function buildWeeklyPuzzlePlan(
   }
 
   return {
+    personalized,
     createdAtIso: startDateIso,
     days,
   };
@@ -444,8 +452,19 @@ export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport): Weekly
         const parsed = JSON.parse(raw) as WeeklyPuzzlePlan;
         if (parsed && Array.isArray(parsed.days) && parsed.days.length === 7) {
           const today = todayLocalIso();
-          const lastDay = parsed.days[parsed.days.length - 1]?.dateIso || '';
-          if (lastDay >= today) {
+          if (parsed.days.some((day) => day.dateIso === today)) {
+            // Upgrade an initial or legacy plan only once. Keep past and started days.
+            if (!parsed.personalized) {
+              const next = buildWeeklyPuzzlePlan(insights, parsed.createdAtIso);
+              if (next.personalized) {
+                next.days = next.days.map((day, i) => {
+                  const old = parsed.days[i];
+                  return old.dateIso < today || old.completedCount > 0 ? old : day;
+                });
+                saveWeeklyPlan(next);
+                return next;
+              }
+            }
             return parsed;
           }
         }
@@ -474,35 +493,9 @@ export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[]): WeeklyPuzz
     if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
 
     const today = todayLocalIso();
-    const themeSet = new Set(puzzleThemes);
-    let updated = false;
-
-    const todayIdx = plan.days.findIndex((d) => d.dateIso === today);
-    if (
-      todayIdx >= 0 &&
-      plan.days[todayIdx].completedCount < plan.days[todayIdx].targetCount &&
-      (themeSet.has(plan.days[todayIdx].theme) || themeSet.size > 0)
-    ) {
-      if (themeSet.has(plan.days[todayIdx].theme)) {
-        plan.days[todayIdx].completedCount += 1;
-        updated = true;
-      }
-    }
-
-    if (!updated) {
-      const matchIdx = plan.days.findIndex(
-        (d) => d.completedCount < d.targetCount && themeSet.has(d.theme)
-      );
-      if (matchIdx >= 0) {
-        plan.days[matchIdx].completedCount += 1;
-        updated = true;
-      } else if (todayIdx >= 0 && plan.days[todayIdx].completedCount < plan.days[todayIdx].targetCount) {
-        plan.days[todayIdx].completedCount += 1;
-        updated = true;
-      }
-    }
-
-    if (updated) {
+    const day = plan.days.find((d) => d.dateIso === today);
+    if (day && day.completedCount < day.targetCount && puzzleThemes.includes(day.theme)) {
+      day.completedCount += 1;
       saveWeeklyPlan(plan);
     }
     return plan;

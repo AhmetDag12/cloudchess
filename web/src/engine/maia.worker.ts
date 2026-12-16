@@ -62,21 +62,14 @@ const canceledIds = new Set<number>();
 async function evictCachedModel(url: string): Promise<void> {
   if (!ctx.caches) return;
   try {
-    const keys = await ctx.caches.keys();
-    await Promise.all(
-      keys.map(async (k) => {
-        if (k === 'chess-maia-ort-v1') {
-          await ctx.caches!.delete(k);
-          return;
-        }
-        const cache = await ctx.caches!.open(k);
-        await cache.delete(url);
-      })
-    );
+    const cache = await ctx.caches.open('chess-maia-ort-v2');
+    await cache.delete(url);
   } catch {
     // ignore CacheStorage errors
   }
 }
+
+class InvalidModelError extends Error {}
 
 async function fetchModelBytes(
   url: string,
@@ -89,44 +82,41 @@ async function fetchModelBytes(
   }
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('text/html')) {
-    throw new Error('Maia-3 model isteği HTML döndürdü (önbellek/yönlendirme hatası)');
+    throw new InvalidModelError('Maia-3 model isteği HTML döndürdü (önbellek/yönlendirme hatası)');
   }
 
-  if (!res.body) {
+  const total = Number(res.headers.get('content-length'));
+  // Content-Length may describe compressed bytes. Only allocate a fixed buffer
+  // for a bounded, unencoded response with a known length.
+  if (!res.body || res.headers.get('content-encoding') ||
+      !Number.isSafeInteger(total) || total <= 1_000_000 || total > 25 * 1024 * 1024) {
     const buf = await res.arrayBuffer();
     if (buf.byteLength <= 1_000_000) {
-      throw new Error(`Maia-3 model boyutu geçersiz (${buf.byteLength} bayt)`);
+      throw new InvalidModelError(`Maia-3 model boyutu geçersiz (${buf.byteLength} bayt)`);
     }
     return buf;
   }
 
-  const total = Number(res.headers.get('content-length') ?? 0);
+  const out = new Uint8Array(total);
   const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
   let loaded = 0;
-
+  let lastProgress = 0;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (value) {
-      chunks.push(value);
-      loaded += value.byteLength;
-      if (total > 0) {
-        onProgress?.(Math.min(99, Math.round((loaded / total) * 100)));
-      }
+    if (loaded + value.byteLength > total) {
+      await reader.cancel();
+      throw new InvalidModelError('Maia-3 model boyutu geçersiz');
+    }
+    out.set(value, loaded);
+    loaded += value.byteLength;
+    const percent = Math.min(99, Math.floor(loaded * 100 / total));
+    if (percent > lastProgress) {
+      lastProgress = percent;
+      onProgress?.(percent);
     }
   }
-
-  if (loaded <= 1_000_000) {
-    throw new Error(`Maia-3 model boyutu geçersiz (${loaded} bayt)`);
-  }
-
-  const out = new Uint8Array(loaded);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  if (loaded !== total) throw new InvalidModelError('Maia-3 model dosyası eksik');
   return out.buffer;
 }
 
@@ -152,7 +142,8 @@ async function ensureLoadedInWorker(): Promise<{ ok: boolean; error?: string }> 
       const loadBytesWithHeal = async () => {
         try {
           return await fetchModelBytes(modelUrl, emitProgress);
-        } catch {
+        } catch (err) {
+          if (!(err instanceof InvalidModelError)) throw err;
           await evictCachedModel(modelUrl);
           return await fetchModelBytes(modelUrl, emitProgress, { cache: 'reload' });
         }

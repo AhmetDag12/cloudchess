@@ -1,0 +1,37 @@
+# CloudChess performans ve doğrulama notları
+
+Ölçümler bulut ortamındaki başsız Chromium'da, geçici tarayıcı profilleriyle yapıldı. Süreler aksi belirtilmedikçe beş çalıştırmanın ortancasıdır. Canlı site ve fiziksel mobil cihazlar ölçülmedi.
+
+## Oyun geçmişi
+
+Önceki sürüm, 40 oyun istendiğinde bile arşivin tamamını belleğe alıp sıralıyordu. IndexedDB sürüm 2, tarih damgasının negatifini indeksler. Böylece tek bir sınırlı sorgu önce en yeni oyunları, eşit tarihlerde de eski sıralamayla aynı kimlikleri döndürür. Eksik veya geçersiz tarihler önceki sürümde olduğu gibi 0 kabul edilir.
+
+| Yerel Vite sunucusunda 5.000 kayıt | İstenen oyun | Önce | Sonra |
+|---|---:|---:|---:|
+| Kısa PGN | 40 | 145 ms | 2 ms |
+| Uzun metin ve 15 örnek analiz girdisi | 40 | 870 ms¹ | 5 ms |
+| Aynı analizli arşiv | 200 | — | 30 ms |
+| Aynı analizli arşiv | 500 | — | 106 ms |
+
+¹ Analizli arşivde eski tam okuma ve sıralama yöntemi bir kez çalıştırıldı. Arşivin JSON karşılığı yaklaşık 18,3 milyon karakter, ilk 40 kaydınki 147 bin karakterdi. Bu değerler sonuç kümesinin büyüklüğünü gösterir. Tarayıcının bellek tüketimi ayrıca ölçülmedi.
+
+İlk açılışta eski kayıtlar tek bir yükseltme işlemi içinde indekslenir. Bu tek seferlik süre tabloya dahil değildir. Eski bir sekme geçişi engelliyorsa sekmeyi kapatıp geçmişi tekrar açın. Geçiş testi 1.003 kayıtta tarih eşitliği, saat dilimi farkı, eksik ve geçersiz tarih ile analiz bilgilerini kapsadı. 0, 40, 200, 500 ve tüm kayıtlar için dönen kimlikler eski yöntemle eşleşti.
+
+## Toplu PGN aktarımı
+
+128 karakterden uzun girdiler desteklenen tarayıcılarda ayrı bir Web Worker içinde ayrıştırılır. Daha kısa girdiler ve Worker desteği olmayan tarayıcılar mevcut eşzamanlı ayrıştırıcıyı kullanır. Ayrıştırma sırasında iptal, çalışanı sonlandırır. Kayıt aşamasında iptal düğmesi kaldırılır. Veritabanına yazma başarısız olursa giriş korunur.
+
+Aynı 11 yarım hamlelik oyunun 100 kopyasında geliştirme sürümünün önceki eşzamanlı süresi 266 ms idi. Ayrı iş parçacığıyla ilk geliştirme ölçümünde 449 ms görüldü. Üretim paketindeki çalışanla 100 oyun 430 ms, 1.000 oyun tek denemede 2.555 ms sürdü. Sürelere çalışanın başlatılması ve sonuç aktarımı dahil, veritabanına yazma hariçtir. Toplam süre arttı. Kazanım arayüzün yanıt verebilmesidir. Chromium PerformanceObserver ölçümünde ayrıştırma sırasında ana iş parçacığında 50 ms veya daha uzun görev kaydedilmedi.
+
+## Maia ve ağ kullanımı
+
+Model ve ONNX çalışma zamanı diskte yaklaşık 37 MB tutar. Bot ekranında isteğe bağlı ön yükleme vardır. Tarayıcı veri tasarrufu bildirdiğinde seçenek gizlenir. Oyun başlarken devam eden yükleme paylaşılır. Boyutu bilinen, sıkıştırılmamış model tek bir hedef tamponda biriktirilir. Ağ hatası önbelleği silmez. Model yüklenemezse oyun boyunca Stockfish kullanılır.
+
+Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdışı ilk hamle ve model isteği engellendiğinde Stockfish ile iki bot hamlesi denendi. Aynı maçta başarısız model isteği tekrarlanmadı. Çevrimdışı Maia kullanımı için varlıkların önceden başarıyla yüklenmesi gerekir.
+
+## Tekrar kontrol
+
+- `npm run lint`, `npm run typecheck`, `npm test` ve `npm run build:web` çalıştırın.
+- Aynı ilk 10 yarım hamleye sahip iki farklı PGN'yi yükleyin. Tekrar içe aktarınca kopya oluşmadığını ve eski kaydın analiz puanının korunduğunu doğrulayın.
+- Büyük bir PGN aktarımını iptal edip tekrar başlatın. IndexedDB kapalıyken kaydın hata gösterdiğini ve metnin kaldığını kontrol edin.
+- Beyazla e4 oynayıp terk edin. Geçmiş ve PGN sonucu 0-1 olmalı. Siyahla ilk bot hamlesinden önce yeniden başlatın. Bot oynadıktan sonra terk edildiğinde sonuç 1-0 olmalı.

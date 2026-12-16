@@ -1,3 +1,4 @@
+import { cloudAnalysisEnabled } from './cloudEval.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict, normFen, type OpeningInfo } from '../hooks/useOpening.ts';
 import { loadLichessSession } from '../lichess/auth.ts';
@@ -123,6 +124,7 @@ export async function queryLichessExplorer(
   db: 'masters' | 'lichess',
   signal?: AbortSignal
 ): Promise<ExplorerResult> {
+  if (!cloudAnalysisEnabled()) return queryOfflineEcoMoves(fen);
   const bearer = resolveExplorerBearer();
   if (!bearer) {
     return {

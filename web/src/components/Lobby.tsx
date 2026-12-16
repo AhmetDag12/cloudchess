@@ -39,7 +39,7 @@ import {
   type ClockOddsId,
   type OddsPresetId,
 } from '../../../shared/odds';
-import { MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
+import { ensureMaiaLoaded, isMaiaLoaded, MAIA_BOTS, type BotPersonalityId } from '../engine/maia';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 import { BLINDFOLD_MODES, type BlindfoldMode } from '../storage/settings';
@@ -69,7 +69,7 @@ interface LobbyProps {
   pendingRequestsCount: number;
   openRooms: OpenRoomListing[];
   correspondenceGames?: CorrespondenceGameSummary[];
-  queueCounts: Record<string, number>;
+  queueCounts: Record<string, number> | null;
   activeQueueKey: string | null;
   queueSearchRange: number | null;
   showInstallBtn: boolean;
@@ -94,6 +94,7 @@ interface LobbyProps {
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
   onOpenLichess?: () => void;
+  onOpenAnalysis: () => void;
   onOpenInsights?: () => void;
   onOpenOpenings?: () => void;
   onOpenLessons?: () => void;
@@ -161,6 +162,7 @@ export function Lobby({
   onOpenCoordinates,
   onOpenTv,
   onOpenLichess,
+  onOpenAnalysis,
   onOpenInsights,
   onOpenOpenings,
   onOpenLessons,
@@ -199,6 +201,10 @@ export function Lobby({
   const [err, setErr] = useState<string | null>(initialError || null);
 
   // Maia Bot ayarları
+  const [maiaPreload, setMaiaPreload] = useState<'idle' | 'loading' | 'ready' | 'failed'>(
+    () => isMaiaLoaded() ? 'ready' : 'idle'
+  );
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   const [botId, setBotId] = useState<BotPersonalityId>('mert');
   const [botColorPref, setBotColorPref] = useState<ColorPreference>('w');
   const [botOddsPreset, setBotOddsPreset] = useState<OddsPresetId>('none');
@@ -361,6 +367,12 @@ export function Lobby({
     }
   };
 
+  const followLink = (event: React.MouseEvent<HTMLAnchorElement>, navigate?: () => void) => {
+    if (!navigate || event.button !== 0 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    navigate();
+  };
+
   const handleQuickQueue = () => {
     if (daysPerMove !== null || chess960Mode) {
       void handleCreateRoom();
@@ -378,7 +390,7 @@ export function Lobby({
   const selectedTimeLabel =
     daysPerMove !== null ? `${daysPerMove}${lang === 'en' ? 'd' : 'g'}` : selectedTime.key;
   const waitingRoomsCount = openRooms.filter((r) => r.status === 'waiting').length;
-  const totalQueued = Object.values(queueCounts).reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const totalQueued = Object.values(queueCounts ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const isAdmin = profile?.role === 'admin';
   const siteName = siteConfig?.siteName || 'CloudChess';
   const heroTitle = siteConfig?.heroTitle || siteName;
@@ -598,10 +610,12 @@ export function Lobby({
                       {waitingRoomsCount} {t('lobby.openRooms')}
                     </span>
 
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
-                      <Zap className="w-3 h-3 text-safran" />
-                      {totalQueued} {t('lobby.inQueue')}
-                    </span>
+                    {queueCounts && (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
+                        <Zap className="w-3 h-3 text-safran" />
+                        {totalQueued} {t('lobby.inQueue')}
+                      </span>
+                    )}
 
                     <button
                       type="button"
@@ -650,6 +664,21 @@ export function Lobby({
                         ? `${t('lobby.createRoom')} (${chess960Mode ? '960' : selectedTimeLabel})`
                         : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
                   </button>
+                  {!authToken && daysPerMove === null && !chess960Mode && (
+                    <p className="w-full text-[11px] leading-snug text-metin-soluk">
+                      {lang === 'en'
+                        ? 'Quick Match creates an account. Save your account code to sign in on another device.'
+                        : 'Hızlı eşleştirme bir hesap oluşturur. Başka cihazda giriş için hesap kodunu sakla.'}
+                    </p>
+                  )}
+                  <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="btn-tok btn-ikincil inline-flex flex-1 items-center justify-center gap-2 text-sm">
+                    <StudioMenuIcon name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
+                    {lang === 'en' ? 'Review a game' : 'Maçımı analiz et'}
+                  </a>
+                  <a href="/insights" onClick={(e) => followLink(e, onOpenInsights)} className="btn-tok btn-ikincil inline-flex items-center justify-center gap-2 text-sm">
+                    <StudioMenuIcon name="insights" className="w-4 h-4 shrink-0" />
+                    {t('nav.insights')}
+                  </a>
                   {onOpenLichess && (
                     <button
                       type="button"
@@ -662,7 +691,7 @@ export function Lobby({
                 </div>
               </div>
 
-              <div className="relative min-h-[144px] sm:min-h-0 bg-yuzey-ic overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
+              <div className="relative h-32 sm:h-auto bg-yuzey-ic overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
                 <img
                   src="/queen-hero-800.webp"
                   srcSet="/queen-hero-480.webp 480w, /queen-hero-800.webp 800w, /queen-hero-1200.webp 1200w"
@@ -670,7 +699,7 @@ export function Lobby({
                   alt={t('lobby.heroAlt')}
                   width={1200}
                   height={896}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full h-full object-cover object-top sm:object-center"
                   loading="eager"
                   fetchPriority="high"
                 />
@@ -747,7 +776,7 @@ export function Lobby({
                   <div className="space-y-2">
                     <div className="grid grid-cols-4 gap-1.5">
                       {TIME_PRESETS.map((p, idx) => {
-                        const qCount = queueCounts[p.key] ?? 0;
+                        const qCount = queueCounts?.[p.key] ?? 0;
                         const active = daysPerMove === null && presetIdx === idx;
                         const symbolSrc = TIME_TAG_SYMBOL[p.tag];
                         return (
@@ -924,6 +953,13 @@ export function Lobby({
                       Chess960
                     </button>
                   </div>
+                  {chess960Mode && !customFen.trim() && roomOddsPreset === 'none' && (
+                    <p className="text-xs text-safran" role="status">
+                      {lang === 'en'
+                        ? 'Limited castling. Only positions with the king on e and rooks on a and h allow castling (18 of 960).'
+                        : 'Rok kısıtlı. Yalnızca şah e, kaleler a ve h sütunlarındayken rok yapılabilir (960 dizilimden 18’i).'}
+                    </p>
+                  )}
                   {chess960Mode && !customFen.trim() && (
                     <input
                       type="number"
@@ -1622,12 +1658,30 @@ export function Lobby({
               <div className="min-w-0">
                 <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
                   <StudioMenuIcon name="bot" className="w-5 h-5 text-ana shrink-0" />
-                  <span>Maia-3 İnsan-Benzeri Kişilikli Botlar</span>
+                  <span>{lang === 'en' ? 'Maia-3 bots with human playing styles' : 'Maia-3 ile farklı oyun tarzları'}</span>
                 </h1>
                 <p className="text-xs text-metin-soluk mt-1">
-                  Milyonlarca insan maçından eğitilen Maia sinir ağı tarayıcında çalışır; maç bitince
-                  Stockfish ile tam analiz yapabilirsin.
+                  {lang === 'en'
+                    ? 'Maia learns from millions of human games and runs in your browser. Review the game with Stockfish afterwards.'
+                    : 'Milyonlarca insan maçıyla eğitilen Maia tarayıcında çalışır. Maç bitince Stockfish ile analiz yapabilirsin.'}
                 </p>
+                {!saveData && (
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-semibold text-ana hover:underline disabled:text-metin-soluk"
+                    disabled={maiaPreload === 'loading' || maiaPreload === 'ready'}
+                    onClick={async () => {
+                      setMaiaPreload('loading');
+                      const ok = await ensureMaiaLoaded();
+                      setMaiaPreload(ok ? 'ready' : 'failed');
+                    }}
+                  >
+                    {maiaPreload === 'ready' ? (lang === 'en' ? 'Maia ready' : 'Maia hazır')
+                      : maiaPreload === 'loading' ? (lang === 'en' ? 'Loading Maia…' : 'Maia yükleniyor…')
+                      : maiaPreload === 'failed' ? (lang === 'en' ? 'Retry loading Maia' : 'Maia yüklenemedi, tekrar dene')
+                      : lang === 'en' ? 'Preload Maia (~37 MB)' : 'Maia’yı önceden yükle (~37 MB)'}
+                  </button>
+                )}
               </div>
               <img
                 src="/art/modes/mode_maia.webp"
@@ -1670,9 +1724,9 @@ export function Lobby({
                     </div>
                   </div>
                   <div className="text-[11px] font-semibold text-ana leading-none">
-                    {b.styleLabel}
+                    {lang === 'en' ? b.styleEn : b.styleLabel}
                   </div>
-                  <div className="text-[10px] text-metin-soluk leading-snug">{b.shortBio}</div>
+                  <div className="text-[10px] text-metin-soluk leading-snug">{lang === 'en' ? b.bioEn : b.shortBio}</div>
                 </button>
               ))}
             </div>

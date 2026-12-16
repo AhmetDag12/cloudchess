@@ -1,3 +1,4 @@
+import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { BookOpen, ChevronLeft, ChevronRight, ImageDown, Plus, Sparkles } from 'lucide-react';
@@ -15,6 +16,7 @@ import { MOVE_CLASS_META, MoveBadge } from './MoveBadge';
 
 interface Props {
   analysis: GameAnalysis;
+  userColor?: ReviewSide;
   opening: OpeningInfo | null;
   pgn?: string;
   result?: string;
@@ -48,6 +50,7 @@ function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
 
 export function SummaryCard({
   analysis,
+  userColor,
   opening,
   pgn,
   result,
@@ -72,8 +75,8 @@ export function SummaryCard({
     let active = true;
     getAllRepertoire().then((rep) => {
       if (!active || rep.length === 0) return;
-      const devW = findPrepDeviation(pgn, rep, 'w', analysis.initialFen);
-      const devB = findPrepDeviation(pgn, rep, 'b', analysis.initialFen);
+      const devW = userColor === 'b' ? null : findPrepDeviation(pgn, rep, 'w', analysis.initialFen);
+      const devB = userColor === 'w' ? null : findPrepDeviation(pgn, rep, 'b', analysis.initialFen);
       const chosen =
         devW && devB
           ? devW.ply <= devB.ply
@@ -85,7 +88,7 @@ export function SummaryCard({
     return () => {
       active = false;
     };
-  }, [pgn, analysis.initialFen]);
+  }, [pgn, analysis.initialFen, userColor]);
 
   const handleAddDeviationToRep = async () => {
     if (!prepDeviation || addedDeviation) return;
@@ -125,12 +128,7 @@ export function SummaryCard({
       : `${blackName} kritik anlarda daha isabetli tercihler yaparak üstünlük kurdu.`;
   })();
 
-  const trainableMistakes = analysis.moves.filter(
-    (m) =>
-      m.classification === 'Blunder' ||
-      m.classification === 'Mistake' ||
-      m.classification === 'Miss'
-  ).length;
+  const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
 
   const keyMoments = useMemo(() => extractKeyMoments(analysis.moves), [analysis.moves]);
 
@@ -392,7 +390,7 @@ export function SummaryCard({
             onClick={onStartMistakeTrainer}
             className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-bold transition-colors mt-1"
           >
-            <Sparkles className="w-3.5 h-3.5" /> Hatalarımı Çöz ({trainableMistakes} Bulmaca)
+            <Sparkles className="w-3.5 h-3.5" /> {trainingLabel(userColor, lang)} ({trainableMistakes})
           </button>
         )}
       </div>

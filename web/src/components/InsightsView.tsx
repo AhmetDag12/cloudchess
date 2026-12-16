@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 import type { UserProfile } from '../../../shared/protocol';
 import { useI18n } from '../i18n';
-import { loadLichessSession } from '../lichess/auth';
+import { reviewNames } from '../utils/reviewNames';
 import { getAllStoredGames, type StoredGameRecord } from '../storage/idb';
 import {
   computePersonalInsights,
   loadOrCreateWeeklyPlan,
+  resolveUserColor,
   regenerateWeeklyPlan,
   type WeeklyPuzzlePlan,
 } from '../utils/insightsEngine';
@@ -74,7 +75,7 @@ export function InsightsView({
   const { t, lang } = useI18n();
   const [games, setGames] = useState<StoredGameRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [openingSide, setOpeningSide] = useState<'w' | 'b'>('w');
+  const [selectedSide, setOpeningSide] = useState<'w' | 'b' | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,36 +92,22 @@ export function InsightsView({
     };
   }, [libraryVersion]);
 
-  const userNames = useMemo(() => {
-    const names: string[] = [];
-    if (profile?.username) names.push(profile.username);
-    if (profile?.lichessUsername) names.push(profile.lichessUsername);
-    const lichessSess = loadLichessSession();
-    if (lichessSess?.account.username) names.push(lichessSess.account.username);
-    try {
-      const localName = localStorage.getItem('chess_username');
-      if (localName) names.push(localName);
-    } catch {
-      // ignore
-    }
-    return names;
-  }, [profile]);
+  const userNames = useMemo(() => reviewNames(profile), [profile]);
 
   const insights = useMemo(() => computePersonalInsights(games, userNames), [games, userNames]);
 
-  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPuzzlePlan>(() =>
-    loadOrCreateWeeklyPlan(insights)
-  );
+  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPuzzlePlan | null>(null);
 
   useEffect(() => {
-    setWeeklyPlan(loadOrCreateWeeklyPlan(insights));
-  }, [insights]);
+    if (!loading && insights.totalGames > 0) setWeeklyPlan(loadOrCreateWeeklyPlan(insights));
+  }, [insights, loading]);
 
   const gameById = useMemo(() => {
     const map = new Map<string, StoredGameRecord>();
-    for (const g of games) map.set(g.id, g);
+    const names = new Set(userNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
+    for (const g of games) map.set(g.id, { ...g, userColor: resolveUserColor(g, names) });
     return map;
-  }, [games]);
+  }, [games, userNames]);
 
   const phaseLabel = (phase: 'opening' | 'middlegame' | 'endgame') => {
     if (lang === 'en') {
@@ -132,6 +119,7 @@ export function InsightsView({
   const motifTitle = (motif: string) =>
     lang === 'en' ? MOTIF_LABELS_EN[motif] || motif : MOTIF_LABELS_TR[motif] || motif;
 
+  const openingSide = selectedSide ?? (insights.openingsWhite.length || !insights.openingsBlack.length ? 'w' : 'b');
   const openingList = openingSide === 'w' ? insights.openingsWhite : insights.openingsBlack;
 
   // Sparkline SVG koordinatlari
@@ -205,7 +193,9 @@ export function InsightsView({
           <div className="kart p-6 sm:p-8 text-center space-y-3">
             <BarChart3 className="w-8 h-8 text-safran mx-auto" />
             <div className="text-sm font-bold text-metin">{t('insights.emptyTitle')}</div>
-            <p className="text-xs text-metin-soluk max-w-md mx-auto">{t('insights.emptyDesc')}</p>
+            <p className="text-xs text-metin-soluk max-w-md mx-auto">{games.length > 0
+              ? (lang === 'en' ? 'Choose your side when reviewing a game to include it here.' : 'Maçı kişisel istatistiklerine eklemek için analizde oynadığın rengi seç.')
+              : t('insights.emptyDesc')}</p>
             <button
               type="button"
               onClick={onOpenImport}
@@ -254,7 +244,7 @@ export function InsightsView({
               <div className="kart p-3.5 space-y-1">
                 <div className="text-[11px] text-metin-soluk">{t('insights.kpiTimeTrouble')}</div>
                 <div className="text-xl font-extrabold font-mono text-safran tabular">
-                  {insights.timePressure.hasData ? `${insights.timePressure.multiplier}x` : '—'}
+                  {insights.timePressure.multiplier !== null ? `${insights.timePressure.multiplier}x` : '—'}
                 </div>
               </div>
             </div>
@@ -311,6 +301,7 @@ export function InsightsView({
                               if (!rec) return;
                               onAnalyzeGame({
                                 id: rec.id,
+                                userColor: rec.userColor,
                                 pgn: rec.pgn,
                                 initialFen: rec.initialFen,
                                 result: rec.result,
@@ -407,6 +398,8 @@ export function InsightsView({
                               onClick={() =>
                                 onAnalyzeGame({
                                   id: spot.sampleGameId,
+                                  result: gameById.get(spot.sampleGameId || '')?.result,
+                                  userColor: gameById.get(spot.sampleGameId || '')?.userColor,
                                   pgn: spot.samplePgn || '',
                                   initialFen: spot.sampleFen,
                                   whiteName: spot.sampleWhiteName,
@@ -450,7 +443,7 @@ export function InsightsView({
                           {t('insights.normalClockLabel')}
                         </div>
                         <div className="text-lg font-extrabold font-mono text-metin">
-                          %{insights.timePressure.normalRate}
+                          {insights.timePressure.normalMoves ? `%${insights.timePressure.normalRate}` : '—'}
                         </div>
                         <div className="text-[10px] font-mono text-metin-soluk">
                           {insights.timePressure.normalMistakes}/{insights.timePressure.normalMoves}
@@ -461,7 +454,7 @@ export function InsightsView({
                           {t('insights.lowClockLabel')}
                         </div>
                         <div className="text-lg font-extrabold font-mono text-safran">
-                          %{insights.timePressure.lowClockRate}
+                          {insights.timePressure.lowClockMoves ? `%${insights.timePressure.lowClockRate}` : '—'}
                         </div>
                         <div className="text-[10px] font-mono text-metin-soluk">
                           {insights.timePressure.lowClockMistakes}/{insights.timePressure.lowClockMoves}
@@ -469,7 +462,9 @@ export function InsightsView({
                       </div>
                     </div>
                     <p className="text-[11px] text-metin-soluk leading-relaxed">
-                      {lang === 'en'
+                      {insights.timePressure.multiplier === null
+                        ? (lang === 'en' ? 'Not enough data for a reliable comparison.' : 'Güvenilir bir karşılaştırma için yeterli veri yok.')
+                        : lang === 'en'
                         ? `Under 30 seconds, your mistake rate is ${insights.timePressure.multiplier}x compared to normal clock situations.`
                         : `30 saniyenin altında kaldığında hata oranın normal süreye göre ${insights.timePressure.multiplier}x seviyesinde.`}
                     </p>
@@ -556,7 +551,9 @@ export function InsightsView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
                   <Flame className="w-4 h-4 text-safran" />
-                  <span>{t('insights.weeklyPlanTitle')}</span>
+                  <span>{weeklyPlan && !weeklyPlan.personalized
+                    ? (lang === 'en' ? '7-Day Starter Puzzle Plan' : '7 Günlük Başlangıç Bulmaca Planı')
+                    : t('insights.weeklyPlanTitle')}</span>
                 </div>
                 <button
                   type="button"
@@ -567,8 +564,11 @@ export function InsightsView({
                 </button>
               </div>
 
+              <p className="text-xs text-metin-soluk">
+                {lang === 'en' ? 'Only puzzles solved without hints on today’s theme count.' : 'Hedefe yalnızca bugünün temasında ipucu almadan çözdüğün bulmacalar eklenir.'}
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2">
-                {weeklyPlan.days.map((day) => {
+                {weeklyPlan?.days.map((day) => {
                   const done = day.completedCount >= day.targetCount;
                   const pct = Math.min(100, Math.round((day.completedCount / day.targetCount) * 100));
                   return (

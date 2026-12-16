@@ -4,6 +4,8 @@ export interface SavedGame {
   id: string;
   date: string;
   roomCode: string;
+  // null = explicitly reviewing both sides, undefined = legacy/unknown identity.
+  userColor?: 'w' | 'b' | null;
   whiteName?: string;
   blackName?: string;
   result: string;
@@ -40,10 +42,11 @@ export function updateGameAccuracy(
   id: string,
   whiteAccuracy: number,
   blackAccuracy: number,
-  analysisSummary?: PersistedAnalysisSummary
+  analysisSummary?: PersistedAnalysisSummary,
+  userColor?: SavedGame['userColor']
 ) {
   const list = getGameHistory().map((g) =>
-    g.id === id ? { ...g, whiteAccuracy, blackAccuracy } : g
+    g.id === id ? { ...g, whiteAccuracy, blackAccuracy, ...(userColor !== undefined ? { userColor } : {}) } : g
   );
   localStorage.setItem(KEY, JSON.stringify(list));
   if (analysisSummary) {

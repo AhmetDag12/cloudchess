@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
+import { normFen } from '../utils/pgnParser.ts';
+export { normFen };
 
 export interface OpeningInfo {
   eco: string;
@@ -21,10 +23,6 @@ export async function loadOpeningsDict(): Promise<Record<string, OpeningInfo>> {
       });
   }
   return inflight;
-}
-
-export function normFen(fen: string): string {
-  return fen.split(' ').slice(0, 4).join(' ');
 }
 
 export function detectOpeningFromPgn(

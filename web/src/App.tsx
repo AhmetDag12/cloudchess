@@ -124,6 +124,7 @@ const ImportGamesModal = lazy(() =>
 function savedGameToReviewContext(g: SavedGame): ReviewContext {
   return {
     id: g.id,
+    userColor: g.userColor,
     pgn: g.pgn,
     initialFen: g.initialFen,
     result: g.result,
@@ -548,6 +549,8 @@ export default function App() {
       kind: 'analysis',
       ctx: {
         id: g.id,
+        userColor: social.profile?.userId && g.white.userId === social.profile.userId ? 'w'
+          : social.profile?.userId && g.black.userId === social.profile.userId ? 'b' : undefined,
         isCloudGame: true,
         pgn: g.pgn,
         initialFen: g.initialFen,
@@ -780,7 +783,8 @@ export default function App() {
             onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
             onOpenTv={() => setScreen({ kind: 'tv' })}
             onOpenLichess={() => setScreen({ kind: 'lichess' })}
-            onOpenInsights={() => setScreen({ kind: 'insights' })}
+            onOpenAnalysis={() => handleShellNavigate('analysis')}
+            onOpenInsights={() => handleShellNavigate('insights')}
             onOpenOpenings={() => setScreen({ kind: 'openings' })}
             onOpenLessons={() => setScreen({ kind: 'lessons' })}
             onJoinQueue={social.joinQueue}
@@ -836,7 +840,9 @@ export default function App() {
 
           {screen.kind === 'analysis' && (
             <AnalysisSandboxView
+              key={screen.ctx?.id || screen.ctx?.pgn || screen.ctx?.initialFen}
               initial={screen.ctx}
+              profile={social.profile}
               authToken={social.authToken}
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}

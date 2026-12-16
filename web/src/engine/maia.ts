@@ -19,6 +19,8 @@ export interface MaiaBotProfile {
   elo: number;
   title?: PlayerTitle;
   styleLabel: string;
+  styleEn: string;
+  bioEn: string;
   shortBio: string;
   avatarBg: string;
   avatarInitials: string;
@@ -42,6 +44,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'ece',
     name: 'Ece',
     elo: 800,
+    styleEn: 'Beginner',
+    bioEn: 'Tries basic openings and makes natural mistakes.',
     styleLabel: 'Yeni Başlayan',
     shortBio: 'Doğal insan hataları yapar, temel açılışları dener.',
     avatarBg: 'bg-emerald-700/80 text-emerald-100',
@@ -72,6 +76,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'kerem',
     name: 'Kerem',
     elo: 1100,
+    styleEn: 'Fast attacker',
+    bioEn: 'Likes checks and daring sacrifices.',
     styleLabel: 'Hızlı Saldırgan',
     shortBio: 'Şah çekmeyi ve taş fedâlı hücumları sever.',
     avatarBg: 'bg-amber-700/80 text-amber-100',
@@ -102,6 +108,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'zeynep',
     name: 'Zeynep',
     elo: 1350,
+    styleEn: 'Solid defender',
+    bioEn: 'Trades pieces and builds a solid pawn structure.',
     styleLabel: 'Sağlam Savunmacı',
     shortBio: 'Taş değişiminden çekinmez, sağlam piyon yapısı kurar.',
     avatarBg: 'bg-sky-700/80 text-sky-100',
@@ -132,6 +140,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'mert',
     name: 'Mert',
     elo: 1550,
+    styleEn: 'Gambit expert',
+    bioEn: 'Gives up pawns for time and active pieces.',
     styleLabel: 'Gambit Ustası',
     shortBio: 'Tempo ve taş aktivitesi için piyon feda edebilir.',
     avatarBg: 'bg-orange-700/80 text-orange-100',
@@ -162,6 +172,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'defne',
     name: 'Defne',
     elo: 1750,
+    styleEn: 'Positional strategist',
+    bioEn: 'Targets weak squares and builds lasting pressure.',
     styleLabel: 'Konumsal Stratejist',
     shortBio: 'Zayıf kareleri hedefler ve uzun vadeli baskı kurar.',
     avatarBg: 'bg-teal-700/80 text-teal-100',
@@ -192,6 +204,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     id: 'kaan',
     name: 'Kaan',
     elo: 1950,
+    styleEn: 'Tactician',
+    bioEn: 'Spots forks, pins and combinations.',
     styleLabel: 'Taktik Avcısı',
     shortBio: 'Kulüp üstü seviye; çatal, açmaz ve kombinezonları yakalar.',
     avatarBg: 'bg-rose-700/80 text-rose-100',
@@ -223,6 +237,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     name: 'Elif',
     elo: 2150,
     title: 'FM',
+    styleEn: 'Candidate master',
+    bioEn: 'Calm and precise, especially in endgames.',
     styleLabel: 'Usta Adayı',
     shortBio: 'Disiplinli, soğukkanlı ve oyunsonunda çok tehlikeli.',
     avatarBg: 'bg-slate-800 text-amber-300',
@@ -254,6 +270,8 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     name: 'Kaspar',
     elo: 2400,
     title: 'GM',
+    styleEn: 'Grandmaster',
+    bioEn: 'Plays at Maia’s highest level and punishes mistakes.',
     styleLabel: 'Büyükusta',
     shortBio: 'Maia sinir ağının zirve seviyesi — insan gibi ama acımasız.',
     avatarBg: 'bg-safran text-safran-ustu',
@@ -297,6 +315,10 @@ let sharedError: string | null = null;
 const progressListeners = new Set<(pct: number) => void>();
 const pendingLoads = new Map<number, (ok: boolean) => void>();
 const pendingPredicts = new Map<number, (move: { uci: string; winProb?: number } | null) => void>();
+
+export function isMaiaLoaded(): boolean {
+  return sharedLoaded;
+}
 
 export function getMaiaLastError(): string | null {
   return sharedError;
@@ -416,6 +438,9 @@ export async function ensureMaiaLoaded(
     pendingLoads.set(id, resolve);
     const req: MaiaWorkerRequest = { type: 'load', id };
     worker.postMessage(req);
+  }).catch((err) => {
+    resetWorkerState(err instanceof Error ? err.message : 'Maia-3 Worker başlatılamadı.');
+    return false;
   }).finally(() => {
     sharedLoadPromise = null;
     if (onProgress) progressListeners.delete(onProgress);

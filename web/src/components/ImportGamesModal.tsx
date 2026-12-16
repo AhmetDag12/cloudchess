@@ -22,8 +22,8 @@ import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import {
   importChessComGames,
   importLichessGames,
-  parseMultiPgn,
 } from '../utils/gameImporter';
+import { parsePgnAsync } from '../utils/pgnImport';
 import type { ReviewContext } from './AnalysisSandboxView';
 
 interface ImportGamesModalProps {
@@ -39,6 +39,7 @@ const LS_CHESSCOM_USER = 'cloudchess_import_chesscom_user_v1';
 export function storedGameToReviewContext(g: StoredGameRecord): ReviewContext {
   return {
     id: g.id,
+    userColor: g.userColor,
     pgn: g.pgn,
     initialFen: g.initialFen,
     result: g.result,
@@ -70,6 +71,7 @@ export function ImportGamesModal({
   const [pgnText, setPgnText] = useState('');
   const [pgnPlayerName, setPgnPlayerName] = useState('');
 
+  const [pgnProgress, setPgnProgress] = useState<number | null>(null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -89,10 +91,14 @@ export function ImportGamesModal({
 
   useEffect(() => {
     isOpenRef.current = open;
-    if (!open) return;
+    if (!open) {
+      setFetching(false);
+      setPgnProgress(null);
+      return;
+    }
     let active = true;
     getAllStoredGames(40).then((rows) => {
-      if (active && isOpenRef.current && rows.length > 0) setGames(rows);
+      if (active && isOpenRef.current) setGames(rows);
     });
     return () => {
       active = false;
@@ -112,6 +118,12 @@ export function ImportGamesModal({
     }
     const { added, updated } = await putStoredGames(fetched);
     if (signal?.aborted || !isOpenRef.current) return;
+    if (added + updated !== fetched.length) {
+      setError(lang === 'en'
+        ? 'Could not save games. Check browser storage permissions and available space.'
+        : 'Maçlar kaydedilemedi. Tarayıcı depolama izinlerini ve boş alanı kontrol edin.');
+      return;
+    }
     const all = await getAllStoredGames(60);
     if (signal?.aborted || !isOpenRef.current) return;
     setGames(all);
@@ -121,6 +133,7 @@ export function ImportGamesModal({
         ? `${added} new games added (${updated} updated).`
         : `${added} yeni maç eklendi (${updated} güncellendi).`
     );
+    return true;
   };
 
   const handleFetchLichess = async () => {
@@ -178,17 +191,33 @@ export function ImportGamesModal({
   const handleImportPgn = async () => {
     setError(null);
     setStatusMsg(null);
-    const parsed = parseMultiPgn(pgnText, { focusUsername: pgnPlayerName });
-    if (parsed.length === 0) {
-      setError(
-        lang === 'en'
+    const ctrl = new AbortController();
+    fetchAbortRef.current = ctrl;
+    setFetching(true);
+    setPgnProgress(0);
+    try {
+      const parsed = await parsePgnAsync(pgnText, pgnPlayerName, ctrl.signal, setPgnProgress);
+      if (ctrl.signal.aborted || !isOpenRef.current) return;
+      setPgnProgress(null);
+      if (parsed.length === 0) {
+        setError(lang === 'en'
           ? 'No valid PGN games found in input.'
-          : 'Metin içinde geçerli bir PGN maçı bulunamadı.'
-      );
-      return;
+          : 'Metin içinde geçerli bir PGN maçı bulunamadı.');
+        return;
+      }
+      if (await persistAndRefresh(parsed, ctrl.signal)) {
+        setPgnText((current) => current === pgnText ? '' : current);
+      }
+    } catch {
+      if (!ctrl.signal.aborted) {
+        setError(lang === 'en' ? 'Could not import PGN.' : 'PGN içe aktarılamadı.');
+      }
+    } finally {
+      if (fetchAbortRef.current === ctrl && isOpenRef.current) {
+        setFetching(false);
+        setPgnProgress(null);
+      }
     }
-    setPgnText('');
-    await persistAndRefresh(parsed);
   };
 
   const handleFileUpload = (file: File | undefined) => {
@@ -300,6 +329,7 @@ export function ImportGamesModal({
             ).map((tItem) => (
               <button
                 key={tItem.id}
+                disabled={fetching}
                 type="button"
                 onClick={() => {
                   setTab(tItem.id);
@@ -392,6 +422,7 @@ export function ImportGamesModal({
             <div className="space-y-2.5 bg-zemin border border-cizgi rounded-xl p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <input
+                  disabled={fetching}
                   value={pgnPlayerName}
                   onChange={(e) => setPgnPlayerName(e.target.value)}
                   placeholder={
@@ -410,6 +441,7 @@ export function ImportGamesModal({
                 />
                 <button
                   type="button"
+                  disabled={fetching}
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium"
                 >
@@ -418,6 +450,8 @@ export function ImportGamesModal({
               </div>
               <textarea
                 rows={4}
+                spellCheck={false}
+                readOnly={fetching}
                 value={pgnText}
                 onChange={(e) => setPgnText(e.target.value)}
                 placeholder={
@@ -429,13 +463,23 @@ export function ImportGamesModal({
               />
               <button
                 type="button"
-                disabled={!pgnText.trim()}
+                disabled={fetching || !pgnText.trim()}
                 onClick={handleImportPgn}
-                className="px-4 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-45 text-ana-ustu font-semibold inline-flex items-center gap-1.5"
+                className="w-40 justify-center tabular-nums px-4 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-45 text-ana-ustu font-semibold inline-flex items-center gap-1.5"
               >
                 <FileText className="w-3.5 h-3.5" />
-                {lang === 'en' ? 'Import PGN' : 'PGN İçe Aktar'}
+                {pgnProgress !== null
+                  ? `PGN ${pgnProgress}%`
+                  : fetching
+                    ? lang === 'en' ? 'Saving…' : 'Kaydediliyor…'
+                    : lang === 'en' ? 'Import PGN' : 'PGN İçe Aktar'}
               </button>
+              {pgnProgress !== null && (
+                <button type="button" className="ml-3 text-tehlike font-semibold"
+                  onClick={() => fetchAbortRef.current?.abort()}>
+                  {lang === 'en' ? 'Cancel' : 'İptal'}
+                </button>
+              )}
             </div>
           )}
 

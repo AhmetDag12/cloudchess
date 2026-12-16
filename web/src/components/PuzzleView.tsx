@@ -82,6 +82,12 @@ export function PuzzleView({
   const [resetSig, setResetSig] = useState(0);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
+  const usedHint = useRef(false);
+  const requestHint = () => {
+    usedHint.current = true;
+    setHintLevel((level) => level === 0 ? 1 : 2);
+  };
+
   const seenIdsRef = useRef<Set<string>>(new Set());
   const timersRef = useRef<number[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -111,6 +117,7 @@ export function PuzzleView({
     setStepIdx(0);
     setHadMistake(false);
     setScored(false);
+    usedHint.current = false;
     setRatingDelta(null);
     setHintLevel(0);
     setPendingPromo(null);
@@ -208,7 +215,7 @@ export function PuzzleView({
       );
       setStats(nextStats);
       setRatingDelta(delta);
-      if (success) {
+      if (success && !usedHint.current) {
         onPuzzleSolved?.(puzzle.themes);
       }
     },
@@ -345,7 +352,7 @@ export function PuzzleView({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if ((e.key === 'h' || e.key === 'H') && isInteractive) {
-        setHintLevel((h) => (h < 2 ? ((h + 1) as 1 | 2) : 2));
+        requestHint();
       } else if ((e.key === 'Enter' || e.key === ' ') && (status === 'solved' || status === 'revealed')) {
         e.preventDefault();
         handleNext();
@@ -643,7 +650,7 @@ export function PuzzleView({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
             <button
               disabled={!isInteractive}
-              onClick={() => setHintLevel((h) => (h < 2 ? ((h + 1) as 1 | 2) : 2))}
+              onClick={requestHint}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
               <Lightbulb className="w-3.5 h-3.5 text-ana" />

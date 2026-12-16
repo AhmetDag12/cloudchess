@@ -47,7 +47,7 @@ export interface PersistedAnalysisSummary {
 export interface StoredGameRecord extends SavedGame {
   source: GameSource;
   externalKey?: string;
-  userColor?: 'w' | 'b';
+  legacyExternalKey?: string;
   userUsername?: string;
   timeControl?: string;
   eco?: string;
@@ -74,12 +74,18 @@ export interface RepertoireEntry {
 }
 
 const DB_NAME = 'cloudchess_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_GAMES = 'games';
 const STORE_REPERTOIRE = 'repertoire';
 const STORE_META = 'meta';
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+
+// Artan indeks sırasıyla en yeni oyunlar önce gelir. Eşit tarihlerde
+// IndexedDB birincil anahtara göre sıralar, eski kararlı sıralama korunur.
+function indexedGame(game: StoredGameRecord) {
+  return { ...game, historyOrder: -(Date.parse(game.date) || 0) };
+}
 
 function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined';
@@ -91,13 +97,26 @@ function openDb(): Promise<IDBDatabase | null> {
     dbPromise = new Promise((resolve) => {
       try {
         const req = indexedDB.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
+        req.onupgradeneeded = (event) => {
           const db = req.result;
           if (!db.objectStoreNames.contains(STORE_GAMES)) {
             const gs = db.createObjectStore(STORE_GAMES, { keyPath: 'id' });
-            gs.createIndex('byDate', 'date', { unique: false });
             gs.createIndex('bySource', 'source', { unique: false });
             gs.createIndex('byExternalKey', 'externalKey', { unique: false });
+          }
+          if (event.oldVersion < 2) {
+            const games = req.transaction!.objectStore(STORE_GAMES);
+            if (games.indexNames.contains('byDate')) games.deleteIndex('byDate');
+            games.createIndex('byHistoryOrder', 'historyOrder');
+            if (event.oldVersion > 0) {
+              const request = games.openCursor();
+              request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                cursor.update(indexedGame(cursor.value));
+                cursor.continue();
+              };
+            }
           }
           if (!db.objectStoreNames.contains(STORE_REPERTOIRE)) {
             const rs = db.createObjectStore(STORE_REPERTOIRE, { keyPath: 'id' });
@@ -108,7 +127,16 @@ function openDb(): Promise<IDBDatabase | null> {
             db.createObjectStore(STORE_META, { keyPath: 'key' });
           }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            db.close();
+            dbPromise = null;
+          };
+          // A v1 tab may have blocked the upgrade temporarily.
+          dbPromise = Promise.resolve(db);
+          resolve(db);
+        };
         req.onerror = () => resolve(null);
         req.onblocked = () => resolve(null);
       } catch {
@@ -146,7 +174,7 @@ export async function putStoredGame(rec: StoredGameRecord): Promise<void> {
   if (!db) return;
   try {
     const tx = db.transaction(STORE_GAMES, 'readwrite');
-    tx.objectStore(STORE_GAMES).put(rec);
+    tx.objectStore(STORE_GAMES).put(indexedGame(rec));
     await txDone(tx);
   } catch {
     // ignore storage errors
@@ -163,48 +191,52 @@ export async function putStoredGames(records: StoredGameRecord[]): Promise<{ add
     const store = tx.objectStore(STORE_GAMES);
     const extIdx = store.index('byExternalKey');
 
-    for (const rec of records) {
+    for (const { legacyExternalKey, ...rec } of records) {
       let existing: StoredGameRecord | undefined;
       if (rec.externalKey) {
         existing = await reqToPromise(extIdx.get(rec.externalKey) as IDBRequest<StoredGameRecord | undefined>);
+      }
+      // Eski anahtar yalnızca ilk 10 yarım hamleyi kapsıyordu.
+      // Kaydı ancak oyun gerçekten aynıysa yeni anahtara taşı.
+      if (!existing && legacyExternalKey) {
+        const legacy = await reqToPromise(extIdx.get(legacyExternalKey) as IDBRequest<StoredGameRecord | undefined>);
+        if (legacy?.pgn === rec.pgn) existing = legacy;
       }
       if (!existing) {
         existing = await reqToPromise(store.get(rec.id) as IDBRequest<StoredGameRecord | undefined>);
       }
       if (existing) {
-        store.put({
+        store.put(indexedGame({
           ...existing,
           ...rec,
           id: existing.id,
+          userColor: rec.userColor === undefined ? existing.userColor : rec.userColor,
           whiteAccuracy: rec.whiteAccuracy ?? existing.whiteAccuracy,
           blackAccuracy: rec.blackAccuracy ?? existing.blackAccuracy,
           analysisSummary: rec.analysisSummary ?? existing.analysisSummary,
-        });
+        }));
         updated++;
       } else {
-        store.put(rec);
+        store.put(indexedGame(rec));
         added++;
       }
     }
     await txDone(tx);
   } catch {
-    // ignore
+    // A failed transaction rolls back all writes, including earlier requests.
+    return { added: 0, updated: 0 };
   }
   return { added, updated };
 }
 
 export async function getAllStoredGames(limit = 500): Promise<StoredGameRecord[]> {
+  if (limit < 1 || !Number.isFinite(limit)) return [];
   const db = await openDb();
   if (!db) return [];
   try {
     const tx = db.transaction(STORE_GAMES, 'readonly');
-    const rows = (await reqToPromise(tx.objectStore(STORE_GAMES).getAll())) as StoredGameRecord[];
-    rows.sort((a, b) => {
-      const ta = Date.parse(a.date) || 0;
-      const tb = Date.parse(b.date) || 0;
-      return tb - ta;
-    });
-    return rows.slice(0, limit);
+    const index = tx.objectStore(STORE_GAMES).index('byHistoryOrder');
+    return await reqToPromise(index.getAll(undefined, Math.floor(limit)));
   } catch {
     return [];
   }
@@ -282,6 +314,7 @@ export async function updateStoredGameAnalysis(
     };
     const next: StoredGameRecord = {
       ...base,
+      ...(fallbackMeta?.userColor !== undefined ? { userColor: fallbackMeta.userColor } : {}),
       whiteAccuracy: summary.whiteAccuracy,
       blackAccuracy: summary.blackAccuracy,
       eco: base.eco || summary.openingEco,
@@ -292,7 +325,7 @@ export async function updateStoredGameAnalysis(
           : ''),
       analysisSummary: summary,
     };
-    store.put(next);
+    store.put(indexedGame(next));
     await txDone(tx);
   } catch {
     // ignore
@@ -403,6 +436,10 @@ export async function migrateLegacyHistoryToIdb(legacyGames: SavedGame[]): Promi
     ...g,
     source: inferGameSource(g),
   }));
-  await putStoredGames(records);
-  await setMeta('legacy_history_migrated_v1', true);
+  const { added, updated } = await putStoredGames(records);
+  if (added + updated === records.length) {
+    await setMeta('legacy_history_migrated_v1', true);
+  } else {
+    migratedOnce = false;
+  }
 }

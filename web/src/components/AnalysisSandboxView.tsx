@@ -17,12 +17,14 @@ import {
   Settings,
   Swords,
 } from 'lucide-react';
-import type { Color, PromotionPiece } from '../../../shared/protocol';
+import { resolveUserColor } from '../utils/insightsEngine';
+import { reviewNames } from '../utils/reviewNames';
+import type { Color, PromotionPiece, UserProfile } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
-import { fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/cloudEval';
+import { cloudAnalysisEnabled, setCloudAnalysisEnabled, fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/cloudEval';
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
@@ -55,6 +57,7 @@ import { PromotionModal } from './PromotionModal';
 export interface ReviewContext {
   id?: string;
   isCloudGame?: boolean;
+  userColor?: Color | null;
   pgn: string;
   initialFen?: string;
   result?: string;
@@ -66,6 +69,7 @@ export interface ReviewContext {
 
 interface AnalysisSandboxViewProps {
   initial?: ReviewContext;
+  profile: UserProfile | null;
   authToken?: string;
   settings: UserSettings;
   onBack: () => void;
@@ -78,6 +82,7 @@ interface AnalysisSandboxViewProps {
 
 export function AnalysisSandboxView({
   initial,
+  profile,
   authToken,
   settings,
   onBack,
@@ -87,9 +92,20 @@ export function AnalysisSandboxView({
   onCreateRoomFromFen,
   onPlayBotFromFen,
 }: AnalysisSandboxViewProps) {
-  const { t } = useI18n();
-  const [pgn, setPgn] = useState(initial?.pgn || '');
-  const [initialFen, setInitialFen] = useState<string | undefined>(initial?.initialFen);
+  const { t, lang } = useI18n();
+  const en = lang === 'en';
+  const [review, setReview] = useState<ReviewContext>(() => ({
+    pgn: '',
+    ...initial,
+    userColor: initial?.id
+      ? resolveUserColor(initial, new Set(reviewNames(profile).map((name) => name.trim().toLowerCase()).filter(Boolean)))
+      : initial?.userColor ?? null,
+  }));
+  const { pgn, initialFen, userColor } = review;
+  const analysisDepthRef = useRef(settings.analysisDepth);
+  const sandboxId = useRef<string | null>(null);
+  const whiteName = review.whiteName || (en ? 'White' : 'Beyaz');
+  const blackName = review.blackName || (en ? 'Black' : 'Siyah');
   const [importText, setImportText] = useState('');
   const [importErr, setImportErr] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
@@ -106,7 +122,7 @@ export function AnalysisSandboxView({
   // Canlı tek-konum değerlendirmesi (serbest varyant gezerken)
   const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
   const [multiPvCount, setMultiPvCount] = useState<1 | 3>(3);
-  const [cloudEnabled, setCloudEnabled] = useState(true);
+  const [cloudEnabled, setCloudEnabled] = useState(cloudAnalysisEnabled);
   const [forceLocal, setForceLocal] = useState(false);
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
@@ -135,81 +151,91 @@ export function AnalysisSandboxView({
       : undefined
     : replay.lastMoves[clampedPly];
 
-  const runFullAnalysis = async (targetPgn: string, targetFen?: string) => {
-    if (!targetPgn) return;
+  // A variation or fresh import must never update the original game's record.
+  const replacePosition = (next: ReviewContext, ply: number) => {
+    abortAnalysisRef.current?.abort();
+    sandboxId.current = null;
+    setReview({ ...next, userColor: null });
+    setAnalyzing(null);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setLiveEval(undefined);
+    setMistakeTrainerOpen(false);
+    setPendingPromo(null);
+    setSelectedPly(ply);
+  };
+
+  const persistAnalysis = async (res: GameAnalysis, side: ReviewContext['userColor']) => {
+    const summary = buildPersistedAnalysisSummary(res, pgn, analysisDepthRef.current, opening);
+    if (review.id) {
+      try {
+        updateGameAccuracy(review.id, res.whiteAccuracy, res.blackAccuracy, undefined, side);
+      } catch {
+        // Keep the IndexedDB record even if the legacy history exceeds its quota.
+      }
+    }
+    const id = review.id ?? (sandboxId.current ??= `SANDBOX_${Date.now()}`);
+    await updateStoredGameAnalysis(id, summary, {
+      ...(!review.id ? { source: 'pgn' } : {}),
+      pgn, initialFen, whiteName, blackName,
+      userColor: side,
+      result: review.result || '*',
+      opening: opening ? `${opening.eco} ${opening.name}` : review.openingLabel,
+    });
+    onHistoryUpdated?.();
+  };
+
+  const runFullAnalysis = async () => {
+    if (!pgn) return;
     abortAnalysisRef.current?.abort();
     const controller = new AbortController();
     abortAnalysisRef.current = controller;
 
     setAnalysis(null);
     setAnalysisError(null);
+    analysisDepthRef.current = settings.analysisDepth;
     setAnalyzing({ cur: 0, total: 1 });
 
     try {
       const res = await analyzePgn(
-        targetPgn,
+        pgn,
         (cur, total) => setAnalyzing({ cur, total }),
         settings.analysisDepth,
         controller.signal,
-        targetFen
+        initialFen,
+        cloudEnabled
       );
+      if (controller.signal.aborted) return;
       setAnalysis(res);
       setSelectedPly(res.moves.length);
-      const summary = buildPersistedAnalysisSummary(
-        res,
-        targetPgn,
-        settings.analysisDepth,
-        opening
-      );
-      if (initial?.id) {
-        updateGameAccuracy(initial.id, res.whiteAccuracy, res.blackAccuracy, summary);
-        void updateStoredGameAnalysis(initial.id, summary, {
-          pgn: targetPgn,
-          initialFen: targetFen,
-          whiteName: initial.whiteName,
-          blackName: initial.blackName,
-          result: initial.result,
-          opening: initial.openingLabel,
-        });
-        onHistoryUpdated?.();
-        if (initial.isCloudGame && authToken) {
-          fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(initial.id)}/accuracy`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authToken}`,
-            },
-            body: JSON.stringify({
-              whiteAccuracy: res.whiteAccuracy,
-              blackAccuracy: res.blackAccuracy,
-              opening: opening ? `${opening.eco} ${opening.name}` : initial.openingLabel,
-            }),
-          }).catch(() => {});
-        }
-      } else {
-        void updateStoredGameAnalysis(`SANDBOX_${Date.now()}`, summary, {
-          source: 'pgn',
-          pgn: targetPgn,
-          initialFen: targetFen,
-          whiteName: initial?.whiteName || 'Beyaz',
-          blackName: initial?.blackName || 'Siyah',
-          result: initial?.result || '*',
-          opening: opening ? `${opening.eco} ${opening.name}` : initial?.openingLabel || '',
-        });
+      void persistAnalysis(res, userColor);
+      if (cloudEnabled && cloudAnalysisEnabled() && review.id && review.isCloudGame && authToken) {
+        fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(review.id)}/accuracy`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            whiteAccuracy: res.whiteAccuracy,
+            blackAccuracy: res.blackAccuracy,
+            opening: opening ? `${opening.eco} ${opening.name}` : review.openingLabel,
+          }),
+        }).catch(() => {});
       }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setAnalysisError('Stockfish analizi başarısız oldu.');
+      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
+        setAnalysisError((en ? 'Stockfish analysis failed.' : 'Stockfish analizi başarısız oldu.'));
       }
     } finally {
-      setAnalyzing(null);
+      if (abortAnalysisRef.current === controller) setAnalyzing(null);
     }
   };
 
   // İlk açılışta autoAnalyze istenmişse başlat
   useEffect(() => {
-    if (initial?.autoAnalyze && initial.pgn) {
-      runFullAnalysis(initial.pgn, initial.initialFen);
+    if (review.autoAnalyze && pgn) {
+      void runFullAnalysis();
     } else {
       setSelectedPly(replay.moves.length);
     }
@@ -218,7 +244,7 @@ export function AnalysisSandboxView({
       liveAbortRef.current?.abort();
       liveSfRef.current?.terminate();
     };
-  }, [initial?.id, initial?.pgn, initial?.initialFen, settings.analysisDepth]);
+  }, []);
 
   useEffect(() => {
     setForceLocal(false);
@@ -280,13 +306,21 @@ export function AnalysisSandboxView({
     setExplorerMoves([]);
     setTablebaseText(null);
 
+    if (!cloudEnabled || !cloudAnalysisEnabled()) {
+      if (pieces > 7 && clampedPly <= 24) {
+        queryOfflineEcoMoves(currentFen).then((res) => {
+          if (!controller.signal.aborted) setExplorerMoves(res.moves.slice(0, 5));
+        }).catch(() => {});
+      }
+      return () => controller.abort();
+    }
     if (pieces <= 7) {
       fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(currentFen)}`, {
         signal: controller.signal,
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((data: { category?: string; dtm?: number; moves?: Array<{ san: string }> } | null) => {
-          if (!data?.category) return;
+          if (controller.signal.aborted || !data?.category) return;
           const map: Record<string, string> = {
             win: 'Kazanıyor',
             loss: 'Kaybediyor',
@@ -294,8 +328,10 @@ export function AnalysisSandboxView({
             'cursed-win': 'Teorik Galibiyet (50 hamle)',
             'blessed-loss': 'Kurtarılabilir (50 hamle)',
           };
-          const best = data.moves?.[0]?.san ? ` • En iyi: ${data.moves[0].san}` : '';
-          setTablebaseText(`Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`);
+          const best = data.moves?.[0]?.san ? ` • ${t('analysis.bestMove')}: ${data.moves[0].san}` : '';
+          setTablebaseText(en
+            ? `Syzygy endgame: ${data.category}${best}`
+            : `Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`);
         })
         .catch(() => {});
     } else if (clampedPly <= 24) {
@@ -315,13 +351,13 @@ export function AnalysisSandboxView({
     }
 
     return () => controller.abort();
-  }, [currentFen, clampedPly, mistakeTrainerOpen]);
+  }, [currentFen, clampedPly, mistakeTrainerOpen, cloudEnabled, en]);
 
   // Klavye ok tuşları
   useEffect(() => {
     if (mistakeTrainerOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'ArrowLeft') setSelectedPly((p) => Math.max(0, p - 1));
       if (e.key === 'ArrowRight') setSelectedPly((p) => Math.min(totalPlies, p + 1));
@@ -354,10 +390,7 @@ export function AnalysisSandboxView({
         c.setHeader('SetUp', '1');
         c.setHeader('FEN', initialFen);
       }
-      const nextPgn = c.pgn();
-      setAnalysis(null);
-      setPgn(nextPgn);
-      setSelectedPly(c.history().length);
+      replacePosition({ pgn: c.pgn(), initialFen }, c.history().length);
     } catch {
       setResetSig((n) => n + 1);
     }
@@ -380,10 +413,7 @@ export function AnalysisSandboxView({
     if (raw.split(' ').length >= 4 && raw.includes('/') && !raw.includes('1.')) {
       try {
         const c = new Chess(raw);
-        setAnalysis(null);
-        setInitialFen(c.fen());
-        setPgn('');
-        setSelectedPly(0);
+        replacePosition({ pgn: '', initialFen: c.fen() }, 0);
         setShowImport(false);
         return;
       } catch {
@@ -394,14 +424,17 @@ export function AnalysisSandboxView({
     try {
       const c = new Chess();
       c.loadPgn(raw);
-      const headerFen = c.getHeaders().FEN;
-      setAnalysis(null);
-      setInitialFen(headerFen || undefined);
-      setPgn(c.pgn());
-      setSelectedPly(c.history().length);
+      const headers = c.getHeaders();
+      replacePosition({
+        pgn: c.pgn(),
+        initialFen: headers.FEN || undefined,
+        whiteName: headers.White !== '?' ? headers.White : undefined,
+        blackName: headers.Black !== '?' ? headers.Black : undefined,
+        result: headers.Result,
+      }, c.history().length);
       setShowImport(false);
     } catch {
-      setImportErr('Geçerli bir FEN pozisyonu veya PGN metni yapıştırın.');
+      setImportErr((en ? 'Paste a valid FEN or PGN.' : 'Geçerli bir FEN pozisyonu veya PGN metni yapıştırın.'));
     }
   };
 
@@ -446,8 +479,7 @@ export function AnalysisSandboxView({
   const turnColor: Color = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
-  const whiteName = initial?.whiteName || 'Beyaz';
-  const blackName = initial?.blackName || 'Siyah';
+
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
@@ -462,10 +494,10 @@ export function AnalysisSandboxView({
           </button>
           <div className="min-w-0">
             <h2 className="text-sm font-bold truncate">
-              {initial?.result ? `Maç Analizi (${initial.result})` : 'Analiz Tahtası & FEN / PGN'}
+              {review.result ? `${en ? "Game analysis" : "Maç Analizi"} (${review.result})` : (en ? 'Analysis board & FEN / PGN' : 'Analiz Tahtası & FEN / PGN')}
             </h2>
             <p className="text-[11px] text-ana truncate">
-              {opening ? `${opening.eco} — ${opening.name}` : initial?.openingLabel || 'Serbest İnceleme'}
+              {opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest İnceleme')}
             </p>
           </div>
         </div>
@@ -480,14 +512,14 @@ export function AnalysisSandboxView({
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-            title="Tahtayı Çevir"
+            title={en ? 'Flip board' : 'Tahtayı Çevir'}
           >
             <ArrowUpDown className="w-4 h-4" />
           </button>
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-            title="Ayarlar"
+            title={en ? 'Settings' : 'Ayarlar'}
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -498,25 +530,22 @@ export function AnalysisSandboxView({
         {showImport && (
           <div className="bg-yuzey border border-cizgi rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-metin">FEN veya PGN İçe Aktar</span>
+              <span className="font-semibold text-metin">{en ? 'Import FEN or PGN' : 'FEN veya PGN İçe Aktar'}</span>
               <button
                 onClick={() => {
-                  setInitialFen(undefined);
-                  setPgn('');
-                  setAnalysis(null);
-                  setSelectedPly(0);
+                  replacePosition({ pgn: '' }, 0);
                   setShowImport(false);
                 }}
                 className="inline-flex items-center gap-1 text-metin-soluk hover:text-metin"
               >
-                <RotateCcw className="w-3 h-3" /> Başlangıç Konumu
+                <RotateCcw className="w-3 h-3" /> {en ? 'Starting position' : 'Başlangıç Konumu'}
               </button>
             </div>
             <textarea
               rows={3}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              placeholder="FEN satırı veya PGN hamlelerini buraya yapıştırın..."
+              placeholder={en ? 'Paste a FEN position or PGN moves here...' : 'FEN satırı veya PGN hamlelerini buraya yapıştırın...'}
               className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-safran"
             />
             {importErr && <p className="text-xs text-tehlike">{importErr}</p>}
@@ -525,13 +554,13 @@ export function AnalysisSandboxView({
                 onClick={handleImport}
                 className="px-3.5 py-1.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
               >
-                Tahtaya Yükle
+                {en ? 'Load on board' : 'Tahtaya Yükle'}
               </button>
               <button
                 onClick={() => copyToClipboard(currentFen)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs transition-colors"
               >
-                <Copy className="w-3.5 h-3.5" /> Mevcut FEN Kopyala
+                <Copy className="w-3.5 h-3.5" /> {en ? 'Copy current FEN' : 'Mevcut FEN Kopyala'}
               </button>
               {onOpenImport && (
                 <button
@@ -542,7 +571,7 @@ export function AnalysisSandboxView({
                   }}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ana/15 border border-ana/45 hover:bg-ana/25 text-ana text-xs font-semibold transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5" /> Lichess / Chess.com İçe Aktar
+                  <Download className="w-3.5 h-3.5" /> {en ? 'Import from Lichess / Chess.com' : 'Lichess / Chess.com İçe Aktar'}
                 </button>
               )}
             </div>
@@ -551,6 +580,7 @@ export function AnalysisSandboxView({
 
         {mistakeTrainerOpen && analysis ? (
           <MistakeTrainer
+            userColor={userColor}
             analysis={analysis}
             theme={settings.boardTheme}
             onClose={() => setMistakeTrainerOpen(false)}
@@ -629,22 +659,41 @@ export function AnalysisSandboxView({
 
             {/* Sağ kolon */}
             <div className="space-y-3 min-w-0">
+              {totalPlies > 0 && (
+                <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                  {en ? 'Your side' : 'Oynadığın taraf'}
+                  <select
+                    value={userColor ?? ''}
+                    disabled={!!analyzing}
+                    onChange={(e) => {
+                      const side = (e.target.value || null) as Color | null;
+                      setReview({ ...review, userColor: side });
+                      if (analysis) void persistAnalysis(analysis, side);
+                    }}
+                    className="min-h-10 max-w-full rounded-lg border border-cizgi bg-yuzey px-2 text-metin"
+                  >
+                    <option value="">{en ? 'Both sides · no personal stats' : 'İki taraf · istatistiklere ekleme'}</option>
+                    <option value="w">{en ? 'I played White' : 'Ben beyazım'}</option>
+                    <option value="b">{en ? 'I played Black' : 'Ben siyahım'}</option>
+                  </select>
+                </label>
+              )}
               {/* Tam Maç Analiz Tetikleyici */}
               {!analysis && (
                 <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 flex items-center justify-between gap-3">
                   <div className="text-xs text-metin-soluk">
                     {analyzing
-                      ? `Stockfish maçı inceliyor (${analyzing.cur}/${analyzing.total})...`
+                      ? `${en ? "Analyzing with Stockfish" : "Stockfish maçı inceliyor"} (${analyzing.cur}/${analyzing.total})...`
                       : totalPlies > 0
-                        ? `${totalPlies} yarı-hamlelik tam Stockfish raporu oluştur.`
-                        : 'Tahtada hamle yap veya PGN yükleyerek maç analizi başlat.'}
+                        ? (en ? `Run a Stockfish report for ${totalPlies} half-moves.` : `${totalPlies} yarı-hamlelik tam Stockfish raporu oluştur.`)
+                        : (en ? 'Play a move or load a PGN to start analysis.' : 'Tahtada hamle yap veya PGN yükleyerek maç analizi başlat.')}
                   </div>
                   <button
                     disabled={Boolean(analyzing) || totalPlies === 0}
-                    onClick={() => runFullAnalysis(pgn, initialFen)}
+                    onClick={runFullAnalysis}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
                   >
-                    <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> Tam Analiz
+                    <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> {en ? 'Full analysis' : 'Tam Analiz'}
                   </button>
                 </div>
               )}
@@ -661,7 +710,7 @@ export function AnalysisSandboxView({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin">
                       <Layers className="w-3.5 h-3.5 text-ana" />
-                      <span>Aday Hamleler</span>
+                      <span>{en ? 'Candidate moves' : 'Aday Hamleler'}</span>
                       {liveEval && (
                         <span
                           className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
@@ -672,7 +721,7 @@ export function AnalysisSandboxView({
                         >
                           {liveEval.source === 'cloud' ? (
                             <>
-                              <Cloud className="w-3 h-3" /> Bulut D{liveEval.depth}
+                              <Cloud className="w-3 h-3" /> {en ? 'Cloud D' : 'Bulut D'}{liveEval.depth}
                             </>
                           ) : (
                             <>
@@ -688,34 +737,37 @@ export function AnalysisSandboxView({
                         type="button"
                         onClick={() => setMultiPvCount((c) => (c === 3 ? 1 : 3))}
                         className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-ana/50 text-metin font-semibold transition-colors"
-                        title="Aday hamle sayısını değiştir"
+                        title={en ? 'Change number of candidate moves' : 'Aday hamle sayısını değiştir'}
                       >
-                        {multiPvCount === 3 ? '3 Hat' : '1 Hat'}
+                        {multiPvCount === 3 ? (en ? '3 lines' : '3 Hat') : (en ? '1 line' : '1 Hat')}
                       </button>
                       {liveEval?.source === 'cloud' && (
                         <button
                           type="button"
                           onClick={() => setForceLocal(true)}
                           className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-safran/60 text-metin-soluk hover:text-metin font-semibold transition-colors"
-                          title="Bu konumu yerel Stockfish ile yeniden hesapla"
+                          title={en ? 'Recalculate with local Stockfish' : 'Bu konumu yerel Stockfish ile yeniden hesapla'}
                         >
-                          Yerel Motor
+                          {en ? 'Local engine' : 'Yerel Motor'}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => {
                           setForceLocal(false);
-                          setCloudEnabled((v) => !v);
+                          setLiveEval(undefined);
+                          setCloudAnalysisEnabled(!cloudEnabled);
+                          setCloudEnabled(!cloudEnabled);
                         }}
                         className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
                           cloudEnabled
                             ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-bilgi'
                             : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
                         }`}
-                        title="Önce Lichess Bulut Analizini kullan"
+                        aria-pressed={cloudEnabled}
+                        title={en ? 'Use online services for position, game and batch analysis' : 'Konum, maç ve toplu analizde çevrimiçi servisleri kullan'}
                       >
-                        {cloudEnabled ? 'Bulut Açık' : 'Sadece Yerel'}
+                        {cloudEnabled ? (en ? 'Cloud on' : 'Bulut Açık') : (en ? 'Local only' : 'Sadece Yerel')}
                       </button>
                     </div>
                   </div>
@@ -739,10 +791,10 @@ export function AnalysisSandboxView({
                       return (
                         <div className="text-[11px] text-metin-soluk py-1">
                           {liveEval?.mated
-                            ? 'Mat konumu — başka yasal hamle yok.'
+                            ? (en ? 'Checkmate. No legal moves.' : 'Mat konumu — başka yasal hamle yok.')
                             : liveEval
-                              ? 'Konum değerlendirildi.'
-                              : 'Aday hamleler hesaplanıyor...'}
+                              ? (en ? 'Position evaluated.' : 'Konum değerlendirildi.')
+                              : (en ? 'Calculating candidate moves...' : 'Aday hamleler hesaplanıyor...')}
                         </div>
                       );
                     }
@@ -816,11 +868,11 @@ export function AnalysisSandboxView({
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-metin-soluk">
                       <span className="flex items-center gap-1.5">
                         <BookOpen className="w-3.5 h-3.5 text-ana" />
-                        {isOfflineEco ? 'Açılış Kitabı (ECO)' : 'Lichess Usta Açılış Kaşifi'}
+                        {isOfflineEco ? (en ? 'Opening book (ECO)' : 'Açılış Kitabı (ECO)') : (en ? 'Lichess masters explorer' : 'Lichess Usta Açılış Kaşifi')}
                       </span>
                       {isOfflineEco && (
                         <span className="text-[10px] font-mono text-metin-soluk">
-                          Yerleşik ECO
+                          {en ? 'Offline ECO' : 'Yerleşik ECO'}
                         </span>
                       )}
                     </div>
@@ -852,7 +904,7 @@ export function AnalysisSandboxView({
                             </span>
                             {em.source === 'offline_eco' ? (
                               <span className="text-metin-soluk text-[10px] truncate">
-                                {em.openingName || 'ECO devam hamlesi'}
+                                {em.openingName || (en ? 'ECO continuation' : 'ECO devam hamlesi')}
                               </span>
                             ) : (
                               <>
@@ -891,11 +943,12 @@ export function AnalysisSandboxView({
 
               {analysis ? (
                 <PostGameAnalysisSection
+                  userColor={userColor}
                   analysis={analysis}
                   selectedPly={clampedPly}
                   pgn={pgn}
                   opening={opening}
-                  result={initial?.result}
+                  result={review.result}
                   whiteName={whiteName}
                   blackName={blackName}
                   finalFen={replay.fens[replay.fens.length - 1]}
@@ -926,7 +979,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
                   >
                     <Swords className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">Bu Konumdan Oda Kur</span>
+                    <span className="truncate">{en ? 'Create room from position' : 'Bu Konumdan Oda Kur'}</span>
                   </button>
                   <button
                     type="button"
@@ -934,7 +987,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
                   >
                     <StudioMenuIcon name="bot" className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">Bu Konumu Botla Oyna</span>
+                    <span className="truncate">{en ? 'Play against a bot' : 'Bu Konumu Botla Oyna'}</span>
                   </button>
                   <button
                     type="button"
@@ -946,13 +999,13 @@ export function AnalysisSandboxView({
                         opening: opening ? `${opening.eco} ${opening.name}` : undefined,
                         whiteName,
                         blackName,
-                        result: initial?.result,
+                        result: review.result,
                       })
                     }
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
                   >
                     <ImageDown className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">Konum Kartı (PNG)</span>
+                    <span className="truncate">{en ? 'Position card (PNG)' : 'Konum Kartı (PNG)'}</span>
                   </button>
                   <button
                     type="button"
@@ -968,7 +1021,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5 text-safran shrink-0" />
-                    <span className="truncate">SVG Kart Linki Kopyala</span>
+                    <span className="truncate">{en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}</span>
                   </button>
                 </div>
               </div>
@@ -983,6 +1036,7 @@ export function AnalysisSandboxView({
 export function savedGameToReviewContext(g: SavedGame): ReviewContext {
   return {
     id: g.id,
+    userColor: g.userColor,
     isCloudGame: false,
     pgn: g.pgn,
     initialFen: g.initialFen,

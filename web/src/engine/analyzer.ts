@@ -1,6 +1,6 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { loadOpeningsDict, normFen } from '../hooks/useOpening';
-import { fetchLichessCloudEval } from '../utils/cloudEval';
+import { cloudAnalysisEnabled, fetchLichessCloudEval } from '../utils/cloudEval';
 import {
   classifyMove as classifyMoveCore,
   evalToEP,
@@ -445,7 +445,8 @@ export async function analyzePgn(
   onProgress?: (current: number, total: number) => void,
   depth = 12,
   signal?: AbortSignal,
-  explicitInitialFen?: string
+  explicitInitialFen?: string,
+  allowCloud = cloudAnalysisEnabled()
 ): Promise<GameAnalysis> {
   const source = new Chess();
   if (pgn) {
@@ -513,7 +514,7 @@ export async function analyzePgn(
         const requestedMultiPv = k < history.length && legalCounts[k] > 1 ? 2 : 1;
         let resolved: EngineEval | null = null;
 
-        if (consecutiveCloudMisses < 3) {
+        if (allowCloud && consecutiveCloudMisses < 3) {
           const cloudEv = await fetchLichessCloudEval(fen, requestedMultiPv, signal);
           if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
           const primaryLine = cloudEv?.lines?.[0];

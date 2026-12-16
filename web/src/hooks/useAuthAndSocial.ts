@@ -59,7 +59,7 @@ export function useAuthAndSocial() {
   const [activeSessions, setActiveSessions] = useState<number>(1);
   const [openRooms, setOpenRooms] = useState<OpenRoomListing[]>([]);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
-  const [queueCounts, setQueueCounts] = useState<Record<string, number>>({});
+  const [queueCounts, setQueueCounts] = useState<Record<string, number> | null>(null);
   const [activeQueueKey, setActiveQueueKey] = useState<string | null>(null);
   const [queueSearchRange, setQueueSearchRange] = useState<number | null>(null);
   const [incomingInvites, setIncomingInvites] = useState<GameInvite[]>([]);
@@ -359,6 +359,7 @@ export function useAuthAndSocial() {
       ws.onclose = (ev) => {
         clearInterval(pingTimer);
         setHubConnected(false);
+        setQueueCounts(null);
         setActiveQueueKey(null);
         setQueueSearchRange(null);
         if (!unmounted && ev.code !== 4003 && ev.code !== 4001) {
