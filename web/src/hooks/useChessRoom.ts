@@ -8,25 +8,27 @@ import type {
 
 const AUTH_TOKEN_STORAGE_KEY = 'cloudchess_auth_token_v1';
 
+// Production uses the web Worker's API binding. Legacy Cloudflare build
+// variables must never redirect credentials or sockets to another origin.
+function deployedOrigin(): string | undefined {
+  if (typeof window === 'undefined') return;
+  const { hostname, origin } = window.location;
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]') return;
+  if (/^https?:/.test(origin)) return origin.replace(/\/+$/, '');
+}
+
 export function getWorkerApiUrl(): string {
-  const configured = (import.meta.env?.VITE_WORKER_API_URL || '').trim().replace(/\/+$/, '');
-  if (configured) return configured;
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.location?.origin === 'string' &&
-    window.location.origin.startsWith('http') &&
-    window.location.hostname !== 'localhost' &&
-    window.location.hostname !== '127.0.0.1'
-  ) {
-    return window.location.origin.replace(/\/+$/, '');
-  }
-  return 'http://127.0.0.1:8787';
+  const origin = deployedOrigin();
+  if (origin) return origin;
+  const local = import.meta.env?.DEV ? import.meta.env.VITE_WORKER_API_URL : '';
+  return (local || '').trim().replace(/\/+$/, '') || 'http://127.0.0.1:8787';
 }
 
 export function getWorkerWsUrl(): string {
-  const explicitWs = (import.meta.env?.VITE_WORKER_WS_URL || '').trim().replace(/\/+$/, '');
-  if (explicitWs) return explicitWs;
-  return getWorkerApiUrl().replace(/^http/, 'ws');
+  const origin = deployedOrigin();
+  if (origin) return origin.replace(/^http/, 'ws');
+  const local = import.meta.env?.DEV ? import.meta.env.VITE_WORKER_WS_URL : '';
+  return (local || '').trim().replace(/\/+$/, '') || getWorkerApiUrl().replace(/^http/, 'ws');
 }
 
 export interface WsTicketResult {

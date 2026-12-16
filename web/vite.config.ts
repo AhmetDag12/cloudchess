@@ -72,7 +72,7 @@ export default defineConfig({
           "worker-src 'self' blob:",
           "frame-src https://accounts.google.com/gsi/ https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          "connect-src 'self' https://accounts.google.com/gsi/ blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com wss://cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
+          "connect-src 'self' https://accounts.google.com/gsi/ blob: http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* https://challenges.cloudflare.com https://cloudflareinsights.com wss://cloudchess.online wss://www.cloudchess.online https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://api.chess.com",
         ].join('; ');
         server.middlewares.use((req, res, next) => {
           if ((req.url ?? '').split('?')[0].endsWith('.onnx') && hasStaticAsset('dist', req.url)) {

@@ -14,13 +14,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Wait for the production API deployment
+      - name: Wait for the production web deployment
         if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'test:')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in {1..30}; do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '.check_runs[] | select(.name=="Workers Builds: cloudchess") | .conclusion // empty')
+            result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '.check_runs[] | select(.name=="Workers Builds: cloudchess-web") | .conclusion // empty')
             if [ -n "$result" ]; then break; fi
             sleep 15
           done

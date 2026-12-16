@@ -1922,7 +1922,7 @@ test('computePlayerAnalytics matches players by handle when public game records 
   assert.equal(stats.avgAccuracy, 90);
 });
 
-test('getWorkerApiUrl and getWorkerWsUrl default to same-origin on deployed domains when VITE_WORKER_* env vars are unset', () => {
+test('getWorkerApiUrl and getWorkerWsUrl use the public host on both production domains', () => {
   const origWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
   try {
     Object.defineProperty(globalThis, 'window', {
@@ -1937,6 +1937,9 @@ test('getWorkerApiUrl and getWorkerWsUrl default to same-origin on deployed doma
     });
     assert.equal(getWorkerApiUrl(), 'https://cloudchess.online');
     assert.equal(getWorkerWsUrl(), 'wss://cloudchess.online');
+    globalThis.window.location = { hostname: 'www.cloudchess.online', origin: 'https://www.cloudchess.online' };
+    assert.equal(getWorkerApiUrl(), 'https://www.cloudchess.online');
+    assert.equal(getWorkerWsUrl(), 'wss://www.cloudchess.online');
 
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
