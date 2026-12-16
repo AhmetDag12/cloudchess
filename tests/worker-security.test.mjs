@@ -1118,6 +1118,22 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     assert.equal(bPlayer.score, 0);
     assert.equal(bPlayer.losses, 1);
 
+    const season = await (await apiFetch('/api/season')).json();
+    assert.equal(season.entries.find(e => e.handle === whiteHandle).points, 3);
+    assert.equal(season.entries.find(e => e.handle === blackHandle).points, 0);
+    const winner = welA.role === 'w' ? pA : pB;
+    const purchase = id => apiFetch('/api/frame', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + winner.authToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({id, buy: true}),
+    });
+    assert.equal((await purchase('sun')).status, 400);
+    const frame = await (await purchase('jade')).json();
+    assert.equal(frame.career.xp, 50);
+    assert.equal(frame.career.coins, 15);
+    assert.equal(frame.career.frame, 'jade');
+    assert.equal((await (await purchase('jade')).json()).career.coins, 15);
+
+
     // Public profile/games endpoint via handle without auth should expose ratingHistory & game without userId
     const publicGamesRes = await apiFetch(`/api/users/${encodeURIComponent(whiteHandle)}/games`);
     assert.equal(publicGamesRes.status, 200);
@@ -1125,6 +1141,7 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     assert.equal(publicGamesData.ok, true);
     assert.equal('userId' in publicGamesData.profile, false);
     assert.equal(publicGamesData.profile.handle, whiteHandle);
+    assert.equal(publicGamesData.profile.career, undefined);
     assert.ok(Array.isArray(publicGamesData.ratingHistory));
     assert.ok(publicGamesData.ratingHistory.length >= 2);
     assert.ok(publicGamesData.games.some((g) => g.tournamentId === tournamentId));

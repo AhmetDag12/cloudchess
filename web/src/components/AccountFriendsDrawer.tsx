@@ -1,3 +1,4 @@
+import { frameStyle } from '../../../shared/career';
 import { Recovery } from './Recovery';
 import type { AuthForm } from '../utils/googleAuth';
 import { AccountAccess } from './AccountAccess';
@@ -180,7 +181,7 @@ export function AccountFriendsDrawer({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <TitleBadge title={profile.title} size="xs" />
-                <span className="font-bold text-sm text-metin truncate">{profile.handle}</span>
+                <span className={"font-bold text-sm text-metin truncate " + frameStyle(profile.career?.frame)}>{profile.handle}</span>
                 <span className="font-mono text-xs text-ana font-semibold">
                   {profile.rating.rating}
                   {profile.rating.rd > 110 ? '?' : ''}

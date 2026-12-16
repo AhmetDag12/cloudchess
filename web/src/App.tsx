@@ -751,6 +751,7 @@ export default function App() {
       >
         {screen.kind === 'lobby' && (
           <Lobby
+            onCareer={social.updateCareer}
             legacyAccount={social.loginMethod === 'legacy'}
             profile={social.profile}
             authToken={social.authToken}

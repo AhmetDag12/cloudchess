@@ -2127,3 +2127,15 @@ test('Missions pay once per UTC day, season changes preserve lifetime earnings',
   c = currentCareer(c,day+2*86400000);
   assert.deepEqual([c.xp,c.coins,c.points,c.games],[150,75,0,0]);
 });
+
+import { equip } from '../shared/career.ts';
+test('Frame shop validates price, ownership, explicit purchase and repeated clicks', () => {
+  assert.equal(equip(undefined,'jade',true),null);
+  const earned = finishRated(undefined,'win');
+  assert.equal(equip(earned,'jade',false),null);
+  assert.equal(equip(earned,'unknown',true),null);
+  const bought = equip(earned,'jade',true);
+  assert.equal(bought.coins, earned.coins-10);
+  assert.deepEqual(equip(bought,'jade',true),bought);
+  assert.deepEqual(equip(equip(bought,'',false),'jade',false),bought);
+});

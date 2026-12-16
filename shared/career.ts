@@ -47,3 +47,24 @@ export const leagues = [
   { min: 100, tr: 'Usta', en: 'Master' },
 ];
 export const league = (points: number) => leagues.filter(item => item.min <= points).at(-1)!;
+
+export const frames = [
+  {id:'', tr:'Sade', en:'Classic', price:0, style:''},
+  {id:'jade', tr:'Yeşim', en:'Jade', price:10, style:'rounded-lg px-2 py-1 ring-1 ring-emerald-400 bg-emerald-400/10'},
+  {id:'ice', tr:'Buz', en:'Ice', price:35, style:'rounded-full px-2 py-1 ring-1 ring-sky-300 bg-sky-400/15'},
+  {id:'sun', tr:'Güneş', en:'Sun', price:75, style:'rounded-lg px-2 py-1 ring-2 ring-amber-400 bg-amber-400/15'},
+];
+export const frameStyle = (id?: string) => frames.find(f => f.id === id)?.style ?? '';
+
+export function equip(previous: Career | undefined, id: string, buy: boolean) {
+  const item = frames.find(f => f.id === id);
+  if (!item) return null;
+  const next = currentCareer(previous);
+  if (id && !next.owned.includes(id)) {
+    if (!buy || next.coins < item.price) return null;
+    next.coins -= item.price;
+    next.owned = [...next.owned, id];
+  }
+  next.frame = id;
+  return next;
+}

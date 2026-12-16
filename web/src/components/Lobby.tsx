@@ -1,3 +1,4 @@
+import { frameStyle, type Career } from '../../../shared/career';
 import { CareerPanel } from './CareerPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -60,6 +61,7 @@ export type LobbySection = 'play' | 'open' | 'bot';
 
 interface LobbyProps {
   profile: UserProfile | null;
+  onCareer: (career: Career) => void;
   legacyAccount: boolean;
   authToken: string;
   section?: LobbySection;
@@ -142,6 +144,7 @@ const TEMPO_LABELS = {
 
 export function Lobby({
   profile,
+  onCareer,
   legacyAccount,
   authToken,
   section: controlledSection,
@@ -439,7 +442,7 @@ export function Lobby({
               </span>
               <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                 <TitleBadge title={profile?.title} size="xs" />
-                <span className="text-[11px] text-metin-soluk truncate font-mono">
+                <span className={"text-[11px] text-metin-soluk truncate font-mono " + frameStyle(profile?.career?.frame)}>
                   {profile ? profile.handle : displayName}
                 </span>
                 {profile && (
@@ -734,7 +737,7 @@ export function Lobby({
               </div>
             </section>
 
-            {profile && <CareerPanel career={profile.career} />}
+            {profile && <CareerPanel career={profile.career} token={authToken} onUpdate={onCareer} />}
             {/* Aktif Yazışmalı Maçların */}
             {correspondenceGames.length > 0 && (
               <section className="kart p-3.5 space-y-2.5">

@@ -1,17 +1,33 @@
 import { useEffect, useState } from 'react';
-import { currentCareer, league, leagues, missions, type Career } from '../../../shared/career';
+import { frames, currentCareer, league, leagues, missions, type Career } from '../../../shared/career';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 
 type Leader = { handle: string; points: number };
 
-export function CareerPanel({ career }: { career?: Career }) {
+export function CareerPanel({ career, token, onUpdate }: { career?: Career; token: string; onUpdate: (career: Career) => void }) {
   const { lang } = useI18n();
   const l = lang === 'en' ? 'en' : 'tr';
   const en = l === 'en';
   const [now, setNow] = useState(Date.now);
   const [open, setOpen] = useState(false);
   const [leaders, setLeaders] = useState<Leader[] | null>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function select(id: string, buy: boolean) {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const res = await fetch(getWorkerApiUrl() + '/api/frame', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000), body: JSON.stringify({id, buy}),
+      });
+      const data = await res.json();
+      if (data.ok) onUpdate(data.career);
+      else setFailed(true);
+    } catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
   const c = currentCareer(career, now);
   const next = leagues.find(t => t.min > c.points);
   useEffect(() => {
@@ -30,7 +46,7 @@ export function CareerPanel({ career }: { career?: Career }) {
   }, [open, c.season, c.points]);
   return <details className="kart p-4 text-sm" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">
-      {en ? 'Daily missions' : 'Günlük görevler'} · {en ? 'Level' : 'Seviye'} {1 + Math.floor(c.xp / 100)}
+      {en ? 'Missions & shop' : 'Görevler ve mağaza'} · {en ? 'Level' : 'Seviye'} {1 + Math.floor(c.xp / 100)}
       <span className="text-safran ml-2">{league(c.points)[l]} · {c.points}</span>
       <div className="flex items-center gap-3 text-xs text-metin-soluk mt-2">
         <progress className="min-w-0 flex-1 accent-emerald-500 h-2" max={100} value={c.xp % 100}/>
@@ -51,5 +67,22 @@ export function CareerPanel({ career }: { career?: Career }) {
       <ol>{leaders.map((row,i) => <li key={row.handle} className="flex justify-between py-1">
         <span>{i+1}. {row.handle}</span><span>{league(row.points)[l]} · {row.points}</span>
       </li>)}</ol>}
+    <h3 className="font-bold mt-4 mb-2">{en ? 'Shop · Name frames' : 'Mağaza · İsim çerçeveleri'}</h3>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {frames.map(f => {
+        const buy = !!f.id && !c.owned.includes(f.id);
+        const active = c.frame === f.id;
+        return <div key={f.id} className="flex justify-between items-center gap-2 bg-zemin rounded-xl p-2">
+          <span className={f.style}>{f[l]}</span>
+          <button type="button" disabled={busy || active || (buy && c.coins < f.price)}
+            className="min-h-11 text-xs font-semibold text-ana disabled:text-metin-soluk"
+            onClick={() => select(f.id,buy)}>
+            {active ? (en ? 'Equipped' : 'Takılı') : buy ?
+              (en ? 'Buy · ' + f.price + ' coins' : 'Satın al · ' + f.price + ' jeton') : en ? 'Equip' : 'Tak'}
+          </button>
+        </div>;
+      })}
+    </div>
+    {failed && <p role="alert">{en ? 'Could not update frame.' : 'Çerçeve güncellenemedi.'}</p>}
   </details>;
 }

@@ -1,4 +1,4 @@
-import { finishRated, type Career } from '../../shared/career';
+import { equip, finishRated, type Career } from '../../shared/career';
 import { PLAYER_TITLES } from '../../shared/protocol.ts';
 import type { Credentials } from './account';
 import { DurableObject } from 'cloudflare:workers';
@@ -1963,6 +1963,7 @@ export class LobbyHub extends DurableObject<Env> {
       liveRoom && (isSelf || isAdmin || Boolean(openMap[liveRoom])) ? liveRoom : undefined;
 
     const fullProfile = toProfile(user);
+    if (!isSelf) delete fullProfile.career;
     const publicProfile: PublicUserProfile = caller
       ? fullProfile
       : (() => {
@@ -3786,6 +3787,19 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   // --- Top 50 Lider Tablosu ---
+
+  async equipFrame(token: string, id: string, buy: boolean) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const auth = await this.requireUser(token);
+      if (!auth.ok) return { ok: false, status: 401 };
+      const career = equip(auth.user.career, id, buy);
+      if (!career) return { ok: false, status: 400 };
+      auth.user.career = career;
+      await this.saveUser(auth.user);
+      this.broadcastToUsers([auth.user.userId], { type: 'profile_updated', profile: toProfile(auth.user) });
+      return { ok: true, status: 200, career };
+    });
+  }
 
   async seasonLeaders() {
     const season = new Date().toISOString().slice(0, 7);
