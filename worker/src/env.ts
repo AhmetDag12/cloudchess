@@ -1,8 +1,14 @@
+import type { RecoveryVault } from './RecoveryVault';
 import type { ChessRoom } from './ChessRoom';
 import type { LobbyHub } from './LobbyHub';
 import type { RateLimiter } from './RateLimiter';
 
+export function vault(env: Env) {
+  return env.RECOVERY_VAULT.getByName('player-history-v1');
+}
+
 export interface Env {
+  RECOVERY_VAULT: DurableObjectNamespace<RecoveryVault>;
   CHESS_ROOM: DurableObjectNamespace<ChessRoom>;
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;

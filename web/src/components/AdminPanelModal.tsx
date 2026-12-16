@@ -1,3 +1,4 @@
+import { SystemHealth } from './SystemHealth';
 import { PLAYER_TITLES } from '../../../shared/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -52,7 +53,7 @@ import type {
 import { TitleBadge } from './TitleBadge';
 
 type AdminUserItem = UserProfile & { online: boolean; activeRoomCode?: string };
-type AdminTab = 'overview' | 'users' | 'rooms' | 'reports' | 'fairplay' | 'site' | 'audit';
+type AdminTab = 'system' | 'overview' | 'users' | 'rooms' | 'reports' | 'fairplay' | 'site' | 'audit';
 
 const TITLE_OPTIONS: Array<PlayerTitle | ''> = ['', ...PLAYER_TITLES];
 
@@ -74,6 +75,7 @@ interface AdminPanelModalProps {
   open: boolean;
   onClose: () => void;
   siteConfig: SiteConfig | null;
+  systemRequest: React.ComponentProps<typeof SystemHealth>['request'];
   fetchStats: () => Promise<{ ok: boolean; stats?: AdminDashboardStats; error?: string }>;
   fetchReports: (status?: ReportStatus | 'all') => Promise<{
     ok: boolean;
@@ -188,6 +190,7 @@ export function AdminPanelModal({
   open,
   onClose,
   siteConfig,
+  systemRequest,
   fetchStats,
   fetchReports,
   updateReport,
@@ -211,6 +214,7 @@ export function AdminPanelModal({
   onInspectPgn,
   onSpectateRoom,
 }: AdminPanelModalProps) {
+  const [systemRevision, refreshSystem] = useState(0);
   const [tab, setTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -739,6 +743,7 @@ export function AdminPanelModal({
 
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Activity }> = [
     { id: 'overview', label: 'Özet', icon: Activity },
+    { id: 'system', label: 'Sistem', icon: Wrench },
     { id: 'users', label: 'Kullanıcılar', icon: Users },
     { id: 'rooms', label: 'Odalar', icon: Globe },
     { id: 'reports', label: 'Şikayetler', icon: Flag },
@@ -772,7 +777,8 @@ export function AdminPanelModal({
             <button
               type="button"
               onClick={() => {
-                if (tab === 'site') {
+                if (tab === 'system') refreshSystem(n => n + 1);
+                else if (tab === 'site') {
                   clearFeedback();
                   void readSiteConfig().then(cfg => {
                     if (cfg) syncFormFromConfig(cfg);
@@ -895,6 +901,7 @@ export function AdminPanelModal({
         )}
         {/* İçerik */}
         <div id="admin-content" className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+          {tab === 'system' && <SystemHealth request={systemRequest} revision={systemRevision} />}
           {/* 1. ÖZET SEKMESİ */}
           {tab === 'overview' && (
             <div className="space-y-4">

@@ -1,3 +1,5 @@
+import type { SystemAction, SystemStatus, SystemResponse } from '../../shared/system';
+import { vault } from './env';
 import { equip, finishRated, type Career } from '../../shared/career';
 import { PLAYER_TITLES } from '../../shared/protocol.ts';
 import type { Credentials } from './account';
@@ -72,6 +74,8 @@ import {
 } from './lichessElo';
 import { computeBuchholz, generateSwissRound } from './swiss';
 import { isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './webPush';
+
+export type PlayerProgress = Pick<StoredUser, 'userId' | 'rating' | 'ratingHistory' | 'career' | 'stats'>;
 
 interface StoredUser {
   userId: string;
@@ -2922,6 +2926,69 @@ export class LobbyHub extends DurableObject<Env> {
     return { ok: true, status: 200, config: next };
   }
 
+  private readonly hubSince = Date.now();
+  private disconnects = 0;
+  private paint = { mobile: { total: 0, count: 0 }, desktop: { total: 0, count: 0 } };
+
+  // Internal RPC from RecoveryVault. Explicit allowlist excludes all login data.
+  async progressPage(cursor?: string) {
+    const rows = await this.ctx.storage.list<StoredUser>({
+      prefix: 'u:', limit: 32, ...(cursor ? { startAfter: cursor } : {}),
+    });
+    const players = Array.from(rows.values(), ({userId, rating, stats, ratingHistory, career}) =>
+      ({userId, rating, stats, ratingHistory, career}));
+    return {
+      players,
+      next: rows.size === 32 ? Array.from(rows.keys()).at(-1) : undefined,
+      config: cursor ? undefined : await this.getPublicSiteConfig(),
+    };
+  }
+
+  async adminSystem(token: string, sample: SystemStatus['sample'], action?: SystemAction): Promise<SystemResponse & {status: number}> {
+    const auth = await this.requireUser(token, { requireRole: 'admin' });
+    if (!auth.ok) return auth;
+    const store = vault(this.env);
+    if (action?.action === 'backup') {
+      if (!await store.start(false)) {
+        return {ok:false, status:409, error:'Yedekleme sürüyor veya son manuel yedekten bu yana 15 dakika geçmedi.'};
+      }
+      await this.recordAdminAudit(auth.user.handle, 'backup_start');
+    }
+    if (action?.action === 'restore') {
+      if (!timingSafeEqualStr(normalizeAccountCode(action.confirmation), auth.user.accountCode)
+          || !isAdminAccountCode(auth.user.accountCode, this.env)) {
+        await this.recordAdminAudit(auth.user.handle, 'restore_denied');
+        return {ok:false, status:403, error:'Yönetici doğrulaması başarısız.'};
+      }
+      const saved = await store.read(action.id, action.player === 'site' ? '' : action.player);
+      if (!saved) return {ok:false, status:404, error:'Bu yedekte kayıt bulunamadı.'};
+      if (saved.config && action.player === 'site') {
+        const result = await this.adminUpdateSiteConfig(token, saved.config);
+        if (!result.ok) return result;
+      } else if (saved.progress && action.player === saved.progress.userId) {
+        const user = await this.getUser(action.player);
+        if (!user) return {ok:false, status:404, error:'Oyuncu bulunamadı.'};
+        if (this.getOnlineMap().get(user.userId)?.activeRoomCode) {
+          return {ok:false, status:409, error:'Oyuncu bir odada. Maç bittikten sonra tekrar deneyin.'};
+        }
+        const {rating, stats, ratingHistory, career} = saved.progress;
+        const restored = {...user, rating, stats, ratingHistory, career};
+        if (career) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO season_scores VALUES (?, ?, ?)', user.userId, career.season, career.points);
+        else this.ctx.storage.sql.exec('DELETE FROM season_scores WHERE user_id = ?', user.userId);
+        await this.saveUser(restored);
+        this.broadcastToUsers([user.userId], { type:'profile_updated', profile:toProfile(restored) });
+      } else return {ok:false, status:409, error:'Yedek hedefi geçersiz.'};
+      await this.recordAdminAudit(auth.user.handle, 'backup_restore', action.player, action.id);
+    }
+    const [result, storage] = await Promise.all([this.adminGetStats(token), store.status()]);
+    if (!result.stats) return {ok:false, status:result.status, error:result.error};
+    return {ok:true, status:200, system:{
+      ...storage, stats:result.stats, sample, storageBytes:this.ctx.storage.sql.databaseSize,
+      paint:this.paint, sockets:this.ctx.getWebSockets().length, disconnects:this.disconnects, hubSince:this.hubSince,
+      turnstile:!!this.env.TURNSTILE_SECRET, push:isWebPushConfigured(this.env),
+    }};
+  }
+
   async adminGetStats(
     authToken: string
   ): Promise<{ ok: boolean; status: number; stats?: AdminDashboardStats; error?: string }> {
@@ -5394,6 +5461,13 @@ export class LobbyHub extends DurableObject<Env> {
         return;
       }
 
+      // Aggregate only. No individual timing or device history is persisted.
+      const paint = msg.paint;
+      if (paint && typeof paint.mobile === 'boolean' && Number.isInteger(paint.ms) && paint.ms > 0 && paint.ms <= 60000) {
+        const bucket = paint.mobile ? this.paint.mobile : this.paint.desktop;
+        bucket.count++;
+        bucket.total += paint.ms;
+      }
       ws.serializeAttachment({
         authenticated: true,
         connectedAt: meta?.connectedAt || nowMs,
@@ -5412,6 +5486,7 @@ export class LobbyHub extends DurableObject<Env> {
 
       this.sendWs(ws, {
         type: 'hub_snapshot',
+        siteConfig: await this.getPublicSiteConfig(),
         profile: toProfile(user),
         friends,
         incomingRequests: user.incomingRequests,
@@ -5649,6 +5724,7 @@ export class LobbyHub extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket) {
+    this.disconnects++;
     await this.handleDisconnect(ws);
   }
 

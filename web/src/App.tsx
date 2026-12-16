@@ -1073,6 +1073,7 @@ export default function App() {
             open={adminOpen}
             onClose={() => setAdminOpen(false)}
             siteConfig={social.siteConfig}
+            systemRequest={social.adminSystem}
             fetchStats={social.adminGetStats}
             fetchReports={social.adminListReports}
             updateReport={social.adminUpdateReport}

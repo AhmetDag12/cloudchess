@@ -1,0 +1,21 @@
+# CloudChess 5.0.0 işletim notları
+
+## Sistem sağlığı
+
+Yönetim → Sistem görünümünü yalnızca yönetici hesapları açabilir. Sekme görünürken normal yenileme aralığı 30 saniyedir. Devam eden yedek 5 saniyede bir kontrol edilir.
+
+- Çevrimiçi oyuncu ve oda sayıları mevcut lobi özetinden gelir. Bir açık oda her zaman başlamış bir maç anlamına gelmez.
+- API sayacı, 429 sayısı, 5xx oranı ve ortalama yanıt süresi yanıt veren Worker örneğinin belleğinde tutulur. Farklı örnekler farklı sonuç verebilir. Günlük toplamı ve gerçek kotayı Cloudflare Workers & Pages kullanım ekranından denetleyin.
+- Bağlantı kapanışları normal çıkışları içerir. Lobi uykuya girip yeniden başlarsa bellek sayaçları sıfırlanır. İlk içerik çizimi için yalnızca süre toplamı ve örnek sayısı tutulur. Hub bağlantısı kurulurken henüz ölçüm yoksa örnek atlanır.
+- Turnstile alanı sunucu anahtarının varlığını gösterir. Web derlemesindeki VITE_TURNSTILE_SITEKEY ile Worker sırrı TURNSTILE_SECRET birlikte yapılandırılmalıdır.
+
+## Kurtarma
+
+Her gün 03.00 UTC görevinde ayrı RecoveryVault nesnesine oyuncu ilerlemesi ve site ayarları kopyalanır. Aynı Cloudflare hesabındaki bu kopya, hesap dışında tutulan bir felaket kurtarma arşivi değildir. Oyuncular gruplar halinde okunur. Yedek, bütün sistem için tek bir zaman noktasını temsil etmez. Yedi günlük ve iki manuel tamamlanmış kopya saklanır. Silinmiş hesaplar geri oluşturulmaz.
+
+1. Yönetim → Sistem bölümünde son tamamlanan yedeğin tarihini ve oyuncu sayısını kontrol edin. Mümkünse geri yüklemeden önce mevcut durumun manuel yedeğini alın.
+2. Yedeği seçin. Tek oyuncu için Kullanıcılar sekmesindeki kimliği doğrulayın ve maçının bitmesini bekleyin. Site ayarlarını geri yüklemek Google istemci kimliğini ve bakım modunu da etkiler.
+3. Kendi yönetici kodunuzla doğrulayın. İşlemi denetim kaydında ve ilgili oyuncu profilinde veya site ayarlarında kontrol edin. Oturumlar, kimlik bilgileri, yetkiler, maç kayıtları ve moderasyon kararları bu işlemden etkilenmez.
+4. Başarısız bir kopya geri yüklenemez. Worker günlüklerini ve depolama kapasitesini kontrol edin. Son sağlam kopyayı koruyun.
+
+Daha geniş bir olayda yazma trafiğini durdurun. Etkilenen nesneleri ve UTC zamanını belirleyin. SQLite Durable Objects için Cloudflare'ın [zaman noktasına kurtarma prosedürünü](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#point-in-time-recovery-api) kullanmadan önce mevcut yer imini kaydedin. Tam geri dönüş, iptal edilmiş oturumları ve eski yetkileri de geri getirebilir. Erişimi yeniden açmadan önce bunları geçersiz kılın ve lobi ile odaların tutarlılığını doğrulayın. Kod geri alma sırasında v4 geçişini ve RecoveryVault bağını koruyun.

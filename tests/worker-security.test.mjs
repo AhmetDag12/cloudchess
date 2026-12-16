@@ -344,6 +344,35 @@ test('3. Rejects legacy admin code (401/404) and accepts configured secret admin
   assert.equal(targetRes.status, 200);
   const targetData = await targetRes.json();
 
+  const system = (auth, action) => apiFetch('/api/admin/system', {
+    method: action ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + auth, 'Content-Type':'application/json' },
+    ...(action ? {body: JSON.stringify(action)} : {}),
+  });
+  assert.equal((await apiFetch('/api/admin/system')).status,401);
+  assert.equal((await system(targetData.authToken, {action:'backup'})).status,403);
+  const started = await system(adminData.authToken, {action:'backup'});
+  assert.equal(started.status,200,await started.clone().text());
+  assert.match(started.headers.get('cache-control'),/no-store/);
+  const id = (await started.json()).system.backups[0].id;
+  assert.equal((await system(adminData.authToken, {action:'backup'})).status,409);
+  let state;
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r,200));
+    state = (await (await system(adminData.authToken)).json()).system;
+    if (state.backups[0].completed) break;
+  }
+  assert.ok(state.backups[0].completed, JSON.stringify(state.backups) + wranglerLogs.slice(-650));
+  assert.ok(state.backups[0].players >= 2);
+  assert.ok(!JSON.stringify(state).includes(TEST_ADMIN_CODE));
+  const restore = {action:'restore', id, player:targetData.profile.userId, confirmation:'wrong'};
+  assert.equal((await system(adminData.authToken, restore)).status,403);
+  restore.confirmation = TEST_ADMIN_CODE;
+  assert.equal((await system(targetData.authToken, restore)).status,403);
+  assert.equal((await system(adminData.authToken, restore)).status,200);
+  assert.equal((await system(adminData.authToken, {...restore,player:'site'})).status,200);
+  assert.equal((await system(adminData.authToken, {...restore,player:'missing'})).status,404);
+
   const banRes = await apiFetch('/api/admin/moderate', {
     method: 'POST',
     headers: {

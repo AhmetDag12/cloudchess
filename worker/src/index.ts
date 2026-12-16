@@ -1,3 +1,6 @@
+import type { SystemAction } from '../../shared/system';
+import { vault } from './env';
+export { RecoveryVault } from './RecoveryVault';
 import { googleIdentity, passwordDigest, type AccountRequest, type Credentials } from './account';
 import { generateChess960Position } from '../../shared/chess960';
 import {
@@ -131,7 +134,7 @@ function jsonResponse(
 ): Response {
   return Response.json(data, {
     status,
-    headers: { ...buildCorsHeaders(request, env), ...extraHeaders },
+    headers: { ...buildCorsHeaders(request, env), 'Cache-Control': 'private, no-store', ...extraHeaders },
   });
 }
 
@@ -239,8 +242,10 @@ async function accountRequest(request: Request, env: Env, register: boolean) {
   return jsonResponse(request, env, result, result.status);
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+// Local to this isolate. No network or durable storage writes on the request path.
+const sample = {since: 0, calls: 0, errors: 0, limited: 0, elapsed: 0};
+
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const cors = buildCorsHeaders(request, env);
 
     if (request.method === 'OPTIONS') {
@@ -622,6 +627,29 @@ export default {
           gameId: parsed.data.gameId,
           pgn: parsed.data.pgn,
         });
+        return jsonResponse(request, env, result, result.status);
+      }
+
+      if (url.pathname === '/api/admin/system' && ['GET','POST'].includes(request.method)) {
+        const token = extractAuthToken(request);
+        if (!token) return jsonResponse(request, env, {ok:false, error:'Oturum gerekli.'}, 401);
+        let action: SystemAction | undefined;
+        if (request.method === 'POST') {
+          const parsed = await readJson<SystemAction>(request);
+          if (!parsed.ok) return jsonResponse(request, env, {ok:false, error:parsed.error}, parsed.status);
+          const cmd = parsed.data;
+          if (cmd?.action === 'backup') action = {action:'backup'};
+          else if (cmd?.action === 'restore' && typeof cmd.confirmation === 'string' && cmd.confirmation.length <= 128
+            && typeof cmd.id === 'string' && /^[a-f0-9-]{36}$/.test(cmd.id)
+            && typeof cmd.player === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(cmd.player)) {
+            const key = 'restore:' + ip;
+            const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 5, 15 * 60_000);
+            if (!limit.allowed) return rateLimitResponse(request,env,'Daha sonra tekrar deneyin.',limit.retryAfterSec);
+            action = cmd;
+          } else return jsonResponse(request, env, {ok:false,error:'İşlem geçersiz.'}, 400);
+        }
+        const result = await getHubStub(env).adminSystem(token, {...sample}, action);
+        if (result.ok && action?.action === 'restore') cachedSiteConfig = null;
         return jsonResponse(request, env, result, result.status);
       }
 
@@ -1674,14 +1702,29 @@ export default {
         500
       );
     }
+}
+
+export default {
+  async fetch(request: Request, env: Env) {
+    const started = Date.now();
+    sample.since ||= started;
+    const response = await handleRequest(request, env);
+    sample.calls++;
+    sample.elapsed += Date.now() - started;
+    if (response.status >= 500) sample.errors++;
+    if (response.status === 429) sample.limited++;
+    return response;
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       Promise.allSettled([
+        vault(env).start(true),
         getHubStub(env).runScheduledMaintenance(),
         ...getAllRateLimitStubs(env).map((stub) => stub.pruneExpired()),
-      ])
+      ]).then(results => {
+        if (results.some(result => result.status === 'rejected')) throw new Error('Scheduled task failed');
+      })
     );
   },
 };

@@ -9,6 +9,7 @@ workers_dev = true
 bindings = [
   { name = "CHESS_ROOM", class_name = "ChessRoom" },
   { name = "LOBBY_HUB", class_name = "LobbyHub" },
+  { name = "RECOVERY_VAULT", class_name = "RecoveryVault" },
   { name = "RATE_LIMITER", class_name = "RateLimiter" }
 ]
 
@@ -24,6 +25,15 @@ new_sqlite_classes = ["LobbyHub"]
 tag = "v3"
 new_sqlite_classes = ["RateLimiter"]
 
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["RecoveryVault"]
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+head_sampling_rate = 1
 
 [vars]
 # Public Google Identity Services ID. Can be overridden or disabled in Site Settings.

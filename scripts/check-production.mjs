@@ -11,7 +11,7 @@ const expected = sha(readFileSync(new URL('../web/public' + asset, import.meta.u
 async function probe(host) {
   const report = [];
   let ok = true;
-  for (const path of ['/', '/bot', asset, '/api/site', '/api/auth/google', '/sw.js']) {
+  for (const path of ['/', '/bot', asset, '/api/site', '/api/auth/google', '/api/admin/system', '/sw.js']) {
     try {
       const response = await fetch('https://' + host + path, {
         headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(12000),
@@ -24,6 +24,11 @@ async function probe(host) {
         const hasGoogle = response.headers.get('content-security-policy')?.includes('https://accounts.google.com/gsi/client');
         valid &&= body.includes('queen-hero-gold') && hasGoogle;
         detail = (body.match(/assets\/index-[\w-]+\.js/)?.[0] || 'missing') + (valid ? ' new' : ' old');
+        valid &&= body.includes('name="application-version" content="5.0.0"');
+      } else if (path === '/api/admin/system') {
+        valid = response.status === 401 && response.headers.get('cache-control')?.includes('no-store')
+          && JSON.parse(body).ok === false;
+        detail = 'admin protection';
       } else if (path === asset) {
         valid &&= sha(bytes) === expected;
         detail = valid ? 'match' : 'mismatch';

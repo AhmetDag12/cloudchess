@@ -1,3 +1,4 @@
+import type { SystemAction, SystemResponse } from '../../../shared/system';
 import { finishGoogle, type AuthForm } from '../utils/googleAuth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -94,12 +95,15 @@ export function useAuthAndSocial() {
     }, 3800);
   }, []);
 
+  const reportedPaint = useRef(false);
+  const configRevision = useRef(0);
   const refreshSiteConfig = useCallback(async () => {
     try {
+      const revision = ++configRevision.current;
       const res = await fetch(`${apiUrl}/api/site`);
       if (res.ok) {
         const data = (await res.json()) as { config?: SiteConfig };
-        if (data.config) setSiteConfig(data.config);
+        if (data.config && revision === configRevision.current) setSiteConfig(data.config);
       }
     } catch {
       // ignore
@@ -108,11 +112,39 @@ export function useAuthAndSocial() {
 
   useEffect(() => {
     void refreshSiteConfig();
-    const timer = window.setInterval(() => {
-      void refreshSiteConfig();
-    }, 60_000);
-    return () => window.clearInterval(timer);
   }, [refreshSiteConfig]);
+
+  // Authenticated clients receive settings in the snapshot and on each change.
+  // Guests only poll in visible tabs and refresh when returning from the background.
+  useEffect(() => {
+    if (hubConnected) return;
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden && navigator.onLine) {
+        timer = window.setTimeout(() => {
+          void refreshSiteConfig();
+          schedule();
+        }, 300_000);
+      }
+    };
+    let lastResume = Date.now();
+    const resume = () => {
+      if (!document.hidden && navigator.onLine && Date.now() - lastResume > 15_000) {
+        lastResume = Date.now();
+        void refreshSiteConfig();
+      }
+      schedule();
+    };
+    schedule();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [hubConnected, refreshSiteConfig]);
 
   const sendHub = useCallback((msg: HubClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -246,10 +278,15 @@ export function useAuthAndSocial() {
 
       ws.onopen = () => {
         retry = 0;
+        const firstPaint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime;
+        const paint = !reportedPaint.current && firstPaint
+          ? { mobile: window.innerWidth < 768, ms: Math.round(firstPaint) } : undefined;
+        if (paint) reportedPaint.current = true;
         ws.send(
           JSON.stringify({
             type: 'auth',
             authToken,
+            paint,
           } satisfies HubClientMessage)
         );
         pingTimer = window.setInterval(() => {
@@ -263,6 +300,10 @@ export function useAuthAndSocial() {
         try {
           const msg = JSON.parse(e.data) as HubServerMessage;
           if (msg.type === 'hub_snapshot') {
+            if (msg.siteConfig) {
+              configRevision.current++;
+              setSiteConfig(msg.siteConfig);
+            }
             setHubConnected(true);
             setProfile(msg.profile);
             setFriends(msg.friends);
@@ -348,6 +389,7 @@ export function useAuthAndSocial() {
               showNotice(msg.reason);
             }
           } else if (msg.type === 'site_config') {
+            configRevision.current++;
             setSiteConfig(msg.config);
           } else if (msg.type === 'admin_notice') {
             window.dispatchEvent(
@@ -593,6 +635,23 @@ export function useAuthAndSocial() {
     },
     [apiUrl, authToken]
   );
+
+  const adminSystem = useCallback(async (cmd?: SystemAction): Promise<SystemResponse> => {
+    if (!authToken) return {ok:false, error:'Oturum gerekli.'};
+    try {
+      const response = await fetch(`${apiUrl}/api/admin/system`, {
+        method: cmd ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${authToken}`, 'Content-Type':'application/json' },
+        body: cmd ? JSON.stringify(cmd) : undefined,
+        cache: 'no-store',
+      });
+      const result = await response.json() as SystemResponse;
+      if (result.ok && cmd?.action === 'restore' && cmd.player === 'site') void refreshSiteConfig();
+      return result;
+    } catch {
+      return {ok:false, error:'Sunucuya ulaşılamadı. Yenileyerek işlem durumunu kontrol edin.'};
+    }
+  }, [apiUrl, authToken, refreshSiteConfig]);
 
   const adminGetStats = useCallback(async () => {
     if (!authToken) return { ok: false, error: 'Yetkisiz.' };
@@ -1756,6 +1815,7 @@ export function useAuthAndSocial() {
     leaveClub,
     deleteClub,
     submitReport,
+    adminSystem,
     adminGetStats,
     adminListReports,
     adminUpdateReport,

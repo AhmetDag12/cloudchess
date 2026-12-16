@@ -286,7 +286,7 @@ export interface BlockedUserSummary {
 }
 
 export type HubClientMessage =
-  | { type: 'auth'; ticket?: string; authToken?: string }
+  | { type: 'auth'; ticket?: string; authToken?: string; paint?: { mobile: boolean; ms: number } }
   | { type: 'presence_room'; roomCode?: string }
   | { type: 'send_invite'; toUserId: string; timeControl: TimeControl; colorPref?: ColorPreference }
   | { type: 'decline_invite'; inviteId: string }
@@ -297,6 +297,7 @@ export type HubClientMessage =
 export type HubServerMessage =
   | {
       type: 'hub_snapshot';
+      siteConfig?: SiteConfig;
       profile: UserProfile;
       friends: FriendSummary[];
       incomingRequests: FriendRequestItem[];
