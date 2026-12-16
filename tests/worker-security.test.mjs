@@ -763,6 +763,9 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
   assert.equal((await adminCall('reports/bulk', { status: 'dismissed', onlyOpen: true })).status, 200);
   assert.equal((await apiFetch('/api/admin/reports/' + reportId, { method: 'DELETE', headers: adminHeaders })).status, 200);
 
+  const initialGoogle = await apiFetch('/api/auth/google').then(res => res.json());
+  assert.match(initialGoogle.clientId, /^[0-9]+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i);
+  assert.equal(initialGoogle.redirect, false);
   const googleConfig = googleClientId => adminCall('site', { googleClientId }, 'PUT');
   assert.equal((await googleConfig('invalid')).status, 400);
   const testClient = '123456789-abc.apps.googleusercontent.com';

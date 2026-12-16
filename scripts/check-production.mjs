@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+const defaultClient = readFileSync(new URL('../worker/wrangler.toml', import.meta.url), 'utf8')
+  .match(/^DEFAULT_GOOGLE_CLIENT_ID = "([^"]+)"/m)?.[1];
 const asset = '/art/bots/defne-384.webp';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const expected = sha(readFileSync(new URL('../web/public' + asset, import.meta.url)));
@@ -31,7 +33,8 @@ async function probe(host) {
         if (path === '/api/site') valid &&= !!data?.config;
         else {
           valid &&= !!data && Object.hasOwn(data, 'clientId') && typeof data.redirect === 'boolean';
-          detail = data?.clientId ? 'configured' : 'unconfigured';
+          valid &&= Boolean(data?.clientId);
+          detail = !data?.clientId ? 'unconfigured' : data.clientId === defaultClient ? 'configured-default' : 'configured-override';
         }
       } else {
         valid &&= body.includes('precacheAndRoute');

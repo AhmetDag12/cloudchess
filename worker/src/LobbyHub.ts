@@ -2666,6 +2666,7 @@ export class LobbyHub extends DurableObject<Env> {
     const raw = await this.ctx.storage.get<Partial<SiteConfig>>('site_config');
     const merged: SiteConfig = {
       ...def,
+      googleClientId: this.env.DEFAULT_GOOGLE_CLIENT_ID,
       ...(raw || {}),
       banner: {
         ...def.banner,
