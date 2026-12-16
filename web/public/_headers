@@ -45,3 +45,15 @@
 
 /queen-hero-*.webp
   Cache-Control: public, max-age=2592000, stale-while-revalidate=31536000
+
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+
+/registerSW.js
+  Cache-Control: no-cache, must-revalidate
+
+/
+  Cache-Control: no-cache, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, must-revalidate

@@ -44,5 +44,7 @@ async function probe(host) {
     }
   }
   console.log((ok ? '::notice::' : '::warning::') + host + ' ' + report.join(' | '));
+  return ok;
 }
-await Promise.all(['cloudchess.online', 'www.cloudchess.online','cloudchess-web.dagahmett1221.workers.dev','cloudchess-pages.pages.dev'].map(probe));
+const results = await Promise.all(['cloudchess.online', 'www.cloudchess.online', 'cloudchess-web.dagahmett1221.workers.dev'].map(probe));
+if (!results[0] || !results[1]) process.exitCode = 1;

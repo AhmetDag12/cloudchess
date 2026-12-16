@@ -2,6 +2,14 @@ name = "cloudchess-web"
 main = "worker.ts"
 compatibility_date = "2025-01-01"
 
+# Keep the existing proxied DNS records. Serve the same frontend and API
+# binding on the public domains as on the Workers production build.
+workers_dev = true
+routes = [
+  { pattern = "cloudchess.online/*", zone_name = "cloudchess.online" },
+  { pattern = "www.cloudchess.online/*", zone_name = "cloudchess.online" }
+]
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
