@@ -1,16 +1,13 @@
+import './lobby.css';
 import { localizeResult } from '../i18n/serverMessages';
 import { uiText, isEnglish } from '../i18n/language.ts';
-import { frameStyle, type Career } from '../../../shared/career';
-import { CareerPanel } from './CareerPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   Calendar,
   CheckCircle2,
   Clock,
   Crosshair,
   Eye,
-  Flame,
   Globe,
   Plus,
   Puzzle,
@@ -48,7 +45,6 @@ import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 import { BLINDFOLD_MODES, type BlindfoldMode } from '../storage/settings';
 import {
-  getEffectiveDailyStreak,
   loadCoordBest,
   loadPuzzleStats,
   loadStormStats,
@@ -62,7 +58,6 @@ export type LobbySection = 'play' | 'open' | 'bot';
 
 interface LobbyProps {
   profile: UserProfile | null;
-  onCareer: (career: Career) => void;
   legacyAccount: boolean;
   authToken: string;
   section?: LobbySection;
@@ -92,9 +87,6 @@ interface LobbyProps {
   onOpenTournaments: () => void;
   onOpenClubs?: () => void;
   onOpenProfile?: () => void;
-  onOpenAchievements?: () => void;
-  achievementsUnlockedCount?: number;
-  achievementsTotalCount?: number;
   activeTournamentsCount?: number;
   onOpenCoordinates: () => void;
   onOpenTv: () => void;
@@ -145,7 +137,6 @@ const TEMPO_LABELS = {
 
 export function Lobby({
   profile,
-  onCareer,
   legacyAccount,
   authToken,
   section: controlledSection,
@@ -169,9 +160,6 @@ export function Lobby({
   onOpenTournaments,
   onOpenClubs,
   onOpenProfile,
-  onOpenAchievements,
-  achievementsUnlockedCount = 0,
-  achievementsTotalCount = 10,
   activeTournamentsCount = 0,
   onOpenCoordinates,
   onOpenTv,
@@ -254,7 +242,6 @@ export function Lobby({
   const coordBest = useMemo(() => loadCoordBest(), []);
   const bestCoordOverall = Math.max(coordBest.white, coordBest.black, coordBest.random);
   const dailyDoneToday = puzzleStats.dailySolvedDate === todayIsoDate();
-  const effectiveDailyStreak = getEffectiveDailyStreak(puzzleStats);
 
   useEffect(() => {
     if (initialError) setErr(initialError);
@@ -437,7 +424,7 @@ export function Lobby({
           hideDesktopHeader ? 'md:hidden' : ''
         } ${isStandalone ? 'pt-[env(safe-area-inset-top)]' : ''}`}
       >
-        <div className="max-w-4xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="max-w-[1024px] mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/art/app-icon.webp"
@@ -452,7 +439,7 @@ export function Lobby({
               </span>
               <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                 <TitleBadge title={profile?.title} size="xs" />
-                <span className={"text-[11px] text-metin-soluk truncate font-mono " + frameStyle(profile?.career?.frame)}>
+                <span className="text-[11px] text-metin-soluk truncate font-mono">
                   {profile ? profile.handle : displayName}
                 </span>
                 {profile && (
@@ -521,7 +508,7 @@ export function Lobby({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 py-4 sm:py-5 space-y-4">
+      <main className="flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
         {/* Mobil Oyun Modu Seçici — masaüstünde gizli (sol yan panel tek gezinme kaynağı) */}
         <div className="md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
@@ -579,17 +566,56 @@ export function Lobby({
         {/* 1. OYNA ANA EKRANI */}
         {section === 'play' && (
           <>
-            {/* Vezir Kapak Kartı (sade, işlev odaklı) */}
-            <section className="kart overflow-hidden grid grid-cols-1 sm:grid-cols-[1fr_240px] items-stretch">
-              <div className="min-w-0 p-4 sm:p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3 min-w-0">
-                    <img src="/queen-hero-gold-600.webp" alt="" className="sm:hidden w-14 h-14 object-cover rounded-2xl" />
-                    <h1 className="truncate text-2xl sm:text-3xl font-extrabold tracking-tight text-metin leading-none">
-                      {heroTitle}
-                    </h1>
-                    </div>
+            <section className="play-cover">
+              <img src="/art/lobby/knight.svg" className="play-landscape" fetchPriority="high" alt="" width="580" height="330" />
+              <div className="play-intro">
+                <div className="play-summary">
+                  <Globe size={14} />
+                  {waitingRoomsCount} {t('lobby.openRooms')}
+                  {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
+                </div>
+                <h1>{heroTitle}</h1>
+                {heroSubtitle && <p className="mb-3 text-sm">{heroSubtitle}</p>}
+                <button
+                  type="button"
+                  onClick={handleQuickQueue}
+                  className={`btn-tok ${
+                    activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
+                  } max-w-full inline-flex items-center justify-center gap-2 text-sm touch-manipulation`}
+                >
+                  <Zap className="w-4 h-4" />
+                  {activeQueueKey
+                    ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
+                    : daysPerMove !== null || chess960Mode
+                      ? `${t('lobby.createRoom')} (${chess960Mode ? '960' : selectedTimeLabel})`
+                      : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
+                </button>
+
+                {profile ? (
+                  <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={onOpenFriends}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 transition-colors"
+                    >
+                      <TitleBadge title={profile.title} size="xs" />
+                      <span className="font-mono font-semibold text-metin">{profile.handle}</span>
+                      <span className="font-mono font-bold text-ana tabular">
+                        {profile.rating.rating}
+                        {profile.rating.rd > 110 ? '?' : ''}
+                      </span>
+                    </button>
+                    {onOpenProfile && (
+                      <button
+                        type="button"
+                        onClick={onOpenProfile}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana/10 border border-ana/35 hover:border-ana text-ana font-semibold transition-colors"
+                        title={t('lobby.myStatsTitle')}
+                      >
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        <span>{t('lobby.myStats')}</span>
+                      </button>
+                    )}
                     {isAdmin && onOpenAdmin && (
                       <button
                         type="button"
@@ -599,155 +625,39 @@ export function Lobby({
                         <Shield className="w-3.5 h-3.5" /> {uiText("Yönetim", "Admin")}
                       </button>
                     )}
-                  </div>
-
-                  {profile && legacyAccount && (
-                    <button onClick={onOpenFriends} className="text-left text-xs text-safran font-semibold hover:underline">
-                      {lang === 'en' ? 'Protect your account · Set up sign-in →' : 'Hesabını koru · Giriş yöntemi ekle →'}
-                    </button>
-                  )}
-
-                  {heroSubtitle && <p className="text-sm text-metin-soluk">{heroSubtitle}</p>}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                    {profile ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={onOpenFriends}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 transition-colors"
-                        >
-                          <TitleBadge title={profile.title} size="xs" />
-                          <span className="font-mono font-semibold text-metin">{profile.handle}</span>
-                          <span className="font-mono font-bold text-ana tabular">
-                            {profile.rating.rating}
-                            {profile.rating.rd > 110 ? '?' : ''}
-                          </span>
-                        </button>
-                        {onOpenProfile && (
-                          <button
-                            type="button"
-                            onClick={onOpenProfile}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana/10 border border-ana/35 hover:border-ana text-ana font-semibold transition-colors"
-                            title={t('lobby.myStatsTitle')}
-                          >
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            <span>{t('lobby.myStats')}</span>
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onOpenFriends}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-                      >
-                        <span>{t('lobby.guest')}</span>
-                        <span className="text-ana font-semibold">{t('lobby.signInAccount')}</span>
-                      </button>
-                    )}
-
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
-                      <Globe className="w-3 h-3 text-ana" />
-                      {waitingRoomsCount} {t('lobby.openRooms')}
-                    </span>
-
-                    {queueCounts && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi font-mono text-[11px] text-metin-soluk tabular">
-                        <Zap className="w-3 h-3 text-safran" />
-                        {totalQueued} {t('lobby.inQueue')}
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenPuzzles('daily')}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[11px] font-semibold transition-colors ${
-                        effectiveDailyStreak > 0
-                          ? 'bg-safran/15 border-safran/40 text-safran hover:bg-safran/25'
-                          : 'bg-zemin border-cizgi text-metin-soluk hover:border-ana/50 hover:text-metin'
-                      }`}
-                      title={t('lobby.dailyReady')}
-                    >
-                      <Flame className="w-3 h-3" />
-                      {effectiveDailyStreak > 0
-                        ? `${effectiveDailyStreak} ${t('lobby.dailyStreak')}`
-                        : t('lobby.dailyReady')}
-                    </button>
-
-                    {onOpenAchievements && (
-                      <button
-                        type="button"
-                        onClick={onOpenAchievements}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 font-mono text-[11px] text-metin font-semibold transition-colors"
-                        title={t('lobby.achievements')}
-                      >
-                        <Award className="w-3 h-3 text-ana" />
-                        <span>
-                          {achievementsUnlockedCount}/{achievementsTotalCount}
-                        </span>
+                    {legacyAccount && (
+                      <button onClick={onOpenFriends} className="text-left text-xs text-safran font-semibold hover:underline">
+                        {lang === 'en' ? 'Protect your account · Set up sign-in →' : 'Hesabını koru · Giriş yöntemi ekle →'}
                       </button>
                     )}
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
+                ) : (
+                  <button type="button" onClick={onOpenFriends} className="play-signin">
+                    {lang === 'en' ? 'Sign in or create a free account' : 'Giriş yap veya ücretsiz hesap oluştur'}
+                  </button>
+                )}
+              </div>
+              <nav className="play-links">
+                <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="inline-flex items-center justify-center gap-2 text-sm">
+                  <StudioMenuIcon name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
+                  {lang === 'en' ? 'Review a game' : 'Maçımı analiz et'}
+                </a>
+                <a href="/insights" onClick={(e) => followLink(e, onOpenInsights)} className="inline-flex items-center justify-center gap-2 text-sm">
+                  <StudioMenuIcon name="insights" className="w-4 h-4 shrink-0" />
+                  {t('nav.insights')}
+                </a>
+                {onOpenLichess && (
                   <button
                     type="button"
-                    onClick={handleQuickQueue}
-                    className={`btn-tok ${
-                      activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
-                    } w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm touch-manipulation`}
+                    onClick={onOpenLichess}
+                    className="inline-flex items-center justify-center gap-2 text-sm"
                   >
-                    <Zap className="w-4 h-4" />
-                    {activeQueueKey
-                      ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
-                      : daysPerMove !== null || chess960Mode
-                        ? `${t('lobby.createRoom')} (${chess960Mode ? '960' : selectedTimeLabel})`
-                        : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
+                    <StudioMenuIcon name="lichess" className="w-4 h-4 text-metin shrink-0" /> {t('lobby.playLichess')}
                   </button>
-                  {!authToken && daysPerMove === null && !chess960Mode && (
-                    <button type="button" onClick={onOpenFriends}
-                      className="w-full min-h-11 rounded-xl bg-ana/10 border border-ana/30 text-ana text-sm font-semibold">
-                      {lang === 'en' ? 'Sign in or create a free account' : 'Giriş yap veya ücretsiz hesap oluştur'}
-                    </button>
-                  )}
-                  <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="btn-tok btn-ikincil inline-flex flex-1 items-center justify-center gap-2 text-sm">
-                    <StudioMenuIcon name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
-                    {lang === 'en' ? 'Review a game' : 'Maçımı analiz et'}
-                  </a>
-                  <a href="/insights" onClick={(e) => followLink(e, onOpenInsights)} className="btn-tok btn-ikincil inline-flex items-center justify-center gap-2 text-sm">
-                    <StudioMenuIcon name="insights" className="w-4 h-4 shrink-0" />
-                    {t('nav.insights')}
-                  </a>
-                  {onOpenLichess && (
-                    <button
-                      type="button"
-                      onClick={onOpenLichess}
-                      className="hidden md:inline-flex btn-tok btn-ikincil items-center justify-center gap-2 text-sm"
-                    >
-                      <StudioMenuIcon name="lichess" className="w-4 h-4 text-metin shrink-0" /> {t('lobby.playLichess')}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="relative hidden sm:block min-h-32 aspect-[3/1] w-full sm:aspect-auto sm:min-h-48 bg-[#26231e] overflow-hidden border-t sm:border-t-0 sm:border-l border-cizgi">
-                <img
-                  src="/queen-hero-gold-1200.webp"
-                  srcSet="/queen-hero-gold-600.webp 600w, /queen-hero-gold-1200.webp 1200w, /queen-hero-gold-1800.webp 1800w"
-                  sizes="(min-width: 640px) 900px, (min-width: 420px) 100vw, 390px"
-                  alt={t('lobby.heroAlt')}
-                  width={1200}
-                  height={400}
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                  loading="eager"
-                  fetchPriority="high"
-                />
-              </div>
+                )}
+              </nav>
             </section>
 
-            {profile && <CareerPanel career={profile.career} token={authToken} onUpdate={onCareer} />}
             {/* Aktif Yazışmalı Maçların */}
             {correspondenceGames.length > 0 && (
               <section className="kart p-3.5 space-y-2.5">
@@ -797,7 +707,7 @@ export function Lobby({
             )}
 
             {/* Hızlı Eşleştirme + Oda Kur + Oda Koduyla Katıl */}
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
               <div className="kart p-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-metin">{t('lobby.timeAndRoom')}</h2>
@@ -1138,7 +1048,8 @@ export function Lobby({
               </div>
 
               {/* Sağ kutu: Kod ile Odaya Katıl */}
-              <div className="kart p-4 space-y-3">
+              <div className="kart join-panel">
+                <img src="/art/lobby/pair.svg" width="360" height="132" alt="" />
                 <div>
                   <h2 className="text-sm font-semibold text-metin">{t('lobby.joinWithCode')}</h2>
                   <p className="text-[11px] text-metin-soluk mt-0.5">
@@ -1147,6 +1058,8 @@ export function Lobby({
                 </div>
 
                 <input
+                  aria-label={t('lobby.joinWithCode')}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !loading && !e.repeat) void handleJoinCode(false); }}
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   maxLength={6}
@@ -1421,14 +1334,6 @@ export function Lobby({
                       <span className="inline-flex items-center gap-1">
                         <Trophy className="w-3 h-3 text-ana" /> {puzzleStats.rating}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-ana">
-                        <Flame className="w-3 h-3" /> {puzzleStats.streak}
-                      </span>
-                      {effectiveDailyStreak > 0 && (
-                        <span className="inline-flex items-center gap-1 text-safran font-bold ml-auto">
-                          🔥 {effectiveDailyStreak}
-                        </span>
-                      )}
                     </div>
                   </div>
                 </button>
@@ -1560,6 +1465,8 @@ export function Lobby({
               </div>
               <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <input
+                  aria-label={t('lobby.joinWithCode')}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !loading && !e.repeat) void handleJoinCode(false); }}
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   maxLength={6}
@@ -1892,7 +1799,7 @@ export function Lobby({
       <footer
         className={`border-t border-cizgi py-3 px-4 ${isStandalone ? 'hidden md:block' : ''}`}
       >
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
+        <div className="max-w-[1024px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
             {siteName} v5 • {t('lobby.footerLicense')}
           </span>

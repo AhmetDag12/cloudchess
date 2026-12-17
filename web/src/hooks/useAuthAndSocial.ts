@@ -1797,8 +1797,6 @@ export function useAuthAndSocial() {
     refreshSiteConfig,
     setPresenceRoom,
     refreshOpenRooms,
-    updateCareer: (career: NonNullable<UserProfile['career']>) =>
-      setProfile(prev => prev && prev.userId === profile?.userId ? { ...prev, career } : prev),
     authenticate,
     logoutAllDevices,
     updateUsername,

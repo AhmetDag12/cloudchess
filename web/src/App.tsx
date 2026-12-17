@@ -25,7 +25,6 @@ import {
   completeLichessOAuthCallback,
   hasPendingLichessOAuth,
 } from './lichess/auth';
-import { syncAchievements } from './storage/achievements';
 import {
   clearGameHistory,
   deleteGame,
@@ -40,12 +39,6 @@ import {
   type UserSettings,
 } from './storage/settings';
 import { temayiOku, temayiUygula, type Tema } from './storage/tema';
-import {
-  loadCoordBest,
-  loadEndgameProgress,
-  loadPuzzleStats,
-  loadStormStats,
-} from './storage/training';
 import { showLocalNotificationIfHidden } from './utils/notifications';
 import { getRouteMetaForScreen, parseRoutePath, screenToPath } from './utils/routes';
 
@@ -113,9 +106,6 @@ const ShortcutsModal = lazy(() =>
 );
 const AboutLicensesModal = lazy(() =>
   import('./components/AboutLicensesModal').then((m) => ({ default: m.AboutLicensesModal }))
-);
-const AchievementsModal = lazy(() =>
-  import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
 );
 const InstallPwaModal = lazy(() =>
   import('./components/InstallPwaModal').then((m) => ({ default: m.InstallPwaModal }))
@@ -220,11 +210,8 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [libraryVersion, setLibraryVersion] = useState(0);
-  const [lessonsVersion, setLessonsVersion] = useState(0);
   const [adminOpen, setAdminOpen] = useState(false);
   const [licensesOpen, setLicensesOpen] = useState(false);
-  const [achievementsOpen, setAchievementsOpen] = useState(false);
-  const [badgeToast, setBadgeToast] = useState<string | null>(null);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<PublicUserProfile | null>(null);
   const [correspondenceGames, setCorrespondenceGames] = useState<CorrespondenceGameSummary[]>([]);
@@ -265,27 +252,6 @@ export default function App() {
       }
     };
   }, []);
-
-  const achievementState = useMemo(
-    () =>
-      syncAchievements({
-        profile: social.profile,
-        savedGames: historyList,
-        puzzleStats: loadPuzzleStats(),
-        stormStats: loadStormStats(),
-        coordBest: loadCoordBest(),
-        endgameCompletedCount: loadEndgameProgress().completedIds.length,
-      }),
-    [social.profile, historyList, screen.kind, achievementsOpen, lessonsVersion]
-  );
-
-  useEffect(() => {
-    if (achievementState.newlyUnlocked.length === 0) return;
-    const first = achievementState.newlyUnlocked[0];
-    setBadgeToast((isEnglish() ? `${first.icon} New badge — ${first.titleEn}` : `${first.icon} Yeni Rozet: ${first.titleTr}`));
-    const id = window.setTimeout(() => setBadgeToast(null), 4000);
-    return () => clearTimeout(id);
-  }, [achievementState.newlyUnlocked]);
 
   const prevInviteCountRef = useRef(0);
   useEffect(() => {
@@ -398,7 +364,6 @@ export default function App() {
         setImportOpen(false);
         setAdminOpen(false);
         setLicensesOpen(false);
-        setAchievementsOpen(false);
         setInspectUserId(null);
         setReportTarget(null);
         return;
@@ -760,7 +725,6 @@ export default function App() {
       >
         {screen.kind === 'lobby' && (
           <Lobby
-            onCareer={social.updateCareer}
             legacyAccount={social.loginMethod === 'legacy'}
             profile={social.profile}
             authToken={social.authToken}
@@ -787,9 +751,6 @@ export default function App() {
             onOpenProfile={
               social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
             }
-            onOpenAchievements={() => setAchievementsOpen(true)}
-            achievementsUnlockedCount={achievementState.items.filter((i) => i.unlocked).length}
-            achievementsTotalCount={achievementState.items.length}
             activeTournamentsCount={activeTournamentsCount}
             onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
             onOpenTv={() => setScreen({ kind: 'tv' })}
@@ -926,7 +887,6 @@ export default function App() {
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
-              onLessonCompleted={() => setLessonsVersion((v) => v + 1)}
             />
           )}
 
@@ -1163,20 +1123,6 @@ export default function App() {
         {licensesOpen && (
           <AboutLicensesModal open={licensesOpen} onClose={() => setLicensesOpen(false)} />
         )}
-        {achievementsOpen && (
-          <AchievementsModal
-            open={achievementsOpen}
-            items={achievementState.items}
-            onClose={() => setAchievementsOpen(false)}
-          />
-        )}
-
-        {badgeToast && (
-          <div className="fixed bottom-16 md:bottom-5 right-4 z-50 px-3.5 py-2 rounded-xl bg-yuzey border border-safran/60 text-xs font-semibold text-safran shadow-xl">
-            {badgeToast}
-          </div>
-        )}
-
         {installOpen && (
           <InstallPwaModal
             open={installOpen}

@@ -250,7 +250,6 @@ import {
   computeNextDailyStreak,
   getEffectiveDailyStreak,
 } from '../web/src/storage/training.ts';
-import { evaluateAchievements } from '../web/src/storage/achievements.ts';
 import { renderBoardSvg } from '../worker/src/shareBoard.ts';
 import {
   base64UrlEncode,
@@ -280,56 +279,6 @@ test('daily puzzle streak calculations track consecutive days, same day, and bre
     getEffectiveDailyStreak({ dailySolvedDate: '2026-12-04', dailyStreak: 4 }, '2026-12-06'),
     0
   );
-});
-
-test('evaluateAchievements unlocks badges and tracks newly unlocked once', () => {
-  const input = {
-    profile: {
-      userId: 'u1',
-      username: 'Hero',
-      tag: '1234',
-      handle: 'Hero#1234',
-      role: 'user',
-      rating: { rating: 1620, rd: 70, volatility: 0.06, ratedGames: 12 },
-      createdAt: 1000,
-      stats: { wins: 6, losses: 4, draws: 2, gamesPlayed: 12 },
-    },
-    savedGames: [
-      {
-        id: 'g1',
-        date: '2026-12-06',
-        roomCode: 'ABC123',
-        result: '1-0',
-        termination: 'checkmate',
-        opening: 'C50',
-        pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#',
-        whiteAccuracy: 94.2,
-        blackAccuracy: 70,
-      },
-    ],
-    puzzleStats: {
-      rating: 1580,
-      streak: 5,
-      bestStreak: 6,
-      solved: 12,
-      attempted: 15,
-      dailySolvedDate: '2026-12-06',
-      dailyStreak: 3,
-      bestDailyStreak: 3,
-      dailySolvedDates: ['2026-12-04', '2026-12-05', '2026-12-06'],
-      solvedIds: [],
-    },
-    stormStats: { bestScore: 18, bestStreak: 12, runs: 2 },
-    coordBest: { white: 20, black: 18, random: 22 },
-    endgameCompletedCount: 16,
-  };
-
-  const first = evaluateAchievements(input, {}, 9999);
-  assert.equal(first.newlyUnlocked.length, 12);
-  assert.ok(first.items.every((i) => i.unlocked));
-
-  const second = evaluateAchievements(input, first.nextPersisted, 10000);
-  assert.equal(second.newlyUnlocked.length, 0);
 });
 
 test('renderBoardSvg renders valid FEN with XML escaping and rejects invalid FEN', () => {
@@ -1766,29 +1715,7 @@ test('all 16 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adj
   }
 });
 
-test('evaluateAchievements unlocks endgame_5 and endgame_all milestones and Phase 4-5 routes round-trip', () => {
-  const baseInput = {
-    profile: null,
-    savedGames: [],
-    puzzleStats: {
-      rating: 1500,
-      streak: 0,
-      bestStreak: 0,
-      solved: 0,
-      attempted: 0,
-      solvedIds: [],
-    },
-    stormStats: { bestScore: 0, bestStreak: 0, runs: 0 },
-    coordBest: { find: 0, name: 0 },
-  };
-
-  const at5 = evaluateAchievements({ ...baseInput, endgameCompletedCount: 5 }, {}, 12345);
-  assert.equal(at5.items.find((i) => i.def.id === 'endgame_5')?.unlocked, true);
-  assert.equal(at5.items.find((i) => i.def.id === 'endgame_all')?.unlocked, false);
-
-  const at16 = evaluateAchievements({ ...baseInput, endgameCompletedCount: 16 }, {}, 12345);
-  assert.equal(at16.items.find((i) => i.def.id === 'endgame_all')?.unlocked, true);
-
+test('Insights, openings and lessons routes round-trip', () => {
   for (const [path, expectedKind] of [
     ['/insights', 'insights'],
     ['/openings', 'openings'],
@@ -2123,63 +2050,6 @@ test('Google Identity Services checks issuer, signature, expiry and authorized a
   await assert.rejects(verifyGoogleCredential(await sign(undefined, '-1h'), client, key));
   const other = await generateKeyPair('RS256');
   await assert.rejects(verifyGoogleCredential(token, client, async () => other.publicKey));
-});
-
-import { currentCareer, finishRated, league } from '../shared/career.ts';
-test('Missions pay once per UTC day, season changes preserve lifetime earnings', () => {
-  const day = Date.UTC(2026, 0, 30);
-  let c = finishRated(undefined, 'win', day);
-  assert.equal(c.xp,50);
-  c = finishRated(c,'draw',day);
-  assert.equal(c.xp,50);
-  c = finishRated(c,'loss',day);
-  c = finishRated(c,'win',day);
-  assert.deepEqual([c.xp,c.coins,c.points],[100,50,7]);
-  c = finishRated(c,'win',day+86400000);
-  assert.equal(league(c.points).tr,'Gümüş');
-  c = currentCareer(c,day+2*86400000);
-  assert.deepEqual([c.xp,c.coins,c.points,c.games],[150,90,0,0]);
-});
-
-import { equip } from '../shared/career.ts';
-test('Frame shop validates price, ownership, explicit purchase and repeated clicks', () => {
-  assert.equal(equip(undefined,'jade',true),null);
-  const earned = finishRated(undefined,'win');
-  assert.equal(equip(earned,'jade',false),null);
-  assert.equal(equip(earned,'unknown',true),null);
-  const bought = equip(earned,'jade',true);
-  assert.equal(bought.coins, earned.coins-10);
-  assert.deepEqual(equip(bought,'jade',true),bought);
-  assert.deepEqual(equip(equip(bought,'',false),'jade',false),bought);
-});
-
-test('Season payout covers participation, skips inactive months and cannot be claimed twice', () => {
-  const dec = Date.UTC(2026,11,31,23,59);
-  const jan = dec + 60000;
-  const loss = finishRated(undefined, 'loss', dec);
-  const settled = currentCareer(loss,jan);
-  assert.equal(settled.coins,loss.coins+5);
-  assert.deepEqual(settled.history,[{ season:'2026-12', points:0, reward:5 }]);
-  assert.deepEqual(currentCareer(settled,jan),settled);
-  const later = currentCareer(settled,Date.UTC(2027,5,1));
-  assert.equal(later.coins,settled.coins);
-  assert.deepEqual(later.history,settled.history);
-  assert.equal(currentCareer(currentCareer(undefined,dec),jan).coins,0);
-  for (const [points, reward] of [[9,5],[10,15],[25,30],[50,50],[100,100]]) {
-    const player = {...loss,points};
-    const first = finishRated(player,'draw',jan);
-    assert.equal(first.coins,player.coins+reward+10);
-    assert.equal(first.points,1);
-    assert.equal(first.history.length,1);
-  }
-});
-
-test('Keep the twelve most recent active seasons', () => {
-  let c;
-  for (let m=0;m<16;m++) c=finishRated(c,'win',Date.UTC(2025,m,1));
-  assert.equal(c.history.length,12);
-  assert.equal(c.history[0].season,'2026-03');
-  assert.equal(c.history.at(-1).season,'2025-04');
 });
 
 import {

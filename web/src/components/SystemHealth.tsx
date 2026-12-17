@@ -160,7 +160,7 @@ export function SystemHealth({ request, revision }: Props) {
             <input required value={player} onChange={e => setPlayer(e.target.value)} className={field} maxLength={80}/>
           </label>}
           <p className="text-safran">{site ? uiText("Google istemci kimliği, bakım modu ve diğer site ayarları değişecek.", "Replaces Google client ID, maintenance mode and other settings.") :
-            uiText("Oyuncunun puanı, puan geçmişi, istatistikleri ve kariyeri yedekteki değerlerle değişecek. Hesap yetkileri korunacak.", "Replaces rating, rating history, stats and career. Account permissions stay unchanged.")}</p>
+            uiText("Oyuncunun puanı, puan geçmişi ve istatistikleri yedekteki değerlerle değişecek. Hesap yetkileri korunacak.", "Replaces rating, rating history and stats. Account permissions stay unchanged.")}</p>
           <label className="block">{uiText("Yönetici kodunu tekrar gir", "Enter admin code again")}
             <input key={String(site)} required type="password" name="confirmation" autoComplete="off" maxLength={128} className={field}/>
           </label>

@@ -356,19 +356,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         return await accountRequest(request, env, true);
       }
 
-      if (request.method === 'POST' && url.pathname === '/api/frame') {
-        const token = extractAuthToken(request);
-        if (!token) return jsonResponse(request, env, { ok: false }, 401);
-        const body = await readJson<{ id: string; buy: boolean }>(request);
-        if (!body.ok || typeof body.data?.id !== 'string') return jsonResponse(request, env, { ok: false }, 400);
-        const result = await getHubStub(env).equipFrame(token, body.data.id, body.data.buy === true);
-        return jsonResponse(request, env, result, result.status);
-      }
-
-      if (request.method === 'GET' && url.pathname === '/api/season') {
-        return jsonResponse(request, env, await getHubStub(env).seasonLeaders(), 200);
-      }
-
       if (request.method === 'POST' && url.pathname === '/api/auth/recovery') {
         const key = 'recovery:' + ip;
         const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 8, 15 * 60_000);

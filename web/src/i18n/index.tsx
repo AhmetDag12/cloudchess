@@ -50,8 +50,6 @@ const TR = {
   'lobby.spectate': 'İzle',
   'lobby.noOpenRooms': 'Şu anda açık oda yok.',
   'lobby.createOpenRoomCta': 'Açık Oda Kur',
-  'lobby.achievements': 'Başarımlar',
-  'lobby.dailyStreak': 'gün seri',
   'lobby.dailyReady': 'Günlük Bulmaca',
   'lobby.competitionHeading': 'Yarışma & Antrenman',
   'lobby.competeHeading': 'Yarışma & Topluluk',
@@ -110,7 +108,6 @@ const TR = {
   'lobby.trainSub': 'Taktik • Koordinat • TV',
   'lobby.footerLicense': 'GNU GPL-3.0 Açık Kaynak',
   'lobby.licenses': 'Lisanslar & Atıflar',
-  'lobby.heroAlt': 'Vezir',
   'lobby.waitingOppRoom': 'rakip bekliyor',
   'lobby.join': 'Katıl',
   'lobby.yourColor': 'Rengin:',
@@ -170,9 +167,6 @@ const TR = {
   'shortcuts.help': 'Klavye kısayollarını göster',
   'shortcuts.esc': 'Açık pencereyi kapat',
 
-  'achievements.title': 'Başarımlar & Rozetler',
-  'achievements.unlocked': 'Kazanıldı',
-  'achievements.locked': 'Kilitli',
 
   'summary.keyMoments': 'Kilit Anlar',
   'summary.downloadCard': 'Maç Kartı (PNG)',
@@ -458,8 +452,6 @@ const EN: Record<I18nKey, string> = {
   'lobby.spectate': 'Watch',
   'lobby.noOpenRooms': 'No open rooms right now.',
   'lobby.createOpenRoomCta': 'Create Open Room',
-  'lobby.achievements': 'Achievements',
-  'lobby.dailyStreak': 'day streak',
   'lobby.dailyReady': 'Daily Puzzle',
   'lobby.competitionHeading': 'Compete & Train',
   'lobby.competeHeading': 'Compete & Community',
@@ -514,7 +506,6 @@ const EN: Record<I18nKey, string> = {
   'lobby.trainSub': 'Tactics • Coordinates • TV',
   'lobby.footerLicense': 'GNU GPL-3.0 Open Source',
   'lobby.licenses': 'Licenses & Attributions',
-  'lobby.heroAlt': 'Queen',
   'lobby.waitingOppRoom': 'waiting for opponent',
   'lobby.join': 'Join',
   'lobby.yourColor': 'Your color:',
@@ -574,9 +565,6 @@ const EN: Record<I18nKey, string> = {
   'shortcuts.help': 'Show keyboard shortcuts',
   'shortcuts.esc': 'Close open modal',
 
-  'achievements.title': 'Achievements & Badges',
-  'achievements.unlocked': 'Unlocked',
-  'achievements.locked': 'Locked',
 
   'summary.keyMoments': 'Key Moments',
   'summary.downloadCard': 'Match Card (PNG)',

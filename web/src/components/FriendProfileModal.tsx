@@ -18,9 +18,6 @@ import type {
   TimeControl,
 } from '../../../shared/protocol';
 import { loadOpeningsDict, type OpeningInfo } from '../hooks/useOpening';
-import { syncAchievements } from '../storage/achievements';
-import { getGameHistory } from '../storage/history';
-import { loadCoordBest, loadPuzzleStats, loadStormStats } from '../storage/training';
 import { computePlayerAnalytics } from '../utils/playerStats';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
@@ -270,30 +267,6 @@ export function FriendProfileModal({
                       <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? uiText("Engeli Kaldır", "Unblock") : uiText("Engelle", "Block")}
                     </button>
                   )}
-                </div>
-              )}
-
-              {isMe && (
-                <div className="p-2.5 rounded-xl bg-zemin border border-cizgi flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-metin-soluk mr-1">{uiText("Rozetler:", "Badges")}</span>
-                  {syncAchievements({
-                    profile,
-                    savedGames: getGameHistory(),
-                    puzzleStats: loadPuzzleStats(),
-                    stormStats: loadStormStats(),
-                    coordBest: loadCoordBest(),
-                  })
-                    .items.filter((i) => i.unlocked)
-                    .map((i) => (
-                      <span
-                        key={i.def.id}
-                        title={`${uiText(i.def.titleTr, i.def.titleEn)}: ${uiText(i.def.descTr, i.def.descEn)}`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-yuzey-2 border border-ana/35 text-[11px] text-metin"
-                      >
-                        <span>{i.def.icon}</span>
-                        <span>{uiText(i.def.titleTr, i.def.titleEn)}</span>
-                      </span>
-                    ))}
                 </div>
               )}
 
