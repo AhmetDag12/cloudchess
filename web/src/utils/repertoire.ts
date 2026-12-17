@@ -25,6 +25,7 @@ export function createRepertoireEntry(params: {
   fenAfter: string;
   openingName?: string;
   note?: string;
+  leadIn?: string[];
   nowMs?: number;
 }): RepertoireEntry {
   const now = params.nowMs ?? Date.now();
@@ -39,6 +40,7 @@ export function createRepertoireEntry(params: {
     fenAfter: params.fenAfter,
     ...(params.openingName ? { openingName: params.openingName } : {}),
     ...(params.note ? { note: params.note } : {}),
+    leadIn: params.leadIn,
     easeFactor: 2.5,
     intervalDays: 0,
     repetitions: 0,
@@ -113,7 +115,7 @@ export function importPgnIntoRepertoire(
   const hist = source.history({ verbose: true }).slice(0, maxPlies);
 
   const out: RepertoireEntry[] = [];
-  for (const h of hist) {
+  for (const [idx,h] of hist.entries()) {
     const fenBefore = replay.fen();
     replay.move(h);
     const fenAfter = replay.fen();
@@ -121,6 +123,7 @@ export function importPgnIntoRepertoire(
       out.push(
         createRepertoireEntry({
           color,
+          leadIn: hist.slice(Math.max(0, idx - 2), idx).map(m => m.before),
           fenBefore,
           uci: `${h.from}${h.to}${h.promotion ?? ''}`,
           san: h.san,

@@ -29,7 +29,6 @@ import {
   getAllRepertoire,
   getAllStoredGames,
   putRepertoireEntries,
-  putRepertoireEntry,
   type RepertoireEntry,
   type StoredGameRecord,
 } from '../storage/idb';
@@ -47,9 +46,9 @@ import {
 import {
   createRepertoireEntry,
   importPgnIntoRepertoire,
-  reviewSm2Card,
-  type Sm2Quality,
 } from '../utils/repertoire';
+import { useOpeningReview } from '../hooks/useOpeningReview';
+import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
 import { openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
@@ -129,17 +128,12 @@ export function OpeningsRepertoireView({
   const [patInput, setPatInput] = useState(() => getSavedExplorerToken());
   const [storedGames, setStoredGames] = useState<StoredGameRecord[]>([]);
 
-  // Repertuvar & SM-2
+  // Repertuvar & FSRS
   const [repertoire, setRepertoire] = useState<RepertoireEntry[]>([]);
   const [repColorFilter, setRepColorFilter] = useState<'w' | 'b'>('w');
   const [previewCard, setPreviewCard] = useState<RepertoireEntry | null>(null);
   const [pgnImportText, setPgnImportText] = useState('');
   const [repNotice, setRepNotice] = useState<string | null>(null);
-
-  // SM-2 Drill State
-  const [drillIdx, setDrillIdx] = useState(0);
-  const [drillStatus, setDrillStatus] = useState<'waiting' | 'correct' | 'wrong'>('waiting');
-  const [drillResetSig, setDrillResetSig] = useState(0);
 
   const reloadRepertoire = useCallback(async () => {
     const rows = await getAllRepertoire();
@@ -254,10 +248,12 @@ export function OpeningsRepertoireView({
 
   const handleSaveCurrentLine = async (targetColor: 'w' | 'b') => {
     const entries: RepertoireEntry[] = steps
+      .map((step, idx) => ({ ...step, idx }))
       .filter((_, idx) => (targetColor === 'w' ? idx % 2 === 0 : idx % 2 === 1))
       .map((s) =>
         createRepertoireEntry({
           color: targetColor,
+          leadIn: steps.slice(Math.max(0, s.idx - 2), s.idx).map(m => m.fenBefore),
           fenBefore: s.fenBefore,
           uci: s.uci,
           san: s.san,
@@ -295,6 +291,7 @@ export function OpeningsRepertoireView({
       });
       const entry = createRepertoireEntry({
         color: turnColor,
+        leadIn: steps.slice(-2).map(m => m.fenBefore),
         fenBefore: currentFen,
         uci: em.uci,
         san: em.san,
@@ -303,7 +300,7 @@ export function OpeningsRepertoireView({
           em.openingName ||
           (currentOpeningInfo ? `${currentOpeningInfo.eco} ${currentOpeningInfo.name}` : undefined),
       });
-      await putRepertoireEntry(entry);
+      await putRepertoireEntries([entry]);
       await reloadRepertoire();
       setRepNotice(
         lang === 'en' ? `Added ${m.san} to repertoire.` : `${m.san} repertuvara eklendi.`
@@ -329,17 +326,18 @@ export function OpeningsRepertoireView({
     );
   };
 
-  const nowMs = useMemo(() => {
-    void repertoire;
-    void tab;
-    return Date.now();
-  }, [repertoire, tab]);
-  const dueCards = useMemo(
-    () => repertoire.filter((r) => r.dueAt <= nowMs),
-    [repertoire, nowMs]
-  );
-
-  const activeCard = dueCards[drillIdx % Math.max(1, dueCards.length)];
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const nowMs = useMemo(() => Math.max(clock, Date.now()), [clock, repertoire, tab]);
+  const dueCards = useMemo(() => reviewQueue(repertoire, nowMs), [repertoire, nowMs]);
+  const review = useOpeningReview(tab === 'review', reloadRepertoire);
+  const activeCard = review.card;
+  const dueDate = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'tr-TR', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
   const savedSet = useMemo(() => new Set(repertoire.map((r) => r.id)), [repertoire]);
   const filteredRepertoire = useMemo(
     () => repertoire.filter((r) => r.color === repColorFilter),
@@ -350,7 +348,7 @@ export function OpeningsRepertoireView({
 
   const boardFen =
     tab === 'review' && activeCard
-      ? activeCard.fenBefore
+      ? review.intro ?? activeCard.fenBefore
       : tab === 'repertoire' && previewCard
         ? previewCard.fenBefore
         : currentFen;
@@ -364,7 +362,7 @@ export function OpeningsRepertoireView({
         : 'white';
 
   const reviewArrows: DrawShape[] =
-    tab === 'review' && activeCard && drillStatus === 'wrong'
+    tab === 'review' && activeCard && !review.result?.played && (review.hint || !!review.result)
       ? [
           {
             orig: activeCard.uci.slice(0, 2) as Key,
@@ -382,25 +380,16 @@ export function OpeningsRepertoireView({
           ]
         : [];
 
+  const playReview = async (from: string, to: string, promotion?: string) => {
+    const correct = await review.play(from, to, promotion);
+    if (correct !== undefined) soundEngine.play(correct ? 'solved' : 'wrong');
+  };
+
   const handleBoardMove = (from: string, to: string) => {
     if (tab === 'review') {
-      if (!activeCard || drillStatus === 'correct') return;
-      const expected = activeCard.uci;
-      const probe = new Chess(activeCard.fenBefore);
-      try {
-        const m = probe.move({ from, to });
-        const playedUci = `${m.from}${m.to}${m.promotion ?? ''}`;
-        if (playedUci === expected || playedUci.slice(0, 4) === expected.slice(0, 4)) {
-          soundEngine.play('solved');
-          setDrillStatus('correct');
-        } else {
-          soundEngine.play('wrong');
-          setDrillStatus('wrong');
-          setDrillResetSig((n) => n + 1);
-        }
-      } catch {
-        setDrillResetSig((n) => n + 1);
-      }
+      if (!review.ready) return;
+      if (isLegalPromotion(boardFen, from, to)) setPendingPromo({ from, to });
+      else playReview(from, to);
       return;
     }
 
@@ -409,26 +398,6 @@ export function OpeningsRepertoireView({
       return;
     }
     playExplorerMove(from, to);
-  };
-
-  const handleGradeCard = async (quality: Sm2Quality) => {
-    if (!activeCard) return;
-    const reviewed = reviewSm2Card(activeCard, quality);
-    const updated =
-      quality === 0
-        ? { ...reviewed, dueAt: Date.now() - 1000 }
-        : reviewed;
-    await putRepertoireEntry(updated);
-    await reloadRepertoire();
-    setDrillStatus('waiting');
-    setDrillResetSig((n) => n + 1);
-    if (quality === 0) {
-      setDrillIdx((i) => i + 1);
-    } else if (dueCards.length > 1) {
-      setDrillIdx((i) => i % (dueCards.length - 1));
-    } else {
-      setDrillIdx(0);
-    }
   };
 
   return (
@@ -474,8 +443,8 @@ export function OpeningsRepertoireView({
               <Board
                 fill
                 fen={
-                  tab === 'review' && drillStatus === 'correct' && activeCard
-                    ? activeCard.fenAfter
+                  tab === 'review' && review.result?.played
+                    ? review.result.played.fenAfter
                     : boardFen
                 }
                 orientation={boardOrientation}
@@ -487,7 +456,7 @@ export function OpeningsRepertoireView({
                 }
                 movableColor={
                   tab === 'review'
-                    ? drillStatus === 'correct'
+                    ? !review.ready
                       ? undefined
                       : activeCard?.color === 'w'
                         ? 'white'
@@ -501,18 +470,19 @@ export function OpeningsRepertoireView({
                 arrows={tab === 'explorer' && previewUci ? [{
                   orig: previewUci.slice(0,2) as Key, dest: previewUci.slice(2,4) as Key, brush: 'green',
                 }] : reviewArrows}
-                resetSignal={tab === 'review' ? drillResetSig : undefined}
+                resetSignal={tab === 'review' ? review.reset : undefined}
                 onMove={handleBoardMove}
               />
             }
             overlay={
               pendingPromo ? (
                 <PromotionModal
-                  color={turnColor}
+                  color={tab === 'review' && activeCard ? activeCard.color : turnColor}
                   onSelect={(piece) => {
                     const p = pendingPromo;
                     setPendingPromo(null);
-                    playExplorerMove(p.from, p.to, piece);
+                    if (tab === 'review') playReview(p.from, p.to, piece);
+                    else playExplorerMove(p.from, p.to, piece);
                   }}
                   onCancel={() => setPendingPromo(null)}
                 />
@@ -603,6 +573,7 @@ export function OpeningsRepertoireView({
             <button
               type="button"
               onClick={() => {
+                if (review.status === 'saving') return;
                 setPreviewCard(null);
                 setTab('explorer');
               }}
@@ -614,7 +585,7 @@ export function OpeningsRepertoireView({
             </button>
             <button
               type="button"
-              onClick={() => setTab('repertoire')}
+              disabled={review.status === 'saving'} onClick={() => setTab('repertoire')}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
@@ -625,15 +596,14 @@ export function OpeningsRepertoireView({
               type="button"
               onClick={() => {
                 setPreviewCard(null);
-                setDrillIdx(0);
-                setDrillStatus('waiting');
+                if (tab !== 'review' || !activeCard) review.start(reviewQueue(repertoire, Date.now()));
                 setTab('review');
               }}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              {t('openings.tabReview')} ({dueCards.length})
+              {t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
             </button>
           </div>
 
@@ -848,7 +818,7 @@ export function OpeningsRepertoireView({
                               </span>
                             ) : (
                               <span className="text-[10px] text-metin-soluk">
-                                {item.intervalDays}d • EF {item.easeFactor}
+                                {dueDate(item.dueAt)}
                               </span>
                             )}
                           </div>
@@ -909,68 +879,59 @@ export function OpeningsRepertoireView({
                     <span className="font-bold text-safran flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4" />
                       {activeCard.color === 'w' ? t('lobby.white') : t('lobby.black')} —{' '}
-                      {dueCards.length} {t('openings.dueRemaining')}
+                      {review.count} {t('openings.dueRemaining')}
                     </span>
                     <span className="font-mono text-[11px] text-metin-soluk">
                       {activeCard.openingName || ''}
                     </span>
                   </div>
 
-                  <p className="text-metin-soluk">{t('openings.reviewPrompt')}</p>
-
-                  {drillStatus === 'wrong' && (
-                    <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike flex items-center justify-between gap-2">
-                      <span>
-                        {lang === 'en'
-                          ? `Expected move: ${activeCard.san}`
-                          : `Hazırlıktaki hamle: ${activeCard.san}`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleGradeCard(0)}
-                        className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold"
-                      >
-                        {t('openings.gradeAgain')}
-                      </button>
-                    </div>
-                  )}
-
-                  {drillStatus === 'correct' && (
-                    <div className="space-y-2.5">
-                      <div className="p-2.5 rounded-xl bg-ana/15 border border-ana/40 text-ana font-semibold">
-                        ✓ {activeCard.san}
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleGradeCard(3)}
-                          className="py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran text-metin font-semibold"
-                        >
-                          {t('openings.gradeHard')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleGradeCard(4)}
-                          className="py-2 rounded-xl bg-ana/20 border border-ana/50 text-ana font-bold"
-                        >
-                          {t('openings.gradeGood')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleGradeCard(5)}
-                          className="py-2 rounded-xl bg-safran text-safran-ustu font-bold"
-                        >
-                          {t('openings.gradeEasy')}
+                  <div aria-live="polite" className="space-y-3">
+                    {review.intro && (en ? 'Replaying the last moves…' : 'Son hamleler oynatılıyor…')}
+                    {review.status === 'checking' && (en ? 'Checking with Stockfish…' : 'Stockfish kontrol ediyor…')}
+                    {review.alternative && (en ? 'Strong alternative. Try your repertoire move. No penalty.'
+                      : 'Güçlü bir alternatif. Puanın değişmedi. Şimdi repertuvarındaki hamleyi bul.')}
+                    {review.ready && (
+                      <div className="flex items-center justify-between gap-2">
+                        <p>{t('openings.reviewPrompt')}</p>
+                        <button className="rounded-lg bg-yuzey-2 px-3 py-2 text-safran" onClick={review.showHint}>
+                          {review.hint ? activeCard.san : en ? 'Hint' : 'İpucu'}
                         </button>
                       </div>
-                    </div>
-                  )}
+                    )}
+                    {review.result && (
+                      <div className="space-y-2">
+                        {review.result.played ? (
+                          <p className="text-ana font-bold">
+                            ✓ {review.result.played.san} · {en ? ['', '', 'Hard', 'Good', 'Easy'][review.result.grade]
+                              : ['', '', 'Zor', 'İyi', 'Kolay'][review.result.grade]}
+                          </p>
+                        ) : (
+                          <p className="text-safran font-bold">
+                            {en ? 'Try again soon' : 'Birazdan tekrar dene'} · {review.group.map(e => e.san).join(' / ')}
+                          </p>
+                        )}
+                        {review.status === 'error' ? (
+                          <button className="text-tehlike" onClick={review.retrySave}>
+                            {en ? 'Could not save. Retry' : 'Kaydedilemedi. Tekrar dene'}
+                          </button>
+                        ) : (
+                          <button disabled={review.status !== 'saved'} onClick={review.next}
+                            className="w-full rounded-xl bg-ana text-ana-ustu py-2 font-semibold disabled:opacity-50">
+                            {review.status === 'saving' ? '…' : review.count === 1 && review.result.played
+                              ? (en ? 'Finish' : 'Bitir') : (en ? 'Continue' : 'Devam et')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </>
               ) : (
                 <div className="py-6 text-center space-y-2">
+                  {!!dueCards.length && <button className="rounded-xl bg-ana text-ana-ustu px-4 py-2" onClick={() => review.start(dueCards)}>{t('openings.tabReview')} ({dueCards.length})</button>}
                   <CheckCircle2 className="w-7 h-7 text-ana mx-auto" />
-                  <div className="font-bold text-metin">{t('openings.allCaughtUp')}</div>
-                  <p className="text-metin-soluk">{t('openings.allCaughtUpDesc')}</p>
+                  <div className="font-bold text-metin">{dueCards.length ? (en ? 'Start a new session' : 'Yeni oturuma başla') : t('openings.allCaughtUp')}</div>
+                  <p className="text-metin-soluk">{repertoire.length ? (en ? 'Next review · ' : 'Sonraki tekrar · ') + dueDate(repertoire[0].dueAt) : t('openings.allCaughtUpDesc')}</p>
                 </div>
               )}
             </div>

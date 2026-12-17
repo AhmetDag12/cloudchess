@@ -56,6 +56,8 @@ export interface StoredGameRecord extends SavedGame {
 }
 
 export interface RepertoireEntry {
+  memory?: import('ts-fsrs').Card;
+  leadIn?: string[];
   id: string;
   color: 'w' | 'b';
   fenBefore: string;
@@ -348,6 +350,15 @@ export async function getAllRepertoire(color?: 'w' | 'b'): Promise<RepertoireEnt
   }
 }
 
+export async function savePositionReview(entries: RepertoireEntry[]): Promise<void> {
+  const db = await openDb();
+  if (!db) throw new Error('IndexedDB unavailable');
+  const tx = db.transaction(STORE_REPERTOIRE, 'readwrite');
+  const store = tx.objectStore(STORE_REPERTOIRE);
+  for (const entry of entries) store.put(entry);
+  await txDone(tx);
+}
+
 export async function putRepertoireEntry(entry: RepertoireEntry): Promise<void> {
   const db = await openDb();
   if (!db) return;
@@ -375,6 +386,7 @@ export async function putRepertoireEntries(entries: RepertoireEntry[]): Promise<
       } else {
         store.put({
           ...existing,
+          leadIn: entry.leadIn ?? existing.leadIn,
           openingName: entry.openingName || existing.openingName,
           note: entry.note ?? existing.note,
           updatedAt: Date.now(),

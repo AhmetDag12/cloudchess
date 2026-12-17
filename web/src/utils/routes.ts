@@ -158,10 +158,10 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
   {
     path: '/openings',
     screenKind: 'openings',
-    titleTr: 'Açılış Kaşifi & SM-2 Repertuvar Çalışması — CloudChess',
-    titleEn: 'Opening Explorer & SM-2 Repertoire Trainer — CloudChess',
-    descTr: 'Usta veritabanı, çevrimdışı ECO açılışları ve SM-2 aralıklı tekrar kartlarıyla açılış repertuvarını kur.',
-    descEn: 'Build your opening repertoire with Lichess Masters, offline ECO book, and SM-2 spaced repetition.',
+    titleTr: 'Açılış Kaşifi & FSRS Repertuvar Çalışması — CloudChess',
+    titleEn: 'Opening Explorer & FSRS Repertoire Trainer — CloudChess',
+    descTr: 'Usta veritabanı, çevrimdışı ECO açılışları ve FSRS aralıklı tekrar kartlarıyla açılış repertuvarını kur.',
+    descEn: 'Build your opening repertoire with Lichess Masters, offline ECO book, and FSRS spaced repetition.',
   },
   {
     path: '/lessons',

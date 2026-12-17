@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
+import { Rating } from 'ts-fsrs';
+import { savePositionReview, type RepertoireEntry } from '../storage/idb';
+import { StockfishClient } from '../engine/stockfish';
+import { advanceQueue, strongAlternative, attemptGrade, schedulePosition } from '../utils/openingReview';
+
+export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
+  const [queue, setQueue] = useState<RepertoireEntry[][]>([]);
+  const [frame, setFrame] = useState(0);
+  const [hint, setHint] = useState(false);
+  const [result, setResult] = useState<{
+    entries: RepertoireEntry[];
+    played?: RepertoireEntry;
+    grade: ReturnType<typeof attemptGrade>;
+  }>();
+  const [status, setStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'error'>('ready');
+  const [reset, setReset] = useState(0);
+  const [alternative, setAlternative] = useState(false);
+  const engine = useRef<StockfishClient | null>(null);
+  const cancel = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    cancel.current?.abort();
+    engine.current?.terminate();
+    engine.current = null;
+  }, [active]);
+  const startTime = useRef(0);
+  const group = queue[0];
+  const card = group?.[0];
+  const intro = card?.leadIn?.[frame];
+  const ready = !!card && !intro && status === 'ready';
+
+  useEffect(() => {
+    if (intro) {
+      const timer = window.setTimeout(() => setFrame(f => f + 1), 380);
+      return () => window.clearTimeout(timer);
+    }
+    startTime.current = performance.now();
+  }, [intro, queue, frame]);
+
+  function start(cards: RepertoireEntry[][]) {
+    setQueue(cards);
+    setResult(undefined);
+    setFrame(0);
+    setStatus('ready');
+    setHint(false);
+    setAlternative(false);
+    setReset(n => n + 1);
+  }
+
+  async function save(entries: RepertoireEntry[]) {
+    setStatus('saving');
+    try {
+      await savePositionReview(entries);
+      await reload();
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  }
+
+  async function play(from: string, to: string, promotion?: string) {
+    if (!ready) return;
+    setReset(n => n + 1);
+    let uci;
+    try {
+      uci = new Chess(card.fenBefore).move({ from, to, promotion }).lan;
+    } catch {
+      return;
+    }
+    const played = group.find(e => e.uci === uci);
+    const elapsed = performance.now() - startTime.current;
+    setAlternative(false);
+    if (!played) {
+      setStatus('checking');
+      const controller = new AbortController();
+      cancel.current = controller;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+      engine.current ??= new StockfishClient();
+      try {
+        const ev = await engine.current.evaluateFenMultiPv(card.fenBefore, { depth: 10, multiPv: 3, signal });
+        if (controller.signal.aborted) return;
+        if (ev.depth >= 10 && strongAlternative(ev.lines ?? [], uci)) {
+          setAlternative(true);
+          setStatus('ready');
+          startTime.current = performance.now();
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        // Keep repertoire practice available when the local engine cannot load.
+      }
+    }
+    const grade = attemptGrade(!!played, hint, elapsed);
+    const entries = schedulePosition(group, grade);
+    setResult({ entries, played, grade });
+    void save(entries);
+    return !!played;
+  }
+
+  function next() {
+    if (status !== 'saved' || !result) return;
+    start(advanceQueue(queue, result.grade === Rating.Again ? result.entries : undefined));
+  }
+
+  return { alternative, card, group, intro, ready, hint, result, status, reset, play, start, next,
+    count: queue.length, showHint: () => setHint(true),
+    retrySave: () => result && save(result.entries) };
+}

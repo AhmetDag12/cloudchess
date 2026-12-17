@@ -2479,3 +2479,49 @@ test('Personal explorer counts a game once, excludes unfinished records and keep
   board.move('Nf3');
   assert.equal(queryMyGamesExplorer(board.fen(),games,'w').moves[0].san,'Nf6');
 });
+
+import { advanceQueue, attemptGrade, reviewQueue, schedulePosition, Rating } from '../web/src/utils/openingReview.ts';
+
+test('opening review respects hints and timing boundaries', () => {
+  assert.equal(attemptGrade(false, true, 100), Rating.Again);
+  assert.equal(attemptGrade(true, true, 100), Rating.Hard);
+  assert.equal(attemptGrade(true, false, 2499), Rating.Easy);
+  assert.equal(attemptGrade(true, false, 2500), Rating.Good);
+  assert.equal(attemptGrade(true, false, 8000), Rating.Good);
+  assert.equal(attemptGrade(true, false, 8001), Rating.Hard);
+});
+
+test('FSRS groups alternative moves, replays context, retries after two and persists dates', () => {
+  const now = Date.UTC(2026, 5, 1);
+  const line = importPgnIntoRepertoire('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4', 'w', 20, '', now);
+  const extra = importPgnIntoRepertoire('1. d4 d5', 'w', 20, '', now);
+  const queue = reviewQueue([...line,...extra], now);
+  assert.equal(queue.length, 4);
+  assert.equal(queue[0].length, 2);
+  assert.deepEqual(line[1].leadIn, [line[0].fenBefore, line[0].fenAfter]);
+  const missed = schedulePosition(queue[0], Rating.Again, now);
+  assert.equal(advanceQueue(queue, missed)[2], missed);
+  assert.equal(advanceQueue([missed], missed)[0], missed);
+  assert.equal(missed[0].dueAt, missed[1].dueAt);
+  assert.equal(reviewQueue(missed, now).length, 0);
+  const [next] = schedulePosition(structuredClone(missed), Rating.Good, missed[0].dueAt);
+  assert.equal(next.repetitions, 2);
+  assert.ok(next.dueAt > missed[0].dueAt);
+});
+
+test('FSRS initializes existing SM-2 progress without resetting repetitions', () => {
+  const [entry] = importPgnIntoRepertoire('1. e4', 'w');
+  const old = reviewSm2Card(entry, 4);
+  const [updated] = schedulePosition([old], Rating.Good, old.dueAt);
+  assert.equal(updated.repetitions, 2);
+  assert.ok(updated.memory.stability > 0);
+  assert.ok(updated.dueAt > old.dueAt);
+});
+
+import { strongAlternative } from '../web/src/utils/openingReview.ts';
+test('Stockfish alternatives require actual scores within half a pawn for either side', () => {
+  const lines = [{ cp: -33, pvUci: ['c7c5'] }, { cp: 17, pvUci: ['e7e5'] }];
+  assert.equal(strongAlternative(lines, 'e7e5'), true);
+  assert.equal(strongAlternative(lines, 'd7d6'), false);
+  assert.equal(strongAlternative([{ cp: 33, pvUci: ['e2e4'] }, { cp: -18, pvUci: ['d2d4'] }], 'd2d4'), false);
+});
