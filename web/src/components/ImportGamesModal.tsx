@@ -131,7 +131,7 @@ export function ImportGamesModal({
     onGamesImported();
     setStatusMsg(
       lang === 'en'
-        ? `${added} new games added (${updated} updated).`
+        ? `Games added · ${added}  |  Updated · ${updated}`
         : `${added} yeni maç eklendi (${updated} güncellendi).`
     );
     return true;
@@ -505,7 +505,7 @@ export function ImportGamesModal({
                 <div>
                   <div className="font-semibold text-metin">
                     {lang === 'en'
-                      ? `${unanalyzedTargets.length} games ready for Stockfish insights scan`
+                      ? `Games ready for Stockfish analysis · ${unanalyzedTargets.length}`
                       : `${unanalyzedTargets.length} maç Stockfish zayıf nokta taraması bekliyor`}
                   </div>
                   <div className="text-[11px] text-metin-soluk">
@@ -530,7 +530,7 @@ export function ImportGamesModal({
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     {lang === 'en'
-                      ? `Analyze ${unanalyzedTargets.length} Games`
+                      ? `Analyze games (${unanalyzedTargets.length})`
                       : `Son ${unanalyzedTargets.length} Maçı Analiz Et`}
                   </button>
                 )}

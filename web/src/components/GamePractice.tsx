@@ -23,7 +23,7 @@ export function GamePractice({ games, repertoire, side, en, onImport, onStart }:
         </button>
       </div>
       <p className="text-metin-soluk">
-        {en ? `${eligible} games with a known side · ${analyzed} analyzed · ${ranked.length} positions`
+        {en ? `Games with a known side · ${eligible}  |  Analyzed · ${analyzed}  |  Positions · ${ranked.length}`
           : `${eligible} maç · ${analyzed} analiz · ${ranked.length} konum`}
       </p>
       {session.length ? <>
