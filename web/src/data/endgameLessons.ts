@@ -82,7 +82,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     fen: '8/4k3/8/8/3PK3/8/8/8 w - - 0 1',
     objectiveTr: 'Piyonu acele sürmeden şahını piyonun önüne geçir ve vezire çık.',
     objectiveEn: 'Place your king in front of the pawn to seize key squares and promote.',
-    hintTr: 'Piyondan önce şahını ilerleterek d6/e6/f6 anahtar karelerini ele geçir.',
+    hintTr: 'Piyondan önce şahını ilerleterek c6/d6/e6 anahtar karelerini ele geçir.',
     hintEn: 'Advance your king ahead of the pawn toward the key 6th-rank squares.',
   },
   {
@@ -134,8 +134,8 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     fen: '4K3/4P1k1/8/8/8/8/r7/3R4 w - - 0 1',
     objectiveTr: 'Kale ile 4. yatayda köprü kurarak şahını çıkar ve e8=V ile kazan.',
     objectiveEn: 'Build a bridge on the 4th rank so your king shelters from checks and promotes.',
-    hintTr: 'Önce rakip şahı kesik tut veya Rd4-Re4 köprüsü için yol aç (Kf7+Rd4).',
-    hintEn: 'Check or swing the rook to the 4th rank (Rd4) to block future rook checks.',
+    hintTr: 'Rg1+ ile rakip şahı uzaklaştır. Ardından kaleni dördüncü yataya getirip şah çekişleri engellemeyi planla.',
+    hintEn: 'Start with Rg1+ to drive the king away. Then look for a rook lift to the fourth rank to block checks.',
   },
   {
     id: 'rook_philidor',
@@ -201,7 +201,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveTr: 'Şah-fil blokajını kurarak rakip geçer piyonu durdur ve beraberliği koru.',
     objectiveEn: 'Set up an unbreakable light/dark-square blockade to hold the draw.',
     hintTr: 'Filini geçer piyonun çaprazında tut ve şahınla önünü kapat.',
-    hintEn: 'Keep your bishop on the c6/d5/e6 complex and block with your king.',
+    hintEn: 'Use your bishop to cover the pawn’s route and keep your king in front of it.',
     targetPliesToDraw: 10,
   },
   {
@@ -227,7 +227,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     fen: '8/5k2/4p3/4b3/1P2P3/2B2K2/8/8 w - - 0 1',
     objectiveTr: 'Uzak geçer b-piyonunu ve aktif şahı kullanarak kazancı gerçekleştir.',
     objectiveEn: 'Use the outside passed pawn to deflect the enemy bishop and penetrate.',
-    hintTr: 'Fil değişimini zorla veya b5-b6 sürüşüyle siyah şahı iki cepheye böl.',
-    hintEn: 'Advance b5 and challenge the long diagonal to overload the black pieces.',
+    hintTr: 'Bxe5 ile rakip fili al. b piyonunu hemen sürersen siyah fil c3’teki filini alabilir.',
+    hintEn: 'Play Bxe5 to remove the defending bishop. Pushing b5 first leaves your bishop on c3 exposed.',
   },
 ];

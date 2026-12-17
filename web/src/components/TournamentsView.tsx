@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -94,15 +95,15 @@ function formatCountdown(targetMs: number, nowMs: number): string {
 
 function statusMeta(status: TournamentSummary['status']): { label: string; cls: string } {
   if (status === 'running') {
-    return { label: 'Canlı', cls: 'bg-ana/15 border-ana/40 text-ana' };
+    return { label: uiText("Canlı", "Live"), cls: 'bg-ana/15 border-ana/40 text-ana' };
   }
   if (status === 'upcoming') {
-    return { label: 'Başlıyor', cls: 'bg-safran/15 border-safran/40 text-safran' };
+    return { label: uiText("Başlıyor", "Starting"), cls: 'bg-safran/15 border-safran/40 text-safran' };
   }
   if (status === 'cancelled') {
-    return { label: 'İptal Edildi', cls: 'bg-tehlike/15 border-tehlike/40 text-tehlike' };
+    return { label: uiText("İptal Edildi", "Canceled"), cls: 'bg-tehlike/15 border-tehlike/40 text-tehlike' };
   }
-  return { label: 'Tamamlandı', cls: 'bg-yuzey-2 border-cizgi text-metin-soluk' };
+  return { label: uiText("Tamamlandı", "Complete"), cls: 'bg-yuzey-2 border-cizgi text-metin-soluk' };
 }
 
 export function TournamentsView({
@@ -185,7 +186,7 @@ export function TournamentsView({
         setDetail(res.tournament);
         setActionError(null);
       } else if (!silent) {
-        setActionError(res.error || 'Turnuva detayı yüklenemedi.');
+        setActionError(res.error || uiText("Turnuva detayı yüklenemedi.", "Could not load tournament details."));
       }
       if (!silent) setLoadingDetail(false);
     },
@@ -232,7 +233,7 @@ export function TournamentsView({
     }
     const cleanName = nameInput.trim();
     if (cleanName.length < 3) {
-      setCreateError('Turnuva adı en az 3 karakter olmalıdır.');
+      setCreateError(uiText("Turnuva adı en az 3 karakter olmalıdır.", "Enter at least three characters for the name."));
       return;
     }
     const preset =
@@ -254,7 +255,7 @@ export function TournamentsView({
     });
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
-      setCreateError(res.error || 'Turnuva oluşturulamadı.');
+      setCreateError(res.error || uiText("Turnuva oluşturulamadı.", "Could not create tournament."));
       return;
     }
     setCreateOpen(false);
@@ -277,7 +278,7 @@ export function TournamentsView({
     const res = await onJoinTournament(detail.id, detail.isPrivate ? joinPassword : undefined);
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
-      setActionError(res.error || 'Turnuvaya katılınamadı.');
+      setActionError(res.error || uiText("Turnuvaya katılınamadı.", "Could not join tournament."));
       return;
     }
     setDetail(res.tournament);
@@ -291,7 +292,7 @@ export function TournamentsView({
     const res = await onLeaveTournament(detail.id);
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
-      setActionError(res.error || 'Turnuvadan ayrılınamadı.');
+      setActionError(res.error || uiText("Turnuvadan ayrılınamadı.", "Could not leave tournament."));
       return;
     }
     setDetail(res.tournament);
@@ -304,7 +305,7 @@ export function TournamentsView({
     const res = await onStartTournamentNow(detail.id);
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
-      setActionError(res.error || 'Turnuva başlatılamadı.');
+      setActionError(res.error || uiText("Turnuva başlatılamadı.", "Could not start tournament."));
       return;
     }
     setDetail(res.tournament);
@@ -317,7 +318,7 @@ export function TournamentsView({
     const res = await onCancelTournament(detail.id);
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
-      setActionError(res.error || 'Turnuva iptal edilemedi.');
+      setActionError(res.error || uiText("Turnuva iptal edilemedi.", "Could not cancel tournament."));
       return;
     }
     setDetail(res.tournament);
@@ -334,7 +335,7 @@ export function TournamentsView({
     const res = await onDeleteTournament(detail.id);
     setBusyAction(false);
     if (!res.ok) {
-      setActionError(res.error || 'Turnuva silinemedi.');
+      setActionError(res.error || uiText("Turnuva silinemedi.", "Could not delete tournament."));
       return;
     }
     setConfirmDelete(false);
@@ -362,7 +363,7 @@ export function TournamentsView({
             type="button"
             onClick={() => (selectedId ? setSelectedId(null) : onBack())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label={selectedId ? 'Turnuva listesine dön' : 'Lobiye dön'}
+            aria-label={selectedId ? uiText("Turnuva listesine dön", "Back to tournaments") : uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -383,7 +384,7 @@ export function TournamentsView({
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
               {selectedId && detail
-                ? `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`
+                ? (isEnglish() ? `${detail.timeKey} • ${detail.durationMinutes} min • ${detail.createdByHandle}` : `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`)
                 : tr('tournaments.subtitle')}
             </p>
           </div>
@@ -404,7 +405,7 @@ export function TournamentsView({
             type="button"
             onClick={() => (selectedId ? loadDetail(selectedId) : refreshList())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Yenile"
+            title={uiText("Yenile", "Refresh")}
           >
             <RefreshCw
               className={`w-4 h-4 ${loadingList || loadingDetail ? 'animate-spin text-ana' : ''}`}
@@ -414,7 +415,7 @@ export function TournamentsView({
             type="button"
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -425,17 +426,17 @@ export function TournamentsView({
         {selectedId ? (
           loadingDetail && !detail ? (
             <div className="kart p-8 text-center text-xs text-metin-soluk">
-              Turnuva yükleniyor...
+              {uiText("Turnuva yükleniyor...", "Loading tournament…")}
             </div>
           ) : !detail ? (
             <div className="kart p-6 text-center space-y-3">
-              <div className="text-xs text-tehlike">{actionError || 'Turnuva bulunamadı.'}</div>
+              <div className="text-xs text-tehlike">{actionError || uiText("Turnuva bulunamadı.", "Tournament not found.")}</div>
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
                 className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold"
               >
-                Turnuva Listesine Dön
+                {uiText("Turnuva Listesine Dön", "Back to tournaments")}
               </button>
             </div>
           ) : (
@@ -460,15 +461,15 @@ export function TournamentsView({
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] font-semibold text-metin">
                         {detail.format === 'swiss'
-                          ? `Swiss • Tur ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}`
+                          ? (isEnglish() ? `Swiss • Round ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}` : `Swiss • Tur ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}`)
                           : 'Arena'}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] text-metin-soluk">
-                        {detail.rated ? 'Puanlı' : 'Dostluk'}
+                        {detail.rated ? uiText("Puanlı", "Rated") : uiText("Dostluk", "Casual")}
                       </span>
                       {detail.isPrivate && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-semibold">
-                          <Lock className="w-3 h-3" /> Şifreli
+                          <Lock className="w-3 h-3" /> {uiText("Şifreli", "Password required")}
                         </span>
                       )}
                     </div>
@@ -482,7 +483,7 @@ export function TournamentsView({
                     {(detail.status === 'upcoming' || detail.status === 'running') && (
                       <div className="px-3 py-1.5 rounded-xl bg-zemin border border-cizgi text-right">
                         <div className="text-[10px] text-metin-soluk">
-                          {detail.status === 'upcoming' ? 'Başlamasına' : 'Kalan Süre'}
+                          {detail.status === 'upcoming' ? uiText("Başlamasına", "Starts in") : uiText("Kalan Süre", "Time left")}
                         </div>
                         <div className="font-mono text-lg font-extrabold text-ana tabular">
                           {formatCountdown(
@@ -494,7 +495,7 @@ export function TournamentsView({
                     )}
                     {detail.status === 'finished' && detail.winnerHandle && (
                       <div className="px-3 py-1.5 rounded-xl bg-safran/15 border border-safran/40 text-xs font-bold text-safran">
-                        Şampiyon: {detail.winnerHandle}
+                        {uiText("Şampiyon:", "Champion")} {detail.winnerHandle}
                       </div>
                     )}
                   </div>
@@ -513,7 +514,7 @@ export function TournamentsView({
                       onClick={() => onEnterRoom(detail.myActiveRoomCode!, false)}
                       className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
                     >
-                      <Swords className="w-4 h-4" /> Aktif Maçına Dön
+                      <Swords className="w-4 h-4" /> {uiText("Aktif Maçına Dön", "Return to game")}
                     </button>
                   )}
 
@@ -525,7 +526,7 @@ export function TournamentsView({
                         onClick={handleLeave}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin hover:text-tehlike transition-colors disabled:opacity-50"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Turnuvadan Ayrıl
+                        <XCircle className="w-3.5 h-3.5" /> {uiText("Turnuvadan Ayrıl", "Leave tournament")}
                       </button>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
@@ -534,7 +535,7 @@ export function TournamentsView({
                             type="password"
                             value={joinPassword}
                             onChange={(e) => setJoinPassword(e.target.value)}
-                            placeholder="Turnuva parolası"
+                            placeholder={uiText("Turnuva parolası", "Tournament password")}
                             className="px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
                           />
                         )}
@@ -545,7 +546,7 @@ export function TournamentsView({
                           className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4 disabled:opacity-50"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
-                          {profile ? 'Turnuvaya Katıl' : 'Katılmak İçin Hesap Aç'}
+                          {profile ? uiText("Turnuvaya Katıl", "Join tournament") : uiText("Katılmak İçin Hesap Aç", "Sign up to join")}
                         </button>
                       </div>
                     ))}
@@ -557,11 +558,11 @@ export function TournamentsView({
                   >
                     {copiedLink ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-ana" /> Kopyalandı
+                        <Check className="w-3.5 h-3.5 text-ana" /> {uiText("Kopyalandı", "Copied")}
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" /> Davet Linki
+                        <Copy className="w-3.5 h-3.5" /> {uiText("Davet Linki", "Invite link")}
                       </>
                     )}
                   </button>
@@ -575,7 +576,7 @@ export function TournamentsView({
                           onClick={handleStartNow}
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-safran text-safran-ustu text-xs font-bold hover:opacity-95 disabled:opacity-50"
                         >
-                          <Play className="w-3.5 h-3.5" /> Şimdi Başlat
+                          <Play className="w-3.5 h-3.5" /> {uiText("Şimdi Başlat", "Start now")}
                         </button>
                       )}
                       {(detail.status === 'upcoming' || detail.status === 'running') && (
@@ -585,7 +586,7 @@ export function TournamentsView({
                           onClick={handleCancel}
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike text-xs font-semibold hover:bg-tehlike/25 disabled:opacity-50"
                         >
-                          İptal Et
+                          {uiText("İptal Et", "Cancel")}
                         </button>
                       )}
                       {(profile?.role === 'admin' || detail.status === 'upcoming') && (
@@ -600,7 +601,7 @@ export function TournamentsView({
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          {confirmDelete ? 'Silmeyi Onayla' : 'Sil'}
+                          {confirmDelete ? uiText("Silmeyi Onayla", "Confirm deletion") : uiText("Sil", "Delete")}
                         </button>
                       )}
                     </div>
@@ -614,15 +615,15 @@ export function TournamentsView({
                   <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
                     <span className="flex items-center gap-1.5">
                       <Trophy className="w-3.5 h-3.5 text-safran" />
-                      Puan Durumu ({detail.playerCount}/{detail.maxPlayers})
+                      {uiText("Puan Durumu (", "Standings (")}{detail.playerCount}/{detail.maxPlayers})
                     </span>
                     <span className="text-[11px] font-normal text-metin-soluk">
-                      {detail.format === 'swiss' ? 'İsviçre (Buchholz)' : 'Arena Puanlama'}
+                      {detail.format === 'swiss' ? uiText("İsviçre (Buchholz)", "Swiss (Buchholz)") : uiText("Arena Puanlama", "Arena scoring")}
                     </span>
                   </div>
                   {detail.players.length === 0 ? (
                     <div className="p-6 text-center text-xs text-metin-soluk">
-                      Henüz katılımcı yok.
+                      {uiText("Henüz katılımcı yok.", "No participants yet.")}
                     </div>
                   ) : (
                     <div className="divide-y divide-cizgi/60">
@@ -649,7 +650,7 @@ export function TournamentsView({
                             {p.streak >= 2 && (
                               <span
                                 className="inline-flex items-center text-safran"
-                                title={`Seri: ${p.streak} — Sonraki galibiyet 4 puan`}
+                                title={(isEnglish() ? `Streak ${p.streak} — next win earns 4 points` : `Seri: ${p.streak} — Sonraki galibiyet 4 puan`)}
                               >
                                 <Flame className="w-3.5 h-3.5 fill-current" />
                               </span>
@@ -663,7 +664,7 @@ export function TournamentsView({
                             {detail.format === 'swiss' && (
                               <span
                                 className="text-[10px] px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk"
-                                title="Buchholz Eşitlik Bozma"
+                                title={uiText("Buchholz Eşitlik Bozma", "Buchholz tiebreak")}
                               >
                                 BH {(p.buchholz ?? 0).toFixed(1)}
                               </span>
@@ -676,7 +677,7 @@ export function TournamentsView({
                                 type="button"
                                 onClick={() => onEnterRoom(p.activeRoomCode!, true)}
                                 className="p-1 rounded bg-[var(--bilgi-yuzey)] text-bilgi hover:opacity-80"
-                                title="Maçı canlı izle"
+                                title={uiText("Maçı canlı izle", "Watch live")}
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
@@ -692,11 +693,11 @@ export function TournamentsView({
                 <div className="space-y-3">
                   <div className="kart p-3.5 space-y-2.5">
                     <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-                      <Swords className="w-3.5 h-3.5 text-ana" /> Canlı &amp; Son Maçlar
+                      <Swords className="w-3.5 h-3.5 text-ana" /> {uiText("Canlı & Son Maçlar", "Live and recent games")}
                     </div>
                     {detail.activeGames.length === 0 && detail.recentGames.length === 0 ? (
                       <div className="text-xs text-metin-soluk py-4 text-center">
-                        Turnuva aktif olduğunda çevrimiçi oyuncular otomatik eşleştirilir.
+                        {uiText("Turnuva aktif olduğunda çevrimiçi oyuncular otomatik eşleştirilir.", "Online players are paired automatically when the tournament starts.")}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -714,7 +715,7 @@ export function TournamentsView({
                               onClick={() => onEnterRoom(g.roomCode, true)}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded bg-ana text-ana-ustu text-[10px] font-bold shrink-0"
                             >
-                              <Eye className="w-3 h-3" /> İzle
+                              <Eye className="w-3 h-3" /> {uiText("İzle", "Watch")}
                             </button>
                           </div>
                         ))}
@@ -737,11 +738,11 @@ export function TournamentsView({
                   </div>
 
                   <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
-                    <div className="font-bold text-metin">Arena Puanlama Kuralları</div>
-                    <div>• Galibiyet: <span className="font-mono font-bold text-ana">+2 puan</span></div>
-                    <div>• 2+ Üst Üste Galibiyet Serisi: <span className="font-mono font-bold text-safran">+4 puan</span></div>
-                    <div>• Beraberlik: <span className="font-mono font-bold text-metin">+1 puan</span> (seriyi bozar)</div>
-                    <div>• Mağlubiyet: 0 puan</div>
+                    <div className="font-bold text-metin">{uiText("Arena Puanlama Kuralları", "Arena scoring rules")}</div>
+                    <div>{uiText("• Galibiyet:", "• Win")} <span className="font-mono font-bold text-ana">{uiText("+2 puan", "+2 points")}</span></div>
+                    <div>{uiText("• 2+ Üst Üste Galibiyet Serisi:", "• Winning streak of 2 or more")} <span className="font-mono font-bold text-safran">{uiText("+4 puan", "+4 points")}</span></div>
+                    <div>{uiText("• Beraberlik:", "• Draw")} <span className="font-mono font-bold text-metin">{uiText("+1 puan", "+1 point")}</span> {uiText("(seriyi bozar)", "(breaks streak)")}</div>
+                    <div>{uiText("• Mağlubiyet: 0 puan", "• Loss — 0 points")}</div>
                   </div>
                 </div>
               </div>
@@ -761,7 +762,7 @@ export function TournamentsView({
                       : 'text-metin-soluk hover:text-metin'
                   }`}
                 >
-                  Aktif &amp; Yaklaşan
+                  {uiText("Aktif & Yaklaşan", "Live and upcoming")}
                 </button>
                 <button
                   type="button"
@@ -772,7 +773,7 @@ export function TournamentsView({
                       : 'text-metin-soluk hover:text-metin'
                   }`}
                 >
-                  Tamamlanan
+                  {uiText("Tamamlanan", "Completed")}
                 </button>
               </div>
             </div>
@@ -781,8 +782,8 @@ export function TournamentsView({
               <div className="kart p-8 text-center space-y-3">
                 <div className="text-xs text-metin-soluk">
                   {filter === 'active'
-                    ? 'Şu anda aktif veya yaklaşan turnuva yok.'
-                    : 'Tamamlanmış turnuva kaydı bulunmuyor.'}
+                    ? uiText("Şu anda aktif veya yaklaşan turnuva yok.", "No live or upcoming tournaments.")
+                    : uiText("Tamamlanmış turnuva kaydı bulunmuyor.", "No completed tournaments.")}
                 </div>
                 {filter === 'active' && (
                   <button
@@ -790,7 +791,7 @@ export function TournamentsView({
                     onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
                     className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
                   >
-                    <Plus className="w-3.5 h-3.5" /> İlk Turnuvayı Oluştur
+                    <Plus className="w-3.5 h-3.5" /> {uiText("İlk Turnuvayı Oluştur", "Create the first tournament")}
                   </button>
                 )}
               </div>
@@ -826,7 +827,7 @@ export function TournamentsView({
                           <h3 className="font-bold text-sm text-metin truncate">{t.name}</h3>
                         </div>
                         <span className="text-[11px] font-mono text-metin-soluk shrink-0">
-                          {t.durationMinutes} dk
+                          {t.durationMinutes} {uiText("dk", "min")}
                         </span>
                       </div>
 
@@ -838,15 +839,15 @@ export function TournamentsView({
                           <span className="inline-flex items-center gap-1 font-mono text-ana font-semibold tabular">
                             <Clock className="w-3.5 h-3.5" />
                             {t.status === 'upcoming'
-                              ? `Başlar: ${formatCountdown(t.startsAt, nowMs)}`
-                              : `Kalan: ${formatCountdown(t.endsAt, nowMs)}`}
+                              ? (isEnglish() ? `Starts in ${formatCountdown(t.startsAt, nowMs)}` : `Başlar: ${formatCountdown(t.startsAt, nowMs)}`)
+                              : (isEnglish() ? `Time left ${formatCountdown(t.endsAt, nowMs)}` : `Kalan: ${formatCountdown(t.endsAt, nowMs)}`)}
                           </span>
                         ) : t.winnerHandle ? (
                           <span className="font-semibold text-safran truncate">
                             🏆 {t.winnerHandle}
                           </span>
                         ) : (
-                          <span>İncele</span>
+                          <span>{uiText("İncele", "Review")}</span>
                         )}
                       </div>
                     </button>
@@ -863,7 +864,7 @@ export function TournamentsView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Yeni Turnuva Oluştur"
+          aria-label={uiText("Yeni Turnuva Oluştur", "New tournament")}
           onClick={() => setCreateOpen(false)}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
         >
@@ -874,7 +875,7 @@ export function TournamentsView({
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-ana" /> Turnuva Oluştur
+                <Trophy className="w-4 h-4 text-ana" /> {uiText("Turnuva Oluştur", "Create tournament")}
               </h2>
               <button
                 type="button"
@@ -887,13 +888,13 @@ export function TournamentsView({
 
             {clubId && (
               <div className="px-3 py-2 rounded-xl bg-ana/10 border border-ana/35 text-xs text-ana font-medium flex items-center justify-between">
-                <span>Seçili kulüp için kulüp turnuvası açılıyor.</span>
+                <span>{uiText("Seçili kulüp için kulüp turnuvası açılıyor.", "Creating a tournament for the selected club.")}</span>
                 <button
                   type="button"
                   onClick={() => setClubId(undefined)}
                   className="underline text-[11px]"
                 >
-                  Kaldır
+                  {uiText("Kaldır", "Remove")}
                 </button>
               </div>
             )}
@@ -905,7 +906,7 @@ export function TournamentsView({
             )}
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-metin">Turnuva Adı *</label>
+              <label className="text-xs font-semibold text-metin">{uiText("Turnuva Adı *", "Tournament name *")}</label>
               <input
                 type="text"
                 required
@@ -913,19 +914,19 @@ export function TournamentsView({
                 maxLength={60}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Örn: Akşam 3+2 Arena"
+                placeholder={uiText("Örn: Akşam 3+2 Arena", "e.g. Evening 3+2 Arena")}
                 className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-metin">Açıklama (İsteğe bağlı)</label>
+              <label className="text-xs font-semibold text-metin">{uiText("Açıklama (İsteğe bağlı)", "Description (optional)")}</label>
               <input
                 type="text"
                 maxLength={200}
                 value={descInput}
                 onChange={(e) => setDescInput(e.target.value)}
-                placeholder="Kısa turnuva notu..."
+                placeholder={uiText("Kısa turnuva notu...", "Short description…")}
                 className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
               />
             </div>
@@ -976,7 +977,7 @@ export function TournamentsView({
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-metin">Turnuva Süresi</label>
+                  <label className="text-xs font-semibold text-metin">{uiText("Turnuva Süresi", "Duration")}</label>
                   <select
                     value={durationMinutes}
                     onChange={(e) => setDurationMinutes(Number(e.target.value))}
@@ -984,7 +985,7 @@ export function TournamentsView({
                   >
                     {[15, 30, 45, 60, 90].map((d) => (
                       <option key={d} value={d}>
-                        {d} dakika
+                        {d} {uiText("dakika", "minutes")}
                       </option>
                     ))}
                   </select>
@@ -992,7 +993,7 @@ export function TournamentsView({
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Tempo</label>
+                <label className="text-xs font-semibold text-metin">{uiText("Tempo", "Time control")}</label>
                 <select
                   value={timePresetKey}
                   onChange={(e) => setTimePresetKey(e.target.value)}
@@ -1007,23 +1008,23 @@ export function TournamentsView({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Başlangıç</label>
+                <label className="text-xs font-semibold text-metin">{uiText("Başlangıç", "Start time")}</label>
                 <select
                   value={startDelayMinutes}
                   onChange={(e) => setStartDelayMinutes(Number(e.target.value))}
                   className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
                 >
-                  <option value={0}>Hemen Başlat (0 dk)</option>
-                  <option value={2}>2 dakika sonra</option>
-                  <option value={5}>5 dakika sonra</option>
-                  <option value={15}>15 dakika sonra</option>
-                  <option value={30}>30 dakika sonra</option>
-                  <option value={60}>60 dakika sonra</option>
+                  <option value={0}>{uiText("Hemen Başlat (0 dk)", "Start now")}</option>
+                  <option value={2}>{uiText("2 dakika sonra", "In 2 minutes")}</option>
+                  <option value={5}>{uiText("5 dakika sonra", "In 5 minutes")}</option>
+                  <option value={15}>{uiText("15 dakika sonra", "In 15 minutes")}</option>
+                  <option value={30}>{uiText("30 dakika sonra", "In 30 minutes")}</option>
+                  <option value={60}>{uiText("60 dakika sonra", "In 60 minutes")}</option>
                 </select>
               </div>
 
               <div className="space-y-1 col-span-2">
-                <label className="text-xs font-semibold text-metin">Maks. Oyuncu</label>
+                <label className="text-xs font-semibold text-metin">{uiText("Maks. Oyuncu", "Player limit")}</label>
                 <select
                   value={maxPlayers}
                   onChange={(e) => setMaxPlayers(Number(e.target.value))}
@@ -1031,7 +1032,7 @@ export function TournamentsView({
                 >
                   {[8, 16, 32, 64].map((n) => (
                     <option key={n} value={n}>
-                      {n} oyuncu
+                      {n} {uiText("oyuncu", "players")}
                     </option>
                   ))}
                 </select>
@@ -1046,14 +1047,14 @@ export function TournamentsView({
                   onChange={(e) => setRated(e.target.checked)}
                   className="accent-[var(--ana)] w-4 h-4"
                 />
-                Puanlı Turnuva (ELO Etkili)
+                {uiText("Puanlı Turnuva (ELO Etkili)", "Rated tournament (affects rating)")}
               </label>
 
               <input
                 type="password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Şifre (isteğe bağlı)"
+                placeholder={uiText("Şifre (isteğe bağlı)", "Password (optional)")}
                 className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
               />
             </div>
@@ -1064,14 +1065,14 @@ export function TournamentsView({
                 onClick={() => setCreateOpen(false)}
                 className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold text-metin"
               >
-                Vazgeç
+                {uiText("Vazgeç", "Cancel")}
               </button>
               <button
                 type="submit"
                 disabled={busyAction}
                 className="btn-tok btn-tok-ana text-xs py-2 px-4 disabled:opacity-50"
               >
-                {busyAction ? 'Oluşturuluyor...' : 'Oluştur ve Katıl'}
+                {busyAction ? uiText("Oluşturuluyor...", "Creating…") : uiText("Oluştur ve Katıl", "Create and join")}
               </button>
             </div>
           </form>

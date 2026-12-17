@@ -2351,3 +2351,79 @@ test('Google Identity shares pending requests, clears failed scripts and recover
     else globalThis.document = oldDocument;
   }
 });
+
+test('English UI localizes service messages and percentages without changing user content', async () => {
+  const { selectLanguage, percent, uiText } = await import('../web/src/i18n/language.ts');
+  const { localizeResult, serverMessage } = await import('../web/src/i18n/serverMessages.ts');
+  const { formatTimeControl } = await import('../web/src/utils/timeControl.ts');
+  try {
+    selectLanguage('en');
+    assert.equal(uiText('Oyna', 'Play'), 'Play');
+    assert.equal(percent(85), '85%');
+    assert.equal(formatTimeControl(0,0,1), '1 day/move');
+    assert.equal(formatTimeControl(0,0,3), '3 days/move');
+    const result = localizeResult({error:'Kurtarma bilgileri geçersiz.', profile:{username:'Oyuncu'}});
+    assert.equal(result.error,'Invalid recovery details.');
+    assert.equal(result.profile.username,'Oyuncu');
+    assert.equal(serverMessage('Çağla ile arkadaş oldunuz!'),'You and Çağla are now friends!');
+    assert.equal(serverMessage('Kendi metnim'), 'Kendi metnim');
+    selectLanguage('tr');
+    assert.equal(serverMessage('Oda bulunamadı.'), 'Oda bulunamadı.');
+    assert.equal(percent(85), '%85');
+  } finally { selectLanguage('tr'); }
+});
+
+test('Every lesson has bilingual plans and a follow-up, with separate stalemate guidance', async () => {
+  const { ENDGAME_LESSONS } = await import('../web/src/data/endgameLessons.ts');
+  const { lessonGuide } = await import('../web/src/utils/positionGuide.ts');
+  const plans = new Set();
+  for (const lesson of ENDGAME_LESSONS) {
+    const plan = lessonGuide(lesson,lesson.fen,'en',false);
+    assert.ok(plan.length > 40, lesson.id);
+    assert.doesNotMatch(plan, /[ğşçıöüİ]/);
+    assert.notEqual(plan,lessonGuide(lesson,lesson.fen,'tr',false));
+    assert.notEqual(plan,lessonGuide(lesson,lesson.fen,'en',true));
+    plans.add(plan);
+  }
+  assert.equal(plans.size,ENDGAME_LESSONS.length);
+  assert.match(lessonGuide(ENDGAME_LESSONS[0],'7k/5Q2/6K1/8/8/8/8/8 b - - 0 1','en',false),/Stalemate/);
+});
+
+test('Analysis questions distinguish check, mate, draws, material and evaluation sign', async () => {
+  const { analysisGuide } = await import('../web/src/utils/positionGuide.ts');
+  const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  assert.match(analysisGuide(start,'en'), /undeveloped/);
+  assert.match(analysisGuide(start,'en',{cp:-250}),/Black has/);
+  assert.match(analysisGuide(start,'tr',{cp:250}),/Beyaz üstün/);
+  assert.match(analysisGuide(start,'en',{mate:4}),/forced mate/);
+  assert.match(analysisGuide('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1','en'),/checkmated/);
+  assert.match(analysisGuide('7k/8/8/8/8/8/6K1/7R b - - 0 1','en'),/in check/);
+  assert.match(analysisGuide('7k/8/8/8/8/8/6K1/8 b - - 0 1','en'),/material/);
+});
+
+test('Background notifications use the selected language and preserve player and event names', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { runInNewContext } = await import('node:vm');
+  const source = await readFile(new URL('../web/public/push-sw.js', import.meta.url),'utf8');
+  let lang = 'en';
+  let result;
+  const handlers = {};
+  runInNewContext(source, {
+    self: {
+      addEventListener(type, fn) { handlers[type] = fn; },
+      registration: { showNotification(title, options) { result = [title, options.body]; } },
+    },
+    caches: { match: async () => new Response(lang) },
+  });
+  const send = (title,body) => handlers.push({data:{json:()=>({title,body})},waitUntil(p){ result = p; }});
+  send('Maç Daveti','Çağla seni satranç maçına davet etti!');
+  await result;
+  assert.deepEqual(result,['Game invitation','Çağla challenged you to a game!']);
+  send('Turnuva Maçı Başladı','İzmir — Siyah taşlarla oynuyorsun');
+  await result;
+  assert.deepEqual(result,['Tournament game started','İzmir — you play Black']);
+  lang = 'tr';
+  send('Maç Daveti','Çağla seni satranç maçına davet etti!');
+  await result;
+  assert.deepEqual(result,['Maç Daveti','Çağla seni satranç maçına davet etti!']);
+});

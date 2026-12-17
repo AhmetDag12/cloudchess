@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { Check, Swords, X } from 'lucide-react';
 import type { GameInvite } from '../../../shared/protocol';
 
@@ -28,10 +29,10 @@ export function InviteToast({ invites, onAccept, onDecline }: InviteToastProps) 
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-metin truncate">
-                  {inv.fromHandle} seni maça davet etti!
+                  {inv.fromHandle} {uiText("seni maça davet etti!", "challenged you to a game!")}
                 </div>
                 <div className="text-[11px] text-metin-soluk">
-                  Süre: <span className="font-mono text-ana">{formatTc(inv.timeControl.initialMs, inv.timeControl.incrementMs)}</span> • Oda{' '}
+                  {uiText("Süre:", "Time")} <span className="font-mono text-ana">{formatTc(inv.timeControl.initialMs, inv.timeControl.incrementMs)}</span> {uiText("• Oda", "• Room")}{' '}
                   <span className="font-mono">{inv.roomCode}</span>
                 </div>
               </div>
@@ -43,13 +44,13 @@ export function InviteToast({ invites, onAccept, onDecline }: InviteToastProps) 
               onClick={() => onAccept(inv)}
               className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold transition-colors"
             >
-              <Check className="w-3.5 h-3.5" /> Kabul Et
+              <Check className="w-3.5 h-3.5" /> {uiText("Kabul Et", "Accept")}
             </button>
             <button
               onClick={() => onDecline(inv.id)}
               className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs font-medium transition-colors"
             >
-              <X className="w-3.5 h-3.5" /> Reddet
+              <X className="w-3.5 h-3.5" /> {uiText("Reddet", "Decline")}
             </button>
           </div>
         </div>

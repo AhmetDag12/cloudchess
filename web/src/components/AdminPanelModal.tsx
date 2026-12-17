@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { SystemHealth } from './SystemHealth';
 import { PLAYER_TITLES } from '../../../shared/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -58,17 +59,17 @@ type AdminTab = 'system' | 'overview' | 'users' | 'rooms' | 'reports' | 'fairpla
 const TITLE_OPTIONS: Array<PlayerTitle | ''> = ['', ...PLAYER_TITLES];
 
 const TONE_LABELS: Record<SiteBannerTone, string> = {
-  info: 'Bilgi',
-  warning: 'Uyarı',
-  success: 'Olumlu',
-  danger: 'Kritik',
+  get info() { return uiText("Bilgi", "Info"); },
+  get warning() { return uiText("Uyarı", "Warning"); },
+  get success() { return uiText("Olumlu", "Positive"); },
+  get danger() { return uiText("Kritik", "Critical"); },
 };
 
 const REPORT_CATEGORY_LABELS: Record<ModerationReport['category'], string> = {
-  cheating: 'Hile / Motor Şüphesi',
-  abuse: 'Hakaret / Taciz',
-  stalling: 'Süre Sabotajı',
-  other: 'Diğer',
+  get cheating() { return uiText("Hile / Motor Şüphesi", "Suspected cheating"); },
+  get abuse() { return uiText("Hakaret / Taciz", "Abuse or harassment"); },
+  get stalling() { return uiText("Süre Sabotajı", "Stalling"); },
+  get other() { return uiText("Diğer", "Other"); },
 };
 
 interface AdminPanelModalProps {
@@ -286,7 +287,7 @@ export function AdminPanelModal({
   const [cfgBannerText, setCfgBannerText] = useState('');
   const [cfgMaintEnabled, setCfgMaintEnabled] = useState(false);
   const [cfgMaintMsg, setCfgMaintMsg] = useState(
-    'Sistem kısa süreli bakım modundadır.'
+    uiText("Sistem kısa süreli bakım modundadır.", "Brief maintenance in progress.")
   );
   const [cfgDisableReg, setCfgDisableReg] = useState(false);
   const [cfgDisableRooms, setCfgDisableRooms] = useState(false);
@@ -443,7 +444,7 @@ export function AdminPanelModal({
   const handleBroadcast = async () => {
     const trimmed = broadcastText.trim();
     if (!trimmed) {
-      setErrorMsg('Duyuru metni boş olamaz.');
+      setErrorMsg(uiText("Duyuru metni boş olamaz.", "Enter an announcement."));
       return;
     }
     clearFeedback();
@@ -452,9 +453,9 @@ export function AdminPanelModal({
       const res = await broadcastNotice(trimmed, broadcastTone);
       if (res.ok) {
         setBroadcastText('');
-        setActionMsg(`Canlı bildirim ${res.deliveredCount ?? 0} çevrimiçi bağlantıya iletildi.`);
+        setActionMsg((isEnglish() ? `Sent to ${res.deliveredCount ?? 0} connections.` : `Canlı bildirim ${res.deliveredCount ?? 0} çevrimiçi bağlantıya iletildi.`));
       } else {
-        setErrorMsg(res.error || 'Bildirim gönderilemedi.');
+        setErrorMsg(res.error || uiText("Bildirim gönderilemedi.", "Could not send notification."));
       }
     } finally {
       setLoading(false);
@@ -465,10 +466,10 @@ export function AdminPanelModal({
     clearFeedback();
     const res = await clearQueue();
     if (res.ok) {
-      setActionMsg(`Eşleştirme kuyruğu temizlendi (${res.clearedCount ?? 0} oyuncu).`);
+      setActionMsg((isEnglish() ? `Cleared queue (${res.clearedCount ?? 0} players).` : `Eşleştirme kuyruğu temizlendi (${res.clearedCount ?? 0} oyuncu).`));
       void loadTabData(tab);
     } else {
-      setErrorMsg(res.error || 'Kuyruk temizlenemedi.');
+      setErrorMsg(res.error || uiText("Kuyruk temizlenemedi.", "Could not clear queue."));
     }
   };
 
@@ -476,10 +477,10 @@ export function AdminPanelModal({
     clearFeedback();
     const res = await purgeOpenRooms();
     if (res.ok) {
-      setActionMsg(`Bekleyen açık oda listesi temizlendi (${res.purgedCount ?? 0} oda).`);
+      setActionMsg((isEnglish() ? `Cleared waiting list (${res.purgedCount ?? 0} rooms).` : `Bekleyen açık oda listesi temizlendi (${res.purgedCount ?? 0} oda).`));
       void loadTabData(tab);
     } else {
-      setErrorMsg(res.error || 'Açık odalar temizlenemedi.');
+      setErrorMsg(res.error || uiText("Açık odalar temizlenemedi.", "Could not clear rooms."));
     }
   };
 
@@ -487,7 +488,7 @@ export function AdminPanelModal({
     e.preventDefault();
     clearFeedback();
     if (!newUsername.trim()) {
-      setErrorMsg('Kullanıcı adı zorunludur.');
+      setErrorMsg(uiText("Kullanıcı adı zorunludur.", "Username required."));
       return;
     }
     setLoading(true);
@@ -506,10 +507,10 @@ export function AdminPanelModal({
         setNewUserTitle('');
         setNewUserRating('1500');
         setNewUserRole('user');
-        setActionMsg(`${res.profile.handle} hesabı oluşturuldu.`);
+        setActionMsg((isEnglish() ? `Created account for ${res.profile.handle}.` : `${res.profile.handle} hesabı oluşturuldu.`));
         void loadTabData('users');
       } else {
-        setErrorMsg(res.error || 'Kullanıcı oluşturulamadı.');
+        setErrorMsg(res.error || uiText("Kullanıcı oluşturulamadı.", "Could not create user."));
       }
     } finally {
       setLoading(false);
@@ -529,7 +530,7 @@ export function AdminPanelModal({
         document.getElementById('admin-content')?.scrollTo({ top: 0 });
         populateEditFields(res.detail.profile);
       } else {
-        setErrorMsg(res.error || 'Kullanıcı detayı alınamadı.');
+        setErrorMsg(res.error || uiText("Kullanıcı detayı alınamadı.", "Could not load user."));
       }
     } finally {
       setLoading(false);
@@ -540,7 +541,7 @@ export function AdminPanelModal({
     e.preventDefault();
     if (!selectedDetail) return;
     if ((editResetRating || editResetStats || editClearGames) &&
-        !window.confirm(selectedDetail.profile.handle + ' için seçili veriler sıfırlanacak. Devam edilsin mi?')) return;
+        !window.confirm(selectedDetail.profile.handle + uiText(" için seçili veriler sıfırlanacak. Devam edilsin mi?", " will have the selected data reset. Continue?"))) return;
     clearFeedback();
     setLoading(true);
     try {
@@ -584,7 +585,7 @@ export function AdminPanelModal({
       }
       const res = await editUser(selectedDetail.profile.userId, patch);
       if (res.ok && res.profile) {
-        setActionMsg(`${res.profile.handle} profili güncellendi.`);
+        setActionMsg((isEnglish() ? `Updated profile for ${res.profile.handle}.` : `${res.profile.handle} profili güncellendi.`));
         const refreshed = await getUserDetail(res.profile.userId);
         if (refreshed.ok && refreshed.detail) {
           setSelectedDetail(refreshed.detail);
@@ -592,7 +593,7 @@ export function AdminPanelModal({
         }
         void loadTabData('users');
       } else {
-        setErrorMsg(res.error || 'Kullanıcı güncellenemedi.');
+        setErrorMsg(res.error || uiText("Kullanıcı güncellenemedi.", "Could not update user."));
       }
     } finally {
       setLoading(false);
@@ -616,10 +617,10 @@ export function AdminPanelModal({
     if (res.ok) {
       setActionMsg(
         action === 'delete_account'
-          ? 'Kullanıcı hesabı kalıcı olarak silindi.'
+          ? uiText("Kullanıcı hesabı kalıcı olarak silindi.", "Account permanently deleted.")
           : action === 'revoke_sessions'
-            ? 'Kullanıcının tüm aktif oturumları sonlandırıldı.'
-            : `${res.profile?.handle || 'Kullanıcı'} üzerinde işlem uygulandı (${action}).`
+            ? uiText("Kullanıcının tüm aktif oturumları sonlandırıldı.", "All user sessions ended.")
+            : (isEnglish() ? `Action applied to ${res.profile?.handle || 'Kullanıcı'} (${action}).` : `${res.profile?.handle || 'Kullanıcı'} üzerinde işlem uygulandı (${action}).`)
       );
       if (action === 'delete_account') {
         setSelectedDetail(null);
@@ -632,7 +633,7 @@ export function AdminPanelModal({
       }
       void loadTabData(tab);
     } else {
-      setErrorMsg(res.error || 'İşlem başarısız.');
+      setErrorMsg(res.error || uiText("İşlem başarısız.", "Action failed."));
     }
   };
 
@@ -643,11 +644,11 @@ export function AdminPanelModal({
   ) => {
     clearFeedback();
     const confirmation = {
-      abort: 'Maç iptal edilsin mi?',
-      force_result: 'Maç ' + opts.result + ' sonucuyla bitirilsin mi?',
-      kick_player: (opts.side === 'w' ? 'Beyaz' : 'Siyah') + ' oyuncunun bağlantısı kesilsin mi?',
-      clear_chat: 'Sohbet geçmişi silinsin mi?',
-      delete_listing: 'Oda açık odalar listesinden kaldırılsın mı?',
+      abort: uiText("Maç iptal edilsin mi?", "Abort game?"),
+      force_result: uiText("Maç ", "Game ") + opts.result + uiText(" sonucuyla bitirilsin mi?", " — confirm this result?"),
+      kick_player: (opts.side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")) + uiText(" oyuncunun bağlantısı kesilsin mi?", " — disconnect player?"),
+      clear_chat: uiText("Sohbet geçmişi silinsin mi?", "Clear chat history?"),
+      delete_listing: uiText("Oda açık odalar listesinden kaldırılsın mı?", "Remove room from public list?"),
       system_message: '', adjust_clock: '',
     }[opts.action];
     if (confirmation && !window.confirm(roomCode + ' · ' + confirmation)) return;
@@ -659,7 +660,7 @@ export function AdminPanelModal({
       }
       void loadTabData('rooms');
     } else {
-      setErrorMsg(res.error || 'Oda komutu başarısız.');
+      setErrorMsg(res.error || uiText("Oda komutu başarısız.", "Room action failed."));
     }
   };
 
@@ -667,22 +668,22 @@ export function AdminPanelModal({
     clearFeedback();
     const res = await updateReport(reportId, status, notes[reportId]?.trim());
     if (res.ok) {
-      setActionMsg('Şikayet durumu güncellendi.');
+      setActionMsg(uiText("Şikayet durumu güncellendi.", "Report updated."));
       void loadTabData('reports');
     } else {
-      setErrorMsg(res.error || 'Şikayet güncellenemedi.');
+      setErrorMsg(res.error || uiText("Şikayet güncellenemedi.", "Could not update report."));
     }
   };
 
   const handleBulkReports = async (status: ReportStatus) => {
     clearFeedback();
-    if (!window.confirm(status === 'resolved' ? 'Tüm açık şikayetler çözüldü olarak işaretlensin mi?' : 'Tüm açık şikayetler kapatılsın mı?')) return;
+    if (!window.confirm(status === 'resolved' ? uiText("Tüm açık şikayetler çözüldü olarak işaretlensin mi?", "Resolve all open reports?") : uiText("Tüm açık şikayetler kapatılsın mı?", "Close all open reports?"))) return;
     const res = await bulkUpdateReports(status, true);
     if (res.ok) {
-      setActionMsg(`${res.updatedCount ?? 0} açık şikayet güncellendi.`);
+      setActionMsg((isEnglish() ? `Updated ${res.updatedCount ?? 0} reports.` : `${res.updatedCount ?? 0} açık şikayet güncellendi.`));
       void loadTabData('reports');
     } else {
-      setErrorMsg(res.error || 'Toplu güncelleme başarısız.');
+      setErrorMsg(res.error || uiText("Toplu güncelleme başarısız.", "Bulk update failed."));
     }
   };
 
@@ -690,10 +691,10 @@ export function AdminPanelModal({
     clearFeedback();
     const res = await deleteReport(reportId);
     if (res.ok) {
-      setActionMsg('Şikayet kaydı silindi.');
+      setActionMsg(uiText("Şikayet kaydı silindi.", "Report deleted."));
       void loadTabData('reports');
     } else {
-      setErrorMsg(res.error || 'Şikayet silinemedi.');
+      setErrorMsg(res.error || uiText("Şikayet silinemedi.", "Could not delete report."));
     }
   };
 
@@ -717,7 +718,7 @@ export function AdminPanelModal({
         },
         maintenance: {
           enabled: cfgMaintEnabled,
-          message: cfgMaintMsg.trim() || 'Sistem bakım modundadır.',
+          message: cfgMaintMsg.trim() || uiText("Sistem bakım modundadır.", "Maintenance in progress."),
           disableRegistration: cfgDisableReg,
           disableRoomCreation: cfgDisableRooms,
           disableMatchmaking: cfgDisableQueue,
@@ -732,9 +733,9 @@ export function AdminPanelModal({
       });
       if (res.ok && res.config) {
         syncFormFromConfig(res.config);
-        setActionMsg('Site yapılandırması kaydedildi ve tüm oturumlara yayınlandı.');
+        setActionMsg(uiText("Site yapılandırması kaydedildi ve tüm oturumlara yayınlandı.", "Settings saved and sent to all sessions."));
       } else {
-        setErrorMsg(res.error || 'Site yapılandırması kaydedilemedi.');
+        setErrorMsg(res.error || uiText("Site yapılandırması kaydedilemedi.", "Could not save settings."));
       }
     } finally {
       setLoading(false);
@@ -742,14 +743,14 @@ export function AdminPanelModal({
   };
 
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Activity }> = [
-    { id: 'overview', label: 'Özet', icon: Activity },
-    { id: 'system', label: 'Sistem', icon: Wrench },
-    { id: 'users', label: 'Kullanıcılar', icon: Users },
-    { id: 'rooms', label: 'Odalar', icon: Globe },
-    { id: 'reports', label: 'Şikayetler', icon: Flag },
+    { id: 'overview', label: uiText("Özet", "Overview"), icon: Activity },
+    { id: 'system', label: uiText("Sistem", "System"), icon: Wrench },
+    { id: 'users', label: uiText("Kullanıcılar", "Users"), icon: Users },
+    { id: 'rooms', label: uiText("Odalar", "Rooms"), icon: Globe },
+    { id: 'reports', label: uiText("Şikayetler", "Reports"), icon: Flag },
     { id: 'fairplay', label: 'Fair Play', icon: Eye },
-    { id: 'site', label: 'Site Ayarları', icon: Sliders },
-    { id: 'audit', label: 'Denetim Kaydı', icon: ScrollText },
+    { id: 'site', label: uiText("Site Ayarları", "Site settings"), icon: Sliders },
+    { id: 'audit', label: uiText("Denetim Kaydı", "Audit log"), icon: ScrollText },
   ];
 
   return (
@@ -757,7 +758,7 @@ export function AdminPanelModal({
       className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Süper Yönetici Merkezi"
+      aria-label={uiText("Süper Yönetici Merkezi", "Super admin center")}
     >
       <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-metin">
         {/* Başlık */}
@@ -767,9 +768,9 @@ export function AdminPanelModal({
               <Shield className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-metin truncate">Süper Yönetici Merkezi</h2>
+              <h2 className="text-sm font-bold text-metin truncate">{uiText("Süper Yönetici Merkezi", "Super admin center")}</h2>
               <p className="text-[11px] text-metin-soluk truncate">
-                Site ayarları, bakım modu, kullanıcılar, canlı odalar ve denetim kaydı
+                {uiText("Site ayarları, bakım modu, kullanıcılar, canlı odalar ve denetim kaydı", "Site settings, maintenance, users, live rooms and audit log")}
               </p>
             </div>
           </div>
@@ -782,13 +783,13 @@ export function AdminPanelModal({
                   clearFeedback();
                   void readSiteConfig().then(cfg => {
                     if (cfg) syncFormFromConfig(cfg);
-                    else setErrorMsg('Ayarlar alınamadı.');
+                    else setErrorMsg(uiText("Ayarlar alınamadı.", "Could not load settings."));
                   });
                 }
                 else void loadTabData(tab);
               }}
               className="p-2 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
-              title="Yenile"
+              title={uiText("Yenile", "Refresh")}
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -796,7 +797,7 @@ export function AdminPanelModal({
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
-              aria-label="Kapat"
+              aria-label={uiText("Kapat", "Close")}
             >
               <X className="w-4 h-4" />
             </button>
@@ -843,7 +844,7 @@ export function AdminPanelModal({
               type="button"
               onClick={() => setActionMsg(null)}
               className="text-metin-soluk hover:text-metin"
-              aria-label="Bilgiyi kapat"
+              aria-label={uiText("Bilgiyi kapat", "Dismiss info")}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -860,7 +861,7 @@ export function AdminPanelModal({
               type="button"
               onClick={() => setErrorMsg(null)}
               className="hover:opacity-80"
-              aria-label="Hatayı kapat"
+              aria-label={uiText("Hatayı kapat", "Dismiss error")}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -868,7 +869,7 @@ export function AdminPanelModal({
         )}
 
         {penalty && (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Yaptırımı onayla">
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label={uiText("Yaptırımı onayla", "Confirm action")}>
             <form className="bg-yuzey text-metin p-4 rounded-2xl space-y-4 w-full max-w-sm border border-cizgi text-sm"
               onSubmit={e => {
                 e.preventDefault();
@@ -879,22 +880,22 @@ export function AdminPanelModal({
                   durationMinutes: duration || undefined, reason: String(data.get('reason')).trim(),
                 });
               }}>
-              <h3 className="font-bold break-all">{penalty.name} · {penalty.action === 'ban' ? 'Yasaklama' : 'Susturma'}</h3>
-              <label className="block">Süre
+              <h3 className="font-bold break-all">{penalty.name} · {penalty.action === 'ban' ? uiText("Yasaklama", "Ban") : uiText("Susturma", "Mute")}</h3>
+              <label className="block">{uiText("Süre", "Time")}
                 <select name="duration" autoFocus defaultValue="60" className="block w-full bg-zemin p-2 rounded-lg mt-1">
-                  <option value="15">15 dakika</option><option value="60">1 saat</option>
-                  <option value="1440">1 gün</option><option value="10080">7 gün</option>
-                  <option value="43200">30 gün</option>
-                  {penalty.action === 'ban' && <option value="0">Süresiz</option>}
+                  <option value="15">{uiText("15 dakika", "15 minutes")}</option><option value="60">{uiText("1 saat", "1 hour")}</option>
+                  <option value="1440">{uiText("1 gün", "1 day")}</option><option value="10080">{uiText("7 gün", "7 days")}</option>
+                  <option value="43200">{uiText("30 gün", "30 days")}</option>
+                  {penalty.action === 'ban' && <option value="0">{uiText("Süresiz", "Indefinite")}</option>}
                 </select>
               </label>
-              <label className="block">Gerekçe
+              <label className="block">{uiText("Gerekçe", "Reason")}
                 <input name="reason" required pattern=".*\S.*" maxLength={120} defaultValue={penalty.reason?.slice(0,120)}
                   className="block w-full bg-zemin p-2 rounded-lg mt-1" />
               </label>
               <div className="flex justify-end gap-2">
-                <button type="button" className="p-2" onClick={() => setPenalty(null)}>Vazgeç</button>
-                <button className="bg-tehlike text-white rounded-lg p-2">Onayla ve uygula</button>
+                <button type="button" className="p-2" onClick={() => setPenalty(null)}>{uiText("Vazgeç", "Cancel")}</button>
+                <button className="bg-tehlike text-white rounded-lg p-2">{uiText("Onayla ve uygula", "Confirm and apply")}</button>
               </div>
             </form>
           </div>
@@ -907,18 +908,18 @@ export function AdminPanelModal({
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 {[
-                  { label: 'Toplam Hesap', val: stats?.totalUsers ?? '—', tone: 'text-metin' },
-                  { label: 'Çevrimiçi Kullanıcı', val: stats?.onlineUsers ?? '—', tone: 'text-ana' },
-                  { label: 'Aktif Odalar', val: stats?.activeRoomsCount ?? '—', tone: 'text-bilgi' },
-                  { label: 'Açık Oda Listesi', val: stats?.openRoomsCount ?? '—', tone: 'text-metin' },
-                  { label: 'Eşleştirme Kuyruğu', val: stats?.queueCount ?? '—', tone: 'text-safran' },
-                  { label: 'Açık Şikayet', val: stats?.openReportsCount ?? '—', tone: 'text-tehlike' },
-                  { label: 'Yasaklı Hesap', val: stats?.bannedUsersCount ?? '—', tone: 'text-tehlike' },
-                  { label: 'Moderatörler', val: stats?.modUsersCount ?? '—', tone: 'text-bilgi' },
-                  { label: 'Kayıtlı Maçlar', val: stats?.totalGamesRecorded ?? '—', tone: 'text-metin' },
+                  { label: uiText("Toplam Hesap", "Total accounts"), val: stats?.totalUsers ?? '—', tone: 'text-metin' },
+                  { label: uiText("Çevrimiçi Kullanıcı", "Online users"), val: stats?.onlineUsers ?? '—', tone: 'text-ana' },
+                  { label: uiText("Aktif Odalar", "Active rooms"), val: stats?.activeRoomsCount ?? '—', tone: 'text-bilgi' },
+                  { label: uiText("Açık Oda Listesi", "Open rooms"), val: stats?.openRoomsCount ?? '—', tone: 'text-metin' },
+                  { label: uiText("Eşleştirme Kuyruğu", "Matchmaking queue"), val: stats?.queueCount ?? '—', tone: 'text-safran' },
+                  { label: uiText("Açık Şikayet", "Open reports"), val: stats?.openReportsCount ?? '—', tone: 'text-tehlike' },
+                  { label: uiText("Yasaklı Hesap", "Banned accounts"), val: stats?.bannedUsersCount ?? '—', tone: 'text-tehlike' },
+                  { label: uiText("Moderatörler", "Moderators"), val: stats?.modUsersCount ?? '—', tone: 'text-bilgi' },
+                  { label: uiText("Kayıtlı Maçlar", "Saved games"), val: stats?.totalGamesRecorded ?? '—', tone: 'text-metin' },
                   {
-                    label: 'Bakım Modu',
-                    val: stats?.maintenanceActive ? 'AÇIK' : 'KAPALI',
+                    label: uiText("Bakım Modu", "Maintenance mode"),
+                    val: stats?.maintenanceActive ? uiText("AÇIK", "ON") : 'KAPALI',
                     tone: stats?.maintenanceActive ? 'text-tehlike' : 'text-ana',
                   },
                 ].map((k) => (
@@ -938,10 +939,10 @@ export function AdminPanelModal({
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold text-metin">
                   <Megaphone className="w-4 h-4 text-safran" />
-                  Anlık Küresel Bildirim Gönder
+                  {uiText("Anlık Küresel Bildirim Gönder", "Broadcast notification")}
                 </div>
                 <p className="text-[11px] text-metin-soluk">
-                  Şu an bağlı tüm lobi ve masaüstü istemcilerinin ekranında sağ üstte anlık bildirim olarak görünür.
+                  {uiText("Şu an bağlı tüm lobi ve masaüstü istemcilerinin ekranında sağ üstte anlık bildirim olarak görünür.", "Appears at the top right for all connected players.")}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
@@ -958,7 +959,7 @@ export function AdminPanelModal({
                   <input
                     value={broadcastText}
                     onChange={(e) => setBroadcastText(e.target.value)}
-                    placeholder="Örn: 5 dakika içinde kısa sunucu güncellemesi yapılacaktır..."
+                    placeholder={uiText("Örn: 5 dakika içinde kısa sunucu güncellemesi yapılacaktır...", "e.g. A short update starts in five minutes…")}
                     maxLength={240}
                     className="flex-1 px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin"
                   />
@@ -968,7 +969,7 @@ export function AdminPanelModal({
                     disabled={loading}
                     className="px-4 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-bold shrink-0"
                   >
-                    Herkese Yayınla
+                    {uiText("Herkese Yayınla", "Broadcast to all")}
                   </button>
                 </div>
               </div>
@@ -976,9 +977,9 @@ export function AdminPanelModal({
               {/* Acil Bakım Kısayolları */}
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs">
-                  <span className="font-bold text-metin">Hızlı Sistem Müdahalesi</span>
+                  <span className="font-bold text-metin">{uiText("Hızlı Sistem Müdahalesi", "Quick actions")}</span>
                   <p className="text-[11px] text-metin-soluk">
-                    Kuyruğu veya bekleyen açık oda vitrinini tek tıkla sıfırlayın.
+                    {uiText("Kuyruğu veya bekleyen açık oda vitrinini tek tıkla sıfırlayın.", "Clear matchmaking or the waiting room list.")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -991,7 +992,7 @@ export function AdminPanelModal({
                         : 'bg-yuzey-2 text-metin border-cizgi hover:border-safran/60'
                     }`}
                   >
-                    {confirmKey === 'overview-queue' ? 'Emin misiniz? Kuyruğu Sil' : 'Kuyruğu Temizle'}
+                    {confirmKey === 'overview-queue' ? uiText("Emin misiniz? Kuyruğu Sil", "Confirm clearing queue") : uiText("Kuyruğu Temizle", "Clear queue")}
                   </button>
                   <button
                     type="button"
@@ -1003,8 +1004,8 @@ export function AdminPanelModal({
                     }`}
                   >
                     {confirmKey === 'overview-rooms'
-                      ? 'Emin misiniz? Listeyi Sil'
-                      : 'Bekleyen Odaları Temizle'}
+                      ? uiText("Emin misiniz? Listeyi Sil", "Confirm clearing list")
+                      : uiText("Bekleyen Odaları Temizle", "Clear waiting rooms")}
                   </button>
                 </div>
               </div>
@@ -1022,7 +1023,7 @@ export function AdminPanelModal({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void loadTabData('users');
                     }}
-                    placeholder="Ad, #etiket veya ID ara"
+                    placeholder={uiText("Ad, #etiket veya ID ara", "Search by name, tag or ID")}
                     className="flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin"
                   />
                   <button
@@ -1031,7 +1032,7 @@ export function AdminPanelModal({
                     className="px-3.5 py-2 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold inline-flex items-center gap-1.5"
                   >
                     <Search className="w-3.5 h-3.5" />
-                    Ara
+                    {uiText("Ara", "Search")}
                   </button>
                 </div>
                 <button
@@ -1043,29 +1044,29 @@ export function AdminPanelModal({
                   className="px-3.5 py-2 rounded-xl bg-safran text-safran-ustu text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  Yeni Hesap Oluştur
+                  {uiText("Yeni Hesap Oluştur", "New account")}
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select aria-label="Kullanıcı filtresi" value={userFilter}
+                <select aria-label={uiText("Kullanıcı filtresi", "User filter")} value={userFilter}
                   onChange={e => { setUserPage(1); setUserFilter(e.target.value); }}
                   className="rounded-lg border border-cizgi bg-zemin py-2 px-2 text-metin">
-                  <option value="all">Tümü · Reyting</option>
-                  <option value="recent">Yeni kayıtlar</option>
-                  <option value="titled">Unvanlı oyuncular</option>
-                  <option value="admin">Yöneticiler</option>
-                  <option value="mod">Moderatörler</option>
-                  <option value="muted">Susturulanlar</option>
-                  <option value="banned">Yasaklılar</option>
+                  <option value="all">{uiText("Tümü · Reyting", "All · Rating")}</option>
+                  <option value="recent">{uiText("Yeni kayıtlar", "New accounts")}</option>
+                  <option value="titled">{uiText("Unvanlı oyuncular", "Titled players")}</option>
+                  <option value="admin">{uiText("Yöneticiler", "Admins")}</option>
+                  <option value="mod">{uiText("Moderatörler", "Moderators")}</option>
+                  <option value="muted">{uiText("Susturulanlar", "Muted")}</option>
+                  <option value="banned">{uiText("Yasaklılar", "Banned")}</option>
                 </select>
-                <span className="text-metin-soluk">{pagination.total} hesap</span>
+                <span className="text-metin-soluk">{pagination.total} {uiText("hesap", "accounts")}</span>
                 <div className="ml-auto flex items-center gap-2">
                   <button disabled={loading || pagination.page <= 1} className="p-2 bg-yuzey-2 rounded-lg disabled:opacity-40"
-                    onClick={() => setUserPage(pagination.page - 1)}>Önceki</button>
+                    onClick={() => setUserPage(pagination.page - 1)}>{uiText("Önceki", "Previous")}</button>
                   <span>{pagination.page} / {pagination.pages}</span>
                   <button disabled={loading || pagination.page >= pagination.pages} className="p-2 bg-yuzey-2 rounded-lg disabled:opacity-40"
-                    onClick={() => setUserPage(pagination.page + 1)}>Sonraki</button>
+                    onClick={() => setUserPage(pagination.page + 1)}>{uiText("Sonraki", "Next")}</button>
                 </div>
               </div>
               {showCreateUser && (
@@ -1074,13 +1075,13 @@ export function AdminPanelModal({
                   className="rounded-xl bg-zemin border border-safran/40 p-3.5 space-y-3"
                 >
                   <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-                    <Plus className="w-3.5 h-3.5 text-safran" /> Yönetici Tarafından Hesap Oluştur
+                    <Plus className="w-3.5 h-3.5 text-safran" /> {uiText("Yönetici Tarafından Hesap Oluştur", "Create account as admin")}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                     <input
                       value={newUsername}
                       onChange={(e) => setNewUsername(e.target.value)}
-                      placeholder="Kullanıcı adı"
+                      placeholder={uiText("Kullanıcı adı", "Username")}
                       maxLength={20}
                       className="px-2.5 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin"
                     />
@@ -1091,7 +1092,7 @@ export function AdminPanelModal({
                     >
                       {TITLE_OPTIONS.map((t) => (
                         <option key={t || 'none'} value={t}>
-                          {t === '' ? 'Unvan: Yok' : t}
+                          {t === '' ? uiText("Unvan: Yok", "No title") : t}
                         </option>
                       ))}
                     </select>
@@ -1101,7 +1102,7 @@ export function AdminPanelModal({
                       max={3500}
                       value={newUserRating}
                       onChange={(e) => setNewUserRating(e.target.value)}
-                      placeholder="Başlangıç Elo (1500)"
+                      placeholder={uiText("Başlangıç Elo (1500)", "Starting rating (1500)")}
                       className="px-2.5 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin font-mono"
                     />
                     <select
@@ -1109,8 +1110,8 @@ export function AdminPanelModal({
                       onChange={(e) => setNewUserRole(e.target.value as 'user' | 'mod')}
                       className="px-2.5 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin"
                     >
-                      <option value="user">Rol: Oyuncu</option>
-                      <option value="mod">Rol: Moderatör</option>
+                      <option value="user">{uiText("Rol: Oyuncu", "Role — Player")}</option>
+                      <option value="mod">{uiText("Rol: Moderatör", "Role — Moderator")}</option>
                     </select>
                   </div>
                   <div className="flex items-center justify-end gap-2">
@@ -1119,22 +1120,21 @@ export function AdminPanelModal({
                       onClick={() => setShowCreateUser(false)}
                       className="px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-xs text-metin-soluk"
                     >
-                      Vazgeç
+                      {uiText("Vazgeç", "Cancel")}
                     </button>
                     <button
                       type="submit"
                       disabled={loading}
                       className="px-3.5 py-1.5 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold"
                     >
-                      Oluştur ve Kodu Al
+                      {uiText("Oluştur ve Kodu Al", "Create and get code")}
                     </button>
                   </div>
 
                   {createdCredential && (
                     <div className="rounded-xl bg-ana/15 border border-ana/40 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div>
-                        <span className="font-bold text-metin">{createdCredential.handle}</span> için
-                        tek seferlik giriş kodu:
+                        <span className="font-bold text-metin">{createdCredential.handle}</span> {uiText("için tek seferlik giriş kodu:", "single-use sign-in code")}
                         <span className="ml-2 font-mono font-bold text-ana">
                           {createdCredential.accountCode}
                         </span>
@@ -1149,11 +1149,11 @@ export function AdminPanelModal({
                       >
                         {copiedCode ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-ana" /> Kopyalandı
+                            <Check className="w-3.5 h-3.5 text-ana" /> {uiText("Kopyalandı", "Copied")}
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5" /> Kodu Kopyala
+                            <Copy className="w-3.5 h-3.5" /> {uiText("Kodu Kopyala", "Copy code")}
                           </>
                         )}
                       </button>
@@ -1185,31 +1185,31 @@ export function AdminPanelModal({
                       onClick={() => setSelectedDetail(null)}
                       className="text-xs px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-metin"
                     >
-                      Detayı Kapat
+                      {uiText("Detayı Kapat", "Close details")}
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                     <div className="p-2 rounded-lg bg-yuzey border border-cizgi">
-                      <span className="text-metin-soluk block">Aktif Oturum</span>
+                      <span className="text-metin-soluk block">{uiText("Aktif Oturum", "Active sessions")}</span>
                       <span className="font-mono font-bold text-metin">
                         {selectedDetail.activeSessions}
                       </span>
                     </div>
                     <div className="p-2 rounded-lg bg-yuzey border border-cizgi">
-                      <span className="text-metin-soluk block">Arkadaş / Engel</span>
+                      <span className="text-metin-soluk block">{uiText("Arkadaş / Engel", "Friends / Blocked")}</span>
                       <span className="font-mono font-bold text-metin">
                         {selectedDetail.friendsCount} / {selectedDetail.blockedCount}
                       </span>
                     </div>
                     <div className="p-2 rounded-lg bg-yuzey border border-cizgi">
-                      <span className="text-metin-soluk block">Kayıtlı Maç</span>
+                      <span className="text-metin-soluk block">{uiText("Kayıtlı Maç", "Saved games")}</span>
                       <span className="font-mono font-bold text-metin">
                         {selectedDetail.recentGames.length}
                       </span>
                     </div>
                     <div className="p-2 rounded-lg bg-yuzey border border-cizgi">
-                      <span className="text-metin-soluk block">Hakkındaki Şikayet</span>
+                      <span className="text-metin-soluk block">{uiText("Hakkındaki Şikayet", "Reports against user")}</span>
                       <span className="font-mono font-bold text-tehlike">
                         {selectedDetail.reportsAgainst.length}
                       </span>
@@ -1217,17 +1217,17 @@ export function AdminPanelModal({
                   </div>
 
                   <div className="text-xs text-metin-soluk space-y-1">
-                    <p>Giriş yöntemi · {selectedDetail.loginMethod === 'password' ? 'Şifre' : selectedDetail.loginMethod === 'google' ? 'Google' : 'Eski hesap kodu'}</p>
-                    {selectedDetail.profile.banned && <p>Yasak · {selectedDetail.profile.bannedUntil ? new Date(selectedDetail.profile.bannedUntil).toLocaleString('tr') : 'Süresiz'} · {selectedDetail.profile.banReason}</p>}
+                    <p>{uiText("Giriş yöntemi ·", "Sign-in method ·")} {selectedDetail.loginMethod === 'password' ? uiText("Şifre", "Password") : selectedDetail.loginMethod === 'google' ? 'Google' : uiText("Eski hesap kodu", "Old account code")}</p>
+                    {selectedDetail.profile.banned && <p>{uiText("Yasak ·", "Ban ·")} {selectedDetail.profile.bannedUntil ? new Date(selectedDetail.profile.bannedUntil).toLocaleString('tr') : uiText("Süresiz", "Indefinite")} · {selectedDetail.profile.banReason}</p>}
                     {!!selectedDetail.reportsAgainst.length && <details>
-                      <summary className="cursor-pointer text-safran">Oyuncu hakkındaki şikayetler</summary>
+                      <summary className="cursor-pointer text-safran">{uiText("Oyuncu hakkındaki şikayetler", "Reports against player")}</summary>
                       {selectedDetail.reportsAgainst.map(r => <p key={r.id} className="py-1 break-words">{r.reporterHandle} · {REPORT_CATEGORY_LABELS[r.category]} · {r.reason}</p>)}
                     </details>}
                   </div>
                   <form onSubmit={handleSaveUserEdit} className="space-y-2.5">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Kullanıcı Adı</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Kullanıcı Adı", "Username")}</span>
                         <input
                           value={editUsername}
                           onChange={(e) => setEditUsername(e.target.value)}
@@ -1236,31 +1236,31 @@ export function AdminPanelModal({
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Unvan</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Unvan", "Title")}</span>
                         <select
-                          aria-label="Unvan"
+                          aria-label={uiText("Unvan", "Title")}
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value as PlayerTitle | '')}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin"
                         >
                           {TITLE_OPTIONS.map((t) => (
                             <option key={t || 'none'} value={t}>
-                              {t === '' ? 'Yok' : t}
+                              {t === '' ? uiText("Yok", "None") : t}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Yetki Rolü</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Yetki Rolü", "Role")}</span>
                         <select
                           value={selectedDetail.profile.role === 'admin' ? 'admin' : editRole}
                           disabled={selectedDetail.profile.role === 'admin'}
                           onChange={(e) => setEditRole(e.target.value as 'user' | 'mod')}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin disabled:opacity-50"
                         >
-                          {selectedDetail.profile.role === 'admin' && <option value="admin">Yönetici</option>}
-                          <option value="user">Oyuncu (user)</option>
-                          <option value="mod">Moderatör (mod)</option>
+                          {selectedDetail.profile.role === 'admin' && <option value="admin">{uiText("Yönetici", "Admin")}</option>}
+                          <option value="user">{uiText("Oyuncu (user)", "Player (user)")}</option>
+                          <option value="mod">{uiText("Moderatör (mod)", "Moderator (mod)")}</option>
                         </select>
                       </label>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -1289,7 +1289,7 @@ export function AdminPanelModal({
 
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs items-center">
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Galibiyet</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Galibiyet", "Win")}</span>
                         <input
                           type="number"
                           value={editWins}
@@ -1299,7 +1299,7 @@ export function AdminPanelModal({
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Berabere</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Berabere", "Draw")}</span>
                         <input
                           type="number"
                           value={editDraws}
@@ -1309,7 +1309,7 @@ export function AdminPanelModal({
                         />
                       </label>
                       <label className="space-y-1">
-                        <span className="text-[11px] text-metin-soluk">Mağlubiyet</span>
+                        <span className="text-[11px] text-metin-soluk">{uiText("Mağlubiyet", "Loss")}</span>
                         <input
                           type="number"
                           value={editLosses}
@@ -1325,7 +1325,7 @@ export function AdminPanelModal({
                           onChange={(e) => setEditResetRating(e.target.checked)}
                           className="accent-[var(--ana)]"
                         />
-                        Puanı Sıfırla
+                        {uiText("Puanı Sıfırla", "Reset rating")}
                       </label>
                       <label className="inline-flex items-center gap-1.5 text-[11px] text-metin cursor-pointer pt-4">
                         <input
@@ -1334,7 +1334,7 @@ export function AdminPanelModal({
                           onChange={(e) => setEditResetStats(e.target.checked)}
                           className="accent-[var(--ana)]"
                         />
-                        İstatistiği Sıfırla
+                        {uiText("İstatistiği Sıfırla", "Reset stats")}
                       </label>
                       <label className="inline-flex items-center gap-1.5 text-[11px] text-tehlike cursor-pointer pt-4">
                         <input
@@ -1343,7 +1343,7 @@ export function AdminPanelModal({
                           onChange={(e) => setEditClearGames(e.target.checked)}
                           className="accent-[var(--tehlike)]"
                         />
-                        Maçları Sil
+                        {uiText("Maçları Sil", "Delete games")}
                       </label>
                     </div>
 
@@ -1362,7 +1362,7 @@ export function AdminPanelModal({
                               className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-medium hover:border-safran/60 inline-flex items-center gap-1"
                             >
                               <KeyRound className="w-3 h-3 text-safran" />
-                              Oturumları Düşür
+                              {uiText("Oturumları Düşür", "Revoke sessions")}
                             </button>
                             <button
                               type="button"
@@ -1384,8 +1384,8 @@ export function AdminPanelModal({
                             >
                               <Trash2 className="w-3 h-3" />
                               {confirmKey === `del-user-${selectedDetail.profile.userId}`
-                                ? 'Onayla: Hesabı Sil!'
-                                : 'Hesabı Sil'}
+                                ? uiText("Onayla: Hesabı Sil!", "Confirm account deletion")
+                                : uiText("Hesabı Sil", "Delete account")}
                             </button>
                           </>
                         )}
@@ -1396,7 +1396,7 @@ export function AdminPanelModal({
                         className="px-4 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold inline-flex items-center gap-1.5"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        Değişiklikleri Kaydet
+                        {uiText("Değişiklikleri Kaydet", "Save changes")}
                       </button>
                     </div>
                   </form>
@@ -1404,7 +1404,7 @@ export function AdminPanelModal({
                   {selectedDetail.recentGames.length > 0 && (
                     <div className="pt-2 border-t border-cizgi space-y-1.5">
                       <div className="text-[11px] font-bold text-metin-soluk">
-                        Son Bulut Maçları
+                        {uiText("Son Bulut Maçları", "Recent cloud games")}
                       </div>
                       <div className="space-y-1 max-h-36 overflow-y-auto">
                         {selectedDetail.recentGames.slice(0, 6).map((g) => (
@@ -1424,7 +1424,7 @@ export function AdminPanelModal({
                               }}
                               className="px-2 py-0.5 rounded bg-[var(--bilgi-yuzey)] text-bilgi font-semibold shrink-0"
                             >
-                              İncele
+                              {uiText("İncele", "Review")}
                             </button>
                           </div>
                         ))}
@@ -1438,7 +1438,7 @@ export function AdminPanelModal({
               <div className="space-y-2">
                 {users.length === 0 && !loading && (
                   <p className="text-center text-xs text-metin-soluk py-6">
-                    Eşleşen kullanıcı bulunamadı.
+                    {uiText("Eşleşen kullanıcı bulunamadı.", "No matching users.")}
                   </p>
                 )}
 
@@ -1465,7 +1465,7 @@ export function AdminPanelModal({
                             {u.rating.rating}
                           </span>
                           <span className="text-[10px] font-mono text-metin-soluk">
-                            ({u.stats.wins}G/{u.stats.draws}B/{u.stats.losses}M)
+                            ({u.stats.wins}{uiText("G/", "W/")}{u.stats.draws}{uiText("B/", "D/")}{u.stats.losses}{uiText("M)", "L)")}
                           </span>
                           {u.role === 'admin' && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-safran text-safran-ustu font-bold">
@@ -1479,18 +1479,18 @@ export function AdminPanelModal({
                           )}
                           {u.banned && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-tehlike/20 text-tehlike font-bold">
-                              YASAKLI
+                              {uiText("YASAKLI", "BANNED")}
                             </span>
                           )}
                           {isMuted && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-safran/20 text-safran font-bold">
-                              SUSTURULMUŞ
+                              {uiText("SUSTURULMUŞ", "MUTED")}
                             </span>
                           )}
                         </div>
                         {u.activeRoomCode && (
                           <div className="text-[11px] text-metin-soluk">
-                            Aktif oda:{' '}
+                            {uiText("Aktif oda:", "Active room")}{' '}
                             <button
                               type="button"
                               onClick={() => {
@@ -1512,11 +1512,11 @@ export function AdminPanelModal({
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] text-bilgi font-semibold"
                         >
                           <Edit3 className="w-3 h-3" />
-                          Detay / Düzenle
+                          {uiText("Detay / Düzenle", "Details / Edit")}
                         </button>
 
                         <select
-                              aria-label={`${u.handle} unvanı`}
+                              aria-label={(isEnglish() ? `${u.handle} title` : `${u.handle} unvanı`)}
                               value={u.title ?? ''}
                               onChange={(e) => {
                                 const val = e.target.value as PlayerTitle | '';
@@ -1528,7 +1528,7 @@ export function AdminPanelModal({
                             >
                               {TITLE_OPTIONS.map((t) => (
                                 <option key={t || 'none'} value={t}>
-                                  {t === '' ? 'Unvan yok' : t}
+                                  {t === '' ? uiText("Unvan yok", "No title") : t}
                                 </option>
                               ))}
                             </select>
@@ -1541,7 +1541,7 @@ export function AdminPanelModal({
                                 onClick={() => void handleUserModeration(u.userId, 'unmute')}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ana/20 text-ana font-semibold"
                               >
-                                <Volume2 className="w-3 h-3" /> Aç
+                                <Volume2 className="w-3 h-3" /> {uiText("Aç", "Open")}
                               </button>
                             ) : (
                               <button
@@ -1551,7 +1551,7 @@ export function AdminPanelModal({
                                 }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-safran/20 text-safran font-semibold"
                               >
-                                <MessageSquareOff className="w-3 h-3" /> Sustur
+                                <MessageSquareOff className="w-3 h-3" /> {uiText("Sustur", "Mute")}
                               </button>
                             )}
 
@@ -1561,7 +1561,7 @@ export function AdminPanelModal({
                                 onClick={() => void handleUserModeration(u.userId, 'unban')}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ana/20 text-ana font-semibold"
                               >
-                                <Award className="w-3 h-3" /> Yasağı Kaldır
+                                <Award className="w-3 h-3" /> {uiText("Yasağı Kaldır", "Unban")}
                               </button>
                             ) : (
                               <button
@@ -1571,7 +1571,7 @@ export function AdminPanelModal({
                                 }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-tehlike/20 text-tehlike font-semibold"
                               >
-                                <Ban className="w-3 h-3" /> Yasakla
+                                <Ban className="w-3 h-3" /> {uiText("Yasakla", "Ban")}
                               </button>
                             )}
                           </>
@@ -1589,7 +1589,7 @@ export function AdminPanelModal({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                 <div className="text-xs text-metin-soluk">
-                  Toplam <b className="text-metin">{rooms.length}</b> oda listeleniyor
+                  {uiText("Toplam", "Total")} <b className="text-metin">{rooms.length}</b> {uiText("oda listeleniyor", "rooms listed")}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1601,7 +1601,7 @@ export function AdminPanelModal({
                         : 'bg-yuzey-2 border-cizgi text-metin'
                     }`}
                   >
-                    {confirmKey === 'rooms-clear-q' ? 'Onayla: Kuyruğu Sil' : 'Kuyruğu Temizle'}
+                    {confirmKey === 'rooms-clear-q' ? uiText("Onayla: Kuyruğu Sil", "Confirm clearing queue") : uiText("Kuyruğu Temizle", "Clear queue")}
                   </button>
                   <button
                     type="button"
@@ -1613,8 +1613,8 @@ export function AdminPanelModal({
                     }`}
                   >
                     {confirmKey === 'rooms-purge'
-                      ? 'Onayla: Vitrin Listesini Sil'
-                      : 'Bekleyen Listeyi Temizle'}
+                      ? uiText("Onayla: Vitrin Listesini Sil", "Confirm clearing list")
+                      : uiText("Bekleyen Listeyi Temizle", "Clear waiting list")}
                   </button>
                 </div>
               </div>
@@ -1625,15 +1625,15 @@ export function AdminPanelModal({
                 if (code === roomLookup) void loadTabData('rooms');
                 else { setRooms([]); setRoomLookup(code); }
               }}>
-                <input value={roomInput} placeholder="Oda kodu" aria-label="Oda kodu" maxLength={12}
+                <input value={roomInput} placeholder={uiText("Oda kodu", "Room code")} aria-label={uiText("Oda kodu", "Room code")} maxLength={12}
                   onChange={e => setRoomInput(e.target.value.toUpperCase())}
                   className="min-w-0 flex-1 bg-zemin rounded-lg px-3 py-2 border border-cizgi" />
-                <button className="bg-ana text-ana-ustu font-semibold px-3 py-2 rounded-lg">Odayı bul</button>
-                {roomLookup && <button type="button" onClick={() => { setRoomInput(''); setRoomLookup(''); }}>Listeye dön</button>}
+                <button className="bg-ana text-ana-ustu font-semibold px-3 py-2 rounded-lg">{uiText("Odayı bul", "Find room")}</button>
+                {roomLookup && <button type="button" onClick={() => { setRoomInput(''); setRoomLookup(''); }}>{uiText("Listeye dön", "Back to list")}</button>}
               </form>
               {rooms.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
-                  {roomLookup ? 'Bu kodla oda bulunamadı.' : 'Şu anda aktif veya açık oda yok.'}
+                  {roomLookup ? uiText("Bu kodla oda bulunamadı.", "Room not found.") : uiText("Şu anda aktif veya açık oda yok.", "No active or open rooms.")}
                 </p>
               )}
 
@@ -1658,15 +1658,15 @@ export function AdminPanelModal({
                           {r.status}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk">
-                          {r.isPublic ? 'Açık' : 'Gizli'} • {r.rated ? 'Puanlı' : 'Puansız'}
+                          {r.isPublic ? uiText("Açık", "Open") : uiText("Gizli", "Private")} • {r.rated ? uiText("Puanlı", "Rated") : uiText("Puansız", "Unrated")}
                         </span>
                         <span className="text-[11px] font-mono text-metin-soluk">
-                          {Math.ceil(r.ply / 2)} hamle • {r.spectatorCount} izleyici
+                          {Math.ceil(r.ply / 2)} {uiText("hamle •", "moves •")} {r.spectatorCount} {uiText("izleyici", "spectators")}
                         </span>
                       </div>
                       <div className="text-xs text-metin-soluk">
-                        ♔ {r.whiteName || 'Bekleniyor'} vs ♚ {r.blackName || 'Bekleniyor'}
-                        {r.result ? ` • Sonuç: ${r.result}` : ''}
+                        ♔ {r.whiteName || uiText("Bekleniyor", "Waiting")} vs ♚ {r.blackName || uiText("Bekleniyor", "Waiting")}
+                        {r.result ? (isEnglish() ? ` • Result ${r.result}` : ` • Sonuç: ${r.result}`) : ''}
                       </div>
                     </div>
 
@@ -1678,7 +1678,7 @@ export function AdminPanelModal({
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold shrink-0"
                     >
-                      <Eye className="w-3.5 h-3.5" /> İzle
+                      <Eye className="w-3.5 h-3.5" /> {uiText("İzle", "Watch")}
                     </button>
                   </div>
 
@@ -1689,13 +1689,13 @@ export function AdminPanelModal({
                       onClick={() =>
                         void handleRoomCmd(
                           r.roomCode,
-                          { action: 'abort', reason: 'Yönetici tarafından iptal edildi.' },
-                          'Oda iptal edildi'
+                          { action: 'abort', reason: uiText("Yönetici tarafından iptal edildi.", "Aborted by admin.") },
+                          uiText("Oda iptal edildi", "Room canceled")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-tehlike/15 text-tehlike border border-tehlike/35 font-semibold"
                     >
-                      İptal Et
+                      {uiText("İptal Et", "Cancel")}
                     </button>
                     <button
                       type="button"
@@ -1703,7 +1703,7 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'force_result', result: '1-0' },
-                          '1-0 karara bağlandı'
+                          uiText("1-0 karara bağlandı", "Award White win")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-mono"
@@ -1716,7 +1716,7 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'force_result', result: '1/2-1/2' },
-                          '½-½ berabere'
+                          uiText("½-½ berabere", "½–½ draw")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-mono"
@@ -1729,7 +1729,7 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'force_result', result: '0-1' },
-                          '0-1 karara bağlandı'
+                          uiText("0-1 karara bağlandı", "Award Black win")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-mono"
@@ -1742,12 +1742,12 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'adjust_clock', side: 'w', deltaSeconds: 60 },
-                          'Beyaz +60s'
+                          uiText("Beyaz +60s", "White +60s")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi inline-flex items-center gap-1 font-mono"
                     >
-                      <Clock className="w-3 h-3 text-ana" /> +60s B
+                      <Clock className="w-3 h-3 text-ana" /> {uiText("+60s B", "+60s W")}
                     </button>
                     <button
                       type="button"
@@ -1755,12 +1755,12 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'adjust_clock', side: 'b', deltaSeconds: 60 },
-                          'Siyah +60s'
+                          uiText("Siyah +60s", "Black +60s")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi inline-flex items-center gap-1 font-mono"
                     >
-                      <Clock className="w-3 h-3 text-safran" /> +60s S
+                      <Clock className="w-3 h-3 text-safran" /> {uiText("+60s S", "+60s B")}
                     </button>
                     <button
                       type="button"
@@ -1768,12 +1768,12 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'clear_chat' },
-                          'Sohbet temizlendi'
+                          uiText("Sohbet temizlendi", "Chat cleared")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-metin"
                     >
-                      Sohbeti Temizle
+                      {uiText("Sohbeti Temizle", "Clear chat")}
                     </button>
                     <button
                       type="button"
@@ -1781,12 +1781,12 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'delete_listing' },
-                          'Vitrinden kaldırıldı'
+                          uiText("Vitrinden kaldırıldı", "Removed from list")
                         )
                       }
                       className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-tehlike"
                     >
-                      Listeden Kaldır
+                      {uiText("Listeden Kaldır", "Unlist")}
                     </button>
                   </div>
 
@@ -1796,8 +1796,8 @@ export function AdminPanelModal({
                         const name = side === 'w' ? r.whiteName : r.blackName;
                         if (!name) return null;
                         return <button key={side} className="text-tehlike rounded-lg border border-tehlike/30 px-2 py-1"
-                          onClick={() => void handleRoomCmd(r.roomCode, { action: 'kick_player', side }, name + ' bağlantısı kesildi')}>
-                          {side === 'w' ? 'Beyaz' : 'Siyah'} bağlantısını kes
+                          onClick={() => void handleRoomCmd(r.roomCode, { action: 'kick_player', side }, name + uiText(" bağlantısı kesildi", " disconnected"))}>
+                          {side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")} {uiText("bağlantısını kes", "disconnect")}
                         </button>;
                       })}
                     </div>
@@ -1809,7 +1809,7 @@ export function AdminPanelModal({
                       onChange={(e) =>
                         setRoomMessages((prev) => ({ ...prev, [r.roomCode]: e.target.value }))
                       }
-                      placeholder="Odaya yönetici duyurusu gönder…"
+                      placeholder={uiText("Odaya yönetici duyurusu gönder…", "Send announcement to room…")}
                       maxLength={220}
                       className="flex-1 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-xs text-metin"
                     />
@@ -1821,12 +1821,12 @@ export function AdminPanelModal({
                         void handleRoomCmd(
                           r.roomCode,
                           { action: 'system_message', message: msg },
-                          'Duyuru gönderildi'
+                          uiText("Duyuru gönderildi", "Announcement sent")
                         );
                       }}
                       className="px-3 py-1.5 rounded-lg bg-safran text-safran-ustu text-xs font-bold shrink-0"
                     >
-                      Gönder
+                      {uiText("Gönder", "Send")}
                     </button>
                   </div>
                 </div>
@@ -1850,7 +1850,7 @@ export function AdminPanelModal({
                           : 'border-cizgi text-metin-soluk hover:text-metin'
                       }`}
                     >
-                      {f === 'open' ? 'Açık' : f === 'resolved' ? 'Çözülen' : f === 'dismissed' ? 'Kapatılan' : 'Tümü'}
+                      {f === 'open' ? uiText("Açık", "Open") : f === 'resolved' ? uiText("Çözülen", "Resolved") : f === 'dismissed' ? uiText("Kapatılan", "Closed") : uiText("Tümü", "All")}
                     </button>
                   ))}
                 </div>
@@ -1861,21 +1861,21 @@ export function AdminPanelModal({
                     onClick={() => void handleBulkReports('resolved')}
                     className="px-2.5 py-1.5 rounded-lg bg-ana/15 border border-ana/40 text-ana font-semibold"
                   >
-                    Tüm Açıkları Çöz
+                    {uiText("Tüm Açıkları Çöz", "Resolve all open reports")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleBulkReports('dismissed')}
                     className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-metin font-semibold"
                   >
-                    Tüm Açıkları Kapat
+                    {uiText("Tüm Açıkları Kapat", "Close all open reports")}
                   </button>
                 </div>
               </div>
 
               {reports.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
-                  Bu filtrede şikayet kaydı bulunmuyor.
+                  {uiText("Bu filtrede şikayet kaydı bulunmuyor.", "No reports match this filter.")}
                 </p>
               )}
 
@@ -1890,32 +1890,32 @@ export function AdminPanelModal({
                         {REPORT_CATEGORY_LABELS[rep.category]}
                       </span>
                       <span className="font-mono font-bold text-metin">
-                        Hedef: {rep.targetHandle || rep.targetUserId || '—'}
+                        {uiText("Hedef:", "Target")} {rep.targetHandle || rep.targetUserId || '—'}
                       </span>
                       <span className="text-metin-soluk">
-                        Bildiren: <b className="text-metin">{rep.reporterHandle}</b>
+                        {uiText("Bildiren:", "Reporter")} <b className="text-metin">{rep.reporterHandle}</b>
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-metin-soluk">
-                      {new Date(rep.createdAt).toLocaleString('tr-TR')} • {rep.status}
+                      {new Date(rep.createdAt).toLocaleString(uiText("tr-TR", "en-US"))} • {rep.status}
                     </span>
                   </div>
 
                   {rep.chatSnippet && rep.chatSnippet.length > 0 && (
                     <details className="text-xs space-y-1 text-metin-soluk">
-                      <summary className="text-ana cursor-pointer">Sohbet kaydı ({rep.chatSnippet.length})</summary>
+                      <summary className="text-ana cursor-pointer">{uiText("Sohbet kaydı (", "Chat log (")}{rep.chatSnippet.length})</summary>
                       {rep.chatSnippet.map(msg => <p key={msg.id} className="break-words"><b>{msg.sender}</b> · {msg.text}</p>)}
                     </details>
                   )}
                   {rep.status === 'open' ? (
                     <input className="w-full p-2 rounded-lg bg-yuzey border border-cizgi text-xs"
-                      maxLength={300} placeholder="İnceleme notu (isteğe bağlı)"
+                      maxLength={300} placeholder={uiText("İnceleme notu (isteğe bağlı)", "Review note (optional)")}
                       value={notes[rep.id] ?? rep.resolutionNote ?? ''}
                       onChange={e => setNotes({ ...notes, [rep.id]: e.target.value })} />
                   ) : (
                     <div className="flex flex-wrap gap-2 items-center text-xs">
-                      <span className="break-words">{rep.resolvedBy} · {rep.resolutionNote || 'Not yok'}</span>
-                      <button className="p-2 text-ana" onClick={() => void handleReportStatus(rep.id, 'open')}>Yeniden aç</button>
+                      <span className="break-words">{rep.resolvedBy} · {rep.resolutionNote || uiText("Not yok", "No notes")}</span>
+                      <button className="p-2 text-ana" onClick={() => void handleReportStatus(rep.id, 'open')}>{uiText("Yeniden aç", "Reopen")}</button>
                     </div>
                   )}
                   {rep.reason && (
@@ -1927,17 +1927,17 @@ export function AdminPanelModal({
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     {rep.targetUserId && <button className="text-ana p-2" onClick={() => {
                       setTab('users'); void handleOpenUserDetail(rep.targetUserId!);
-                    }}>Oyuncuyu incele</button>}
+                    }}>{uiText("Oyuncuyu incele", "Review player")}</button>}
                     {rep.pgn && (
                       <button
                         type="button"
                         onClick={() => {
                           onClose();
-                          onInspectPgn(rep.pgn!, `Şikayet: ${rep.targetHandle || rep.id}`);
+                          onInspectPgn(rep.pgn!, (isEnglish() ? `Report ${rep.targetHandle || rep.id}` : `Şikayet: ${rep.targetHandle || rep.id}`));
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ana/20 border border-ana/40 text-ana font-semibold"
                       >
-                        <BarChart3 className="w-3.5 h-3.5" /> Stockfish İncele
+                        <BarChart3 className="w-3.5 h-3.5" /> {uiText("Stockfish İncele", "Review in Stockfish")}
                       </button>
                     )}
 
@@ -1950,7 +1950,7 @@ export function AdminPanelModal({
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50"
                       >
-                        <Eye className="w-3.5 h-3.5 text-ana" /> Odayı İzle ({rep.roomCode})
+                        <Eye className="w-3.5 h-3.5 text-ana" /> {uiText("Odayı İzle (", "Watch room (")}{rep.roomCode})
                       </button>
                     )}
 
@@ -1963,7 +1963,7 @@ export function AdminPanelModal({
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-safran/20 text-safran font-semibold"
                         >
-                          <MessageSquareOff className="w-3.5 h-3.5" /> Sustur
+                          <MessageSquareOff className="w-3.5 h-3.5" /> {uiText("Sustur", "Mute")}
                         </button>
                         <button
                           type="button"
@@ -1972,7 +1972,7 @@ export function AdminPanelModal({
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-tehlike/20 text-tehlike font-semibold"
                         >
-                          <Ban className="w-3.5 h-3.5" /> Yasakla
+                          <Ban className="w-3.5 h-3.5" /> {uiText("Yasakla", "Ban")}
                         </button>
                       </>
                     )}
@@ -1984,14 +1984,14 @@ export function AdminPanelModal({
                           onClick={() => void handleReportStatus(rep.id, 'resolved')}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ana/20 text-ana font-semibold ml-auto"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Çözüldü
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {uiText("Çözüldü", "Resolved")}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleReportStatus(rep.id, 'dismissed')}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yuzey-2 text-metin-soluk hover:text-metin"
                         >
-                          <XCircle className="w-3.5 h-3.5" /> Kapat
+                          <XCircle className="w-3.5 h-3.5" /> {uiText("Kapat", "Close")}
                         </button>
                       </>
                     )}
@@ -2008,7 +2008,7 @@ export function AdminPanelModal({
                       }`}
                     >
                       <Trash2 className="w-3 h-3" />
-                      {confirmKey === `del-rep-${rep.id}` ? 'Silmeyi Onayla' : 'Sil'}
+                      {confirmKey === `del-rep-${rep.id}` ? uiText("Silmeyi Onayla", "Confirm deletion") : uiText("Sil", "Delete")}
                     </button>
                   </div>
                 </div>
@@ -2022,10 +2022,9 @@ export function AdminPanelModal({
               <div className="rounded-xl bg-safran/10 border border-safran/35 p-3 text-xs text-metin flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-safran shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-safran">Pasif İnceleme Sırası</div>
+                  <div className="font-bold text-safran">{uiText("Pasif İnceleme Sırası", "Review queue")}</div>
                   <div className="text-[11px] text-metin-soluk mt-0.5">
-                    Otomatik yasaklama yapılmaz — yalnızca yönetici incelemesi içindir. Yüksek motor
-                    doğruluğu ve olağandışı sabit hamle süresi sinyalleri burada listelenir.
+                    {uiText("Otomatik yasaklama yapılmaz — yalnızca yönetici incelemesi içindir. Yüksek motor doğruluğu ve olağandışı sabit hamle süresi sinyalleri burada listelenir.", "These signals flag high engine accuracy and unusually consistent move times for manual review. No automatic bans.")}
                   </div>
                 </div>
               </div>
@@ -2043,19 +2042,19 @@ export function AdminPanelModal({
                     }`}
                   >
                     {f === 'pending'
-                      ? 'Bekleyen'
+                      ? uiText("Bekleyen", "Pending")
                       : f === 'reviewed'
-                        ? 'İncelendi'
+                        ? uiText("İncelendi", "Reviewed")
                         : f === 'cleared'
-                          ? 'Temiz'
-                          : 'Tümü'}
+                          ? uiText("Temiz", "Cleared")
+                          : uiText("Tümü", "All")}
                   </button>
                 ))}
               </div>
 
               {fairPlayFlags.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
-                  Bu filtrede Fair Play inceleme kaydı bulunmuyor.
+                  {uiText("Bu filtrede Fair Play inceleme kaydı bulunmuyor.", "No fair play records match this filter.")}
                 </p>
               )}
 
@@ -2074,30 +2073,30 @@ export function AdminPanelModal({
                             : 'bg-safran/20 text-safran'
                         }`}
                       >
-                        Skor {flag.score}/100
+                        {uiText("Skor", "Score")} {flag.score}/100
                       </span>
                       <span className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi font-mono text-[10px] text-metin-soluk">
-                        Oda {flag.roomCode}
+                        {uiText("Oda", "Room")} {flag.roomCode}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-yuzey-2 text-[10px] text-metin-soluk">
                         {flag.status === 'pending'
-                          ? 'Bekliyor'
+                          ? uiText("Bekliyor", "Waiting")
                           : flag.status === 'reviewed'
-                            ? 'İncelendi'
-                            : 'Temiz'}
+                            ? uiText("İncelendi", "Reviewed")
+                            : uiText("Temiz", "Cleared")}
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-metin-soluk">
-                      {new Date(flag.createdAt).toLocaleString('tr-TR')}
+                      {new Date(flag.createdAt).toLocaleString(uiText("tr-TR", "en-US"))}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap gap-3 text-[11px] font-mono text-metin-soluk">
                     {flag.accuracy !== undefined && (
-                      <span>Doğruluk: %{flag.accuracy.toFixed(1)}</span>
+                      <span>{uiText("Doğruluk: %", "Accuracy %")}{flag.accuracy.toFixed(1)}</span>
                     )}
-                    {flag.timingCv !== undefined && <span>Süre CV: {flag.timingCv}</span>}
-                    {flag.reviewedBy && <span>İnceleyen: {flag.reviewedBy}</span>}
+                    {flag.timingCv !== undefined && <span>{uiText("Süre CV:", "Time CV")} {flag.timingCv}</span>}
+                    {flag.reviewedBy && <span>{uiText("İnceleyen:", "Reviewer")} {flag.reviewedBy}</span>}
                   </div>
 
                   <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-metin">
@@ -2109,7 +2108,7 @@ export function AdminPanelModal({
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button className="text-ana p-2" onClick={() => {
                         setTab('users'); void handleOpenUserDetail(flag.targetUserId);
-                      }}>Oyuncuyu incele</button>
+                      }}>{uiText("Oyuncuyu incele", "Review player")}</button>
                     {flag.pgn && (
                       <button
                         type="button"
@@ -2119,7 +2118,7 @@ export function AdminPanelModal({
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium"
                       >
-                        <BarChart3 className="w-3.5 h-3.5 text-ana" /> PGN İncele
+                        <BarChart3 className="w-3.5 h-3.5 text-ana" /> {uiText("PGN İncele", "Review PGN")}
                       </button>
                     )}
 
@@ -2134,14 +2133,14 @@ export function AdminPanelModal({
                               setFairPlayFlags((prev) =>
                                 prev.map((x) => (x.id === flag.id ? res.flag! : x)).filter(x => fairPlayFilter === 'all' || x.status === fairPlayFilter)
                               );
-                              setActionMsg(`${flag.targetHandle} kaydı incelendi olarak işaretlendi.`);
+                              setActionMsg((isEnglish() ? `Marked ${flag.targetHandle} as reviewed.` : `${flag.targetHandle} kaydı incelendi olarak işaretlendi.`));
                             } else {
-                              setErrorMsg(res.error || 'Güncellenemedi.');
+                              setErrorMsg(res.error || uiText("Güncellenemedi.", "Update failed."));
                             }
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-safran/20 text-safran font-semibold"
                         >
-                          <Check className="w-3.5 h-3.5" /> İncelendi
+                          <Check className="w-3.5 h-3.5" /> {uiText("İncelendi", "Reviewed")}
                         </button>
                         <button
                           type="button"
@@ -2152,14 +2151,14 @@ export function AdminPanelModal({
                               setFairPlayFlags((prev) =>
                                 prev.map((x) => (x.id === flag.id ? res.flag! : x)).filter(x => fairPlayFilter === 'all' || x.status === fairPlayFilter)
                               );
-                              setActionMsg(`${flag.targetHandle} kaydı temiz olarak işaretlendi.`);
+                              setActionMsg((isEnglish() ? `Cleared ${flag.targetHandle}.` : `${flag.targetHandle} kaydı temiz olarak işaretlendi.`));
                             } else {
-                              setErrorMsg(res.error || 'Güncellenemedi.');
+                              setErrorMsg(res.error || uiText("Güncellenemedi.", "Update failed."));
                             }
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-ana/20 text-ana font-semibold"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Temiz
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {uiText("Temiz", "Cleared")}
                         </button>
                       </div>
                     )}
@@ -2175,11 +2174,11 @@ export function AdminPanelModal({
               {/* Marka ve Kapak Metni */}
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-metin">
-                  <Settings className="w-4 h-4 text-ana" /> Marka ve Kapak Başlıkları
+                  <Settings className="w-4 h-4 text-ana" /> {uiText("Marka ve Kapak Başlıkları", "Brand and headings")}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <label className="space-y-1">
-                    <span className="text-[11px] text-metin-soluk">Site Adı (Sekme ve Menü)</span>
+                    <span className="text-[11px] text-metin-soluk">{uiText("Site Adı (Sekme ve Menü)", "Site name (tab and menu)")}</span>
                     <input
                       value={cfgSiteName}
                       onChange={(e) => setCfgSiteName(e.target.value)}
@@ -2188,7 +2187,7 @@ export function AdminPanelModal({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[11px] text-metin-soluk">Kapak Başlığı (H1)</span>
+                    <span className="text-[11px] text-metin-soluk">{uiText("Kapak Başlığı (H1)", "Main heading (H1)")}</span>
                     <input
                       value={cfgHeroTitle}
                       onChange={(e) => setCfgHeroTitle(e.target.value)}
@@ -2199,12 +2198,12 @@ export function AdminPanelModal({
                 </div>
                 <label className="block space-y-1 text-xs">
                   <span className="text-[11px] text-metin-soluk">
-                    Kapak Alt Satırı (isteğe bağlı, boş bırakılabilir)
+                    {uiText("Kapak Alt Satırı (isteğe bağlı, boş bırakılabilir)", "Subtitle (optional)")}
                   </span>
                   <input
                     value={cfgHeroSubtitle}
                     onChange={(e) => setCfgHeroSubtitle(e.target.value)}
-                    placeholder="Örn: Hafta sonu Yıldırım Turnuvası başlıyor..."
+                    placeholder={uiText("Örn: Hafta sonu Yıldırım Turnuvası başlıyor...", "e.g. Weekend blitz starts soon…")}
                     maxLength={140}
                     className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-metin"
                   />
@@ -2212,20 +2211,20 @@ export function AdminPanelModal({
               </div>
 
               <section className="bg-zemin border border-cizgi rounded-xl p-3 space-y-2 text-xs">
-                <label className="block font-semibold">Google ile giriş · Web istemci kimliği
+                <label className="block font-semibold">{uiText("Google ile giriş · Web istemci kimliği", "Google sign-in · Web client ID")}
                   <input autoComplete="off" value={googleId} onChange={e => setGoogleId(e.target.value)}
                     placeholder="….apps.googleusercontent.com"
                     className="block w-full mt-2 bg-yuzey rounded-lg border border-cizgi p-2 font-mono font-normal"/>
                 </label>
-                <p className="text-metin-soluk">Yalnızca herkese açık istemci kimliğini gir. Gizli anahtar girme. Google Cloud’da izin verilen JavaScript kaynaklarına https://cloudchess.online ve https://www.cloudchess.online adreslerini ekle.</p>
-                <a className="text-ana underline" target="_blank" rel="noreferrer" href="https://console.cloud.google.com/auth/clients">Google Cloud istemcilerini aç</a>
+                <p className="text-metin-soluk">{uiText("Yalnızca herkese açık istemci kimliğini gir. Gizli anahtar girme. Google Cloud’da izin verilen JavaScript kaynaklarına https://cloudchess.online ve https://www.cloudchess.online adreslerini ekle.", "Enter only the public client ID. Keep your secret private. Add https://cloudchess.online and https://www.cloudchess.online to authorized JavaScript origins in Google Cloud.")}</p>
+                <a className="text-ana underline" target="_blank" rel="noreferrer" href="https://console.cloud.google.com/auth/clients">{uiText("Google Cloud istemcilerini aç", "Open Google Cloud clients")}</a>
               </section>
 
               {/* Site Geneli Üst Duyuru Bandı */}
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-metin">
-                    <Megaphone className="w-4 h-4 text-safran" /> Sabit Site Duyuru Bandı
+                    <Megaphone className="w-4 h-4 text-safran" /> {uiText("Sabit Site Duyuru Bandı", "Announcement banner")}
                   </div>
                   <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                     <input
@@ -2234,7 +2233,7 @@ export function AdminPanelModal({
                       onChange={(e) => setCfgBannerEnabled(e.target.checked)}
                       className="accent-[var(--ana)]"
                     />
-                    Duyuru Bandını Göster
+                    {uiText("Duyuru Bandını Göster", "Show banner")}
                   </label>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2 text-xs">
@@ -2252,7 +2251,7 @@ export function AdminPanelModal({
                   <input
                     value={cfgBannerText}
                     onChange={(e) => setCfgBannerText(e.target.value)}
-                    placeholder="Tüm sayfalarda üstte görünecek sabit duyuru metni..."
+                    placeholder={uiText("Tüm sayfalarda üstte görünecek sabit duyuru metni...", "Announcement shown on every page…")}
                     maxLength={240}
                     className="flex-1 px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-metin"
                   />
@@ -2263,7 +2262,7 @@ export function AdminPanelModal({
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-metin">
-                    <Wrench className="w-4 h-4 text-tehlike" /> Bakım Modu ve Kısıtlama Anahtarları
+                    <Wrench className="w-4 h-4 text-tehlike" /> {uiText("Bakım Modu ve Kısıtlama Anahtarları", "Maintenance and restrictions")}
                   </div>
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-tehlike cursor-pointer">
                     <input
@@ -2272,40 +2271,40 @@ export function AdminPanelModal({
                       onChange={(e) => setCfgMaintEnabled(e.target.checked)}
                       className="accent-[var(--tehlike)]"
                     />
-                    Bakım Bandını Etkinleştir
+                    {uiText("Bakım Bandını Etkinleştir", "Show maintenance banner")}
                   </label>
                 </div>
                 <input
                   value={cfgMaintMsg}
                   onChange={(e) => setCfgMaintMsg(e.target.value)}
-                  placeholder="Bakım mesajı..."
+                  placeholder={uiText("Bakım mesajı...", "Maintenance message…")}
                   maxLength={220}
                   className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
                   {[
                     {
-                      label: 'Yeni Kayıtları Durdur',
+                      label: uiText("Yeni Kayıtları Durdur", "Pause registrations"),
                       val: cfgDisableReg,
                       set: setCfgDisableReg,
                     },
                     {
-                      label: 'Oda Kurmayı Durdur',
+                      label: uiText("Oda Kurmayı Durdur", "Pause room creation"),
                       val: cfgDisableRooms,
                       set: setCfgDisableRooms,
                     },
                     {
-                      label: 'Eşleştirme Kuyruğunu Durdur',
+                      label: uiText("Eşleştirme Kuyruğunu Durdur", "Pause matchmaking"),
                       val: cfgDisableQueue,
                       set: setCfgDisableQueue,
                     },
                     {
-                      label: 'Misafir Oda Kurmayı Durdur',
+                      label: uiText("Misafir Oda Kurmayı Durdur", "Pause guest room creation"),
                       val: cfgDisableGuest,
                       set: setCfgDisableGuest,
                     },
                     {
-                      label: 'Oda Sohbetlerini Kapat',
+                      label: uiText("Oda Sohbetlerini Kapat", "Disable room chat"),
                       val: cfgDisableChat,
                       set: setCfgDisableChat,
                     },
@@ -2328,11 +2327,11 @@ export function AdminPanelModal({
 
               {/* Oyun Kuralları & Limitler */}
               <div className="rounded-xl bg-zemin border border-cizgi p-3.5 space-y-3">
-                <div className="text-xs font-bold text-metin">Oda ve Süre Limitleri</div>
+                <div className="text-xs font-bold text-metin">{uiText("Oda ve Süre Limitleri", "Room and time limits")}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <label className="space-y-1">
                     <span className="text-[11px] text-metin-soluk">
-                      Kullanıcı Başına Açık Oda Limiti
+                      {uiText("Kullanıcı Başına Açık Oda Limiti", "Open rooms per user")}
                     </span>
                     <input
                       type="number"
@@ -2344,7 +2343,7 @@ export function AdminPanelModal({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[11px] text-metin-soluk">Varsayılan Süre (Dakika)</span>
+                    <span className="text-[11px] text-metin-soluk">{uiText("Varsayılan Süre (Dakika)", "Default time (minutes)")}</span>
                     <input
                       type="number"
                       min={1}
@@ -2355,7 +2354,7 @@ export function AdminPanelModal({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[11px] text-metin-soluk">Varsayılan Ek (Saniye)</span>
+                    <span className="text-[11px] text-metin-soluk">{uiText("Varsayılan Ek (Saniye)", "Default increment (seconds)")}</span>
                     <input
                       type="number"
                       min={0}
@@ -2375,7 +2374,7 @@ export function AdminPanelModal({
                   className="btn-tok btn-tok-ana inline-flex items-center gap-2 text-xs"
                 >
                   <Save className="w-4 h-4" />
-                  Site Yapılandırmasını Kaydet
+                  {uiText("Site Yapılandırmasını Kaydet", "Save site settings")}
                 </button>
               </div>
             </form>
@@ -2385,7 +2384,7 @@ export function AdminPanelModal({
           {tab === 'audit' && (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2 text-xs items-center">
-                <input type="search" placeholder="Yönetici, işlem veya hedef ara" value={auditQuery}
+                <input type="search" placeholder={uiText("Yönetici, işlem veya hedef ara", "Search admins, actions or targets")} value={auditQuery}
                   onChange={e => setAuditQuery(e.target.value)} className="min-w-0 flex-1 p-2 bg-zemin border border-cizgi rounded-lg" />
                 <span>{visibleAudit.length} / {auditEntries.length}</span>
                 <button disabled={!visibleAudit.length} className="bg-yuzey-2 p-2 rounded-lg" onClick={() => {
@@ -2394,11 +2393,11 @@ export function AdminPanelModal({
                   a.download = 'cloudchess-denetim.json';
                   a.click();
                   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-                }}>JSON indir</button>
+                }}>{uiText("JSON indir", "Download JSON")}</button>
               </div>
               {visibleAudit.length === 0 && !loading && (
                 <p className="text-center text-xs text-metin-soluk py-8">
-                  Henüz denetim kaydı bulunmuyor.
+                  {uiText("Henüz denetim kaydı bulunmuyor.", "No audit entries yet.")}
                 </p>
               )}
 
@@ -2426,7 +2425,7 @@ export function AdminPanelModal({
                     )}
                   </div>
                   <span className="text-[10px] font-mono text-metin-soluk shrink-0">
-                    {new Date(entry.ts).toLocaleString('tr-TR')}
+                    {new Date(entry.ts).toLocaleString(uiText("tr-TR", "en-US"))}
                   </span>
                 </div>
               ))}

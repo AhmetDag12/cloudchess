@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import type { PlayerTitle } from '../../../shared/protocol';
 import type { BotDifficulty } from './stockfish';
 import type { MaiaBotTraits } from './maiaScoring';
@@ -64,14 +65,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 0,
     },
     remarks: {
-      start: 'İyi oyunlar! Umarım vezirimi boşta bırakmam.',
-      capture: 'Bu taşı almak güzel görünüyordu!',
-      check: 'Şah! Bakalım nasıl kapatacaksın.',
-      advantage: 'Sanırım işler benim için iyi gidiyor.',
-      disadvantage: 'Eyvah, bunu hiç görmemiştim!',
-      win: 'Yaşasın! Çok keyifli bir maçtı.',
-      lose: 'Tebrikler, çok iyi oynadın!',
-      draw: 'Berabere! İkimiz için de güzel bir ders oldu.',
+      get start() { return uiText("İyi oyunlar! Umarım vezirimi boşta bırakmam.", "Good luck! I hope I remember to guard my queen."); },
+      get capture() { return uiText("Bu taşı almak güzel görünüyordu!", "That capture looked tempting!"); },
+      get check() { return uiText("Şah! Bakalım nasıl kapatacaksın.", "Check! How will you get out of it?"); },
+      get advantage() { return uiText("Sanırım işler benim için iyi gidiyor.", "I think I’m doing well here."); },
+      get disadvantage() { return uiText("Eyvah, bunu hiç görmemiştim!", "Oops, I missed that!"); },
+      get win() { return uiText("Yaşasın! Çok keyifli bir maçtı.", "Hooray! That was fun."); },
+      get lose() { return uiText("Tebrikler, çok iyi oynadın!", "Well played!"); },
+      get draw() { return uiText("Berabere! İkimiz için de güzel bir ders oldu.", "A draw! We both learned something."); },
     },
   },
   {
@@ -97,14 +98,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 0.2,
     },
     remarks: {
-      start: 'Savunmaya hazır ol, şah kanadına geliyorum!',
-      capture: 'Tahtada karışıklık iyidir!',
-      check: 'Şah! Baskıyı artırıyorum.',
-      advantage: 'Hücumum hız kesmeden devam ediyor.',
-      disadvantage: 'Kontra şanslarım hâlâ var!',
-      win: 'Saldırı her zaman kazandırır!',
-      lose: 'Savunman kaya gibiydi, tebrikler.',
-      draw: 'Bu fırtınadan berabere çıktın, helal!',
+      get start() { return uiText("Savunmaya hazır ol, şah kanadına geliyorum!", "Get ready to defend!"); },
+      get capture() { return uiText("Tahtada karışıklık iyidir!", "Let’s shake things up."); },
+      get check() { return uiText("Şah! Baskıyı artırıyorum.", "Check! The pressure is on."); },
+      get advantage() { return uiText("Hücumum hız kesmeden devam ediyor.", "My attack is picking up speed."); },
+      get disadvantage() { return uiText("Kontra şanslarım hâlâ var!", "Time for a counterattack."); },
+      get win() { return uiText("Saldırı her zaman kazandırır!", "The attack broke through!"); },
+      get lose() { return uiText("Savunman kaya gibiydi, tebrikler.", "Your defense held up beautifully."); },
+      get draw() { return uiText("Bu fırtınadan berabere çıktın, helal!", "A draw after all that action!"); },
     },
   },
   {
@@ -130,14 +131,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 0.4,
     },
     remarks: {
-      start: 'Sabırlı ve sağlam bir oyun olsun.',
-      capture: 'Taşları sadeleştirmek işime gelir.',
-      check: 'Güvenli bir ara şah.',
-      advantage: 'Konumum oldukça sağlam, hata yapmamaya çalışacağım.',
-      disadvantage: 'Pozisyonu tutmak için savunma kuruyorum.',
-      win: 'Sabır meyvesini verdi. Güzel maçtı!',
-      lose: 'Savunmamı çok güzel aşmayı başardın.',
-      draw: 'Eşit ve dengeli bir partiydi.',
+      get start() { return uiText("Sabırlı ve sağlam bir oyun olsun.", "Let’s take our time."); },
+      get capture() { return uiText("Taşları sadeleştirmek işime gelir.", "A trade should simplify things."); },
+      get check() { return uiText("Güvenli bir ara şah.", "A safe check."); },
+      get advantage() { return uiText("Konumum oldukça sağlam, hata yapmamaya çalışacağım.", "My position looks solid."); },
+      get disadvantage() { return uiText("Pozisyonu tutmak için savunma kuruyorum.", "I need to shore up my defense."); },
+      get win() { return uiText("Sabır meyvesini verdi. Güzel maçtı!", "Patience paid off."); },
+      get lose() { return uiText("Savunmamı çok güzel aşmayı başardın.", "You broke through my defenses."); },
+      get draw() { return uiText("Eşit ve dengeli bir partiydi.", "An even game all the way."); },
     },
   },
   {
@@ -163,14 +164,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 0.6,
     },
     remarks: {
-      start: 'Açılışta tempoyu yakalayan kazanır!',
-      capture: 'Merkezdeki inisiyatif benim için her şeyden önemli.',
-      check: 'İşte taktik fırsat!',
-      advantage: 'Taşlarım tahtada dans ediyor.',
-      disadvantage: 'Riskli oynadım ama oyun henüz bitmedi.',
-      win: 'Aktif taş oyunuyla sonuca ulaştık.',
-      lose: 'Hesapların çok yerindeydi, iyi oyun.',
-      draw: 'Keskin pozisyondan beraberlik çıktı!',
+      get start() { return uiText("Açılışta tempoyu yakalayan kazanır!", "Let’s play for the initiative."); },
+      get capture() { return uiText("Merkezdeki inisiyatif benim için her şeyden önemli.", "I want control of the center."); },
+      get check() { return uiText("İşte taktik fırsat!", "Here comes a tactical check!"); },
+      get advantage() { return uiText("Taşlarım tahtada dans ediyor.", "My pieces are working together."); },
+      get disadvantage() { return uiText("Riskli oynadım ama oyun henüz bitmedi.", "Perhaps that was too risky."); },
+      get win() { return uiText("Aktif taş oyunuyla sonuca ulaştık.", "Active pieces won the day."); },
+      get lose() { return uiText("Hesapların çok yerindeydi, iyi oyun.", "You calculated that well."); },
+      get draw() { return uiText("Keskin pozisyondan beraberlik çıktı!", "A sharp game ends level."); },
     },
   },
   {
@@ -196,14 +197,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 0.9,
     },
     remarks: {
-      start: 'Bakalım merkez karesini kim kontrol edecek.',
-      capture: 'Yapıyı bozmadan materyal toplamak gerek.',
-      check: 'Konumsal bir ara hamle.',
-      advantage: 'Zayıf kareler üzerinde üstünlük kurdum.',
-      disadvantage: 'Oyunsonuna taşıyıp şansımı deneyeceğim.',
-      win: 'Stratejik plan adım adım işledi.',
-      lose: 'Çok temiz bir konumsal oyun çıkardın.',
-      draw: 'Yüksek seviyeli, dengeli bir maçtı.',
+      get start() { return uiText("Bakalım merkez karesini kim kontrol edecek.", "Who will control the center?"); },
+      get capture() { return uiText("Yapıyı bozmadan materyal toplamak gerek.", "That changes the pawn structure."); },
+      get check() { return uiText("Konumsal bir ara hamle.", "A check with a purpose."); },
+      get advantage() { return uiText("Zayıf kareler üzerinde üstünlük kurdum.", "I like these weak squares."); },
+      get disadvantage() { return uiText("Oyunsonuna taşıyıp şansımı deneyeceğim.", "Can I reach a better endgame?"); },
+      get win() { return uiText("Stratejik plan adım adım işledi.", "The long-term plan worked."); },
+      get lose() { return uiText("Çok temiz bir konumsal oyun çıkardın.", "A very clean game."); },
+      get draw() { return uiText("Yüksek seviyeli, dengeli bir maçtı.", "A hard-fought draw."); },
     },
   },
   {
@@ -229,14 +230,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 1.2,
     },
     remarks: {
-      start: 'Tahtadaki en ufak dikkatsizliği affetmem!',
-      capture: 'Küçük bir taktik kazanç.',
-      check: 'Şah! Hesaplamalar tutuyor.',
-      advantage: 'Kazanca giden net bir yol görünüyor.',
-      disadvantage: 'Taktik bir tuzak kurmaya çalışıyorum...',
-      win: 'Kombinasyon tamamlandı!',
-      lose: 'Tüm taktiklerimi öngördün, saygılar.',
-      draw: 'Zorlu bir hesaplama savaşıydı.',
+      get start() { return uiText("Tahtadaki en ufak dikkatsizliği affetmem!", "Watch for tactics!"); },
+      get capture() { return uiText("Küçük bir taktik kazanç.", "A little combination."); },
+      get check() { return uiText("Şah! Hesaplamalar tutuyor.", "Check! Calculate carefully."); },
+      get advantage() { return uiText("Kazanca giden net bir yol görünüyor.", "I see a promising line."); },
+      get disadvantage() { return uiText("Taktik bir tuzak kurmaya çalışıyorum...", "I need a tactical resource."); },
+      get win() { return uiText("Kombinasyon tamamlandı!", "The combination worked!"); },
+      get lose() { return uiText("Tüm taktiklerimi öngördün, saygılar.", "You spotted every trick."); },
+      get draw() { return uiText("Zorlu bir hesaplama savaşıydı.", "Tough game, fair result."); },
     },
   },
   {
@@ -246,7 +247,7 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     title: 'FM',
     styleEn: 'Candidate master',
     bioEn: 'Calm and precise, especially in endgames.',
-    styleLabel: 'Usta Adayı',
+    get styleLabel() { return uiText("Usta Adayı", "Candidate Master"); },
     shortBio: 'Disiplinli, soğukkanlı ve oyunsonunda çok tehlikeli.',
     avatarBg: 'bg-slate-800 text-amber-300',
     avatarInitials: 'EL',
@@ -263,14 +264,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 1.5,
     },
     remarks: {
-      start: 'Turnuva ciddiyetinde bir parti dilerim.',
-      capture: 'Küçük avantajları oyunsonuna taşımayı severim.',
-      check: 'Doğru zamanlamalı bir şah.',
-      advantage: 'Oyunsonu tekniğine güveniyorum.',
-      disadvantage: 'Doğru savunma hamlelerini arıyorum.',
-      win: 'Disiplinli oyun sonuç getirdi.',
-      lose: 'Usta seviyesinde bir performans gösterdin!',
-      draw: 'Kusursuza yakın bir beraberlik.',
+      get start() { return uiText("Turnuva ciddiyetinde bir parti dilerim.", "Let’s treat this like a tournament game."); },
+      get capture() { return uiText("Küçük avantajları oyunsonuna taşımayı severim.", "Small advantages add up."); },
+      get check() { return uiText("Doğru zamanlamalı bir şah.", "A well-timed check."); },
+      get advantage() { return uiText("Oyunsonu tekniğine güveniyorum.", "Time to think about the endgame."); },
+      get disadvantage() { return uiText("Doğru savunma hamlelerini arıyorum.", "I’ll need precise defense."); },
+      get win() { return uiText("Disiplinli oyun sonuç getirdi.", "Consistent play paid off."); },
+      get lose() { return uiText("Usta seviyesinde bir performans gösterdin!", "That was masterful."); },
+      get draw() { return uiText("Kusursuza yakın bir beraberlik.", "A very accurate draw."); },
     },
   },
   {
@@ -280,7 +281,7 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     title: 'GM',
     styleEn: 'Grandmaster',
     bioEn: 'Plays at Maia’s highest level and punishes mistakes.',
-    styleLabel: 'Büyükusta',
+    get styleLabel() { return uiText("Büyükusta", "Grandmaster"); },
     shortBio: 'Maia sinir ağının zirve seviyesi — insan gibi ama acımasız.',
     avatarBg: 'bg-safran text-safran-ustu',
     avatarInitials: 'GM',
@@ -297,14 +298,14 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       winWeight: 1.8,
     },
     remarks: {
-      start: 'Büyükusta seviyesine hoş geldin. En iyi hamlelerini görelim.',
-      capture: 'Hesaplı bir değişim.',
-      check: 'Şah — inisiyatif bende.',
-      advantage: 'Pozisyon belirleyici üstünlüğe doğru gidiyor.',
-      disadvantage: 'Etkileyici bir hamle, baskıyı artırdın.',
-      win: 'Büyükusta tecrübesi konuştu. Analizde tekrar incele!',
-      lose: 'İnanılmaz! Bir Büyükustayı devirmeyi başardın!',
-      draw: 'Bir Büyükustaya karşı mükemmel direniş.',
+      get start() { return uiText("Büyükusta seviyesine hoş geldin. En iyi hamlelerini görelim.", "Let’s see your best play."); },
+      get capture() { return uiText("Hesaplı bir değişim.", "A calculated exchange."); },
+      get check() { return uiText("Şah — inisiyatif bende.", "Check. The initiative is mine."); },
+      get advantage() { return uiText("Pozisyon belirleyici üstünlüğe doğru gidiyor.", "The position favors me."); },
+      get disadvantage() { return uiText("Etkileyici bir hamle, baskıyı artırdın.", "Impressive pressure."); },
+      get win() { return uiText("Büyükusta tecrübesi konuştu. Analizde tekrar incele!", "A finely balanced struggle."); },
+      get lose() { return uiText("İnanılmaz! Bir Büyükustayı devirmeyi başardın!", "An outstanding win for you!"); },
+      get draw() { return uiText("Bir Büyükustaya karşı mükemmel direniş.", "You held a grandmaster to a draw!"); },
     },
   },
 ];
@@ -381,9 +382,9 @@ function getOrCreateWorker(): Worker | null {
 
     if (msg.type === 'loaded') {
       sharedLoaded = msg.ok;
-      sharedError = msg.ok ? null : msg.error ?? 'Maia-3 yüklenemedi.';
+      sharedError = msg.ok ? null : msg.error ?? uiText("Maia-3 yüklenemedi.", "Could not load Maia-3.");
       if (!msg.ok) {
-        console.warn('[Maia-3] yüklenemedi, Stockfish yedek motoru kullanılacak:', sharedError);
+        console.warn(uiText("[Maia-3] yüklenemedi, Stockfish yedek motoru kullanılacak:", "[Maia-3] Loading failed. Switching to Stockfish."), sharedError);
       }
       const resolve = pendingLoads.get(msg.id);
       if (resolve) {
@@ -396,7 +397,7 @@ function getOrCreateWorker(): Worker | null {
     if (msg.type === 'result') {
       if (msg.error) {
         sharedError = msg.error;
-        console.warn('[Maia-3] tahmin hatası:', msg.error);
+        console.warn(uiText("[Maia-3] tahmin hatası:", "[Maia-3] Prediction error"), msg.error);
       }
       const resolve = pendingPredicts.get(msg.id);
       if (resolve) {
@@ -408,8 +409,8 @@ function getOrCreateWorker(): Worker | null {
 
   const handleWorkerFailure = (ev: ErrorEvent | MessageEvent) => {
     const detail = ev instanceof ErrorEvent && ev.message ? `: ${ev.message}` : '';
-    console.warn(`[Maia-3] Worker hatası${detail}, Stockfish yedek motoru kullanılacak.`);
-    resetWorkerState(`Maia-3 Worker başlatılamadı${detail}`);
+    console.warn((isEnglish() ? `[Maia-3] Worker error${detail}. Switching to Stockfish.` : `[Maia-3] Worker hatası${detail}, Stockfish yedek motoru kullanılacak.`));
+    resetWorkerState((isEnglish() ? `Could not start Maia-3 worker${detail}` : `Maia-3 Worker başlatılamadı${detail}`));
   };
   worker.onerror = handleWorkerFailure;
   worker.onmessageerror = handleWorkerFailure;
@@ -439,7 +440,7 @@ export async function ensureMaiaLoaded(
   sharedLoadPromise = new Promise<boolean>((resolve) => {
     const worker = getOrCreateWorker();
     if (!worker) {
-      sharedError = 'Web Worker desteği bulunamadı.';
+      sharedError = uiText("Web Worker desteği bulunamadı.", "Web Workers are unavailable.");
       resolve(false);
       return;
     }
@@ -448,7 +449,7 @@ export async function ensureMaiaLoaded(
     const req: MaiaWorkerRequest = { type: 'load', id };
     worker.postMessage(req);
   }).catch((err) => {
-    resetWorkerState(err instanceof Error ? err.message : 'Maia-3 Worker başlatılamadı.');
+    resetWorkerState(err instanceof Error ? err.message : uiText("Maia-3 Worker başlatılamadı.", "Could not start Maia-3 worker."));
     return false;
   }).finally(() => {
     sharedLoadPromise = null;

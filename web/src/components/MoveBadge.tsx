@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import type { MoveClass } from '../engine/analyzer';
 
 export interface MoveClassMeta {
@@ -13,8 +14,8 @@ export interface MoveClassMeta {
 
 export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
   Brilliant: {
-    label: 'Parlak Hamle',
-    shortLabel: 'Parlak',
+    get label() { return uiText("Parlak Hamle", "Brilliant move"); },
+    get shortLabel() { return uiText("Parlak", "Brilliant"); },
     badgeImg: '/art/badges/badge_brilliant.webp',
     bg: '#14b8a6',
     bgDark: '#0d9488',
@@ -23,8 +24,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-teal-500/15 text-metin border-teal-500/45',
   },
   Great: {
-    label: 'Harika Hamle',
-    shortLabel: 'Harika',
+    get label() { return uiText("Harika Hamle", "Great move"); },
+    get shortLabel() { return uiText("Harika", "Great"); },
     badgeImg: '/art/badges/badge_great.webp',
     bg: '#3b82f6',
     bgDark: '#2563eb',
@@ -33,8 +34,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-sky-500/15 text-metin border-sky-500/45',
   },
   Best: {
-    label: 'En İyi Hamle',
-    shortLabel: 'En İyi',
+    get label() { return uiText("En İyi Hamle", "Best move"); },
+    get shortLabel() { return uiText("En İyi", "Best"); },
     badgeImg: '/art/badges/badge_best.webp',
     bg: '#2ea06b',
     bgDark: '#1f7a4f',
@@ -43,8 +44,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-ana/15 text-ana border-ana/45',
   },
   Book: {
-    label: 'Kitap / Teori',
-    shortLabel: 'Teori',
+    get label() { return uiText("Kitap / Teori", "Book move"); },
+    get shortLabel() { return uiText("Teori", "Book"); },
     badgeImg: '/art/badges/badge_book.webp',
     bg: '#7c3518',
     bgDark: '#56210c',
@@ -53,8 +54,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
   Good: {
-    label: 'İyi Hamle',
-    shortLabel: 'İyi',
+    get label() { return uiText("İyi Hamle", "Good move"); },
+    get shortLabel() { return uiText("İyi", "Good"); },
     badgeImg: '/art/badges/badge_good.webp',
     bg: '#2b6446',
     bgDark: '#1c4630',
@@ -63,8 +64,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-yuzey-2 text-metin border-cizgi',
   },
   Miss: {
-    label: 'Kaçan Fırsat',
-    shortLabel: 'Kaçan',
+    get label() { return uiText("Kaçan Fırsat", "Missed opportunity"); },
+    get shortLabel() { return uiText("Kaçan", "Miss"); },
     badgeImg: '/art/badges/badge_miss.webp',
     bg: '#c8421a',
     bgDark: '#962c0d',
@@ -73,8 +74,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
   Inaccuracy: {
-    label: 'Kusurlu Hamle',
-    shortLabel: 'Hatalı',
+    get label() { return uiText("Kusurlu Hamle", "Inaccuracy"); },
+    get shortLabel() { return uiText("Hatalı", "Inaccurate"); },
     badgeImg: '/art/badges/badge_inaccuracy.webp',
     bg: '#be7d18',
     bgDark: '#8a570b',
@@ -83,8 +84,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-safran/20 text-metin border-safran/50',
   },
   Mistake: {
-    label: 'Hata',
-    shortLabel: 'Hata',
+    get label() { return uiText("Hata", "Mistake"); },
+    get shortLabel() { return uiText("Hata", "Mistake"); },
     badgeImg: '/art/badges/badge_mistake.webp',
     bg: '#c24d18',
     bgDark: '#8f330b',
@@ -93,8 +94,8 @@ export const MOVE_CLASS_META: Record<MoveClass, MoveClassMeta> = {
     pillClass: 'bg-orange-500/15 text-metin border-orange-500/45',
   },
   Blunder: {
-    label: 'Büyük Hata',
-    shortLabel: 'Büyük Hata',
+    get label() { return uiText("Büyük Hata", "Blunder"); },
+    get shortLabel() { return uiText("Büyük Hata", "Blunder"); },
     badgeImg: '/art/badges/badge_blunder.webp',
     bg: '#a11b20',
     bgDark: '#700f14',

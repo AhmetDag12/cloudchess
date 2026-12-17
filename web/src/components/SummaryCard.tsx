@@ -1,3 +1,4 @@
+import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -54,8 +55,8 @@ export function SummaryCard({
   opening,
   pgn,
   result,
-  whiteName = 'Beyaz',
-  blackName = 'Siyah',
+  whiteName = uiText("Beyaz", "White"),
+  blackName = uiText("Siyah", "Black"),
   finalFen,
   selectedPly,
   onJumpToPly,
@@ -121,11 +122,11 @@ export function SummaryCard({
   const summaryText = (() => {
     const diff = analysis.whiteAccuracy - analysis.blackAccuracy;
     if (Math.abs(diff) < 3.5) {
-      return 'İki tarafın da yakın doğrulukla oynadığı dengeli bir mücadele oldu.';
+      return uiText("İki tarafın da yakın doğrulukla oynadığı dengeli bir mücadele oldu.", "Both sides played with similar accuracy.");
     }
     return diff > 0
-      ? `${whiteName} oyun boyunca daha tutarlı ve yüksek doğrulukla inisiyatifi elinde tuttu.`
-      : `${blackName} kritik anlarda daha isabetli tercihler yaparak üstünlük kurdu.`;
+      ? (isEnglish() ? `${whiteName} played more consistently and kept the initiative.` : `${whiteName} oyun boyunca daha tutarlı ve yüksek doğrulukla inisiyatifi elinde tuttu.`)
+      : (isEnglish() ? `${blackName} found more accurate moves at critical moments.` : `${blackName} kritik anlarda daha isabetli tercihler yaparak üstünlük kurdu.`);
   })();
 
   const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
@@ -177,7 +178,7 @@ export function SummaryCard({
     <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-3 text-sm text-metin">
       <div className="flex flex-wrap justify-between items-center gap-2 border-b border-cizgi pb-2">
         <span className="font-semibold text-sm text-metin">
-          Maç Raporu {result ? `(${result})` : ''}
+          {uiText("Maç Raporu", "Game report")} {result ? `(${result})` : ''}
         </span>
         {opening && (
           <span className="text-[11px] px-2 py-0.5 rounded-lg bg-ana/15 border border-ana/40 text-ana truncate max-w-full">
@@ -190,14 +191,14 @@ export function SummaryCard({
       <div className="grid grid-cols-2 gap-2.5 text-center">
         <div className="bg-zemin border border-cizgi rounded-xl p-2.5 space-y-0.5">
           <div className="text-[11px] text-metin-soluk truncate">{whiteName}</div>
-          <div className="text-xl font-bold font-mono text-metin">%{analysis.whiteAccuracy}</div>
+          <div className="text-xl font-bold font-mono text-metin">{percent(analysis.whiteAccuracy)}</div>
           <div className="text-[10px] font-mono text-metin-soluk">
             ~{analysis.whiteEstimatedElo} ELO • ACPL {analysis.whiteAcpl}
           </div>
         </div>
         <div className="bg-zemin border border-cizgi rounded-xl p-2.5 space-y-0.5">
           <div className="text-[11px] text-metin-soluk truncate">{blackName}</div>
-          <div className="text-xl font-bold font-mono text-metin">%{analysis.blackAccuracy}</div>
+          <div className="text-xl font-bold font-mono text-metin">{percent(analysis.blackAccuracy)}</div>
           <div className="text-[10px] font-mono text-metin-soluk">
             ~{analysis.blackEstimatedElo} ELO • ACPL {analysis.blackAcpl}
           </div>
@@ -207,9 +208,9 @@ export function SummaryCard({
       {/* Evre bazlı doğruluk */}
       <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
         {[
-          { label: 'Açılış', data: analysis.phaseAccuracy.opening },
-          { label: 'Oyun Ortası', data: analysis.phaseAccuracy.middlegame },
-          { label: 'Oyun Sonu', data: analysis.phaseAccuracy.endgame },
+          { label: uiText("Açılış", "Opening"), data: analysis.phaseAccuracy.opening },
+          { label: uiText("Oyun Ortası", "Middlegame"), data: analysis.phaseAccuracy.middlegame },
+          { label: uiText("Oyun Sonu", "Endgame"), data: analysis.phaseAccuracy.endgame },
         ].map((phase) => (
           <div
             key={phase.label}
@@ -217,9 +218,9 @@ export function SummaryCard({
           >
             <div className="text-[10px] text-metin-soluk">{phase.label}</div>
             <div className="font-mono font-semibold text-metin mt-0.5">
-              {phase.data.w !== undefined ? `%${Math.round(phase.data.w)}` : '—'}{' '}
+              {phase.data.w !== undefined ? percent(Math.round(phase.data.w)) : '—'}{' '}
               <span className="text-metin-soluk">/</span>{' '}
-              {phase.data.b !== undefined ? `%${Math.round(phase.data.b)}` : '—'}
+              {phase.data.b !== undefined ? percent(Math.round(phase.data.b)) : '—'}
             </div>
           </div>
         ))}
@@ -283,7 +284,7 @@ export function SummaryCard({
                 type="button"
                 onClick={() => handleStepKeyMoment(-1)}
                 className="p-1 rounded-md bg-yuzey border border-cizgi hover:border-ana/50 text-metin"
-                aria-label="Önceki kilit an"
+                aria-label={uiText("Önceki kilit an", "Previous key moment")}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -291,7 +292,7 @@ export function SummaryCard({
                 type="button"
                 onClick={() => handleStepKeyMoment(1)}
                 className="p-1 rounded-md bg-yuzey border border-cizgi hover:border-ana/50 text-metin"
-                aria-label="Sonraki kilit an"
+                aria-label={uiText("Sonraki kilit an", "Next key moment")}
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -323,9 +324,9 @@ export function SummaryCard({
       {/* Hamle sınıfı özet tablosu */}
       <div className="bg-zemin border border-cizgi rounded-xl overflow-hidden text-[11px]">
         <div className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 bg-yuzey text-metin-soluk font-semibold border-b border-cizgi">
-          <span>Hamle Sınıfı</span>
-          <span className="text-center">Beyaz</span>
-          <span className="text-center">Siyah</span>
+          <span>{uiText("Hamle Sınıfı", "Move classification")}</span>
+          <span className="text-center">{uiText("Beyaz", "White")}</span>
+          <span className="text-center">{uiText("Siyah", "Black")}</span>
         </div>
         <div className="divide-y divide-cizgi">
           {MOVE_CLASSES.filter(
@@ -361,7 +362,7 @@ export function SummaryCard({
           >
             <MoveBadge classification={analysis.bestMove.classification} size="xs" />
             <span>
-              En İyi: {Math.ceil(analysis.bestMove.ply / 2)}. {analysis.bestMove.san}
+              {uiText("En İyi:", "Best move")} {Math.ceil(analysis.bestMove.ply / 2)}. {analysis.bestMove.san}
             </span>
           </button>
         )}
@@ -372,7 +373,7 @@ export function SummaryCard({
           >
             <MoveBadge classification={analysis.biggestBlunder.classification} size="xs" />
             <span>
-              Kritik Hata: {Math.ceil(analysis.biggestBlunder.ply / 2)}. {analysis.biggestBlunder.san}
+              {uiText("Kritik Hata:", "Critical mistake")} {Math.ceil(analysis.biggestBlunder.ply / 2)}. {analysis.biggestBlunder.san}
             </span>
           </button>
         )}

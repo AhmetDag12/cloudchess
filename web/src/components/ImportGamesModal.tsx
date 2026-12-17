@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -153,7 +154,7 @@ export function ImportGamesModal({
       await persistAndRefresh(imported, ctrl.signal);
     } catch (err) {
       if (!ctrl.signal.aborted && isOpenRef.current && !(err instanceof DOMException && err.name === 'AbortError')) {
-        setError(err instanceof Error ? err.message : 'Lichess içe aktarma hatası.');
+        setError(err instanceof Error ? err.message : uiText("Lichess içe aktarma hatası.", "Lichess import failed."));
       }
     } finally {
       if (!ctrl.signal.aborted && isOpenRef.current) {
@@ -179,7 +180,7 @@ export function ImportGamesModal({
       await persistAndRefresh(imported, ctrl.signal);
     } catch (err) {
       if (!ctrl.signal.aborted && isOpenRef.current && !(err instanceof DOMException && err.name === 'AbortError')) {
-        setError(err instanceof Error ? err.message : 'Chess.com içe aktarma hatası.');
+        setError(err instanceof Error ? err.message : uiText("Chess.com içe aktarma hatası.", "Chess.com import failed."));
       }
     } finally {
       if (!ctrl.signal.aborted && isOpenRef.current) {
@@ -445,7 +446,7 @@ export function ImportGamesModal({
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium"
                 >
-                  <Upload className="w-3.5 h-3.5 text-ana" /> .PGN Dosyası Seç
+                  <Upload className="w-3.5 h-3.5 text-ana" /> {uiText(".PGN Dosyası Seç", "Choose PGN file")}
                 </button>
               </div>
               <textarea
@@ -576,14 +577,14 @@ export function ImportGamesModal({
                           {g.source}
                         </span>
                         <span className="font-semibold text-metin truncate">
-                          {g.whiteName || 'Beyaz'} vs {g.blackName || 'Siyah'}
+                          {g.whiteName || uiText("Beyaz", "White")} vs {g.blackName || uiText("Siyah", "Black")}
                         </span>
                         <span className="font-mono text-ana font-bold shrink-0">{g.result}</span>
                       </div>
                       <div className="text-[11px] text-metin-soluk truncate mt-0.5">
                         {g.opening || '—'}
                         {g.whiteAccuracy !== undefined
-                          ? ` • B %${g.whiteAccuracy} / S %${g.blackAccuracy}`
+                          ? (isEnglish() ? ` • W ${g.whiteAccuracy}% / B ${g.blackAccuracy}%` : ` • B %${g.whiteAccuracy} / S %${g.blackAccuracy}`)
                           : ''}
                       </div>
                     </div>

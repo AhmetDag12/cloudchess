@@ -1,3 +1,5 @@
+import { localizeResult } from './i18n/serverMessages';
+import { uiText, isEnglish } from './i18n/language.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CloudGameRecord,
@@ -280,7 +282,7 @@ export default function App() {
   useEffect(() => {
     if (achievementState.newlyUnlocked.length === 0) return;
     const first = achievementState.newlyUnlocked[0];
-    setBadgeToast(`${first.icon} Yeni Rozet: ${first.titleTr}`);
+    setBadgeToast((isEnglish() ? `${first.icon} New badge — ${first.titleEn}` : `${first.icon} Yeni Rozet: ${first.titleTr}`));
     const id = window.setTimeout(() => setBadgeToast(null), 4000);
     return () => clearTimeout(id);
   }, [achievementState.newlyUnlocked]);
@@ -292,8 +294,8 @@ export default function App() {
       const latest = social.incomingInvites[0];
       if (latest) {
         showLocalNotificationIfHidden(
-          'CloudChess — Maç Daveti',
-          `${latest.fromHandle} seni maça davet etti!`,
+          uiText("CloudChess — Maç Daveti", "CloudChess game invitation"),
+          (isEnglish() ? `${latest.fromHandle} challenged you to a game!` : `${latest.fromHandle} seni maça davet etti!`),
           `invite-${latest.id}`
         );
       }
@@ -344,7 +346,7 @@ export default function App() {
   }, [screen, lobbySection, lang, social.siteConfig?.siteName]);
 
   const playerName =
-    social.profile?.username || localStorage.getItem('chess_username') || 'Oyuncu';
+    social.profile?.username || localStorage.getItem('chess_username') || uiText("Oyuncu", "Player");
 
   const updateSettings = useCallback((next: UserSettings) => {
     setSettings(next);
@@ -494,7 +496,7 @@ export default function App() {
       headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
     })
       .then(async (res) => {
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           isFull?: boolean;
           canRejoin?: boolean;
@@ -503,21 +505,21 @@ export default function App() {
         if (cancelled) return;
         if (!res.ok || !data.ok) {
           window.history.replaceState({}, '', window.location.pathname);
-          setLobbyNotice(data.error || `Oda (${code}) bulunamadı veya süresi doldu.`);
+          setLobbyNotice(data.error || (isEnglish() ? `Room ${code} was not found or has expired.` : `Oda (${code}) bulunamadı veya süresi doldu.`));
           return;
         }
         setScreen({
           kind: 'room',
           session: {
             roomCode: code,
-            name: localStorage.getItem('chess_username') || 'Oyuncu',
+            name: localStorage.getItem('chess_username') || uiText("Oyuncu", "Player"),
             spectate: wantSpectate || Boolean(data.isFull && !data.canRejoin),
           },
         });
       })
       .catch(() => {
         if (!cancelled) {
-          setLobbyNotice('Sunucuya bağlanılamadı. Lütfen tekrar deneyin.');
+          setLobbyNotice(uiText("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.", "Could not connect. Please try again."));
         }
       });
 
@@ -530,7 +532,7 @@ export default function App() {
     if (!social.matchFound) return;
     showLocalNotificationIfHidden(
       'CloudChess — Rakip Bulundu!',
-      `Oda ${social.matchFound.roomCode} hazır.`,
+      (isEnglish() ? `Room ${social.matchFound.roomCode} is ready.` : `Oda ${social.matchFound.roomCode} hazır.`),
       `match-${social.matchFound.roomCode}`
     );
     enterRoom({
@@ -597,14 +599,14 @@ export default function App() {
           hostName: playerName,
         }),
       });
-      const data = (await res.json()) as { roomCode?: string; error?: string };
+      const data = (await res.json().then(localizeResult)) as { roomCode?: string; error?: string };
       if (res.ok && data.roomCode) {
         enterRoom({ roomCode: data.roomCode, name: playerName, spectate: false });
       } else {
-        setLobbyNotice(data.error || 'Bu konumdan oda oluşturulamadı.');
+        setLobbyNotice(data.error || uiText("Bu konumdan oda oluşturulamadı.", "Could not create a room from this position."));
       }
     } catch {
-      setLobbyNotice('Sunucuya ulaşılamadı.');
+      setLobbyNotice(uiText("Sunucuya ulaşılamadı.", "Could not reach the server."));
     }
   };
 
@@ -710,7 +712,7 @@ export default function App() {
             onClick={() => setFriendsOpen(true)}
             className="px-2.5 py-1 rounded-lg bg-tehlike hover:bg-tehlike-hover text-tehlike-ustu font-semibold"
           >
-            Başka Hesapla Gir
+            {uiText("Başka Hesapla Gir", "Switch accounts")}
           </button>
         </div>
       )}

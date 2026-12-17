@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -327,8 +328,8 @@ export function RoomView({
         userColor: role === 'w' || role === 'b' ? role : null,
         date: new Date().toISOString(),
         roomCode: state.roomCode,
-        whiteName: state.players.w?.handle || state.players.w?.name || 'Beyaz',
-        blackName: state.players.b?.handle || state.players.b?.name || 'Siyah',
+        whiteName: state.players.w?.handle || state.players.w?.name || uiText("Beyaz", "White"),
+        blackName: state.players.b?.handle || state.players.b?.name || uiText("Siyah", "Black"),
         result: state.result || '*',
         termination: state.termination,
         opening: opening ? `${opening.eco} ${opening.name}` : '',
@@ -400,7 +401,7 @@ export function RoomView({
       }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setAnalysisError('Stockfish analizi başlatılamadı. Sayfayı yenileyip tekrar deneyin.');
+        setAnalysisError(uiText("Stockfish analizi başlatılamadı. Sayfayı yenileyip tekrar deneyin.", "Could not start Stockfish. Refresh the page and try again."));
       }
     } finally {
       setAnalyzing(null);
@@ -464,7 +465,7 @@ export function RoomView({
   const handleQuickAddFriend = async (handle?: string) => {
     if (!handle) return;
     const res = await onAddFriendByHandle(handle);
-    showToast(res.message || res.error || 'İşlem tamamlandı');
+    showToast(res.message || res.error || uiText("İşlem tamamlandı", "Done"));
   };
 
   const handleAdminUserMod = async (
@@ -476,14 +477,14 @@ export function RoomView({
       targetUserId,
       action,
       durationMinutes: action === 'mute' ? 60 : undefined,
-      reason: action === 'ban' ? `Oda ${session.roomCode} GM müdahalesi` : undefined,
+      reason: action === 'ban' ? (isEnglish() ? `GM action in room ${session.roomCode}` : `Oda ${session.roomCode} GM müdahalesi`) : undefined,
     });
     showToast(
       res.ok
         ? action === 'mute'
-          ? 'Kullanıcı 1 saat susturuldu.'
-          : 'Kullanıcı banlandı ve odadan çıkarıldı.'
-        : res.error || 'İşlem başarısız.'
+          ? uiText("Kullanıcı 1 saat susturuldu.", "User muted for one hour.")
+          : uiText("Kullanıcı banlandı ve odadan çıkarıldı.", "User banned and removed from room.")
+        : res.error || uiText("İşlem başarısız.", "Action failed.")
     );
   };
 
@@ -560,10 +561,10 @@ export function RoomView({
 
   const liveAnnouncement = useMemo(() => {
     if (state?.status === 'finished' && state.result) {
-      return `Maç bitti: ${state.result}${terminationLabel ? ` (${terminationLabel})` : ''}`;
+      return (isEnglish() ? `Game over — ${state.result}${terminationLabel ? ` (${terminationLabel})` : ''}` : `Maç bitti: ${state.result}${terminationLabel ? ` (${terminationLabel})` : ''}`);
     }
     const lastSan = replay.moves[replay.moves.length - 1];
-    return lastSan ? `Son hamle: ${lastSan}` : '';
+    return lastSan ? (isEnglish() ? `Last move — ${lastSan}` : `Son hamle: ${lastSan}`) : '';
   }, [state?.status, state?.result, terminationLabel, replay.moves]);
 
   return (
@@ -577,7 +578,7 @@ export function RoomView({
           <button
             onClick={() => onLeave()}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin shrink-0"
-            aria-label="Lobiye dön"
+            aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -592,11 +593,11 @@ export function RoomView({
           )}
           {state?.timeControl.daysPerMove && state.timeControl.daysPerMove > 0 && (
             <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-ana font-mono text-[10px] font-bold shrink-0">
-              {state.timeControl.daysPerMove}g/hamle
+              {state.timeControl.daysPerMove}{uiText("g/hamle", "days/move")}
             </span>
           )}
           {!connected ? (
-            <span className="text-[11px] text-tehlike truncate">Bağlanıyor...</span>
+            <span className="text-[11px] text-tehlike truncate">{uiText("Bağlanıyor...", "Connecting…")}</span>
           ) : pingMs !== null ? (
             <span className="text-[10px] font-mono text-metin-soluk hidden sm:inline tabular">
               {pingMs}ms
@@ -654,7 +655,7 @@ export function RoomView({
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Tahtayı Çevir (F)"
+            title={uiText("Tahtayı Çevir (F)", "Flip board (F)")}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -665,11 +666,11 @@ export function RoomView({
               onClick={async () => {
                 const url = `${window.location.origin}/?room=${session.roomCode}&spectate=1`;
                 if (await copyToClipboard(url)) {
-                  showToast('İzleyici linki kopyalandı');
+                  showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
                 }
               }}
               className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-              title="İzleyici linkini kopyala"
+              title={uiText("İzleyici linkini kopyala", "Copy spectator link")}
             >
               <Eye className="w-3.5 h-3.5" />
               <span className="font-mono text-[11px] tabular">{state?.spectatorCount ?? 0}</span>
@@ -678,7 +679,7 @@ export function RoomView({
               <button
                 onClick={() => setReportOpen(true)}
                 className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:bg-tehlike/15 text-metin-soluk hover:text-tehlike"
-                title="Oyuncuyu Şikayet Et"
+                title={uiText("Oyuncuyu Şikayet Et", "Report player")}
               >
                 <ShieldAlert className="w-4 h-4" />
               </button>
@@ -686,28 +687,28 @@ export function RoomView({
             <button
               onClick={onToggleZen}
               className={`p-1.5 rounded-lg border ${zen ? 'bg-safran border-safran text-safran-ustu' : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk'}`}
-              title="Zen Modu (Z) — yalnızca tahta ve saatler"
+              title={uiText("Zen Modu (Z) — yalnızca tahta ve saatler", "Zen mode (Z) — board and clocks only")}
             >
               <Focus className="w-4 h-4" />
             </button>
             <button
               onClick={onOpenFriends}
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title="Arkadaşlar"
+              title={uiText("Arkadaşlar", "Friends")}
             >
               <Users className="w-4 h-4 text-metin-soluk" />
             </button>
             <button
               onClick={onOpenSettings}
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title="Ayarlar"
+              title={uiText("Ayarlar", "Settings")}
             >
               <Settings className="w-4 h-4 text-metin-soluk" />
             </button>
             <button
               onClick={onOpenHistory}
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title="Oyun Geçmişi"
+              title={uiText("Oyun Geçmişi", "Game history")}
             >
               <History className="w-4 h-4 text-ana" />
             </button>
@@ -718,7 +719,7 @@ export function RoomView({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-expanded={mobileMenuOpen}
-              aria-label="Diğer oda seçenekleri"
+              aria-label={uiText("Diğer oda seçenekleri", "More room options")}
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin"
             >
               <MoreHorizontal className="w-4 h-4" />
@@ -750,12 +751,12 @@ export function RoomView({
                   onClick={async () => {
                     setMobileMenuOpen(false);
                     const url = `${window.location.origin}/?room=${session.roomCode}&spectate=1`;
-                    if (await copyToClipboard(url)) showToast('İzleyici linki kopyalandı');
+                    if (await copyToClipboard(url)) showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
                   }}
                   className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <Eye className="w-3.5 h-3.5 text-ana" /> İzleyici Linki
+                    <Eye className="w-3.5 h-3.5 text-ana" /> {uiText("İzleyici Linki", "Spectator link")}
                   </span>
                   <span className="font-mono text-[11px] text-metin-soluk tabular">
                     {state?.spectatorCount ?? 0}
@@ -770,7 +771,7 @@ export function RoomView({
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >
                   <Focus className="w-3.5 h-3.5 text-safran" />
-                  {zen ? 'Zen Modundan Çık' : 'Zen Modu'}
+                  {zen ? uiText("Zen Modundan Çık", "Exit Zen mode") : uiText("Zen Modu", "Zen mode")}
                 </button>
                 <button
                   type="button"
@@ -780,7 +781,7 @@ export function RoomView({
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >
-                  <Users className="w-3.5 h-3.5 text-ana" /> Arkadaşlar
+                  <Users className="w-3.5 h-3.5 text-ana" /> {uiText("Arkadaşlar", "Friends")}
                 </button>
                 <button
                   type="button"
@@ -790,7 +791,7 @@ export function RoomView({
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >
-                  <History className="w-3.5 h-3.5 text-ana" /> Geçmiş
+                  <History className="w-3.5 h-3.5 text-ana" /> {uiText("Geçmiş", "History")}
                 </button>
                 <button
                   type="button"
@@ -800,7 +801,7 @@ export function RoomView({
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >
-                  <Settings className="w-3.5 h-3.5 text-metin-soluk" /> Ayarlar
+                  <Settings className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Ayarlar", "Settings")}
                 </button>
                 {canReportOpponent && (
                   <button
@@ -811,7 +812,7 @@ export function RoomView({
                     }}
                     className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-tehlike/15 text-tehlike font-medium"
                   >
-                    <ShieldAlert className="w-3.5 h-3.5" /> Şikayet Et
+                    <ShieldAlert className="w-3.5 h-3.5" /> {uiText("Şikayet Et", "Report")}
                   </button>
                 )}
               </div>
@@ -859,14 +860,14 @@ export function RoomView({
                         {state?.status === 'finished' && opening
                           ? `${opening.eco} — ${opening.name}`
                           : state?.status === 'waiting'
-                            ? 'Rakip bekleniyor — Davet bağlantısını paylaş'
+                            ? uiText("Rakip bekleniyor — Davet bağlantısını paylaş", "Waiting for opponent — share the invite link")
                             : state?.status === 'playing' && (state?.ply ?? 0) < 2
-                              ? 'İlk hamle bekleniyor (saat 2. hamlede başlar)'
+                              ? uiText("İlk hamle bekleniyor (saat 2. hamlede başlar)", "Waiting for the first move (clock starts on move two)")
                               : state?.initialFen
-                                ? 'Özel FEN Pozisyonu (Puansız)'
+                                ? uiText("Özel FEN Pozisyonu (Puansız)", "Custom FEN position (unrated)")
                                 : state?.status === 'playing'
-                                  ? 'Maç devam ediyor'
-                                  : 'Maç tamamlandı'}
+                                  ? uiText("Maç devam ediyor", "Game in progress")
+                                  : uiText("Maç tamamlandı", "Game finished")}
                       </span>
                     </div>
                     {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
@@ -879,7 +880,7 @@ export function RoomView({
                         onClick={() => setViewPly(null)}
                         className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
                       >
-                        Canlıya Dön
+                        {uiText("Canlıya Dön", "Return to live game")}
                       </button>
                     )}
                   </div>
@@ -897,7 +898,7 @@ export function RoomView({
             topBar={
               <PlayerBar
                 side={topColor}
-                name={topPlayer?.name || 'Rakip bekleniyor...'}
+                name={topPlayer?.name || uiText("Rakip bekleniyor...", "Waiting for opponent…")}
                 handle={topPlayer?.handle}
                 isGuest={Boolean(topPlayer?.isGuest)}
                 title={topPlayer?.title}
@@ -1010,19 +1011,19 @@ export function RoomView({
               role !== 'spectator' &&
               state.status === 'playing' && (
                 <div className="p-3 rounded-xl bg-safran/15 border border-safran/45 flex items-center justify-between text-xs">
-                  <span className="font-medium text-metin">Rakip beraberlik teklif etti.</span>
+                  <span className="font-medium text-metin">{uiText("Rakip beraberlik teklif etti.", "Your opponent offered a draw.")}</span>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => send({ type: 'accept_draw' })}
                       className="px-2.5 py-1 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
                     >
-                      Kabul Et
+                      {uiText("Kabul Et", "Accept")}
                     </button>
                     <button
                       onClick={() => send({ type: 'decline_draw' })}
                       className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
                     >
-                      Reddet
+                      {uiText("Reddet", "Decline")}
                     </button>
                   </div>
                 </div>
@@ -1034,19 +1035,19 @@ export function RoomView({
               role !== 'spectator' &&
               state.status === 'playing' && (
                 <div className="p-3 rounded-xl bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] flex items-center justify-between text-xs">
-                  <span className="font-medium text-metin">Rakip hamle geri almak istiyor.</span>
+                  <span className="font-medium text-metin">{uiText("Rakip hamle geri almak istiyor.", "Your opponent requested a takeback.")}</span>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => send({ type: 'accept_takeback' })}
                       className="px-2.5 py-1 rounded-lg bg-bilgi hover:opacity-90 text-white font-semibold"
                     >
-                      Onayla
+                      {uiText("Onayla", "Confirm")}
                     </button>
                     <button
                       onClick={() => send({ type: 'decline_takeback' })}
                       className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
                     >
-                      Reddet
+                      {uiText("Reddet", "Decline")}
                     </button>
                   </div>
                 </div>
@@ -1063,16 +1064,16 @@ export function RoomView({
                       ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-metin font-semibold'
                       : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
                   }`}
-                  title="Son hamleyi geri almayı teklif et"
+                  title={uiText("Son hamleyi geri almayı teklif et", "Request a takeback")}
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  {state.takebackOfferedBy === role ? 'İptal Et' : 'Geri Al'}
+                  {state.takebackOfferedBy === role ? uiText("İptal Et", "Cancel") : uiText("Geri Al", "Take back")}
                 </button>
 
                 <button
                   onClick={() => send({ type: 'give_time', seconds: 15 })}
                   className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium text-metin"
-                  title="Rakibe +15 saniye süre ekle"
+                  title={uiText("Rakibe +15 saniye süre ekle", "Give your opponent 15 seconds")}
                 >
                   <PlusCircle className="w-3.5 h-3.5 text-ana" /> +15s
                 </button>
@@ -1086,7 +1087,7 @@ export function RoomView({
                   }`}
                 >
                   <Handshake className="w-3.5 h-3.5" />
-                  {state.drawOfferedBy === role ? 'Teklifi Çek' : 'Berabere'}
+                  {state.drawOfferedBy === role ? uiText("Teklifi Çek", "Withdraw offer") : uiText("Berabere", "Draw")}
                 </button>
 
                 <button
@@ -1098,7 +1099,7 @@ export function RoomView({
                   }`}
                 >
                   <Flag className="w-3.5 h-3.5" />
-                  {(state.ply ?? 0) < 2 ? 'İptal Et' : resignConfirm ? 'Emin misin?' : 'Terk Et'}
+                  {(state.ply ?? 0) < 2 ? uiText("İptal Et", "Cancel") : resignConfirm ? uiText("Emin misin?", "Are you sure?") : uiText("Terk Et", "Resign")}
                 </button>
               </div>
             )}
@@ -1119,20 +1120,20 @@ export function RoomView({
               <div className="p-3 rounded-xl bg-yuzey border border-safran/45 space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-ana">
-                    <Shield className="w-3.5 h-3.5" /> GM Oda Yetkisi
+                    <Shield className="w-3.5 h-3.5" /> {uiText("GM Oda Yetkisi", "GM room controls")}
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {state.status !== 'finished' && (
                       <>
                         <button
-                          onClick={() => send({ type: 'admin_abort_room', reason: 'GM kararı' })}
+                          onClick={() => send({ type: 'admin_abort_room', reason: uiText("GM kararı", "GM decision") })}
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
                         >
-                          İptal Et
+                          {uiText("İptal Et", "Cancel")}
                         </button>
                         <button
                           onClick={() =>
-                            send({ type: 'admin_force_result', result: '1-0', reason: 'Hükmen' })
+                            send({ type: 'admin_force_result', result: '1-0', reason: uiText("Hükmen", "Forfeit") })
                           }
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
                         >
@@ -1140,7 +1141,7 @@ export function RoomView({
                         </button>
                         <button
                           onClick={() =>
-                            send({ type: 'admin_force_result', result: '1/2-1/2', reason: 'Hükmen' })
+                            send({ type: 'admin_force_result', result: '1/2-1/2', reason: uiText("Hükmen", "Forfeit") })
                           }
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
                         >
@@ -1148,7 +1149,7 @@ export function RoomView({
                         </button>
                         <button
                           onClick={() =>
-                            send({ type: 'admin_force_result', result: '0-1', reason: 'Hükmen' })
+                            send({ type: 'admin_force_result', result: '0-1', reason: uiText("Hükmen", "Forfeit") })
                           }
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
                         >
@@ -1159,27 +1160,27 @@ export function RoomView({
                             send({ type: 'admin_adjust_clock', side: 'w', deltaSeconds: 60 })
                           }
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                          title="Beyaz saatine +60sn ekle"
+                          title={uiText("Beyaz saatine +60sn ekle", "Add 60 seconds to White’s clock")}
                         >
-                          +60s B
+                          {uiText("+60s B", "+60s W")}
                         </button>
                         <button
                           onClick={() =>
                             send({ type: 'admin_adjust_clock', side: 'b', deltaSeconds: 60 })
                           }
                           className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                          title="Siyah saatine +60sn ekle"
+                          title={uiText("Siyah saatine +60sn ekle", "Add 60 seconds to Black’s clock")}
                         >
-                          +60s S
+                          {uiText("+60s S", "+60s B")}
                         </button>
                       </>
                     )}
                     <button
                       onClick={() => send({ type: 'admin_clear_chat' })}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-tehlike/60 text-metin-soluk hover:text-tehlike transition-colors"
-                      title="Oda sohbetini tamamen temizle"
+                      title={uiText("Oda sohbetini tamamen temizle", "Clear room chat")}
                     >
-                      <Trash2 className="w-3 h-3" /> Sohbeti Temizle
+                      <Trash2 className="w-3 h-3" /> {uiText("Sohbeti Temizle", "Clear chat")}
                     </button>
                   </div>
                 </div>
@@ -1197,7 +1198,7 @@ export function RoomView({
                   <input
                     value={adminMsgText}
                     onChange={(e) => setAdminMsgText(e.target.value)}
-                    placeholder="[GM] Oda içi duyuru yaz..."
+                    placeholder={uiText("[GM] Oda içi duyuru yaz...", "[GM] Write a room announcement…")}
                     maxLength={240}
                     className="flex-1 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana"
                   />
@@ -1205,7 +1206,7 @@ export function RoomView({
                     type="submit"
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana text-ana-ustu font-semibold"
                   >
-                    <Send className="w-3 h-3" /> Gönder
+                    <Send className="w-3 h-3" /> {uiText("Gönder", "Send")}
                   </button>
                 </form>
 
@@ -1220,19 +1221,19 @@ export function RoomView({
                           className="flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi"
                         >
                           <span className="text-metin-soluk font-medium truncate max-w-[100px]">
-                            {side === 'w' ? 'B:' : 'S:'} {p.name}
+                            {side === 'w' ? uiText("B:", "W:") : uiText("S:", "B:")} {p.name}
                           </span>
                           <button
                             onClick={() => handleAdminUserMod(p.userId!, 'mute')}
                             className="p-1 rounded hover:bg-safran/25 text-metin-soluk hover:text-metin"
-                            title="1 saat sustur"
+                            title={uiText("1 saat sustur", "Mute for one hour")}
                           >
                             <MessageSquareOff className="w-3 h-3" />
                           </button>
                           <button
                             onClick={() => handleAdminUserMod(p.userId!, 'ban')}
                             className="p-1 rounded hover:bg-tehlike/20 text-tehlike"
-                            title="Hesabı banla"
+                            title={uiText("Hesabı banla", "Ban account")}
                           >
                             <Ban className="w-3 h-3" />
                           </button>
@@ -1248,7 +1249,7 @@ export function RoomView({
             {state?.status === 'finished' && (
               <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-ana">Oyun Bitti ({state.result})</span>
+                  <span className="font-bold text-ana">{uiText("Oyun Bitti (", "Game over (")}{state.result})</span>
                   <span className="text-xs px-2 py-0.5 rounded-lg bg-yuzey-2 text-metin-soluk">
                     {terminationLabel}
                   </span>
@@ -1262,10 +1263,10 @@ export function RoomView({
                   >
                     <BarChart3 className="w-4 h-4" />
                     {analyzing
-                      ? `Analiz (${analyzing.cur}/${analyzing.total})`
+                      ? (isEnglish() ? `Analysis (${analyzing.cur}/${analyzing.total})` : `Analiz (${analyzing.cur}/${analyzing.total})`)
                       : analysis
-                        ? 'Yeniden Analiz'
-                        : 'Stockfish Analiz'}
+                        ? uiText("Yeniden Analiz", "Analyze again")
+                        : uiText("Stockfish Analiz", "Stockfish analysis")}
                   </button>
 
                   {role !== 'spectator' && (
@@ -1275,9 +1276,9 @@ export function RoomView({
                     >
                       <RotateCcw className="w-4 h-4" />
                       {state.rematchOfferedBy && state.rematchOfferedBy !== role
-                        ? 'Rematch Kabul Et'
+                        ? uiText("Rematch Kabul Et", "Accept rematch")
                         : state.rematchOfferedBy === role
-                          ? 'Rakip Bekleniyor...'
+                          ? uiText("Rakip Bekleniyor...", "Waiting for opponent…")
                           : 'Rematch'}
                     </button>
                   )}
@@ -1299,7 +1300,7 @@ export function RoomView({
                         : 'text-metin-soluk hover:text-metin'
                     }`}
                   >
-                    <List className="w-3.5 h-3.5" /> Hamleler
+                    <List className="w-3.5 h-3.5" /> {uiText("Hamleler", "Moves")}
                   </button>
                   <button
                     onClick={() => {
@@ -1312,7 +1313,7 @@ export function RoomView({
                         : 'text-metin-soluk hover:text-metin'
                     }`}
                   >
-                    <MessageSquare className="w-3.5 h-3.5" /> Sohbet
+                    <MessageSquare className="w-3.5 h-3.5" /> {uiText("Sohbet", "Chat")}
                     {unreadChat > 0 && (
                       <span className="px-1.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold">
                         {unreadChat}
@@ -1328,7 +1329,7 @@ export function RoomView({
                         : 'text-metin-soluk hover:text-metin'
                     }`}
                   >
-                    <BarChart3 className="w-3.5 h-3.5" /> Analiz
+                    <BarChart3 className="w-3.5 h-3.5" /> {uiText("Analiz", "Analysis")}
                   </button>
                 </div>
 
@@ -1394,7 +1395,7 @@ export function RoomView({
 
       <ReportModal
         open={reportOpen}
-        targetName={reportTargetOverride?.name || opponentInfo?.name || 'Oyuncu'}
+        targetName={reportTargetOverride?.name || opponentInfo?.name || uiText("Oyuncu", "Player")}
         targetUserId={reportTargetOverride ? reportTargetOverride.userId : opponentInfo?.userId}
         targetHandle={reportTargetOverride ? reportTargetOverride.handle : opponentInfo?.handle}
         roomCode={session.roomCode}

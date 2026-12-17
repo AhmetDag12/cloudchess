@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -50,17 +51,17 @@ const MOTIF_LABELS_EN: Record<string, string> = {
 };
 
 const MOTIF_LABELS_TR: Record<string, string> = {
-  missedMate: 'Kaçırılan Mat',
-  backRankMate: 'Arka Sıra Matı',
-  allowsMate: 'Mata İzin Verme',
-  fork: 'Çatal',
-  pin: 'Açmaz',
-  skewer: 'Şiş',
-  hangingPiece: 'Boşta Taş',
-  trappedPiece: 'Sıkışmış Taş',
-  missedTactic: 'Kaçan Taktik',
-  endgameTechnique: 'Oyunsonu Tekniği',
-  positional: 'Pozisyonel Hata',
+  get missedMate() { return uiText("Kaçırılan Mat", "Missed mate"); },
+  get backRankMate() { return uiText("Arka Sıra Matı", "Back rank mate"); },
+  get allowsMate() { return uiText("Mata İzin Verme", "Allowed mate"); },
+  get fork() { return uiText("Çatal", "Fork"); },
+  get pin() { return uiText("Açmaz", "Pin"); },
+  get skewer() { return uiText("Şiş", "Skewer"); },
+  get hangingPiece() { return uiText("Boşta Taş", "Hanging piece"); },
+  get trappedPiece() { return uiText("Sıkışmış Taş", "Trapped piece"); },
+  get missedTactic() { return uiText("Kaçan Taktik", "Missed tactic"); },
+  get endgameTechnique() { return uiText("Oyunsonu Tekniği", "Endgame technique"); },
+  get positional() { return uiText("Pozisyonel Hata", "Positional mistake"); },
 };
 
 export function InsightsView({
@@ -113,7 +114,7 @@ export function InsightsView({
     if (lang === 'en') {
       return phase === 'opening' ? 'Opening' : phase === 'middlegame' ? 'Middlegame' : 'Endgame';
     }
-    return phase === 'opening' ? 'Açılış' : phase === 'middlegame' ? 'Oyunortası' : 'Oyunsonu';
+    return phase === 'opening' ? uiText("Açılış", "Opening") : phase === 'middlegame' ? uiText("Oyunortası", "Middlegame") : uiText("Oyunsonu", "Endgame");
   };
 
   const motifTitle = (motif: string) =>
@@ -238,7 +239,7 @@ export function InsightsView({
               <div className="kart p-3.5 space-y-1">
                 <div className="text-[11px] text-metin-soluk">{t('insights.kpiAvgAccuracy')}</div>
                 <div className="text-xl font-extrabold font-mono text-metin tabular">
-                  {insights.avgAccuracy !== null ? `%${insights.avgAccuracy}` : '—'}
+                  {insights.avgAccuracy !== null ? percent(insights.avgAccuracy) : '—'}
                 </div>
               </div>
               <div className="kart p-3.5 space-y-1">
@@ -312,7 +313,7 @@ export function InsightsView({
                               });
                             }}
                           >
-                            <title>{`%${c.point.accuracy} • ${c.point.opening || c.point.date.slice(0, 10)}`}</title>
+                            <title>{`${percent(c.point.accuracy)} • ${c.point.opening || c.point.date.slice(0, 10)}`}</title>
                           </circle>
                         );
                       })}
@@ -346,7 +347,7 @@ export function InsightsView({
                             {phaseLabel(phase)}
                           </span>
                           <span className="font-mono font-bold tabular text-metin">
-                            {val !== null ? `%${val}` : '—'}
+                            {val !== null ? percent(val) : '—'}
                           </span>
                         </div>
                         <div className="h-2 rounded-full bg-zemin border border-cizgi overflow-hidden">
@@ -387,7 +388,7 @@ export function InsightsView({
                             </span>
                           </div>
                           <div className="text-[11px] text-metin-soluk">
-                            {t('insights.avgLoss')}: %{spot.avgWinDrop} win
+                            {t('insights.avgLoss')}: {percent(spot.avgWinDrop)} win
                           </div>
                         </div>
 
@@ -443,7 +444,7 @@ export function InsightsView({
                           {t('insights.normalClockLabel')}
                         </div>
                         <div className="text-lg font-extrabold font-mono text-metin">
-                          {insights.timePressure.normalMoves ? `%${insights.timePressure.normalRate}` : '—'}
+                          {insights.timePressure.normalMoves ? percent(insights.timePressure.normalRate) : '—'}
                         </div>
                         <div className="text-[10px] font-mono text-metin-soluk">
                           {insights.timePressure.normalMistakes}/{insights.timePressure.normalMoves}
@@ -454,7 +455,7 @@ export function InsightsView({
                           {t('insights.lowClockLabel')}
                         </div>
                         <div className="text-lg font-extrabold font-mono text-safran">
-                          {insights.timePressure.lowClockMoves ? `%${insights.timePressure.lowClockRate}` : '—'}
+                          {insights.timePressure.lowClockMoves ? percent(insights.timePressure.lowClockRate) : '—'}
                         </div>
                         <div className="text-[10px] font-mono text-metin-soluk">
                           {insights.timePressure.lowClockMistakes}/{insights.timePressure.lowClockMoves}
@@ -531,10 +532,10 @@ export function InsightsView({
                             {op.wins}/{op.draws}/{op.losses}
                           </td>
                           <td className="py-2 px-2 text-right font-mono font-bold text-ana">
-                            %{op.winRate}
+                            {percent(op.winRate)}
                           </td>
                           <td className="py-2 pl-2 text-right font-mono text-metin-soluk">
-                            {op.avgAccuracy !== null ? `%${op.avgAccuracy}` : '—'}
+                            {op.avgAccuracy !== null ? percent(op.avgAccuracy) : '—'}
                           </td>
                         </tr>
                       ))}
@@ -599,7 +600,7 @@ export function InsightsView({
                           <span>
                             {day.completedCount}/{day.targetCount}
                           </span>
-                          <span>%{pct}</span>
+                          <span>{percent(pct)}</span>
                         </div>
                         <div className="h-1.5 rounded-full bg-yuzey-2 overflow-hidden">
                           <div

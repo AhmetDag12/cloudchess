@@ -1,3 +1,5 @@
+import { localizeResult, serverMessage } from '../i18n/serverMessages.ts';
+import { uiText, isEnglish } from '../i18n/language.ts';
 import type { SystemAction, SystemResponse } from '../../../shared/system';
 import { finishGoogle, type AuthForm } from '../utils/googleAuth';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -106,7 +108,7 @@ export function useAuthAndSocial() {
       const revision = ++configRevision.current;
       const res = await fetch(`${apiUrl}/api/site`);
       if (res.ok) {
-        const data = (await res.json()) as { config?: SiteConfig };
+        const data = (await res.json().then(localizeResult)) as { config?: SiteConfig };
         if (data.config && revision === configRevision.current) setSiteConfig(data.config);
       }
     } catch {
@@ -160,7 +162,7 @@ export function useAuthAndSocial() {
     try {
       const res = await fetch(`${apiUrl}/api/rooms/open`);
       if (res.ok) {
-        const data = (await res.json()) as { rooms?: OpenRoomListing[] };
+        const data = (await res.json().then(localizeResult)) as { rooms?: OpenRoomListing[] };
         if (data.rooms) setOpenRooms(data.rooms);
       }
     } catch {
@@ -191,7 +193,7 @@ export function useAuthAndSocial() {
         const res = await fetch(`${apiUrl}/api/auth/me`, {
           headers: { Authorization: `Bearer ${savedToken}` },
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           banned?: boolean;
           error?: string;
@@ -208,7 +210,7 @@ export function useAuthAndSocial() {
         if (cancelled || localStorage.getItem(AUTH_TOKEN_KEY) !== savedToken) return;
         if (res.status === 403 && data.banned) {
           if (!cancelled) {
-            setBannedNotice(data.error || 'Hesabınız askıya alındı.');
+            setBannedNotice(data.error || uiText("Hesabınız askıya alındı.", "Account suspended."));
           }
           return;
         }
@@ -363,13 +365,13 @@ export function useAuthAndSocial() {
               ...prev.filter((i) => i.id !== msg.invite.id),
             ]);
           } else if (msg.type === 'invite_created') {
-            showNotice(`Davet gönderildi! Oda ${msg.invite.roomCode} açılıyor...`);
+            showNotice((isEnglish() ? `Invite sent! Opening room ${msg.invite.roomCode}…` : `Davet gönderildi! Oda ${msg.invite.roomCode} açılıyor...`));
             setMatchFound({ roomCode: msg.invite.roomCode, timeControl: msg.invite.timeControl });
           } else if (msg.type === 'invite_declined') {
-            showNotice(`${msg.byHandle} oyun davetini reddetti.`);
+            showNotice((isEnglish() ? `${msg.byHandle} declined your invitation.` : `${msg.byHandle} oyun davetini reddetti.`));
           } else if (msg.type === 'tournament_match') {
             soundEngine.play('notify');
-            showNotice(`${msg.tournamentName}: Turnuva maçın başladı!`);
+            showNotice((isEnglish() ? `${msg.tournamentName} — your tournament game has started!` : `${msg.tournamentName}: Turnuva maçın başladı!`));
             setMatchFound({ roomCode: msg.roomCode, timeControl: msg.timeControl });
           } else if (msg.type === 'tournaments_updated') {
             setTournaments(msg.tournaments);
@@ -386,11 +388,11 @@ export function useAuthAndSocial() {
               setIncomingRequests([]);
               setBlockedUsers([]);
               setActiveSessions(0);
-              showNotice(msg.reason || 'Oturumunuz başka bir cihazdan sonlandırıldı.');
+              showNotice(serverMessage(msg.reason) || uiText("Oturumunuz başka bir cihazdan sonlandırıldı.", "Signed out from another device."));
               ws.close(4001, 'Revoked');
             } else {
-              setBannedNotice(msg.reason);
-              showNotice(msg.reason);
+              setBannedNotice(serverMessage(msg.reason));
+              showNotice(serverMessage(msg.reason));
             }
           } else if (msg.type === 'site_config') {
             configRevision.current++;
@@ -408,7 +410,7 @@ export function useAuthAndSocial() {
               })
             );
           } else if (msg.type === 'error') {
-            showNotice(msg.message);
+            showNotice(serverMessage(msg.message));
           }
         } catch {
           // ignore
@@ -454,7 +456,7 @@ export function useAuthAndSocial() {
         try {
           tsToken = await getTurnstileToken();
         } catch {
-          return { ok: false, error: 'Doğrulama tamamlanamadı. Bağlantını ve içerik engelleyici ayarlarını kontrol edip tekrar dene.' };
+          return { ok: false, error: uiText("Doğrulama tamamlanamadı. Bağlantını ve içerik engelleyici ayarlarını kontrol edip tekrar dene.", "Verification failed. Check your connection and content blocker settings, then try again.") };
         }
       }
       const res = await fetch(apiUrl + '/api/auth/' + (register ? 'register' : 'login'), {
@@ -468,13 +470,13 @@ export function useAuthAndSocial() {
         body: JSON.stringify({ ...form, link, supportsRecovery: true }),
       });
       if ([502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('application/json'))
-        return { ok: false, error: 'Hesap hizmeti geçici olarak yanıt vermiyor. Biraz sonra tekrar dene.' };
-      const data = await res.json() as {
+        return { ok: false, error: uiText("Hesap hizmeti geçici olarak yanıt vermiyor. Biraz sonra tekrar dene.", "Account service unavailable. Try again shortly.") };
+      const data = await res.json().then(localizeResult) as {
         ok: boolean; authToken?: string; loginMethod?: string; profile?: UserProfile;
         activeSessions?: number; error?: string; recoveryCode?: string;
       };
       if (!res.ok || !data.ok || !data.authToken || !data.profile)
-        return { ok: false, error: data.error || 'Giriş yapılamadı.' };
+        return { ok: false, error: data.error || uiText("Giriş yapılamadı.", "Sign-in failed.") };
       localStorage.removeItem(LOGGED_OUT_KEY);
       localStorage.removeItem(ACCOUNT_CODE_KEY);
       localStorage.setItem(AUTH_TOKEN_KEY, data.authToken);
@@ -488,7 +490,7 @@ export function useAuthAndSocial() {
       setActiveSessions(data.activeSessions ?? 1);
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
     }
   }, [apiUrl, authToken]);
 
@@ -498,16 +500,16 @@ export function useAuthAndSocial() {
       const form = finishGoogle(profile?.userId);
       if (!form) return;
       void authenticate(form).then(res => showNotice(res.ok
-        ? form.mode === 'link' ? 'Google hesabın bağlandı.' : 'Google ile giriş yapıldı.'
-        : res.error || 'Google ile giriş yapılamadı.'));
+        ? form.mode === 'link' ? uiText("Google hesabın bağlandı.", "Google account linked.") : uiText("Google ile giriş yapıldı.", "Signed in with Google.")
+        : res.error || uiText("Google ile giriş yapılamadı.", "Google sign-in failed.")));
     } catch {
-      showNotice('Google girişi iptal edildi veya süresi doldu.');
+      showNotice(uiText("Google girişi iptal edildi veya süresi doldu.", "Google sign-in canceled or expired."));
     }
   }, [authenticate, authToken, profile, showNotice]);
 
   const updateUsername = useCallback(
     async (username: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Hesap henüz hazır değil.' };
+      if (!authToken) return { ok: false, error: uiText("Hesap henüz hazır değil.", "Account not ready yet.") };
       try {
         const res = await fetch(`${apiUrl}/api/auth/profile`, {
           method: 'POST',
@@ -517,15 +519,15 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ username }),
         });
-        const data = (await res.json()) as { ok: boolean; profile?: UserProfile; error?: string };
+        const data = (await res.json().then(localizeResult)) as { ok: boolean; profile?: UserProfile; error?: string };
         if (!res.ok || !data.ok || !data.profile) {
-          return { ok: false, error: data.error || 'Ad güncellenemedi.' };
+          return { ok: false, error: data.error || uiText("Ad güncellenemedi.", "Could not update name.") };
         }
         setProfile(data.profile);
         localStorage.setItem('chess_username', data.profile.username);
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucu bağlantı hatası.' };
+        return { ok: false, error: uiText("Sunucu bağlantı hatası.", "Connection failed.") };
       }
     },
     [apiUrl, authToken]
@@ -533,7 +535,7 @@ export function useAuthAndSocial() {
 
   const sendFriendRequest = useCallback(
     async (target: string): Promise<{ ok: boolean; message?: string; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Hesap bağlı değil.' };
+      if (!authToken) return { ok: false, error: uiText("Hesap bağlı değil.", "No linked account.") };
       try {
         const res = await fetch(`${apiUrl}/api/friends/request`, {
           method: 'POST',
@@ -543,10 +545,10 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ target }),
         });
-        const data = (await res.json()) as { ok: boolean; message?: string; error?: string };
+        const data = (await res.json().then(localizeResult)) as { ok: boolean; message?: string; error?: string };
         return data;
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -598,7 +600,7 @@ export function useAuthAndSocial() {
         const res = await fetch(`${apiUrl}/api/users/${encodeURIComponent(userIdOrHandle)}/games`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           profile?: PublicUserProfile;
           games?: CloudGameRecord[];
@@ -608,7 +610,7 @@ export function useAuthAndSocial() {
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Maç geçmişi yüklenemedi.' };
+        return { ok: false, error: uiText("Maç geçmişi yüklenemedi.", "Could not load game history.") };
       }
     },
     [apiUrl, authToken]
@@ -624,7 +626,7 @@ export function useAuthAndSocial() {
       gameId?: string;
       pgn?: string;
     }): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/reports`, {
           method: 'POST',
@@ -634,16 +636,16 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(payload),
         });
-        return (await res.json()) as { ok: boolean; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
   );
 
   const adminSystem = useCallback(async (cmd?: SystemAction): Promise<SystemResponse> => {
-    if (!authToken) return {ok:false, error:'Oturum gerekli.'};
+    if (!authToken) return {ok:false, error:uiText("Oturum gerekli.", "Sign in first.")};
     try {
       const response = await fetch(`${apiUrl}/api/admin/system`, {
         method: cmd ? 'POST' : 'GET',
@@ -651,44 +653,44 @@ export function useAuthAndSocial() {
         body: cmd ? JSON.stringify(cmd) : undefined,
         cache: 'no-store',
       });
-      const result = await response.json() as SystemResponse;
+      const result = await response.json().then(localizeResult) as SystemResponse;
       if (result.ok && cmd?.action === 'restore' && cmd.player === 'site') void refreshSiteConfig();
       return result;
     } catch {
-      return {ok:false, error:'Sunucuya ulaşılamadı. Yenileyerek işlem durumunu kontrol edin.'};
+      return {ok:false, error:uiText("Sunucuya ulaşılamadı. Yenileyerek işlem durumunu kontrol edin.", "Could not reach the server. Refresh to check the result.")};
     }
   }, [apiUrl, authToken, refreshSiteConfig]);
 
   const adminGetStats = useCallback(async () => {
-    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
     try {
       const res = await fetch(`${apiUrl}/api/admin/stats`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      return (await res.json()) as {
+      return (await res.json().then(localizeResult)) as {
         ok: boolean;
         stats?: AdminDashboardStats;
         error?: string;
       };
     } catch {
-      return { ok: false, error: 'Sunucu hatası.' };
+      return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
     }
   }, [apiUrl, authToken]);
 
   const adminListReports = useCallback(
     async (status: ReportStatus | 'all' = 'open') => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/reports?status=${status}`, {
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           reports?: ModerationReport[];
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -696,7 +698,7 @@ export function useAuthAndSocial() {
 
   const adminUpdateReport = useCallback(
     async (reportId: string, status: ReportStatus, resolutionNote?: string) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/reports/${encodeURIComponent(reportId)}`, {
           method: 'POST',
@@ -706,13 +708,13 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ status, resolutionNote }),
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           report?: ModerationReport;
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -720,15 +722,15 @@ export function useAuthAndSocial() {
 
   const adminDeleteReport = useCallback(
     async (reportId: string) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/reports/${encodeURIComponent(reportId)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        return (await res.json()) as { ok: boolean; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -736,7 +738,7 @@ export function useAuthAndSocial() {
 
   const adminBulkUpdateReports = useCallback(
     async (status: ReportStatus, onlyOpen = true) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/reports/bulk`, {
           method: 'POST',
@@ -746,9 +748,9 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ status, onlyOpen }),
         });
-        return (await res.json()) as { ok: boolean; updatedCount?: number; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; updatedCount?: number; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -756,19 +758,19 @@ export function useAuthAndSocial() {
 
   const adminSearchUsers = useCallback(
     async (query: string, filter: string, page: number) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/users?q=${encodeURIComponent(query)}&filter=${encodeURIComponent(filter)}&page=${page}`, {
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           total?: number; pages?: number; page?: number;
           users?: Array<UserProfile & { online: boolean; activeRoomCode?: string }>;
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -776,7 +778,7 @@ export function useAuthAndSocial() {
 
   const adminGetUserDetail = useCallback(
     async (targetUserId: string) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(
           `${apiUrl}/api/admin/users/${encodeURIComponent(targetUserId)}`,
@@ -784,13 +786,13 @@ export function useAuthAndSocial() {
             headers: { Authorization: `Bearer ${authToken}` },
           }
         );
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           detail?: AdminUserDetail;
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -803,7 +805,7 @@ export function useAuthAndSocial() {
       rating?: number;
       role?: 'user' | 'mod';
     }) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/users`, {
           method: 'POST',
@@ -813,14 +815,14 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(opts),
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           profile?: UserProfile;
           accountCode?: string;
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -841,7 +843,7 @@ export function useAuthAndSocial() {
         clearGames?: boolean;
       }
     ) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(
           `${apiUrl}/api/admin/users/${encodeURIComponent(targetUserId)}`,
@@ -854,9 +856,9 @@ export function useAuthAndSocial() {
             body: JSON.stringify(patch),
           }
         );
-        return (await res.json()) as { ok: boolean; profile?: UserProfile; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; profile?: UserProfile; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -877,7 +879,7 @@ export function useAuthAndSocial() {
       reason?: string;
       title?: PlayerTitle | null;
     }) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/moderate`, {
           method: 'POST',
@@ -887,27 +889,27 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(opts),
         });
-        return (await res.json()) as { ok: boolean; profile?: UserProfile; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; profile?: UserProfile; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
   );
 
   const adminGetLiveRooms = useCallback(async (code: string) => {
-    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
     try {
       const res = await fetch(`${apiUrl}/api/admin/rooms?code=${encodeURIComponent(code)}`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      return (await res.json()) as {
+      return (await res.json().then(localizeResult)) as {
         ok: boolean;
         rooms?: AdminLiveRoomItem[];
         error?: string;
       };
     } catch {
-      return { ok: false, error: 'Sunucu hatası.' };
+      return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
     }
   }, [apiUrl, authToken]);
 
@@ -930,7 +932,7 @@ export function useAuthAndSocial() {
         deltaSeconds?: number;
       }
     ) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(
           `${apiUrl}/api/admin/rooms/${encodeURIComponent(roomCode)}/action`,
@@ -943,44 +945,44 @@ export function useAuthAndSocial() {
             body: JSON.stringify(opts),
           }
         );
-        return (await res.json()) as { ok: boolean; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
   );
 
   const adminClearQueue = useCallback(async () => {
-    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
     try {
       const res = await fetch(`${apiUrl}/api/admin/queue/clear`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      return (await res.json()) as { ok: boolean; clearedCount?: number; error?: string };
+      return (await res.json().then(localizeResult)) as { ok: boolean; clearedCount?: number; error?: string };
     } catch {
-      return { ok: false, error: 'Sunucu hatası.' };
+      return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
     }
   }, [apiUrl, authToken]);
 
   const adminPurgeOpenRooms = useCallback(async () => {
-    if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+    if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
     try {
       const res = await fetch(`${apiUrl}/api/admin/rooms/purge-open`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      return (await res.json()) as { ok: boolean; purgedCount?: number; error?: string };
+      return (await res.json().then(localizeResult)) as { ok: boolean; purgedCount?: number; error?: string };
     } catch {
-      return { ok: false, error: 'Sunucu hatası.' };
+      return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
     }
   }, [apiUrl, authToken]);
 
   const adminReadSiteConfig = useCallback(async () => {
     try {
       const res = await fetch(apiUrl + '/api/admin/site', { headers: { Authorization: 'Bearer ' + authToken } });
-      const data = await res.json() as { config?: SiteConfig };
+      const data = await res.json().then(localizeResult) as { config?: SiteConfig };
       if (res.ok && data.config) {
         setSiteConfig(data.config);
         return data.config;
@@ -991,7 +993,7 @@ export function useAuthAndSocial() {
 
   const adminUpdateSiteConfig = useCallback(
     async (patch: Partial<SiteConfig>) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/site`, {
           method: 'PUT',
@@ -1001,7 +1003,7 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(patch),
         });
-        const data = (await res.json()) as {
+        const data = (await res.json().then(localizeResult)) as {
           ok: boolean;
           config?: SiteConfig;
           error?: string;
@@ -1009,7 +1011,7 @@ export function useAuthAndSocial() {
         if (data.ok && data.config) setSiteConfig(data.config);
         return data;
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -1017,7 +1019,7 @@ export function useAuthAndSocial() {
 
   const adminBroadcastNotice = useCallback(
     async (text: string, tone: SiteBannerTone = 'info') => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/broadcast`, {
           method: 'POST',
@@ -1027,9 +1029,9 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ text, tone }),
         });
-        return (await res.json()) as { ok: boolean; deliveredCount?: number; error?: string };
+        return (await res.json().then(localizeResult)) as { ok: boolean; deliveredCount?: number; error?: string };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -1037,18 +1039,18 @@ export function useAuthAndSocial() {
 
   const adminGetAuditLog = useCallback(
     async (limit = 100) => {
-      if (!authToken) return { ok: false, error: 'Yetkisiz.' };
+      if (!authToken) return { ok: false, error: uiText("Yetkisiz.", "Unauthorized.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/audit?limit=${limit}`, {
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           entries?: AdminAuditEntry[];
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Sunucu hatası.' };
+        return { ok: false, error: uiText("Sunucu hatası.", "Server error.") };
       }
     },
     [apiUrl, authToken]
@@ -1101,7 +1103,7 @@ export function useAuthAndSocial() {
 
   const logoutAllDevices = useCallback(
     async (keepCurrent: boolean): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Aktif oturum bulunamadı.' };
+      if (!authToken) return { ok: false, error: uiText("Aktif oturum bulunamadı.", "No active session.") };
       try {
         const res = await fetch(`${apiUrl}/api/auth/logout-all`, {
           method: 'POST',
@@ -1111,14 +1113,14 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ keepCurrent }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           authToken?: string;
           activeSessions?: number;
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Oturumlar kapatılamadı.' };
+          return { ok: false, error: data.error || uiText("Oturumlar kapatılamadı.", "Could not close sessions.") };
         }
         if (keepCurrent) {
           if (data.authToken) {
@@ -1126,7 +1128,7 @@ export function useAuthAndSocial() {
             setAuthToken(data.authToken);
           }
           setActiveSessions(data.activeSessions ?? 1);
-          showNotice('Diğer cihazlardaki oturumlar kapatıldı.');
+          showNotice(uiText("Diğer cihazlardaki oturumlar kapatıldı.", "Signed out on other devices."));
         } else {
           localStorage.setItem(LOGGED_OUT_KEY, '1');
           localStorage.removeItem(AUTH_TOKEN_KEY);
@@ -1143,11 +1145,11 @@ export function useAuthAndSocial() {
           setActiveQueueKey(null);
           setQueueSearchRange(null);
           setActiveSessions(0);
-          showNotice('Tüm cihazlardan çıkış yapıldı.');
+          showNotice(uiText("Tüm cihazlardan çıkış yapıldı.", "Signed out on all devices."));
         }
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1155,7 +1157,7 @@ export function useAuthAndSocial() {
 
   const blockUser = useCallback(
     async (targetUserId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Hesap bağlı değil.' };
+      if (!authToken) return { ok: false, error: uiText("Hesap bağlı değil.", "No linked account.") };
       try {
         const res = await fetch(`${apiUrl}/api/users/block`, {
           method: 'POST',
@@ -1165,22 +1167,22 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ targetUserId }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           blockedUsers?: BlockedUserSummary[];
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Kullanıcı engellenemedi.' };
+          return { ok: false, error: data.error || uiText("Kullanıcı engellenemedi.", "Could not block user.") };
         }
         if (data.blockedUsers) setBlockedUsers(data.blockedUsers);
         setFriends((prev) => prev.filter((f) => f.userId !== targetUserId));
         setIncomingRequests((prev) => prev.filter((r) => r.fromUserId !== targetUserId));
         setIncomingInvites((prev) => prev.filter((i) => i.fromUserId !== targetUserId));
-        showNotice('Kullanıcı engellendi.');
+        showNotice(uiText("Kullanıcı engellendi.", "User blocked."));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1188,7 +1190,7 @@ export function useAuthAndSocial() {
 
   const unblockUser = useCallback(
     async (targetUserId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Hesap bağlı değil.' };
+      if (!authToken) return { ok: false, error: uiText("Hesap bağlı değil.", "No linked account.") };
       try {
         const res = await fetch(`${apiUrl}/api/users/unblock`, {
           method: 'POST',
@@ -1198,19 +1200,19 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ targetUserId }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           blockedUsers?: BlockedUserSummary[];
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Engel kaldırılamadı.' };
+          return { ok: false, error: data.error || uiText("Engel kaldırılamadı.", "Could not unblock user.") };
         }
         if (data.blockedUsers) setBlockedUsers(data.blockedUsers);
-        showNotice('Kullanıcı engeli kaldırıldı.');
+        showNotice(uiText("Kullanıcı engeli kaldırıldı.", "User unblocked."));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1236,7 +1238,7 @@ export function useAuthAndSocial() {
         const res = await fetch(`${apiUrl}/api/leaderboard${q ? `?${q}` : ''}`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           entries?: LeaderboardEntry[];
           totalRanked?: number;
@@ -1245,7 +1247,7 @@ export function useAuthAndSocial() {
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Lider tablosu yüklenemedi.' };
+        return { ok: false, error: uiText("Lider tablosu yüklenemedi.", "Could not load leaderboard.") };
       }
     },
     [apiUrl, authToken]
@@ -1258,18 +1260,18 @@ export function useAuthAndSocial() {
   }> => {
     try {
       const res = await fetch(`${apiUrl}/api/tournaments`);
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
         ok?: boolean;
         tournaments?: TournamentSummary[];
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        return { ok: false, error: data.error || 'Turnuvalar yüklenemedi.' };
+        return { ok: false, error: data.error || uiText("Turnuvalar yüklenemedi.", "Could not load tournaments.") };
       }
       if (data.tournaments) setTournaments(data.tournaments);
       return { ok: true, tournaments: data.tournaments ?? [] };
     } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
     }
   }, [apiUrl]);
 
@@ -1281,13 +1283,13 @@ export function useAuthAndSocial() {
         const res = await fetch(`${apiUrl}/api/tournaments/${encodeURIComponent(id)}`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         });
-        return (await res.json()) as {
+        return (await res.json().then(localizeResult)) as {
           ok: boolean;
           tournament?: TournamentDetail;
           error?: string;
         };
       } catch {
-        return { ok: false, error: 'Turnuva detayı yüklenemedi.' };
+        return { ok: false, error: uiText("Turnuva detayı yüklenemedi.", "Could not load tournament details.") };
       }
     },
     [apiUrl, authToken]
@@ -1307,7 +1309,7 @@ export function useAuthAndSocial() {
       totalRounds?: number;
       clubId?: string;
     }): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/tournaments`, {
           method: 'POST',
@@ -1317,19 +1319,19 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(opts),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           tournament?: TournamentDetail;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.tournament) {
-          return { ok: false, error: data.error || 'Turnuva oluşturulamadı.' };
+          return { ok: false, error: data.error || uiText("Turnuva oluşturulamadı.", "Could not create tournament.") };
         }
         await fetchTournaments();
-        showNotice(`"${data.tournament.name}" turnuvası oluşturuldu.`);
+        showNotice((isEnglish() ? `Created tournament “${data.tournament.name}”.` : `"${data.tournament.name}" turnuvası oluşturuldu.`));
         return { ok: true, tournament: data.tournament };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, fetchTournaments, showNotice]
@@ -1341,7 +1343,7 @@ export function useAuthAndSocial() {
       action: 'join' | 'leave' | 'start' | 'cancel',
       body?: Record<string, unknown>
     ): Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(
           `${apiUrl}/api/tournaments/${encodeURIComponent(id)}/${action}`,
@@ -1354,18 +1356,18 @@ export function useAuthAndSocial() {
             body: body ? JSON.stringify(body) : '{}',
           }
         );
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           tournament?: TournamentDetail;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.tournament) {
-          return { ok: false, error: data.error || 'Turnuva işlemi başarısız.' };
+          return { ok: false, error: data.error || uiText("Turnuva işlemi başarısız.", "Tournament action failed.") };
         }
         await fetchTournaments();
         return { ok: true, tournament: data.tournament };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, fetchTournaments]
@@ -1393,21 +1395,21 @@ export function useAuthAndSocial() {
 
   const deleteTournament = useCallback(
     async (id: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/tournaments/${encodeURIComponent(id)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as { ok?: boolean; error?: string };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Turnuva silinemedi.' };
+          return { ok: false, error: data.error || uiText("Turnuva silinemedi.", "Could not delete tournament.") };
         }
         setTournaments((prev) => prev.filter((t) => t.id !== id));
-        showNotice('Turnuva silindi.');
+        showNotice(uiText("Turnuva silindi.", "Tournament deleted."));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1418,22 +1420,22 @@ export function useAuthAndSocial() {
     games?: CorrespondenceGameSummary[];
     error?: string;
   }> => {
-    if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+    if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
     try {
       const res = await fetch(`${apiUrl}/api/correspondence`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
         ok?: boolean;
         games?: CorrespondenceGameSummary[];
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        return { ok: false, error: data.error || 'Yazışmalı maçlar yüklenemedi.' };
+        return { ok: false, error: data.error || uiText("Yazışmalı maçlar yüklenemedi.", "Could not load correspondence games.") };
       }
       return { ok: true, games: data.games ?? [] };
     } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
     }
   }, [apiUrl, authToken]);
 
@@ -1446,17 +1448,17 @@ export function useAuthAndSocial() {
       const res = await fetch(`${apiUrl}/api/clubs`, {
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
         ok?: boolean;
         clubs?: ClubSummary[];
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        return { ok: false, error: data.error || 'Kulüpler yüklenemedi.' };
+        return { ok: false, error: data.error || uiText("Kulüpler yüklenemedi.", "Could not load clubs.") };
       }
       return { ok: true, clubs: data.clubs ?? [] };
     } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
     }
   }, [apiUrl, authToken]);
 
@@ -1466,17 +1468,17 @@ export function useAuthAndSocial() {
         const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           club?: ClubDetail;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.club) {
-          return { ok: false, error: data.error || 'Kulüp detayı yüklenemedi.' };
+          return { ok: false, error: data.error || uiText("Kulüp detayı yüklenemedi.", "Could not load club details.") };
         }
         return { ok: true, club: data.club };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -1489,7 +1491,7 @@ export function useAuthAndSocial() {
       description?: string;
       isPrivate?: boolean;
     }): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/clubs`, {
           method: 'POST',
@@ -1499,18 +1501,18 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(opts),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           club?: ClubDetail;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.club) {
-          return { ok: false, error: data.error || 'Kulüp oluşturulamadı.' };
+          return { ok: false, error: data.error || uiText("Kulüp oluşturulamadı.", "Could not create club.") };
         }
-        showNotice(`"${data.club.name}" kulübü oluşturuldu.`);
+        showNotice((isEnglish() ? `Created club “${data.club.name}”.` : `"${data.club.name}" kulübü oluşturuldu.`));
         return { ok: true, club: data.club };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1521,7 +1523,7 @@ export function useAuthAndSocial() {
       clubId?: string;
       inviteCode?: string;
     }): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/clubs/join`, {
           method: 'POST',
@@ -1531,18 +1533,18 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify(opts),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           club?: ClubDetail;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.club) {
-          return { ok: false, error: data.error || 'Kulübe katılınamadı.' };
+          return { ok: false, error: data.error || uiText("Kulübe katılınamadı.", "Could not join club.") };
         }
-        showNotice(`"${data.club.name}" kulübüne katıldın.`);
+        showNotice((isEnglish() ? `Joined “${data.club.name}”.` : `"${data.club.name}" kulübüne katıldın.`));
         return { ok: true, club: data.club };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1550,20 +1552,20 @@ export function useAuthAndSocial() {
 
   const leaveClub = useCallback(
     async (clubId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/leave`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as { ok?: boolean; error?: string };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Kulüpten ayrılınamadı.' };
+          return { ok: false, error: data.error || uiText("Kulüpten ayrılınamadı.", "Could not leave club.") };
         }
-        showNotice('Kulüpten ayrıldın.');
+        showNotice(uiText("Kulüpten ayrıldın.", "Left club."));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1571,20 +1573,20 @@ export function useAuthAndSocial() {
 
   const deleteClub = useCallback(
     async (clubId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${authToken}` },
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as { ok?: boolean; error?: string };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Kulüp silinemedi.' };
+          return { ok: false, error: data.error || uiText("Kulüp silinemedi.", "Could not delete club.") };
         }
-        showNotice('Kulüp silindi.');
+        showNotice(uiText("Kulüp silindi.", "Club deleted."));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken, showNotice]
@@ -1594,7 +1596,7 @@ export function useAuthAndSocial() {
     async (
       status: FairPlayStatus | 'all' = 'all'
     ): Promise<{ ok: boolean; flags?: FairPlayFlag[]; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(
           `${apiUrl}/api/admin/fair-play?status=${encodeURIComponent(status)}`,
@@ -1602,17 +1604,17 @@ export function useAuthAndSocial() {
             headers: { Authorization: `Bearer ${authToken}` },
           }
         );
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           flags?: FairPlayFlag[];
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Fair Play kayıtları alınamadı.' };
+          return { ok: false, error: data.error || uiText("Fair Play kayıtları alınamadı.", "Could not load fair play records.") };
         }
         return { ok: true, flags: data.flags ?? [] };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -1623,7 +1625,7 @@ export function useAuthAndSocial() {
       flagId: string,
       status: FairPlayStatus
     ): Promise<{ ok: boolean; flag?: FairPlayFlag; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/admin/fair-play/${encodeURIComponent(flagId)}`, {
           method: 'PATCH',
@@ -1633,17 +1635,17 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ status }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           flag?: FairPlayFlag;
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, error: data.error || 'Durum güncellenemedi.' };
+          return { ok: false, error: data.error || uiText("Durum güncellenemedi.", "Could not update status.") };
         }
         return { ok: true, flag: data.flag };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -1653,7 +1655,7 @@ export function useAuthAndSocial() {
     async (
       lichessAccessToken: string
     ): Promise<{ ok: boolean; profile?: UserProfile; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Önce CloudChess hesabı ile oturum açmalısın.' };
+      if (!authToken) return { ok: false, error: uiText("Önce CloudChess hesabı ile oturum açmalısın.", "Sign in to CloudChess first.") };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/link`, {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -1663,18 +1665,18 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ lichessAccessToken }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           profile?: UserProfile;
           error?: string;
         };
         if (!res.ok || !data.ok || !data.profile) {
-          return { ok: false, error: data.error || 'Lichess hesabı bağlanamadı.' };
+          return { ok: false, error: data.error || uiText("Lichess hesabı bağlanamadı.", "Could not link Lichess account.") };
         }
         setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
         return { ok: true, profile: data.profile };
       } catch {
-        return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -1685,7 +1687,7 @@ export function useAuthAndSocial() {
     profile?: UserProfile;
     error?: string;
   }> => {
-    if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+    if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
     try {
       const res = await fetch(`${apiUrl}/api/lichess/unlink`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -1693,24 +1695,24 @@ export function useAuthAndSocial() {
           Authorization: `Bearer ${authToken}`,
         },
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
         ok?: boolean;
         profile?: UserProfile;
         error?: string;
       };
       if (!res.ok || !data.ok || !data.profile) {
-        return { ok: false, error: data.error || 'Lichess bağlantısı kaldırılamadı.' };
+        return { ok: false, error: data.error || uiText("Lichess bağlantısı kaldırılamadı.", "Could not unlink Lichess account.") };
       }
       setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
       return { ok: true, profile: data.profile };
     } catch {
-      return { ok: false, error: 'Sunucuya ulaşılamadı.' };
+      return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
     }
   }, [apiUrl, authToken]);
 
   const registerLichessSession = useCallback(
     async (gameId: string): Promise<{ ok: boolean; gameId?: string; retryable?: boolean; error?: string }> => {
-      if (!authToken) return { ok: false, error: 'Oturum gerekli.' };
+      if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/session`, {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -1720,17 +1722,17 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ gameId }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
           ok?: boolean;
           gameId?: string;
           error?: string;
         };
         if (!res.ok || !data.ok) {
-          return { ok: false, retryable: res.status === 404 || res.status >= 500, error: data.error || 'Lichess maç oturumu kaydedilemedi.' };
+          return { ok: false, retryable: res.status === 404 || res.status >= 500, error: data.error || uiText("Lichess maç oturumu kaydedilemedi.", "Could not register Lichess game.") };
         }
         return { ok: true, gameId: data.gameId };
       } catch {
-        return { ok: false, retryable: true, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, retryable: true, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]
@@ -1739,7 +1741,7 @@ export function useAuthAndSocial() {
   const claimLichessGame = useCallback(
     async (gameId: string): Promise<LichessClaimResult> => {
       if (!authToken) {
-        return { ok: false, applied: false, error: 'Oturum gerekli.' };
+        return { ok: false, applied: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       }
       try {
         const res = await fetch(`${apiUrl}/api/lichess/claim-game`, {
@@ -1750,7 +1752,7 @@ export function useAuthAndSocial() {
           },
           body: JSON.stringify({ gameId }),
         });
-        const data = (await res.json().catch(() => ({}))) as LichessClaimResult;
+        const data = (await res.json().then(localizeResult).catch(() => ({}))) as LichessClaimResult;
         if (data.profile) {
           setProfile(prev => prev && prev.userId === data.profile?.userId ? data.profile : prev);
         }
@@ -1760,12 +1762,12 @@ export function useAuthAndSocial() {
             applied: false,
             retryable: res.status === 404 || res.status >= 500,
             profile: data.profile,
-            error: data.error || 'Lichess maçı CloudChess ELO’suna eklenemedi.',
+            error: data.error || uiText("Lichess maçı CloudChess ELO’suna eklenemedi.", "Could not apply Lichess game to your CloudChess rating."),
           };
         }
         return data;
       } catch {
-        return { ok: false, applied: false, retryable: true, error: 'Sunucuya ulaşılamadı.' };
+        return { ok: false, applied: false, retryable: true, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
       }
     },
     [apiUrl, authToken]

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
 import {
@@ -45,11 +46,11 @@ interface TvGameState {
 }
 
 const CHANNELS: Array<{ id: string; label: string }> = [
-  { id: 'best', label: 'En İyi Maç' },
+  { id: 'best', get label() { return uiText("En İyi Maç", "Top game"); } },
   { id: 'bullet', label: 'Bullet' },
   { id: 'blitz', label: 'Blitz' },
   { id: 'rapid', label: 'Rapid' },
-  { id: 'classical', label: 'Klasik' },
+  { id: 'classical', get label() { return uiText("Klasik", "Classical"); } },
   { id: 'ultraBullet', label: 'UltraBullet' },
   { id: 'chess960', label: 'Chess960' },
 ];
@@ -58,7 +59,7 @@ function countPieces(fen: string): number {
   return (fen.split(' ')[0] || '').replace(/[^pnbrqkPNBRQK]/g, '').length;
 }
 
-function formatPlayerName(p?: TvPlayer, fallback = 'Usta'): string {
+function formatPlayerName(p?: TvPlayer, fallback = uiText("Usta", "Masters")): string {
   if (!p?.user?.name) return fallback;
   const title = p.user.title ? `${p.user.title} ` : '';
   const rating = p.rating ? ` (${p.rating})` : '';
@@ -94,7 +95,7 @@ export function LichessTvView({
 
       try {
         const res = await fetch(url, { signal: controller.signal, credentials: 'omit' });
-        if (!res.ok || !res.body) throw new LichessApiError('Stream açılamadı', res.status, res.headers.get('Retry-After'));
+        if (!res.ok || !res.body) throw new LichessApiError(uiText("Stream açılamadı", "Could not open stream"), res.status, res.headers.get('Retry-After'));
         await readNdjson<{
           t?: string;
           d?: {
@@ -188,15 +189,15 @@ export function LichessTvView({
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Lobiye dön"
+            aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Tv className="w-4 h-4 text-ana" />
-          <span className="text-sm font-bold">Lichess Canlı TV</span>
+          <span className="text-sm font-bold">{uiText("Lichess Canlı TV", "Lichess TV")}</span>
           {status === 'live' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tehlike/15 border border-tehlike/40 text-tehlike text-[10px] font-semibold">
-              <Radio className="w-3 h-3 animate-pulse" /> CANLI
+              <Radio className="w-3 h-3 animate-pulse" /> {uiText("CANLI", "LIVE")}
             </span>
           )}
         </div>
@@ -205,14 +206,14 @@ export function LichessTvView({
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Tahtayı Çevir"
+            title={uiText("Tahtayı Çevir", "Flip board")}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
           </button>
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -262,9 +263,9 @@ export function LichessTvView({
         <div className="space-y-3">
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3">
             <div>
-              <h2 className="text-sm font-semibold text-metin">Yayın Kanalları</h2>
+              <h2 className="text-sm font-semibold text-metin">{uiText("Yayın Kanalları", "Channels")}</h2>
               <p className="text-[11px] text-metin-soluk mt-0.5">
-                Lichess&apos;te o an oynanan en yüksek puanlı ustaların maçlarını canlı izle.
+                {uiText("Lichess'te o an oynanan en yüksek puanlı ustaların maçlarını canlı izle.", "Watch top-rated players live on Lichess.")}
               </p>
             </div>
 
@@ -287,28 +288,27 @@ export function LichessTvView({
 
           {status === 'connecting' && (
             <div className="p-3 rounded-xl bg-yuzey border border-cizgi text-xs text-metin-soluk text-center">
-              Lichess canlı yayına bağlanılıyor...
+              {uiText("Lichess canlı yayına bağlanılıyor...", "Connecting to Lichess TV…")}
             </div>
           )}
 
           {status === 'error' && (
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike text-center">
-              Canlı yayın akışına ulaşılamadı. İnternet bağlantını kontrol et veya başka bir kanal
-              seç.
+              {uiText("Canlı yayın akışına ulaşılamadı. İnternet bağlantını kontrol et veya başka bir kanal seç.", "Could not load the stream. Check your connection or choose another channel.")}
             </div>
           )}
 
           {game && (
             <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-2.5">
               <div className="text-xs text-metin-soluk">
-                Bu pozisyonu kendi analiz tahtana aktarıp Stockfish ile inceleyebilirsin.
+                {uiText("Bu pozisyonu kendi analiz tahtana aktarıp Stockfish ile inceleyebilirsin.", "Open this position on your analysis board to explore it with Stockfish.")}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   onClick={() => onAnalyzePosition(game.fen)}
                   className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
                 >
-                  <Compass className="w-4 h-4" /> Stockfish&apos;te Analiz Et
+                  <Compass className="w-4 h-4" /> {uiText("Stockfish'te Analiz Et", "Analyze with Stockfish")}
                 </button>
                 {game.id && (
                   <a
@@ -317,7 +317,7 @@ export function LichessTvView({
                     rel="noreferrer"
                     className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs font-medium"
                   >
-                    Lichess&apos;te Aç <ExternalLink className="w-3.5 h-3.5" />
+                    {uiText("Lichess'te Aç", "Open on Lichess")} <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
               </div>

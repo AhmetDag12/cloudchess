@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { AnalyzedMove } from '../engine/analyzer';
@@ -35,22 +36,22 @@ function Session({critical, jump}: {critical: AnalyzedMove[]; jump: (ply:number)
   }
   return <section className="kart p-3 text-sm space-y-3">
     <div className="flex justify-between items-center gap-2 flex-wrap">
-      <h3 className="font-bold text-ana">Stockfish koçu</h3>
+      <h3 className="font-bold text-ana">{uiText("Stockfish koçu", "Stockfish coach")}</h3>
       <div className="flex gap-2">{round.map((m,i) =>
         <button type="button" className="rounded-lg px-3 min-h-10 bg-yuzey-2 aria-pressed:text-ana"
           key={m.ply} aria-pressed={m === move}
-          onClick={() => select(i)}>{i+1}. konum {attempts[m.ply]?.show ? attempts[m.ply].retry ? "↻" : "✓" : ""}</button>)}</div>
+          onClick={() => select(i)}>{uiText("Konum", "Position")} {i+1} {attempts[m.ply]?.show ? attempts[m.ply].retry ? "↻" : "✓" : ""}</button>)}</div>
     </div>
     <Exercise move={move} jump={jump} attempt={attempts[move.ply]}
       update={next => setAttempts(previous => ({...previous,[move.ply]:next}))}/>
     <div className="flex items-center gap-3 flex-wrap border-t border-cizgi pt-2">
-      <span role="status" className="text-xs text-metin-soluk">İlk denemede doğru {correct}/{round.length}</span>
+      <span role="status" className="text-xs text-metin-soluk">{uiText("İlk denemede doğru", "Correct on first try")} {correct}/{round.length}</span>
       {remaining.length === 0 ? <>
         {missed.length > 0 && <button type="button" className="btn-tok btn-tok-ana"
-          onClick={() => restart(missed)}>Zorlandıklarımı tekrarla ({missed.length})</button>}
-        <button type="button" className="text-ana min-h-11" onClick={() => restart(critical)}>Tümünü yeniden çöz</button>
+          onClick={() => restart(missed)}>{uiText("Zorlandıklarımı tekrarla (", "Retry missed positions (")}{missed.length})</button>}
+        <button type="button" className="text-ana min-h-11" onClick={() => restart(critical)}>{uiText("Tümünü yeniden çöz", "Try all again")}</button>
       </> : attempts[move.ply]?.show && <button type="button" className="btn-tok btn-ikincil"
-        onClick={() => select(round.indexOf(remaining[0]))}>Sonraki soru</button>}
+        onClick={() => select(round.indexOf(remaining[0]))}>{uiText("Sonraki soru", "Next question")}</button>}
     </div>
   </section>;
 }
@@ -64,22 +65,22 @@ function Exercise({move:m, jump, attempt, update}: {
     return [...new Set([m.bestMoveSan, m.san, ...legal])].filter(Boolean).slice(0,3).sort();
   }, [m.fenBefore, m.bestMoveSan, m.san]);
   return <>
-    <p>{Math.ceil(m.ply/2)}. hamlede {m.color === 'w' ? 'beyaz' : 'siyah'} oynuyor. En güçlü devam yolu hangisi?</p>
+    <p>{uiText("Hamle", "Move")} {Math.ceil(m.ply/2)} · {m.color === 'w' ? uiText("beyaz", "White") : uiText("siyah", "Black")} {uiText("oynuyor. En güçlü devam yolu hangisi?", "to move. What is the strongest continuation?")}</p>
     <div className="flex gap-2 flex-wrap">
-      <button type="button" className="text-ana underline px-1 min-h-11" onClick={() => jump(m.ply - 1)}>Konumu göster</button>
+      <button type="button" className="text-ana underline px-1 min-h-11" onClick={() => jump(m.ply - 1)}>{uiText("Konumu göster", "Show position")}</button>
       {choices.map(san => <button type="button" key={san} disabled={show} aria-pressed={answer === san}
         className="px-3 min-h-11 bg-zemin rounded-lg font-mono aria-pressed:ring-2 ring-ana"
         onClick={() => { update({answer:san, show:san === m.bestMoveSan, retry:retry || san !== m.bestMoveSan}); jump(m.ply-1); }}>{san}</button>)}
     </div>
     <div aria-live="polite">
-      {answer && <p>{answer === m.bestMoveSan ? 'Doğru! Motorun ilk tercihini buldun.' : 'Başka bir hamle daha güçlü. Rakibin vereceği cevabı düşün.'}</p>}
+      {answer && <p>{answer === m.bestMoveSan ? uiText("Doğru! Motorun ilk tercihini buldun.", "Correct! You found the engine’s first choice.") : uiText("Başka bir hamle daha güçlü. Rakibin vereceği cevabı düşün.", "Look for a stronger move. How would your opponent respond?")}</p>}
       {show && <div className="space-y-2 mt-2">
-        <p>Partide {m.san} oynandı. Motorun önerisi <b>{m.bestMoveSan}</b>.</p>
-        {m.explanation?.textTr && <p>{m.explanation.textTr}</p>}
-        {m.pvSan.length > 1 && <p>Örnek devam <code>{m.pvSan.slice(0,6).join(' ')}</code></p>}
-        <button type="button" className="text-ana min-h-10" onClick={() => jump(m.ply)}>Oynanan hamleye git</button>
+        <p>{uiText("Partide", "You played")} {m.san} {uiText("oynandı. Motorun önerisi", "in the game. The engine prefers")} <b>{m.bestMoveSan}</b>.</p>
+        {m.explanation?.textTr && <p>{uiText(m.explanation.textTr, m.explanation.textEn)}</p>}
+        {m.pvSan.length > 1 && <p>{uiText("Örnek devam", "Sample line")} <code>{m.pvSan.slice(0,6).join(' ')}</code></p>}
+        <button type="button" className="text-ana min-h-10" onClick={() => jump(m.ply)}>{uiText("Oynanan hamleye git", "Go to played move")}</button>
       </div>}
     </div>
-    {!show && <button type="button" className="text-ana min-h-10" onClick={() => update({answer:"", show:true, retry:true})}>Çözümü açıkla</button>}
+    {!show && <button type="button" className="text-ana min-h-10" onClick={() => update({answer:"", show:true, retry:true})}>{uiText("Çözümü açıkla", "Explain solution")}</button>}
   </>;
 }

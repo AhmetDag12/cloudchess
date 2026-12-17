@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { Award, CheckCircle2, Lock, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { AchievementStatus } from '../storage/achievements';
@@ -50,7 +51,7 @@ export function AchievementsModal({ open, items, onClose }: AchievementsModalPro
           <button
             onClick={onClose}
             className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
-            aria-label="Kapat"
+            aria-label={uiText("Kapat", "Close")}
           >
             <X className="w-4 h-4" />
           </button>

@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -141,18 +142,18 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-            aria-label="Lobiye dön"
+            aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Crosshair className="w-4 h-4 text-ana" />
-          <span className="text-sm font-bold">Koordinat Antrenörü</span>
+          <span className="text-sm font-bold">{uiText("Koordinat Antrenörü", "Coordinate trainer")}</span>
         </div>
 
         <button
           onClick={onOpenSettings}
           className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-          title="Ayarlar"
+          title={uiText("Ayarlar", "Settings")}
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -165,18 +166,18 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           <div className="w-[var(--stage-board)] space-y-1.5">
             <div className="flex items-center justify-between text-xs px-1 gap-2">
               <span className="text-metin-soluk truncate">
-                Bakış:{' '}
+                {uiText("Bakış:", "View")}{' '}
                 <strong className="text-metin">
-                  {orientation === 'white' ? 'Beyaz' : 'Siyah'}
+                  {orientation === 'white' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
                 </strong>
               </span>
               {running && (
                 <div className="flex items-center gap-2 font-mono tabular">
                   <span className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
-                    Hedef: {target}
+                    {uiText("Hedef:", "Target")} {target}
                   </span>
                   <span className="text-[11px] text-metin-soluk">
-                    Sonraki: <strong className="text-metin">{nextTarget}</strong>
+                    {uiText("Sonraki:", "Next")} <strong className="text-metin">{nextTarget}</strong>
                   </span>
                 </div>
               )}
@@ -261,40 +262,39 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   {finished ? (
                     <>
                       <div className="text-xs uppercase tracking-wider text-metin-soluk">
-                        Süre Doldu
+                        {uiText("Süre Doldu", "Time’s up")}
                       </div>
                       <div className="font-mono text-4xl font-extrabold text-ana">
-                        {hits} <span className="text-base font-normal text-metin-soluk">kare</span>
+                        {hits} <span className="text-base font-normal text-metin-soluk">{uiText("kare", "squares")}</span>
                       </div>
                       {isNewRecord && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/20 text-ana text-xs font-semibold">
-                          <Trophy className="w-3.5 h-3.5" /> Yeni Kişisel Rekor!
+                          <Trophy className="w-3.5 h-3.5" /> {uiText("Yeni Kişisel Rekor!", "New personal best!")}
                         </div>
                       )}
                       <div className="text-xs text-metin-soluk">
-                        Doğruluk: <strong className="text-metin">%{accuracy}</strong> ({misses}{' '}
-                        hata)
+                        {uiText("Doğruluk:", "Accuracy")} <strong className="text-metin">{percent(accuracy)}</strong> ({misses}{' '}
+                        {uiText("hata)", "errors)")}
                       </div>
                       <button
                         onClick={startRound}
                         className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
                       >
-                        <RotateCcw className="w-4 h-4" /> Tekrar Dene
+                        <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Dene", "Try again")}
                       </button>
                     </>
                   ) : (
                     <>
                       <Crosshair className="w-8 h-8 text-ana mx-auto" />
-                      <h2 className="text-base font-bold text-metin">Tahta Görüşü Testi</h2>
+                      <h2 className="text-base font-bold text-metin">{uiText("Tahta Görüşü Testi", "Board vision test")}</h2>
                       <p className="text-xs text-metin-soluk leading-relaxed">
-                        30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu
-                        refleks haline getir!
+                        {uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
                       </p>
                       <button
                         onClick={startRound}
                         className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
                       >
-                        <Play className="w-4 h-4" /> 30 Saniye Başlat
+                        <Play className="w-4 h-4" /> {uiText("30 Saniye Başlat", "Start 30 seconds")}
                       </button>
                     </>
                   )}
@@ -309,28 +309,28 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           {/* Canlı skor */}
           <div className="grid grid-cols-3 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
-              <div className="text-[10px] text-metin-soluk">Skor</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Skor", "Score")}</div>
               <div className="font-mono text-2xl font-bold text-ana mt-0.5">{hits}</div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
-              <div className="text-[10px] text-metin-soluk">Doğruluk</div>
-              <div className="font-mono text-2xl font-bold text-metin mt-0.5">%{accuracy}</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Doğruluk", "Accuracy")}</div>
+              <div className="font-mono text-2xl font-bold text-metin mt-0.5">{percent(accuracy)}</div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
-              <div className="text-[10px] text-metin-soluk">Rekorun</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Rekorun", "Personal best")}</div>
               <div className="font-mono text-2xl font-bold text-ana mt-0.5">{best[mode]}</div>
             </div>
           </div>
 
           {/* Bakış açısı seçimi */}
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
-            <div className="font-semibold text-metin">Tahta Yönü</div>
+            <div className="font-semibold text-metin">{uiText("Tahta Yönü", "Board orientation")}</div>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
-                  { id: 'white', label: 'Beyaz' },
-                  { id: 'random', label: 'Rastgele' },
-                  { id: 'black', label: 'Siyah' },
+                  { id: 'white', label: uiText("Beyaz", "White") },
+                  { id: 'random', label: uiText("Rastgele", "Random") },
+                  { id: 'black', label: uiText("Siyah", "Black") },
                 ] as const
               ).map((opt) => (
                 <button
@@ -353,9 +353,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
             <div className="flex items-center justify-between pt-2 border-t border-cizgi">
               <div>
-                <div className="font-medium text-metin">Kenar Koordinatlarını Göster</div>
+                <div className="font-medium text-metin">{uiText("Kenar Koordinatlarını Göster", "Show coordinates")}</div>
                 <div className="text-[11px] text-metin-soluk">
-                  Başlangıç seviyesinde pratik için açılabilir
+                  {uiText("Başlangıç seviyesinde pratik için açılabilir", "Keep the labels on while learning the squares.")}
                 </div>
               </div>
               <button
@@ -376,19 +376,19 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           {/* Kişisel rekorlar */}
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-2 text-xs">
             <div className="flex items-center gap-1.5 font-semibold text-metin">
-              <Trophy className="w-4 h-4 text-ana" /> Kişisel Rekorların (30 sn)
+              <Trophy className="w-4 h-4 text-ana" /> {uiText("Kişisel Rekorların (30 sn)", "Personal bests (30 seconds)")}
             </div>
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">Beyaz</div>
+                <div className="text-[10px] text-metin-soluk">{uiText("Beyaz", "White")}</div>
                 <div className="font-mono font-bold text-metin mt-0.5">{best.white}</div>
               </div>
               <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">Siyah</div>
+                <div className="text-[10px] text-metin-soluk">{uiText("Siyah", "Black")}</div>
                 <div className="font-mono font-bold text-metin mt-0.5">{best.black}</div>
               </div>
               <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">Rastgele</div>
+                <div className="text-[10px] text-metin-soluk">{uiText("Rastgele", "Random")}</div>
                 <div className="font-mono font-bold text-metin mt-0.5">{best.random}</div>
               </div>
             </div>

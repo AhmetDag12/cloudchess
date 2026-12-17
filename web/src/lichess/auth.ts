@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 export const LICHESS_HOST = 'https://lichess.org';
 export const LICHESS_CLIENT_ID = 'CloudChess';
 export const LICHESS_SCOPES = 'board:play challenge:read challenge:write';
@@ -138,7 +139,7 @@ export function saveLichessSession(session: LichessSession): void {
   try {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
-    throw new Error('Tarayıcı sekme depolamasına izin vermiyor.');
+    throw new Error(uiText("Tarayıcı sekme depolamasına izin vermiyor.", "This browser does not allow session storage."));
   }
 }
 
@@ -205,7 +206,7 @@ export async function fetchLichessAccount(accessToken: string, signal?: AbortSig
   }
 
   const account = await res.json();
-  if (!validAccount(account)) throw new Error('Lichess hesap bilgisi alınamadı.');
+  if (!validAccount(account)) throw new Error(uiText("Lichess hesap bilgisi alınamadı.", "Could not load Lichess account."));
   const { id, username, title, perfs } = account;
   return { id, username, title, perfs };
 }
@@ -287,7 +288,7 @@ export async function completeLichessOAuthCallback(
     account,
     connectedAt: Date.now(),
   };
-  if (attempt !== generation) throw new Error('Lichess bağlantısı iptal edildi.');
+  if (attempt !== generation) throw new Error(uiText("Lichess bağlantısı iptal edildi.", "Lichess connection canceled."));
   saveLichessSession(session);
   return session;
 }
@@ -305,7 +306,7 @@ export async function connectWithPersonalToken(rawKey: string): Promise<LichessS
     account,
     connectedAt: Date.now(),
   };
-  if (attempt !== generation) throw new Error('Lichess bağlantısı iptal edildi.');
+  if (attempt !== generation) throw new Error(uiText("Lichess bağlantısı iptal edildi.", "Lichess connection canceled."));
   saveLichessSession(session);
   return session;
 }

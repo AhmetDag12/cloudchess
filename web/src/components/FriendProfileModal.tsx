@@ -1,3 +1,4 @@
+import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
@@ -90,7 +91,7 @@ export function FriendProfileModal({
       .then((res) => {
         if (cancelled) return;
         if (!res.ok || !res.profile) {
-          setError(res.error || 'Profil yüklenemedi.');
+          setError(res.error || uiText("Profil yüklenemedi.", "Could not load profile."));
           return;
         }
         setProfile(res.profile);
@@ -133,7 +134,7 @@ export function FriendProfileModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Oyuncu Profili"
+      aria-label={uiText("Oyuncu Profili", "Player profile")}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
@@ -145,7 +146,7 @@ export function FriendProfileModal({
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-4 h-4 text-ana shrink-0" />
             <span className="font-semibold text-sm text-metin truncate">
-              {profile ? `${profile.handle} — Profil & Maçlar` : 'Oyuncu Profili'}
+              {profile ? (isEnglish() ? `${profile.handle} — Profile and games` : `${profile.handle} — Profil & Maçlar`) : uiText("Oyuncu Profili", "Player profile")}
             </span>
             {profile?.lichessUsername && (
               <a
@@ -170,7 +171,7 @@ export function FriendProfileModal({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {loading ? (
-            <div className="py-12 text-center text-xs text-metin-soluk">Maç geçmişi yükleniyor...</div>
+            <div className="py-12 text-center text-xs text-metin-soluk">{uiText("Maç geçmişi yükleniyor...", "Loading game history…")}</div>
           ) : error ? (
             <div className="p-4 rounded-xl bg-tehlike/15 border border-tehlike/40 text-center text-xs text-tehlike">
               {error}
@@ -181,32 +182,32 @@ export function FriendProfileModal({
               {/* Reyting & İstatistik kartları */}
               <div className="grid grid-cols-5 gap-2 text-center">
                 <div className="p-2.5 rounded-xl bg-zemin border border-safran/35">
-                  <div className="text-[10px] text-ana">Reyting</div>
+                  <div className="text-[10px] text-ana">{uiText("Reyting", "Rating")}</div>
                   <div className="text-base font-bold font-mono text-ana">
                     {profile.rating.rating}
                     {profile.rating.rd > 110 ? '?' : ''}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-zemin border border-cizgi">
-                  <div className="text-[10px] text-metin-soluk">Toplam</div>
+                  <div className="text-[10px] text-metin-soluk">{uiText("Toplam", "Total")}</div>
                   <div className="text-base font-bold font-mono text-metin">
                     {profile.stats.gamesPlayed}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-zemin border border-cizgi">
-                  <div className="text-[10px] text-metin-soluk">Galibiyet</div>
+                  <div className="text-[10px] text-metin-soluk">{uiText("Galibiyet", "Win")}</div>
                   <div className="text-base font-bold font-mono text-ana">
                     {profile.stats.wins}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-zemin border border-cizgi">
-                  <div className="text-[10px] text-metin-soluk">Berabere</div>
+                  <div className="text-[10px] text-metin-soluk">{uiText("Berabere", "Draw")}</div>
                   <div className="text-base font-bold font-mono text-metin">
                     {profile.stats.draws}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-zemin border border-cizgi">
-                  <div className="text-[10px] text-metin-soluk">Mağlubiyet</div>
+                  <div className="text-[10px] text-metin-soluk">{uiText("Mağlubiyet", "Loss")}</div>
                   <div className="text-base font-bold font-mono text-tehlike">
                     {profile.stats.losses}
                   </div>
@@ -224,7 +225,7 @@ export function FriendProfileModal({
                       }}
                       className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
                     >
-                      <Swords className="w-3.5 h-3.5" /> 5+3 Maça Davet Et
+                      <Swords className="w-3.5 h-3.5" /> {uiText("5+3 Maça Davet Et", "Challenge to 5+3")}
                     </button>
                   )}
                   {online && activeRoomCode && onSpectateRoom && (
@@ -235,7 +236,7 @@ export function FriendProfileModal({
                       }}
                       className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bilgi-yuzey)] hover:opacity-90 border border-[var(--bilgi-cizgi)] text-metin text-xs font-semibold"
                     >
-                      <Eye className="w-3.5 h-3.5 text-bilgi" /> Canlı İzle
+                      <Eye className="w-3.5 h-3.5 text-bilgi" /> {uiText("Canlı İzle", "Watch live")}
                     </button>
                   )}
                   {onReportUser && (
@@ -246,7 +247,7 @@ export function FriendProfileModal({
                       }}
                       className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-tehlike/15 hover:bg-tehlike/25 border border-tehlike/40 text-tehlike text-xs font-medium transition-colors"
                     >
-                      <Flag className="w-3.5 h-3.5" /> Şikayet Et
+                      <Flag className="w-3.5 h-3.5" /> {uiText("Şikayet Et", "Report")}
                     </button>
                   )}
                   {profile.userId && (onBlockUser || onUnblockUser) && (
@@ -266,7 +267,7 @@ export function FriendProfileModal({
                           : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
                       }`}
                     >
-                      <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? 'Engeli Kaldır' : 'Engelle'}
+                      <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? uiText("Engeli Kaldır", "Unblock") : uiText("Engelle", "Block")}
                     </button>
                   )}
                 </div>
@@ -274,7 +275,7 @@ export function FriendProfileModal({
 
               {isMe && (
                 <div className="p-2.5 rounded-xl bg-zemin border border-cizgi flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-metin-soluk mr-1">Rozetler:</span>
+                  <span className="text-[11px] font-semibold text-metin-soluk mr-1">{uiText("Rozetler:", "Badges")}</span>
                   {syncAchievements({
                     profile,
                     savedGames: getGameHistory(),
@@ -286,11 +287,11 @@ export function FriendProfileModal({
                     .map((i) => (
                       <span
                         key={i.def.id}
-                        title={`${i.def.titleTr}: ${i.def.descTr}`}
+                        title={`${uiText(i.def.titleTr, i.def.titleEn)}: ${uiText(i.def.descTr, i.def.descEn)}`}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-yuzey-2 border border-ana/35 text-[11px] text-metin"
                       >
                         <span>{i.def.icon}</span>
-                        <span>{i.def.titleTr}</span>
+                        <span>{uiText(i.def.titleTr, i.def.titleEn)}</span>
                       </span>
                     ))}
                 </div>
@@ -308,7 +309,7 @@ export function FriendProfileModal({
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  <span>İstatistik &amp; Açılışlar</span>
+                  <span>{uiText("İstatistik & Açılışlar", "Statistics and openings")}</span>
                 </button>
                 <button
                   type="button"
@@ -320,7 +321,7 @@ export function FriendProfileModal({
                   }`}
                 >
                   <StudioMenuIcon name="history" active={activeTab === 'games'} className="w-3.5 h-3.5 shrink-0" />
-                  <span>Son Maçlar ({games.length})</span>
+                  <span>{uiText("Son Maçlar (", "Recent games (")}{games.length})</span>
                 </button>
               </div>
 
@@ -361,11 +362,11 @@ export function FriendProfileModal({
                         <>
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-semibold text-metin flex items-center gap-1.5">
-                              <TrendingUp className="w-3.5 h-3.5 text-ana" /> Reyting Grafiği
+                              <TrendingUp className="w-3.5 h-3.5 text-ana" /> {uiText("Reyting Grafiği", "Rating history")}
                             </span>
                             <div className="flex items-center gap-2 font-mono text-[11px] tabular">
                               <span className="text-metin-soluk">
-                                Min {minR} • Maks {maxR}
+                                Min {minR} {uiText("• Maks", "• Max")} {maxR}
                               </span>
                               {series.length >= 2 && (
                                 <span
@@ -385,7 +386,7 @@ export function FriendProfileModal({
                             viewBox="0 0 360 110"
                             className="w-full h-28 overflow-visible"
                             role="img"
-                            aria-label="Reyting gelişim grafiği"
+                            aria-label={uiText("Reyting gelişim grafiği", "Rating chart")}
                           >
                             <line
                               x1="14"
@@ -438,7 +439,7 @@ export function FriendProfileModal({
 
                           {series.length < 2 && (
                             <p className="text-[11px] text-metin-soluk text-center">
-                              Reyting eğrisi en az 2 puanlı bulut maçından sonra oluşur.
+                              {uiText("Reyting eğrisi en az 2 puanlı bulut maçından sonra oluşur.", "Play at least two rated cloud games to see your rating history.")}
                             </p>
                           )}
                         </>
@@ -449,17 +450,17 @@ export function FriendProfileModal({
                   {/* Beyaz / Siyah Performansı + Ortalama Doğruluk */}
                   <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-metin">Renklere Göre Başarı</span>
+                      <span className="font-semibold text-metin">{uiText("Renklere Göre Başarı", "Results by color")}</span>
                       {analytics.avgAccuracy !== null && (
                         <span className="px-2 py-0.5 rounded-md bg-ana/15 border border-ana/35 font-mono text-[11px] font-bold text-ana">
-                          Ort. Doğruluk %{analytics.avgAccuracy}
+                          {uiText("Ort. Doğruluk %", "Average accuracy %")}{analytics.avgAccuracy}
                         </span>
                       )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                       {[
-                        { label: 'Beyaz ile', data: analytics.white, swatch: 'bg-[#f1efe9] border-[#635f59]' },
-                        { label: 'Siyah ile', data: analytics.black, swatch: 'bg-[#262421] border-[#bab7b2]' },
+                        { label: uiText("Beyaz ile", "As White"), data: analytics.white, swatch: 'bg-[#f1efe9] border-[#635f59]' },
+                        { label: uiText("Siyah ile", "As Black"), data: analytics.black, swatch: 'bg-[#262421] border-[#bab7b2]' },
                       ].map((row) => {
                         const wPct = row.data.games
                           ? Math.round((row.data.wins / row.data.games) * 100)
@@ -476,11 +477,11 @@ export function FriendProfileModal({
                                 {row.label}
                               </span>
                               <span className="font-mono font-bold text-ana tabular">
-                                %{row.data.winRate}
+                                {percent(row.data.winRate)}
                               </span>
                             </div>
                             <div className="text-[10px] font-mono text-metin-soluk tabular">
-                              {row.data.games} maç • {row.data.wins}G / {row.data.draws}B / {row.data.losses}M
+                              {row.data.games} {uiText("maç •", "games •")} {row.data.wins}{uiText("G /", "W /")} {row.data.draws}{uiText("B /", "D /")} {row.data.losses}{uiText("M", "L")}
                             </div>
                             <div className="h-2 rounded-full overflow-hidden flex bg-yuzey-2 border border-cizgi/60">
                               <div style={{ width: `${wPct}%` }} className="bg-ana" />
@@ -496,11 +497,11 @@ export function FriendProfileModal({
                   {/* Açılış İstatistikleri */}
                   <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2">
                     <div className="text-xs font-semibold text-metin flex items-center gap-1.5">
-                      <BookOpen className="w-3.5 h-3.5 text-ana" /> En Çok Oynanan Açılışlar
+                      <BookOpen className="w-3.5 h-3.5 text-ana" /> {uiText("En Çok Oynanan Açılışlar", "Most played openings")}
                     </div>
                     {analytics.openings.length === 0 ? (
                       <div className="text-[11px] text-metin-soluk py-2 text-center">
-                        Açılış istatistiği için henüz yeterli tamamlanmış bulut maçı yok.
+                        {uiText("Açılış istatistiği için henüz yeterli tamamlanmış bulut maçı yok.", "Finish more cloud games to see opening statistics.")}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -517,9 +518,9 @@ export function FriendProfileModal({
                             </div>
                             <div className="flex items-center gap-2 shrink-0 font-mono text-[10px] tabular">
                               <span className="text-metin-soluk">
-                                {op.games}m ({op.wins}/{op.draws}/{op.losses})
+                                {op.games}{uiText("m (", "games (")}{op.wins}/{op.draws}/{op.losses})
                               </span>
-                              <span className="font-bold text-ana">%{op.winRate}</span>
+                              <span className="font-bold text-ana">{percent(op.winRate)}</span>
                             </div>
                           </div>
                         ))}
@@ -532,7 +533,7 @@ export function FriendProfileModal({
                 <div className="space-y-2">
                   {games.length === 0 ? (
                     <div className="p-8 rounded-xl bg-zemin border border-cizgi text-center text-xs text-metin-soluk">
-                      Henüz kaydedilmiş bulut maçı yok.
+                      {uiText("Henüz kaydedilmiş bulut maçı yok.", "No saved cloud games yet.")}
                     </div>
                   ) : (
                     games.map((g) => {
@@ -585,12 +586,12 @@ export function FriendProfileModal({
                                 </span>
                               )}
                               <span>
-                                {tc} • {new Date(g.date).toLocaleString('tr-TR')}
+                                {tc} • {new Date(g.date).toLocaleString(uiText("tr-TR", "en-US"))}
                               </span>
                             </span>
                             {g.whiteAccuracy !== undefined && (
                               <span className="font-mono text-ana shrink-0">
-                                B %{g.whiteAccuracy} / S %{g.blackAccuracy}
+                                {uiText("B %", "W %")}{g.whiteAccuracy} {uiText("/ S %", "/ B %")}{g.blackAccuracy}
                               </span>
                             )}
                           </div>
@@ -612,7 +613,7 @@ export function FriendProfileModal({
                               }}
                               className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-ana/20 hover:bg-ana/30 text-ana font-medium transition-colors"
                             >
-                              <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" /> Stockfish ile Analiz Et
+                              <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" /> {uiText("Stockfish ile Analiz Et", "Analyze with Stockfish")}
                             </button>
                           </div>
                         </div>

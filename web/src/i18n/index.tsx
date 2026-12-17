@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-export type Lang = 'tr' | 'en';
-
-const LANG_KEY = 'cloudchess_lang_v1';
+import { getStoredLang, selectLanguage, type Lang } from './language';
+export { getStoredLang, type Lang } from './language';
 
 const TR = {
   'nav.play': 'Oyna',
@@ -106,7 +105,7 @@ const TR = {
   'lobby.startWithRoom': 'Oda ile Başlat',
   'lobby.startWithRoomHint': 'Yazışmalı ve Chess960 oyunlar Oda Oluştur ile başlatılır',
   'lobby.ratedMatch': 'Reytingli Eşleştir',
-  'lobby.joinWithCodeDesc': '6 karakterli oda kodunu gir, şifresiz anında bağlan.',
+  'lobby.joinWithCodeDesc': '5–6 karakterli oda kodunu gir, şifresiz anında bağlan.',
   'lobby.joinCodePlaceholder': 'ÖRN: K7M2P9',
   'lobby.trainSub': 'Taktik • Koordinat • TV',
   'lobby.footerLicense': 'GNU GPL-3.0 Açık Kaynak',
@@ -153,7 +152,7 @@ const TR = {
   'history.notAnalyzed': 'Henüz analiz edilmedi',
 
   'settings.title': 'Görünüm, Ses & Oyun Ayarları',
-  'settings.language': 'Dil / Language',
+  'settings.language': 'Dil',
   'settings.theme': 'Tema',
   'settings.sound': 'Ses Efektleri',
   'settings.notifications': 'Bildirimler',
@@ -510,7 +509,7 @@ const EN: Record<I18nKey, string> = {
   'lobby.startWithRoom': 'Start via Room',
   'lobby.startWithRoomHint': 'Correspondence and Chess960 games start with Create Room',
   'lobby.ratedMatch': 'Rated Match',
-  'lobby.joinWithCodeDesc': 'Enter a 6-character room code to join instantly.',
+  'lobby.joinWithCodeDesc': 'Enter a 5–6 character room code to join instantly.',
   'lobby.joinCodePlaceholder': 'E.G. K7M2P9',
   'lobby.trainSub': 'Tactics • Coordinates • TV',
   'lobby.footerLicense': 'GNU GPL-3.0 Open Source',
@@ -557,7 +556,7 @@ const EN: Record<I18nKey, string> = {
   'history.notAnalyzed': 'Not analyzed yet',
 
   'settings.title': 'Appearance, Sound & Game Settings',
-  'settings.language': 'Dil / Language',
+  'settings.language': 'Language',
   'settings.theme': 'Theme',
   'settings.sound': 'Sound Effects',
   'settings.notifications': 'Notifications',
@@ -794,33 +793,25 @@ const EN: Record<I18nKey, string> = {
 
   'nav.lessons': 'Endgame Lessons',
   'lessons.title': 'Interactive Endgame Lessons',
-  'lessons.subtitle': '16 practical endgame drills backed by Syzygy 7-man tablebase & Stockfish',
+  'lessons.subtitle': '16 endgames with guided practice, Syzygy tablebases and Stockfish',
   'lessons.catAll': 'All',
   'lessons.catBasic': 'Basic Mates',
   'lessons.catPawn': 'Pawns',
   'lessons.catRook': 'Rooks',
   'lessons.catPractical': 'Practical',
   'lessons.goalWin': 'Goal: Win',
-  'lessons.goalDraw': 'Goal: Hold Draw',
+  'lessons.goalDraw': 'Goal: Hold a draw',
   'lessons.completedBadge': 'Completed',
   'lessons.hintBtn': 'Show Hint',
   'lessons.undoBtn': 'Undo Move',
   'lessons.resetBtn': 'Reset Drill',
   'lessons.thinking': 'Calculating defense...',
-  'lessons.blunderWinLost': 'Theoretical win slipped away — undo your move to try another plan.',
-  'lessons.blunderDrawLost': 'This move allows a forced loss — undo to hold the draw!',
-  'lessons.solvedWin': 'Excellent! Endgame technique completed.',
-  'lessons.solvedDraw': 'Great job! You held the theoretical draw cleanly.',
+  'lessons.blunderWinLost': 'This move may let the win slip away. Undo and try another plan.',
+  'lessons.blunderDrawLost': 'The defender may be losing. Undo and look for a safer line.',
+  'lessons.solvedWin': 'You converted the position. Well played!',
+  'lessons.solvedDraw': 'You held the position and met the lesson goal.',
   'lessons.nextLesson': 'Next Lesson',
 };
-
-export function getStoredLang(): Lang {
-  try {
-    return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'tr';
-  } catch {
-    return 'tr';
-  }
-}
 
 interface I18nContextValue {
   lang: Lang;
@@ -838,16 +829,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => getStoredLang());
 
   const setLang = useCallback((next: Lang) => {
+    selectLanguage(next);
     setLangState(next);
-    try {
-      localStorage.setItem(LANG_KEY, next);
-    } catch {
-      // ignore
-    }
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    // Push notifications run without a window and cannot access localStorage.
+    if ('caches' in window && 'serviceWorker' in navigator) {
+      void caches.open('cloudchess-preferences').then(cache =>
+        cache.put('/preferences/language', new Response(lang))
+      ).catch(() => {});
+    }
   }, [lang]);
 
   const t = useCallback(

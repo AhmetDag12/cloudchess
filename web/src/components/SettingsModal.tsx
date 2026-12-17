@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { PieceIcon } from './PieceIcon';
 import { useState } from 'react';
 import {
@@ -51,16 +52,16 @@ interface SettingsModalProps {
 }
 
 const TEMA_OPTIONS: Array<{ id: Tema; label: string; desc: string; icon: typeof Monitor }> = [
-  { id: 'sistem', label: 'Sistem', desc: 'Cihaz ayarı', icon: Monitor },
-  { id: 'acik', label: 'Açık', desc: 'Sıcak keten', icon: Sun },
-  { id: 'koyu', label: 'Koyu', desc: 'Sıcak kömür', icon: Moon },
+  { id: 'sistem', get label() { return uiText("Sistem", "System"); }, get desc() { return uiText("Cihaz ayarı", "Use device setting"); }, icon: Monitor },
+  { id: 'acik', get label() { return uiText("Açık", "Light"); }, get desc() { return uiText("Sıcak keten", "Warm linen"); }, icon: Sun },
+  { id: 'koyu', get label() { return uiText("Koyu", "Dark"); }, get desc() { return uiText("Sıcak kömür", "Warm charcoal"); }, icon: Moon },
 ];
 
 const ANIM_OPTIONS: Array<{ id: AnimationSpeed; label: string }> = [
-  { id: 'off', label: 'Kapalı' },
-  { id: 'fast', label: 'Hızlı' },
+  { id: 'off', get label() { return uiText("Kapalı", "Off"); } },
+  { id: 'fast', get label() { return uiText("Hızlı", "Fast"); } },
   { id: 'normal', label: 'Normal' },
-  { id: 'slow', label: 'Yavaş' },
+  { id: 'slow', get label() { return uiText("Yavaş", "Slow"); } },
 ];
 
 function PiecePreview({ set }: { set: PieceSet }) {
@@ -185,6 +186,7 @@ export function SettingsModal({
             )}
             <button
               onClick={onClose}
+              aria-label={uiText('Kapat', 'Close')}
               className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
             >
               <X className="w-4 h-4" />
@@ -204,7 +206,7 @@ export function SettingsModal({
             <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
-                  { id: 'tr', label: 'Türkçe' },
+                  { id: 'tr', label: uiText('Türkçe', 'Turkish') },
                   { id: 'en', label: 'English' },
                 ] as const
               ).map((opt) => (
@@ -228,7 +230,7 @@ export function SettingsModal({
           <div className="space-y-2 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
               <span className="font-medium text-metin">{t('settings.theme')}</span>
-              <span className="text-[11px] text-metin-soluk">Porselen & Gece</span>
+              <span className="text-[11px] text-metin-soluk">{uiText("Porselen & Gece", "Porcelain and midnight")}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {TEMA_OPTIONS.map((opt) => {
@@ -291,9 +293,9 @@ export function SettingsModal({
                   <Volume2 className="w-4 h-4 text-ana" />
                 )}
                 <div>
-                  <div className="font-medium text-metin">Ses Efektleri</div>
+                  <div className="font-medium text-metin">{uiText("Ses Efektleri", "Sound effects")}</div>
                   <div className="text-[11px] text-metin-soluk">
-                    Gerçekçi tahta, taş alma, şah ve galibiyet sesleri
+                    {uiText("Gerçekçi tahta, taş alma, şah ve galibiyet sesleri", "Board, capture, check and victory sounds")}
                   </div>
                 </div>
               </div>
@@ -322,7 +324,7 @@ export function SettingsModal({
                 </div>
 
                 <div className="flex items-center gap-2.5 px-1">
-                  <span className="text-[11px] text-metin-soluk shrink-0">Ses Seviyesi</span>
+                  <span className="text-[11px] text-metin-soluk shrink-0">{uiText("Ses Seviyesi", "Volume")}</span>
                   <input
                     type="range"
                     min={10}
@@ -335,7 +337,7 @@ export function SettingsModal({
                     className="w-full accent-ana cursor-pointer"
                   />
                   <span className="font-mono text-[11px] text-metin w-8 text-right">
-                    %{volume}
+                    {percent(volume)}
                   </span>
                 </div>
               </div>
@@ -345,8 +347,8 @@ export function SettingsModal({
           {/* Taş Seti (Lichess Açık Kaynak) */}
           <div className="space-y-2 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-metin">Taş Seti</span>
-              <span className="text-[10px] text-metin-soluk">Lichess Açık Kaynak</span>
+              <span className="font-medium text-metin">{uiText("Taş Seti", "Piece set")}</span>
+              <span className="text-[10px] text-metin-soluk">{uiText("Lichess Açık Kaynak", "Lichess open source")}</span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {PIECE_SETS.map((p) => (
@@ -368,7 +370,7 @@ export function SettingsModal({
 
           {/* Tahta teması */}
           <div className="space-y-2 pt-1 border-t border-cizgi">
-            <div className="font-medium text-metin">Tahta Teması</div>
+            <div className="font-medium text-metin">{uiText("Tahta Teması", "Board theme")}</div>
             <div className="grid grid-cols-3 gap-1.5">
               {BOARD_THEMES.map((t) => (
                 <button
@@ -394,7 +396,7 @@ export function SettingsModal({
 
           {/* Animasyon Hızı */}
           <div className="space-y-2 pt-1 border-t border-cizgi">
-            <div className="font-medium text-metin">Taş Animasyon Hızı</div>
+            <div className="font-medium text-metin">{uiText("Taş Animasyon Hızı", "Piece animation speed")}</div>
             <div className="grid grid-cols-4 gap-1.5">
               {ANIM_OPTIONS.map((opt) => (
                 <button
@@ -416,8 +418,8 @@ export function SettingsModal({
           <div className="space-y-3 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-metin">Tahta Koordinatları</div>
-                <div className="text-[11px] text-metin-soluk">Kenarlarda a–h ve 1–8 işaretleri</div>
+                <div className="font-medium text-metin">{uiText("Tahta Koordinatları", "Board coordinates")}</div>
+                <div className="text-[11px] text-metin-soluk">{uiText("Kenarlarda a–h ve 1–8 işaretleri", "Show a–h and 1–8 along the edges")}</div>
               </div>
               <Switch
                 checked={settings.showCoordinates}
@@ -429,9 +431,9 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-metin">Yasal Hamle İpuçları</div>
+                <div className="font-medium text-metin">{uiText("Yasal Hamle İpuçları", "Legal move hints")}</div>
                 <div className="text-[11px] text-metin-soluk">
-                  Taş seçince gidilebilecek kareleri göster
+                  {uiText("Taş seçince gidilebilecek kareleri göster", "Highlight destinations when selecting a piece")}
                 </div>
               </div>
               <Switch
@@ -446,9 +448,9 @@ export function SettingsModal({
               <div className="flex items-center gap-2">
                 <Focus className="w-4 h-4 text-ana shrink-0" />
                 <div>
-                  <div className="font-medium text-metin">Zen Modu (Z)</div>
+                  <div className="font-medium text-metin">{uiText("Zen Modu (Z)", "Zen mode (Z)")}</div>
                   <div className="text-[11px] text-metin-soluk">
-                    Maç sırasında sohbet ve yan panelleri gizle
+                    {uiText("Maç sırasında sohbet ve yan panelleri gizle", "Hide chat and side panels during games")}
                   </div>
                 </div>
               </div>
@@ -493,9 +495,9 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-medium text-metin">Premove Oto-Vezir</div>
+                <div className="font-medium text-metin">{uiText("Premove Oto-Vezir", "Auto-queen on premoves")}</div>
                 <div className="text-[11px] text-metin-soluk">
-                  Premove terfisinde sormadan Vezir çıkar
+                  {uiText("Premove terfisinde sormadan Vezir çıkar", "Promote to a queen automatically on a premove")}
                 </div>
               </div>
               <Switch
@@ -510,9 +512,9 @@ export function SettingsModal({
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-ana shrink-0" />
                 <div>
-                  <div className="font-medium text-metin">Terk Etme Onayı</div>
+                  <div className="font-medium text-metin">{uiText("Terk Etme Onayı", "Confirm resignation")}</div>
                   <div className="text-[11px] text-metin-soluk">
-                    Yanlışlıkla basmayı önlemek için çift onay
+                    {uiText("Yanlışlıkla basmayı önlemek için çift onay", "Require a second tap to prevent accidental resignation")}
                   </div>
                 </div>
               </div>
@@ -526,16 +528,16 @@ export function SettingsModal({
           {/* Analiz derinliği */}
           <div className="space-y-2 pt-1 border-t border-cizgi">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-metin">Stockfish Analiz Derinliği</span>
+              <span className="font-medium text-metin">{uiText("Stockfish Analiz Derinliği", "Stockfish analysis depth")}</span>
               <span className="text-xs text-ana font-mono">
                 Depth {settings.analysisDepth}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { depth: 10, label: 'Hızlı (10)' },
-                { depth: 12, label: 'Dengeli (12)' },
-                { depth: 14, label: 'Derin (14)' },
+                { depth: 10, label: uiText("Hızlı (10)", "Quick (10)") },
+                { depth: 12, label: uiText("Dengeli (12)", "Balanced (12)") },
+                { depth: 14, label: uiText("Derin (14)", "Deep (14)") },
               ].map((opt) => (
                 <button
                   key={opt.depth}
@@ -564,7 +566,7 @@ export function SettingsModal({
               >
                 <span className="inline-flex items-center gap-2">
                   <Scale className="w-4 h-4 text-ana" />
-                  Hakkında & Açık Kaynak Lisansları
+                  {uiText("Hakkında & Açık Kaynak Lisansları", "About and open source licenses")}
                 </span>
                 <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-safran text-safran-ustu font-bold">
                   GPL-3.0

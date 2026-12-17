@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { evalToWinPercent } from '../engine/analyzer';
 import type { EngineEval } from '../engine/stockfish';
 
@@ -12,25 +13,25 @@ export function EvalBar({
 
   let fillPct = Math.max(4, Math.min(96, whitePct));
   let label = '0.0';
-  let tooltip = 'Değerlendirme: 0.0';
+  let tooltip = uiText("Değerlendirme: 0.0", "Evaluation 0.0");
   let whiteAdvantage = whitePct >= 50;
 
   if (evaluation?.mated === 'b') {
     fillPct = 100;
     label = '1-0';
-    tooltip = 'Beyaz Mat Etti (1-0)';
+    tooltip = uiText("Beyaz Mat Etti (1-0)", "White wins by checkmate (1–0)");
     whiteAdvantage = true;
   } else if (evaluation?.mated === 'w') {
     fillPct = 0;
     label = '0-1';
-    tooltip = 'Siyah Mat Etti (0-1)';
+    tooltip = uiText("Siyah Mat Etti (0-1)", "Black wins by checkmate (0–1)");
     whiteAdvantage = false;
   } else if (evaluation?.mate !== undefined) {
     const absM = Math.abs(evaluation.mate);
     whiteAdvantage = evaluation.mate > 0;
     fillPct = whiteAdvantage ? 100 : 0;
     label = `M${absM}`;
-    tooltip = whiteAdvantage ? `Beyaz Mat (M${absM})` : `Siyah Mat (M${absM})`;
+    tooltip = whiteAdvantage ? (isEnglish() ? `White mates (M${absM})` : `Beyaz Mat (M${absM})`) : (isEnglish() ? `Black mates (M${absM})` : `Siyah Mat (M${absM})`);
   } else if (evaluation?.cp !== undefined) {
     const cp = evaluation.cp;
     if (Math.abs(cp) < 5) {
@@ -43,7 +44,7 @@ export function EvalBar({
       label = `${cp > 0 ? '+' : ''}${(cp / 100).toFixed(1)}`;
       whiteAdvantage = cp >= 0;
     }
-    tooltip = `Değerlendirme: ${label}`;
+    tooltip = (isEnglish() ? `Evaluation ${label}` : `Değerlendirme: ${label}`);
   }
 
   const labelAtTop = whiteAdvantage ? Boolean(flipped) : !flipped;
@@ -52,7 +53,7 @@ export function EvalBar({
     <div
       id="eval-bar"
       role="meter"
-      aria-label="Konum değerlendirmesi"
+      aria-label={uiText("Konum değerlendirmesi", "Position evaluation")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(whitePct)}

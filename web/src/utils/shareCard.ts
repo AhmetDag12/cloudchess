@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 
 export interface ShareCardOptions {
@@ -154,7 +155,7 @@ export async function renderShareCardPng(opts: ShareCardOptions): Promise<Blob |
   ctx.font = '800 24px system-ui, sans-serif';
   ctx.fillText('♛ CloudChess', px + 34, py + 58);
 
-  const headline = opts.title || (opts.result ? `Maç Sonucu: ${opts.result}` : 'Konum Analizi');
+  const headline = opts.title || (opts.result ? `${uiText('Maç sonucu', 'Game result')} · ${opts.result}` : uiText('Konum Analizi', 'Position analysis'));
   ctx.fillStyle = '#f1efe9';
   ctx.font = '800 32px system-ui, sans-serif';
   ctx.fillText(headline.slice(0, 30), px + 34, py + 114);
@@ -163,7 +164,7 @@ export async function renderShareCardPng(opts: ShareCardOptions): Promise<Blob |
     ctx.fillStyle = '#d6d1c7';
     ctx.font = '600 22px system-ui, sans-serif';
     ctx.fillText(
-      `${opts.whiteName || 'Beyaz'} vs ${opts.blackName || 'Siyah'}`.slice(0, 40),
+      `${opts.whiteName || uiText('Beyaz', 'White')} vs ${opts.blackName || uiText('Siyah', 'Black')}`.slice(0, 40),
       px + 34,
       py + 158
     );
@@ -182,12 +183,12 @@ export async function renderShareCardPng(opts: ShareCardOptions): Promise<Blob |
 
     ctx.fillStyle = '#a8a298';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('DOĞRULUK', px + 56, py + 252);
+    ctx.fillText(uiText('DOĞRULUK', 'ACCURACY'), px + 56, py + 252);
 
     ctx.fillStyle = '#f1efe9';
     ctx.font = '700 28px monospace';
-    ctx.fillText(`⬜ %${Math.round(opts.whiteAccuracy)}`, px + 56, py + 294);
-    ctx.fillText(`⬛ %${Math.round(opts.blackAccuracy)}`, px + 280, py + 294);
+    ctx.fillText(`⬜ ${percent(Math.round(opts.whiteAccuracy))}`, px + 56, py + 294);
+    ctx.fillText(`⬛ ${percent(Math.round(opts.blackAccuracy))}`, px + 280, py + 294);
   }
 
   if (opts.evalSeries && opts.evalSeries.length >= 2) {
@@ -222,7 +223,7 @@ export async function renderShareCardPng(opts: ShareCardOptions): Promise<Blob |
 
   ctx.fillStyle = '#81b64c';
   ctx.font = '600 17px system-ui, sans-serif';
-  ctx.fillText('cloudchess.online • Ücretsiz Çevrimiçi Satranç', px + 34, py + ph - 32);
+  ctx.fillText(uiText('cloudchess.online • Ücretsiz Çevrimiçi Satranç', 'cloudchess.online • Free online chess'), px + 34, py + ph - 32);
 
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
 }

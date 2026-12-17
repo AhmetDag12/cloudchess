@@ -1,3 +1,5 @@
+import { analysisGuide } from '../utils/positionGuide';
+import { uiText } from '../i18n/language.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -248,6 +250,7 @@ export function AnalysisSandboxView({
 
   useEffect(() => {
     setForceLocal(false);
+    setLiveEval(undefined);
   }, [currentFen]);
 
   // Analiz yoksa mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV değerlendirmesi çalıştır
@@ -322,15 +325,15 @@ export function AnalysisSandboxView({
         .then((data: { category?: string; dtm?: number; moves?: Array<{ san: string }> } | null) => {
           if (controller.signal.aborted || !data?.category) return;
           const map: Record<string, string> = {
-            win: 'Kazanıyor',
-            loss: 'Kaybediyor',
-            draw: 'Berabere',
-            'cursed-win': 'Teorik Galibiyet (50 hamle)',
-            'blessed-loss': 'Kurtarılabilir (50 hamle)',
+            win: uiText("Kazanıyor", "Winning"),
+            loss: uiText("Kaybediyor", "Losing"),
+            draw: uiText("Berabere", "Draw"),
+            'cursed-win': uiText("Teorik Galibiyet (50 hamle)", "Win blocked by the 50-move rule"),
+            'blessed-loss': uiText("Kurtarılabilir (50 hamle)", "Draw saved by the 50-move rule"),
           };
           const best = data.moves?.[0]?.san ? ` • ${t('analysis.bestMove')}: ${data.moves[0].san}` : '';
           setTablebaseText(en
-            ? `Syzygy endgame: ${data.category}${best}`
+            ? `Syzygy endgame · ${map[data.category] || data.category}${best}`
             : `Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`);
         })
         .catch(() => {});
@@ -476,6 +479,8 @@ export function AnalysisSandboxView({
       ? selectedAnalyzedMove.evalAfter
       : (analysis.initialEval ?? analysis.moves[0]?.evalBefore)
     : liveEval;
+  const guide = useMemo(() => analysisGuide(currentFen, lang, { mate: activeEval?.mate, cp: activeEval?.cp }),
+    [currentFen, lang, activeEval?.mate, activeEval?.cp]);
   const turnColor: Color = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
@@ -488,7 +493,7 @@ export function AnalysisSandboxView({
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-            aria-label="Geri"
+            aria-label={uiText("Geri", "Back")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -659,6 +664,12 @@ export function AnalysisSandboxView({
 
             {/* Sağ kolon */}
             <div className="space-y-3 min-w-0">
+              {!mistakeTrainerOpen && (
+                <aside className="rounded-xl bg-yuzey border border-cizgi px-3.5 py-3 text-sm leading-relaxed">
+                  <strong className="block text-ana mb-1">{en ? 'Study the position' : 'Konumu incele'}</strong>
+                  {guide}
+                </aside>
+              )}
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   {en ? 'Your side' : 'Oynadığın taraf'}
@@ -909,7 +920,7 @@ export function AnalysisSandboxView({
                             ) : (
                               <>
                                 <span className="font-mono text-metin-soluk text-[10px]">
-                                  {total.toLocaleString('tr-TR')}
+                                  {total.toLocaleString(uiText("tr-TR", "en-US"))}
                                 </span>
                                 <div className="h-3 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold">
                                   <div

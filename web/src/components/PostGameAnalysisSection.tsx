@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { Coach } from './Coach';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useState } from 'react';
@@ -30,8 +31,8 @@ export function PostGameAnalysisSection({
   pgn,
   opening,
   result,
-  whiteName = 'Beyaz',
-  blackName = 'Siyah',
+  whiteName = uiText("Beyaz", "White"),
+  blackName = uiText("Siyah", "Black"),
   finalFen,
   onSelectPly,
   onStartMistakeTrainer,
@@ -51,7 +52,7 @@ export function PostGameAnalysisSection({
             <span className="w-2.5 h-2.5 rounded-sm bg-slate-100 border border-slate-400 shrink-0" />
             <span className="text-metin-soluk truncate max-w-[90px]">{whiteName}</span>
             <span className="font-mono font-bold text-metin tabular">
-              %{analysis.whiteAccuracy}
+              {percent(analysis.whiteAccuracy)}
             </span>
           </div>
           <span className="text-cizgi">•</span>
@@ -59,7 +60,7 @@ export function PostGameAnalysisSection({
             <span className="w-2.5 h-2.5 rounded-sm bg-slate-950 border border-slate-500 shrink-0" />
             <span className="text-metin-soluk truncate max-w-[90px]">{blackName}</span>
             <span className="font-mono font-bold text-metin tabular">
-              %{analysis.blackAccuracy}
+              {percent(analysis.blackAccuracy)}
             </span>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -6,16 +7,16 @@ import { buildBoardBadgeSvg } from '../components/MoveBadge';
 import type { AnalyzedMove } from '../engine/analyzer';
 
 export const TERMINATION_TR: Record<TerminationReason, string> = {
-  checkmate: 'Şah Mat',
-  timeout: 'Süre Doldu',
-  resign: 'Terk',
-  stalemate: 'Pat (Berabere)',
-  repetition: 'Üçlü Tekrar',
-  insufficient: 'Yetersiz Materyal',
-  fifty_move: '50 Hamle Kuralı',
-  draw_agreement: 'Anlaşmalı Beraberlik',
-  abandonment: 'Bağlantı Koptu',
-  aborted: 'Oyun İptal Edildi',
+  get checkmate() { return uiText("Şah Mat", "Checkmate"); },
+  get timeout() { return uiText("Süre Doldu", "Time’s up"); },
+  get resign() { return uiText("Terk", "Resignation"); },
+  get stalemate() { return uiText("Pat (Berabere)", "Stalemate (draw)"); },
+  get repetition() { return uiText("Üçlü Tekrar", "Threefold repetition"); },
+  get insufficient() { return uiText("Yetersiz Materyal", "Insufficient material"); },
+  get fifty_move() { return uiText("50 Hamle Kuralı", "50-move rule"); },
+  get draw_agreement() { return uiText("Anlaşmalı Beraberlik", "Draw by agreement"); },
+  get abandonment() { return uiText("Bağlantı Koptu", "Disconnected"); },
+  get aborted() { return uiText("Oyun İptal Edildi", "Game aborted"); },
 };
 
 export function isLegalPromotion(fen: string, from: string, to: string): boolean {

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useState } from 'react';
 import type { AnalyzedMove } from '../engine/analyzer';
 
@@ -40,7 +41,7 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-1.5">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="font-semibold text-metin">Değerlendirme Grafiği</span>
+        <span className="font-semibold text-metin">{uiText("Değerlendirme Grafiği", "Evaluation graph")}</span>
         <span className="font-mono text-metin-soluk">
           {hoveredMove
             ? `${Math.ceil(hoveredMove.ply / 2)}${hoveredMove.color === 'w' ? '.' : '...'} ${
@@ -50,7 +51,7 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
               ? `${Math.ceil(selectedPly / 2)}${
                   moves[selectedPly - 1].color === 'w' ? '.' : '...'
                 } ${moves[selectedPly - 1].san} (${formatEvalShort(moves[selectedPly - 1])})`
-              : 'Başlangıç (0.0)'}
+              : uiText("Başlangıç (0.0)", "Start (0.0)")}
         </span>
       </div>
 

@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict } from '../hooks/useOpening.ts';
 import { detectOpeningSync } from './pgnParser.ts';
@@ -84,7 +85,7 @@ export async function importLichessGames(
   opts?: { max?: number; token?: string; signal?: AbortSignal }
 ): Promise<StoredGameRecord[]> {
   const cleanUser = username.trim();
-  if (!cleanUser) throw new Error('Lütfen bir Lichess kullanıcı adı girin.');
+  if (!cleanUser) throw new Error(uiText("Lütfen bir Lichess kullanıcı adı girin.", "Enter a Lichess username."));
 
   const max = Math.max(1, Math.min(100, opts?.max ?? 40));
   const token = opts?.token || loadLichessSession()?.accessToken;
@@ -99,9 +100,9 @@ export async function importLichessGames(
 
   const res = await fetch(url, { headers, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
     signal: opts?.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000) });
-  if (res.status === 404) throw new Error(`Lichess kullanıcısı bulunamadı: ${cleanUser}`);
-  if (res.status === 429) throw new Error('Lichess istek sınırı aşıldı, biraz bekleyin.');
-  if (!res.ok) throw new Error(`Lichess API hatası (${res.status})`);
+  if (res.status === 404) throw new Error((isEnglish() ? `Lichess user not found — ${cleanUser}` : `Lichess kullanıcısı bulunamadı: ${cleanUser}`));
+  if (res.status === 429) throw new Error(uiText("Lichess istek sınırı aşıldı, biraz bekleyin.", "Lichess rate limit reached. Please wait."));
+  if (!res.ok) throw new Error((isEnglish() ? `Lichess API error (${res.status})` : `Lichess API hatası (${res.status})`));
 
   const text = await res.text();
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -117,10 +118,10 @@ export async function importLichessGames(
 
       const whiteName =
         g.players?.white?.user?.name ||
-        (g.players?.white?.aiLevel ? `Stockfish Lv.${g.players.white.aiLevel}` : 'Beyaz');
+        (g.players?.white?.aiLevel ? `Stockfish Lv.${g.players.white.aiLevel}` : uiText("Beyaz", "White"));
       const blackName =
         g.players?.black?.user?.name ||
-        (g.players?.black?.aiLevel ? `Stockfish Lv.${g.players.black.aiLevel}` : 'Siyah');
+        (g.players?.black?.aiLevel ? `Stockfish Lv.${g.players.black.aiLevel}` : uiText("Siyah", "Black"));
 
       const wId = (g.players?.white?.user?.id || whiteName).toLowerCase();
       const bId = (g.players?.black?.user?.id || blackName).toLowerCase();
@@ -183,7 +184,7 @@ export async function importChessComGames(
   opts?: { max?: number; signal?: AbortSignal }
 ): Promise<StoredGameRecord[]> {
   const cleanUser = username.trim().toLowerCase();
-  if (!cleanUser) throw new Error('Lütfen bir Chess.com kullanıcı adı girin.');
+  if (!cleanUser) throw new Error(uiText("Lütfen bir Chess.com kullanıcı adı girin.", "Enter a Chess.com username."));
   const max = Math.max(1, Math.min(100, opts?.max ?? 40));
 
   // ÖNEMLİ: Chess.com CORS preflight tetiklememek için özel header eklemeden düz GET kullan
@@ -191,9 +192,9 @@ export async function importChessComGames(
     `https://api.chess.com/pub/player/${encodeURIComponent(cleanUser)}/games/archives`,
     { signal: opts?.signal }
   );
-  if (archRes.status === 404) throw new Error(`Chess.com kullanıcısı bulunamadı: ${username.trim()}`);
-  if (archRes.status === 429) throw new Error('Chess.com istek sınırı aşıldı, biraz bekleyin.');
-  if (!archRes.ok) throw new Error(`Chess.com API hatası (${archRes.status})`);
+  if (archRes.status === 404) throw new Error((isEnglish() ? `Chess.com user not found — ${username.trim()}` : `Chess.com kullanıcısı bulunamadı: ${username.trim()}`));
+  if (archRes.status === 429) throw new Error(uiText("Chess.com istek sınırı aşıldı, biraz bekleyin.", "Chess.com rate limit reached. Please wait."));
+  if (!archRes.ok) throw new Error((isEnglish() ? `Chess.com API error (${archRes.status})` : `Chess.com API hatası (${archRes.status})`));
 
   const archData = (await archRes.json()) as ChessComArchiveResponse;
   const archives = [...(archData.archives ?? [])].reverse();

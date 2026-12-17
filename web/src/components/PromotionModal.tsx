@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useEffect } from 'react';
 import type { Color, PromotionPiece } from '../../../shared/protocol';
 import { PieceIcon } from './PieceIcon';
@@ -9,10 +10,10 @@ interface PromotionModalProps {
 }
 
 const PIECES: Array<{ type: PromotionPiece; label: string }> = [
-  { type: 'q', label: 'Vezir' },
-  { type: 'r', label: 'Kale' },
-  { type: 'b', label: 'Fil' },
-  { type: 'n', label: 'At' },
+  { type: 'q', get label() { return uiText("Vezir", "Queen"); } },
+  { type: 'r', get label() { return uiText("Kale", "Rook"); } },
+  { type: 'b', get label() { return uiText("Fil", "Bishop"); } },
+  { type: 'n', get label() { return uiText("At", "Knight"); } },
 ];
 
 export function PromotionModal({ color, onSelect, onCancel }: PromotionModalProps) {
@@ -33,7 +34,7 @@ export function PromotionModal({ color, onSelect, onCancel }: PromotionModalProp
         onClick={(e) => e.stopPropagation()}
         className="bg-yuzey border border-cizgi rounded-2xl p-3.5 shadow-2xl space-y-2.5"
       >
-        <div className="text-center text-xs font-semibold text-metin-soluk">Terfi Taşını Seç</div>
+        <div className="text-center text-xs font-semibold text-metin-soluk">{uiText("Terfi Taşını Seç", "Choose a promotion piece")}</div>
         <div className="grid grid-cols-4 gap-2">
           {PIECES.map((p) => (
             <button

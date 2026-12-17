@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -101,7 +102,7 @@ export function ClubsView({
         setDetail(res.club);
         setErrorMsg(null);
       } else {
-        setErrorMsg(res.error || 'Kulüp detayı yüklenemedi.');
+        setErrorMsg(res.error || uiText("Kulüp detayı yüklenemedi.", "Could not load club details."));
       }
       setLoadingDetail(false);
     },
@@ -137,7 +138,7 @@ export function ClubsView({
     });
     setBusy(false);
     if (!res.ok || !res.club) {
-      setCreateError(res.error || 'Kulüp oluşturulamadı.');
+      setCreateError(res.error || uiText("Kulüp oluşturulamadı.", "Could not create club."));
       return;
     }
     setCreateOpen(false);
@@ -163,7 +164,7 @@ export function ClubsView({
     const res = await onJoinClub({ inviteCode: code });
     setBusy(false);
     if (!res.ok || !res.club) {
-      setErrorMsg(res.error || 'Davet kodu geçersiz.');
+      setErrorMsg(res.error || uiText("Davet kodu geçersiz.", "Invalid invitation code."));
       return;
     }
     setInviteCodeInput('');
@@ -182,7 +183,7 @@ export function ClubsView({
     const res = await onJoinClub({ clubId });
     setBusy(false);
     if (!res.ok || !res.club) {
-      setErrorMsg(res.error || 'Kulübe katılınamadı.');
+      setErrorMsg(res.error || uiText("Kulübe katılınamadı.", "Could not join club."));
       return;
     }
     await loadList();
@@ -194,7 +195,7 @@ export function ClubsView({
     const res = await onLeaveClub(clubId);
     setBusy(false);
     if (!res.ok) {
-      setErrorMsg(res.error || 'Kulüpten ayrılınamadı.');
+      setErrorMsg(res.error || uiText("Kulüpten ayrılınamadı.", "Could not leave club."));
       return;
     }
     await loadList();
@@ -210,7 +211,7 @@ export function ClubsView({
     const res = await onDeleteClub(clubId);
     setBusy(false);
     if (!res.ok) {
-      setErrorMsg(res.error || 'Kulüp silinemedi.');
+      setErrorMsg(res.error || uiText("Kulüp silinemedi.", "Could not delete club."));
       return;
     }
     setSelectedId(null);
@@ -238,7 +239,7 @@ export function ClubsView({
             type="button"
             onClick={() => (selectedId ? setSelectedId(null) : onBack())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label={selectedId ? 'Kulüp listesine dön' : 'Lobiye dön'}
+            aria-label={selectedId ? uiText("Kulüp listesine dön", "Back to clubs") : uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -280,7 +281,7 @@ export function ClubsView({
             type="button"
             onClick={() => (selectedId ? loadDetail(selectedId) : loadList())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Yenile"
+            title={uiText("Yenile", "Refresh")}
           >
             <RefreshCw
               className={`w-4 h-4 ${loadingList || loadingDetail ? 'animate-spin text-ana' : ''}`}
@@ -290,7 +291,7 @@ export function ClubsView({
             type="button"
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -306,16 +307,16 @@ export function ClubsView({
 
         {selectedId ? (
           loadingDetail && !detail ? (
-            <div className="kart p-8 text-center text-xs text-metin-soluk">Kulüp yükleniyor...</div>
+            <div className="kart p-8 text-center text-xs text-metin-soluk">{uiText("Kulüp yükleniyor...", "Loading club…")}</div>
           ) : !detail ? (
             <div className="kart p-6 text-center space-y-3">
-              <p className="text-xs text-tehlike">Kulüp yüklenemedi.</p>
+              <p className="text-xs text-tehlike">{uiText("Kulüp yüklenemedi.", "Could not load club.")}</p>
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
                 className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold"
               >
-                Kulüp Listesine Dön
+                {uiText("Kulüp Listesine Dön", "Back to club list")}
               </button>
             </div>
           ) : (
@@ -347,7 +348,7 @@ export function ClubsView({
                       type="button"
                       onClick={() => handleCopyInvite(detail.inviteCode!)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-xs font-mono text-metin"
-                      title="Davet kodunu kopyala"
+                      title={uiText("Davet kodunu kopyala", "Copy invite code")}
                     >
                       <KeyRound className="w-3.5 h-3.5 text-safran" />
                       <span>{detail.inviteCode}</span>
@@ -387,7 +388,7 @@ export function ClubsView({
                       className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4 disabled:opacity-50"
                     >
                       <Users className="w-3.5 h-3.5" />
-                      {profile ? t('clubs.join') : 'Katılmak İçin Hesap Aç'}
+                      {profile ? t('clubs.join') : uiText("Katılmak İçin Hesap Aç", "Sign up to join")}
                     </button>
                   )}
 
@@ -435,14 +436,14 @@ export function ClubsView({
                             className={`w-2 h-2 rounded-full shrink-0 ${
                               m.online ? 'bg-ana' : 'bg-cizgi'
                             }`}
-                            title={m.online ? 'Çevrimiçi' : 'Çevrimdışı'}
+                            title={m.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
                           />
                           <TitleBadge title={m.title} size="xs" />
                           <span className="font-semibold text-metin truncate">{m.handle}</span>
                           {m.role === 'owner' && (
                             <Crown
                               className="w-3.5 h-3.5 text-safran shrink-0"
-                              aria-label="Kulüp Kurucusu"
+                              aria-label={uiText("Kulüp Kurucusu", "Club founder")}
                             />
                           )}
                         </span>
@@ -580,10 +581,10 @@ export function ClubsView({
 
                     <div className="flex items-center justify-between text-xs text-metin-soluk pt-2 border-t border-cizgi/60">
                       <span className="inline-flex items-center gap-1 font-mono tabular">
-                        <Users className="w-3.5 h-3.5 text-ana" /> {c.memberCount}/50 üye
+                        <Users className="w-3.5 h-3.5 text-ana" /> {c.memberCount}{uiText("/50 üye", "/50 members")}
                       </span>
                       {c.isMember ? (
-                        <span className="text-ana font-semibold">Detaya Gir →</span>
+                        <span className="text-ana font-semibold">{uiText("Detaya Gir →", "View details →")}</span>
                       ) : (
                         <button
                           type="button"
@@ -593,7 +594,7 @@ export function ClubsView({
                           }}
                           className="px-2.5 py-1 rounded-lg bg-ana/15 border border-ana/35 text-ana font-semibold hover:bg-ana/25"
                         >
-                          Katıl
+                          {uiText("Katıl", "Join")}
                         </button>
                       )}
                     </div>
@@ -610,7 +611,7 @@ export function ClubsView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Yeni Kulüp Oluştur"
+          aria-label={uiText("Yeni Kulüp Oluştur", "Create a new club")}
           onClick={() => setCreateOpen(false)}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
         >
@@ -621,7 +622,7 @@ export function ClubsView({
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-                <Shield className="w-4 h-4 text-ana" /> Kulüp Oluştur
+                <Shield className="w-4 h-4 text-ana" /> {uiText("Kulüp Oluştur", "Create club")}
               </h2>
               <button
                 type="button"
@@ -640,7 +641,7 @@ export function ClubsView({
 
             <div className="grid grid-cols-[1fr_110px] gap-2.5">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Kulüp Adı *</label>
+                <label className="text-xs font-semibold text-metin">{uiText("Kulüp Adı *", "Club name *")}</label>
                 <input
                   type="text"
                   required
@@ -648,12 +649,12 @@ export function ClubsView({
                   maxLength={40}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Örn: Boğaziçi Satranç"
+                  placeholder={uiText("Örn: Boğaziçi Satranç", "e.g. Riverside Chess")}
                   className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">Etiket *</label>
+                <label className="text-xs font-semibold text-metin">{uiText("Etiket *", "Tag *")}</label>
                 <input
                   type="text"
                   required
@@ -670,13 +671,13 @@ export function ClubsView({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-metin">Açıklama (İsteğe bağlı)</label>
+              <label className="text-xs font-semibold text-metin">{uiText("Açıklama (İsteğe bağlı)", "Description (optional)")}</label>
               <input
                 type="text"
                 maxLength={160}
                 value={descInput}
                 onChange={(e) => setDescInput(e.target.value)}
-                placeholder="Okul kulübü, arkadaş ligi vb."
+                placeholder={uiText("Okul kulübü, arkadaş ligi vb.", "School club, friends’ league, etc.")}
                 className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
               />
             </div>
@@ -688,7 +689,7 @@ export function ClubsView({
                 onChange={(e) => setIsPrivate(e.target.checked)}
                 className="accent-[var(--ana)] w-4 h-4"
               />
-              Özel kulüp (yalnızca davet koduyla katılım)
+              {uiText("Özel kulüp (yalnızca davet koduyla katılım)", "Private club (invite code required)")}
             </label>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -697,14 +698,14 @@ export function ClubsView({
                 onClick={() => setCreateOpen(false)}
                 className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold text-metin"
               >
-                Vazgeç
+                {uiText("Vazgeç", "Cancel")}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="btn-tok btn-tok-ana text-xs py-2 px-4 disabled:opacity-50"
               >
-                {busy ? 'Oluşturuluyor...' : 'Oluştur'}
+                {busy ? uiText("Oluşturuluyor...", "Creating…") : uiText("Oluştur", "Create")}
               </button>
             </div>
           </form>

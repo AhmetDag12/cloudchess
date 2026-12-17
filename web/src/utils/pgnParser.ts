@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
@@ -82,8 +83,8 @@ export function parseMultiPgn(
     if (moves.length === 0) continue;
 
     const headers = chess.getHeaders();
-    const whiteName = headers.White || 'Beyaz';
-    const blackName = headers.Black || 'Siyah';
+    const whiteName = headers.White || uiText("Beyaz", "White");
+    const blackName = headers.Black || uiText("Siyah", "Black");
     const result = headers.Result || '*';
     const rawDate = headers.UTCDate || headers.Date;
     let isoDate = new Date().toISOString();

@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { UserPlus, WifiOff } from 'lucide-react';
 import type { Color, PlayerTitle } from '../../../shared/protocol';
@@ -64,13 +65,13 @@ function formatClock(ms: number): string {
     const totalHours = Math.floor(clamped / 3_600_000);
     const days = Math.floor(totalHours / 24);
     const hours = totalHours % 24;
-    return `${days}g ${hours}s`;
+    return (isEnglish() ? `${days}d ${hours}h` : `${days}g ${hours}s`);
   }
   if (clamped >= 3_600_000) {
     const totalMins = Math.floor(clamped / 60_000);
     const hours = Math.floor(totalMins / 60);
     const mins = totalMins % 60;
-    return `${hours}s ${mins}d`;
+    return (isEnglish() ? `${hours}h ${mins}m` : `${hours}s ${mins}d`);
   }
   const totalSec = Math.floor(clamped / 1000);
   const min = Math.floor(totalSec / 60);
@@ -183,7 +184,7 @@ export function PlayerBar({
                 ? 'bg-slate-100 border-slate-400'
                 : 'bg-slate-950 border-slate-500'
             }`}
-            title={side === 'w' ? 'Beyaz' : 'Siyah'}
+            title={side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
           />
           <TitleBadge title={title} size="xs" />
           <span className="text-sm font-semibold text-metin truncate">
@@ -191,7 +192,7 @@ export function PlayerBar({
           </span>
           {isGuest && !handle && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
-              Misafir
+              {uiText("Misafir", "Guest")}
             </span>
           )}
           {rating !== undefined && (
@@ -216,10 +217,10 @@ export function PlayerBar({
           {canAddFriend && onAddFriend && (
             <button
               onClick={onAddFriend}
-              title="Arkadaş Ekle"
+              title={uiText("Arkadaş Ekle", "Add friend")}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-yuzey-2 hover:bg-safran/20 text-[10px] text-metin-soluk hover:text-ana transition-colors shrink-0"
             >
-              <UserPlus className="w-3 h-3" /> Ekle
+              <UserPlus className="w-3 h-3" /> {uiText("Ekle", "Add")}
             </button>
           )}
           {!connected && graceSec !== null && (

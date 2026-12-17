@@ -1,3 +1,5 @@
+import { localizeResult } from '../i18n/serverMessages';
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { frameStyle, type Career } from '../../../shared/career';
 import { CareerPanel } from './CareerPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -345,9 +347,9 @@ export function Lobby({
           hostName: displayName,
         }),
       });
-      const data = (await res.json()) as { roomCode?: string; error?: string };
+      const data = (await res.json().then(localizeResult)) as { roomCode?: string; error?: string };
       if (!res.ok || !data.roomCode) {
-        throw new Error(data.error || 'Oda oluşturulamadı.');
+        throw new Error(data.error || uiText("Oda oluşturulamadı.", "Could not create room."));
       }
       onEnterRoom({
         roomCode: data.roomCode,
@@ -355,7 +357,7 @@ export function Lobby({
         spectate: false,
       });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Sunucu bağlantı hatası');
+      setErr(e instanceof Error ? e.message : uiText("Sunucu bağlantı hatası", "Server connection failed"));
     } finally {
       setLoading(false);
     }
@@ -364,7 +366,7 @@ export function Lobby({
   const handleJoinCode = async (spectate: boolean, explicitCode?: string) => {
     const code = (explicitCode ?? joinCode).trim().toUpperCase();
     if (code.length < 5) {
-      setErr('5-6 karakterlik oda kodunu girin.');
+      setErr(uiText("5-6 karakterlik oda kodunu girin.", "Enter a 5–6 character room code."));
       return;
     }
 
@@ -377,14 +379,14 @@ export function Lobby({
       const res = await fetch(`${apiUrl}/api/rooms/${code}/check${query}`, {
         headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().then(localizeResult)) as {
         ok: boolean;
         isFull?: boolean;
         canRejoin?: boolean;
         error?: string;
       };
       if (!data.ok) {
-        setErr(data.error || 'Oda bulunamadı.');
+        setErr(data.error || uiText("Oda bulunamadı.", "Room not found."));
         return;
       }
 
@@ -394,7 +396,7 @@ export function Lobby({
         spectate: spectate || Boolean(data.isFull && !data.canRejoin),
       });
     } catch {
-      setErr('Sunucuya ulaşılamadı.');
+      setErr(uiText("Sunucuya ulaşılamadı.", "Could not reach the server."));
     } finally {
       setLoading(false);
     }
@@ -470,10 +472,10 @@ export function Lobby({
                 type="button"
                 onClick={onOpenAdmin}
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran hover:opacity-90 text-safran-ustu font-bold touch-manipulation"
-                title="GM Yönetim Merkezi"
+                title={uiText("GM Yönetim Merkezi", "GM admin center")}
               >
                 <StudioMenuIcon name="admin" active className="w-4 h-4" />
-                <span className="hidden sm:inline">Yönetim</span>
+                <span className="hidden sm:inline">{uiText("Yönetim", "Admin")}</span>
               </button>
             )}
 
@@ -482,10 +484,10 @@ export function Lobby({
                 type="button"
                 onClick={onOpenInstall}
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran/20 border border-safran/50 text-metin hover:bg-safran/30 font-semibold touch-manipulation"
-                title="Ana Ekrana Ekle"
+                title={uiText("Ana Ekrana Ekle", "Add to Home Screen")}
               >
                 <StudioMenuIcon name="install" className="w-4 h-4 text-ana" />
-                <span className="hidden sm:inline">Yükle</span>
+                <span className="hidden sm:inline">{uiText("Yükle", "Install")}</span>
               </button>
             )}
 
@@ -594,7 +596,7 @@ export function Lobby({
                         onClick={onOpenAdmin}
                         className="hidden md:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
                       >
-                        <Shield className="w-3.5 h-3.5" /> Yönetim
+                        <Shield className="w-3.5 h-3.5" /> {uiText("Yönetim", "Admin")}
                       </button>
                     )}
                   </div>
@@ -754,7 +756,7 @@ export function Lobby({
                     <Calendar className="w-3.5 h-3.5 text-ana" />
                     {t('lobby.correspondenceHeading')} ({correspondenceGames.length})
                   </span>
-                  <span className="text-[10px] font-mono text-metin-soluk">Yazışmalı</span>
+                  <span className="text-[10px] font-mono text-metin-soluk">{uiText("Yazışmalı", "Correspondence")}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {correspondenceGames.map((g) => {
@@ -775,7 +777,7 @@ export function Lobby({
                         <div className="min-w-0">
                           <div className="font-semibold text-metin truncate">vs {opp}</div>
                           <div className="text-[10px] font-mono text-metin-soluk">
-                            {g.roomCode} • {g.daysPerMove}g/hamle • {g.ply} hamle
+                            {g.roomCode} • {g.daysPerMove}{uiText("g/hamle •", "days/move •")} {g.ply} {uiText("hamle", "moves")}
                           </div>
                         </div>
                         <span
@@ -1012,7 +1014,7 @@ export function Lobby({
                         <span>{t('odds.title')}</span>
                         {hasRoomHandicap && (
                           <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran text-[10px] font-semibold">
-                            Aktif
+                            {uiText("Aktif", "Active")}
                           </span>
                         )}
                       </summary>
@@ -1371,7 +1373,7 @@ export function Lobby({
                     </p>
                     <div className="flex items-center flex-wrap gap-1.5 sm:gap-3 text-[11px] font-mono text-metin pt-0.5 mt-auto tabular">
                       <span className={stormStats.bestScore > 0 ? 'text-ana font-bold' : 'text-metin-soluk'}>
-                        {stormStats.bestScore > 0 ? `Rekor: ${stormStats.bestScore}` : '—'}
+                        {stormStats.bestScore > 0 ? (isEnglish() ? `Record ${stormStats.bestScore}` : `Rekor: ${stormStats.bestScore}`) : '—'}
                       </span>
                     </div>
                   </div>
@@ -1525,10 +1527,10 @@ export function Lobby({
                 <div className="min-w-0">
                   <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
                     <StudioMenuIcon name="open" className="w-5 h-5 text-ana shrink-0" />
-                    <span className="truncate">Açık Odalar & Canlı Maçlar</span>
+                    <span className="truncate">{uiText("Açık Odalar & Canlı Maçlar", "Open rooms and live games")}</span>
                   </h1>
                   <p className="text-xs text-metin-soluk mt-0.5">
-                    Bekleyen odalara tek tıkla katıl, kodla bağlan veya devam eden maçları canlı izle.
+                    {uiText("Bekleyen odalara tek tıkla katıl, kodla bağlan veya devam eden maçları canlı izle.", "Join a waiting room, enter a code or watch a game in progress.")}
                   </p>
                 </div>
               </div>
@@ -1546,7 +1548,7 @@ export function Lobby({
                   onClick={onRefreshOpenRooms}
                   className="inline-flex items-center gap-1 text-xs px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" /> Yenile
+                  <RefreshCw className="w-3.5 h-3.5" /> {uiText("Yenile", "Refresh")}
                 </button>
               </div>
             </div>
@@ -1892,7 +1894,7 @@ export function Lobby({
       >
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
-            {siteName} v4 • {t('lobby.footerLicense')}
+            {siteName} v5 • {t('lobby.footerLicense')}
           </span>
           <button
             type="button"

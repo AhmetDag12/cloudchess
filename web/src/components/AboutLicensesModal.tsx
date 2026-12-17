@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { ExternalLink, Scale, X } from 'lucide-react';
 
 interface AboutLicensesModalProps {
@@ -11,68 +12,68 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     author: 'Stockfish Developers',
     license: 'GPL-3.0',
     url: 'https://github.com/official-stockfish/Stockfish',
-    note: 'Maç sonu konum ve tam PGN analiz motoru',
+    get note() { return uiText("Maç sonu konum ve tam PGN analiz motoru", "Game review and PGN analysis engine"); },
   },
   {
     name: 'Chessground',
     author: 'Lichess (@lichess-org/chessground)',
     license: 'GPL-3.0',
     url: 'https://github.com/lichess-org/chessground',
-    note: 'İnteraktif satranç tahtası, sürükle-bırak ve ok çizimi',
+    get note() { return uiText("İnteraktif satranç tahtası, sürükle-bırak ve ok çizimi", "Interactive chessboard with drag-and-drop moves and arrows"); },
   },
   {
     name: 'Maia-3 & maia3-js',
     author: 'University of Toronto CSSLab',
     license: 'MIT',
     url: 'https://github.com/CSSLab/maia3',
-    note: 'Tarayıcı içi insan-benzeri kişilikli bot sinir ağı',
+    get note() { return uiText("Tarayıcı içi insan-benzeri kişilikli bot sinir ağı", "In-browser neural network for human-like chess opponents"); },
   },
   {
     name: 'ONNX Runtime Web',
     author: 'Microsoft Corporation',
     license: 'MIT',
     url: 'https://onnxruntime.ai/',
-    note: 'Tarayıcı WebAssembly yapay zeka çıkarım motoru',
+    get note() { return uiText("Tarayıcı WebAssembly yapay zeka çıkarım motoru", "In-browser WebAssembly inference engine"); },
   },
   {
-    name: 'Lichess Bulmaca & Açılış Veritabanı',
+    get name() { return uiText("Lichess Bulmaca & Açılış Veritabanı", "Lichess puzzles and openings"); },
     author: 'Lichess.org',
     license: 'CC0 1.0',
     url: 'https://database.lichess.org/',
-    note: '12.000 doğrulanmış taktik bulmaca ve ECO açılış ansiklopedisi',
+    get note() { return uiText("12.000 doğrulanmış taktik bulmaca ve ECO açılış ansiklopedisi", "12,000 verified puzzles and the ECO opening encyclopedia"); },
   },
   {
     name: 'chess.js',
     author: 'Jeff Hlywa',
     license: 'BSD-2-Clause',
     url: 'https://github.com/jhlywa/chess.js',
-    note: 'Hamle kuralları, PGN ve FEN doğrulama',
+    get note() { return uiText("Hamle kuralları, PGN ve FEN doğrulama", "Move legality, PGN and FEN validation"); },
   },
   {
     name: 'React, Vite, vite-plugin-pwa, Tailwind CSS & Lucide',
-    author: 'Açık Kaynak Topluluğu',
+    get author() { return uiText("Açık Kaynak Topluluğu", "Open source community"); },
     license: 'MIT / ISC',
     url: 'https://github.com/vite-pwa/vite-plugin-pwa',
-    note: 'Kullanıcı arayüzü, PWA önbellekleme ve simgeler',
+    get note() { return uiText("Kullanıcı arayüzü, PWA önbellekleme ve simgeler", "Interface, offline caching and icons"); },
   },
   {
     name: 'Montserrat, Figtree & Martian Mono (@fontsource)',
     author: 'ATELIER ANCHOR, Erik Kennedy & Evil Martians',
     license: 'OFL-1.1',
     url: 'https://fontsource.org',
-    note: 'Yerel sunulan Nane arayüz ve satranç saati yazı tipleri',
+    get note() { return uiText("Yerel sunulan Nane arayüz ve satranç saati yazı tipleri", "Locally hosted interface and chess clock fonts"); },
   },
   {
     name: 'Cloudflare Workers & Wrangler',
     author: 'Cloudflare, Inc.',
     license: 'MIT / Apache-2.0',
     url: 'https://github.com/cloudflare/workers-sdk',
-    note: 'Gerçek zamanlı satranç odaları, eşleştirme ve kenar sunucu (Durable Objects)',
+    get note() { return uiText("Gerçek zamanlı satranç odaları, eşleştirme ve kenar sunucu (Durable Objects)", "Live chess rooms, matchmaking and Durable Objects"); },
   },
 ];
 
 const PIECE_ATTRIBUTION: Array<{ name: string; author: string; license: string }> = [
-  { name: 'cburnett (Klasik)', author: 'Colin M.L. Burnett', license: 'GPLv2+' },
+  { get name() { return uiText("cburnett (Klasik)", "cburnett (Classic)"); }, author: 'Colin M.L. Burnett', license: 'GPLv2+' },
   { name: 'merida', author: 'Armando Hernandez Marroquin', license: 'GPLv2+' },
   { name: 'chessnut', author: 'Alexis Luengas', license: 'Apache-2.0' },
   { name: 'fantasy', author: 'Maurizio Monge', license: 'MIT' },
@@ -90,7 +91,7 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Lisanslar ve Atıflar"
+      aria-label={uiText("Lisanslar ve Atıflar", "Licenses and credits")}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
@@ -101,7 +102,7 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
           <div className="flex items-center gap-2 text-sm font-semibold text-metin">
             <Scale className="w-4 h-4 text-ana" />
-            Hakkında & Açık Kaynak Lisansları
+            {uiText("Hakkında & Açık Kaynak Lisansları", "About and open source licenses")}
           </div>
           <button
             onClick={onClose}
@@ -122,21 +123,20 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
                   height={32}
                   className="w-8 h-8 rounded-lg object-cover object-center shrink-0 shadow-xs"
                 />
-                <span className="font-bold text-metin">CloudChess v4.2</span>
+                <span className="font-bold text-metin">CloudChess v5</span>
               </div>
               <span className="px-2 py-0.5 rounded bg-safran/20 text-ana font-mono font-bold text-[11px]">
                 GNU GPL-3.0
               </span>
             </div>
             <p className="text-metin-soluk leading-relaxed">
-              CloudChess, Stockfish ve Chessground bileşenleri nedeniyle GNU Genel Kamu Lisansı
-              (GPL-3.0) altında özgür ve açık kaynaklı yazılım olarak sunulur.
+              {uiText("CloudChess, Stockfish ve Chessground bileşenleri nedeniyle GNU Genel Kamu Lisansı (GPL-3.0) altında özgür ve açık kaynaklı yazılım olarak sunulur.", "CloudChess includes Stockfish and Chessground and is distributed as free and open source software under the GNU General Public License (GPL-3.0).")}
             </p>
           </div>
 
           <div className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
-              Motorlar, Yapay Zeka & Kütüphaneler
+              {uiText("Motorlar, Yapay Zeka & Kütüphaneler", "Engines, AI and libraries")}
             </h3>
             <div className="space-y-1.5">
               {LIBRARIES.map((lib) => (
@@ -167,7 +167,7 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
-                Taş Setleri Atıfları (Lichess Açık Kaynak)
+                {uiText("Taş Setleri Atıfları (Lichess Açık Kaynak)", "Piece set credits (Lichess open source)")}
               </h3>
               <a
                 href="https://github.com/lichess-org/lila/tree/master/public/piece"
@@ -175,7 +175,7 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-[11px] text-ana hover:underline"
               >
-                Kaynak <ExternalLink className="w-3 h-3" />
+                {uiText("Kaynak", "Source")} <ExternalLink className="w-3 h-3" />
               </a>
             </div>
             <div className="bg-zemin border border-cizgi rounded-xl divide-y divide-cizgi">

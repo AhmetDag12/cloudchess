@@ -1,6 +1,6 @@
 type Identity = {
   initialize(options: { client_id: string; callback: (result: { credential: string }) => void }): void;
-  renderButton(parent: HTMLElement, options: { text: string; size: string; width: number }): void;
+  renderButton(parent: HTMLElement, options: { text: string; size: string; width: number; locale: string }): void;
 };
 
 function currentIdentity() {

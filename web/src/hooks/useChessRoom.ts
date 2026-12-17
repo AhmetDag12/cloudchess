@@ -1,3 +1,5 @@
+import { localizeResult, serverMessage } from '../i18n/serverMessages.ts';
+import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ClientMessage,
@@ -47,7 +49,7 @@ export async function fetchWsTicket(
       method: 'POST',
       headers: { Authorization: `Bearer ${authToken}` },
     });
-    const data = (await res.json().catch(() => ({}))) as {
+    const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
       ok?: boolean;
       ticket?: string;
       error?: string;
@@ -59,7 +61,7 @@ export async function fetchWsTicket(
       error: data.error,
     };
   } catch {
-    return { ok: false, status: 0, error: 'Sunucu bağlantı hatası.' };
+    return { ok: false, status: 0, error: uiText("Sunucu bağlantı hatası.", "Connection failed.") };
   }
 }
 
@@ -162,9 +164,9 @@ export function useChessRoom(
           headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
         });
         if (res.status === 404) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          const data = (await res.json().then(localizeResult).catch(() => ({}))) as { error?: string };
           if (!unmounted) {
-            setFatalError(data.error || 'Oda bulunamadı veya süresi doldu.');
+            setFatalError(data.error || uiText("Oda bulunamadı veya süresi doldu.", "Room not found or expired."));
           }
           return false;
         }
@@ -186,7 +188,7 @@ export function useChessRoom(
       });
       if (unmounted) return;
       if (ticketRes.status === 403) {
-        setFatalError(ticketRes.error || 'Hesabınız askıya alındı.');
+        setFatalError(ticketRes.error || uiText("Hesabınız askıya alındı.", "Account suspended."));
         return;
       }
       if (ticketRes.ok && ticketRes.ticket) {
@@ -244,7 +246,7 @@ export function useChessRoom(
         } else if (msg.type === 'pong') {
           setPingMs(Math.max(0, Date.now() - msg.clientTs));
         } else if (msg.type === 'error') {
-          setError(msg.message);
+          setError(serverMessage(msg.message));
         }
       };
 
@@ -257,8 +259,8 @@ export function useChessRoom(
 
         if (ev.code === 4003) {
           setFatalError(ev.reason === 'Kicked by admin'
-            ? 'Yönetici oda bağlantınızı sonlandırdı.'
-            : 'Hesabınız askıya alındığı için odadan çıkarıldınız.');
+            ? uiText("Yönetici oda bağlantınızı sonlandırdı.", "An admin disconnected you.")
+            : uiText("Hesabınız askıya alındığı için odadan çıkarıldınız.", "You were removed because your account is suspended."));
           return;
         }
 
@@ -268,7 +270,7 @@ export function useChessRoom(
         }
 
         if (retryRef.current >= 8 && !welcomedRef.current) {
-          setFatalError('Odaya bağlanılamadı. Sunucu veya oda erişilemiyor.');
+          setFatalError(uiText("Odaya bağlanılamadı. Sunucu veya oda erişilemiyor.", "Could not connect to the room or server."));
           return;
         }
 

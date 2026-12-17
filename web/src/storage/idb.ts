@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import type { MoveClass, PhaseAccuracy } from '../engine/analyzer';
 import type { SavedGame } from './history';
 
@@ -299,8 +300,8 @@ export async function updateStoredGameAnalysis(
       source: inferGameSource({ id, ...(fallbackMeta ?? {}) }),
       date: fallbackMeta?.date || new Date().toISOString(),
       roomCode: fallbackMeta?.roomCode || '',
-      whiteName: fallbackMeta?.whiteName || 'Beyaz',
-      blackName: fallbackMeta?.blackName || 'Siyah',
+      whiteName: fallbackMeta?.whiteName || uiText("Beyaz", "White"),
+      blackName: fallbackMeta?.blackName || uiText("Siyah", "Black"),
       result: fallbackMeta?.result || '*',
       opening:
         fallbackMeta?.opening ||

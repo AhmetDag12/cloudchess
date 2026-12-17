@@ -11,22 +11,36 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = typeof payload.title === 'string' && payload.title ? payload.title : 'CloudChess';
-  const body = typeof payload.body === 'string' ? payload.body : 'Yeni bildirim var.';
-  const url = typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/';
-  const tag = typeof payload.tag === 'string' ? payload.tag : 'cloudchess-notify';
-
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: '/icon-192.png',
-      badge: '/favicon-32.png',
-      tag,
-      renotify: true,
-      data: { url },
-    })
-  );
+  event.waitUntil(displayPush(payload || {}));
 });
+
+async function displayPush(payload) {
+  let en = false;
+  try {
+    const saved = await caches.match('/preferences/language', { cacheName: 'cloudchess-preferences' });
+    en = saved && (await saved.text()) === 'en';
+  } catch { /* Storage may be unavailable. */ }
+  let title = typeof payload.title === 'string' && payload.title ? payload.title : 'CloudChess';
+  let body = typeof payload.body === 'string' ? payload.body : (en ? 'New notification.' : 'Yeni bildirim var.');
+  if (en) {
+    if (title === 'Maç Daveti') {
+      title = 'Game invitation';
+      body = body.replace(/ seni satranç maçına davet etti!$/, ' challenged you to a game!');
+    } else if (title === 'Turnuva Maçı Başladı') {
+      title = 'Tournament game started';
+      body = body.replace(/ — Beyaz taşlarla oynuyorsun$/, ' — you play White')
+        .replace(/ — Siyah taşlarla oynuyorsun$/, ' — you play Black');
+    } else if (title === 'Sıra Sende — Yazışmalı Maç') {
+      title = 'Your turn — correspondence game';
+      body = body.replace(/\(Oda ([A-Za-z0-9]+)\)$/, '(Room $1)');
+    }
+  }
+  const url = typeof payload.url === 'string' && /^\/(?![\/\\])/.test(payload.url) ? payload.url : '/';
+  const tag = typeof payload.tag === 'string' ? payload.tag : 'cloudchess-notify';
+  return self.registration.showNotification(title, {
+    body, icon: '/icon-192.png', badge: '/favicon-32.png', tag, renotify: true, data: { url },
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

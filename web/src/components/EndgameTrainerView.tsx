@@ -1,3 +1,5 @@
+import { lessonGuide } from '../utils/positionGuide';
+import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -66,9 +68,16 @@ export function EndgameTrainerView({
   const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
   const [userMovesMade, setUserMovesMade] = useState(0);
   const [status, setStatus] = useState<'playing' | 'thinking' | 'completed'>('playing');
-  const [blunderWarning, setBlunderWarning] = useState<string | null>(null);
+  const [blunderWarning, setBlunderWarning] = useState<'lessons.blunderWinLost' | 'lessons.blunderDrawLost' | 'offline' | null>(null);
+  const guide = useMemo(() => lessonGuide(lesson, currentFen, lang, status === 'completed'),
+    [lesson, currentFen, lang, status]);
   const [hintMoveUci, setHintMoveUci] = useState<string | null>(null);
   const [hintLoading, setHintLoading] = useState(false);
+  const hintSan = useMemo(() => {
+    if (!hintMoveUci) return null;
+    try { return new Chess(currentFen).move(hintMoveUci).san; }
+    catch { return null; }
+  }, [currentFen, hintMoveUci]);
   const [showTextHint, setShowTextHint] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
@@ -198,7 +207,7 @@ export function EndgameTrainerView({
 
   const commitMove = useCallback(
     async (from: string, to: string, promo?: PromotionPiece) => {
-      if (status !== 'playing') return;
+      if (status !== 'playing' || blunderWarning) return;
       const probe = new Chess(currentFen);
       let played;
       try {
@@ -216,20 +225,20 @@ export function EndgameTrainerView({
       setLastMove([from as Key, to as Key]);
       setUserMovesMade(nextUserMoves);
       setHintMoveUci(null);
+      setHintLoading(false);
+      setShowTextHint(false);
       setBlunderWarning(null);
 
       // 1. Oyun bitti mi?
       if (probe.isCheckmate()) {
-        if (lesson.goal === 'win') {
-          completeLesson(lesson.id);
-        }
+        completeLesson(lesson.id);
         return;
       }
       if (probe.isDraw()) {
         if (lesson.goal === 'draw') {
           completeLesson(lesson.id);
         } else {
-          setBlunderWarning(t('lessons.blunderWinLost'));
+          setBlunderWarning('lessons.blunderWinLost');
         }
         return;
       }
@@ -247,7 +256,7 @@ export function EndgameTrainerView({
         const isBlunder = isBlunderAfterUserMove(lesson, res);
         if (isBlunder) {
           setBlunderWarning(
-            lesson.goal === 'win' ? t('lessons.blunderWinLost') : t('lessons.blunderDrawLost')
+            lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost'
           );
         }
 
@@ -260,45 +269,45 @@ export function EndgameTrainerView({
 
         // Rakip hamlesini oyna
         const replyUci = res.bestMove;
-        if (replyUci && replyUci.length >= 4) {
-          const oppChess = new Chess(afterUserFen);
-          const oppMove = oppChess.move({
-            from: replyUci.slice(0, 2),
-            to: replyUci.slice(2, 4),
-            ...(replyUci[4] ? { promotion: replyUci[4] as PromotionPiece } : {}),
-          });
-          soundEngine.playForMove(oppMove, oppChess.isCheck());
-          setFenHistory([...nextHistory, oppChess.fen()]);
-          setLastMove([replyUci.slice(0, 2) as Key, replyUci.slice(2, 4) as Key]);
+        if (!replyUci || replyUci.length < 4) throw new Error('Missing reply');
+        const oppChess = new Chess(afterUserFen);
+        const oppMove = oppChess.move({
+          from: replyUci.slice(0, 2),
+          to: replyUci.slice(2, 4),
+          ...(replyUci[4] ? { promotion: replyUci[4] as PromotionPiece } : {}),
+        });
+        soundEngine.playForMove(oppMove, oppChess.isCheck());
+        setFenHistory([...nextHistory, oppChess.fen()]);
+        setLastMove([replyUci.slice(0, 2) as Key, replyUci.slice(2, 4) as Key]);
 
-          if (oppChess.isCheckmate()) {
-            setBlunderWarning(
-              lesson.goal === 'win' ? t('lessons.blunderWinLost') : t('lessons.blunderDrawLost')
-            );
-            setStatus('playing');
+        if (oppChess.isCheckmate()) {
+          setBlunderWarning(
+            lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost'
+          );
+          setStatus('playing');
+          return;
+        }
+
+        if (oppChess.isDraw()) {
+          if (lesson.goal === 'draw') {
+            completeLesson(lesson.id);
             return;
           }
-
-          if (oppChess.isDraw()) {
-            if (lesson.goal === 'draw') {
-              completeLesson(lesson.id);
-              return;
-            }
-            setBlunderWarning(t('lessons.blunderWinLost'));
-          }
+          setBlunderWarning('lessons.blunderWinLost');
         }
         setStatus('playing');
       } catch {
         if (!controller.signal.aborted) {
+          setBlunderWarning('offline');
           setStatus('playing');
         }
       }
     },
-    [status, currentFen, fenHistory, userMovesMade, lesson, completeLesson, evaluatePosition, t]
+    [status, blunderWarning, currentFen, fenHistory, userMovesMade, lesson, completeLesson, evaluatePosition]
   );
 
   const handleBoardMove = (from: string, to: string) => {
-    if (status !== 'playing') return;
+    if (status !== 'playing' || blunderWarning) return;
     if (isLegalPromotion(currentFen, from, to)) {
       setPendingPromo({ from, to });
       return;
@@ -315,6 +324,7 @@ export function EndgameTrainerView({
     const sliced = fenHistory.slice(0, Math.max(1, fenHistory.length - backSteps));
     setFenHistory(sliced);
     setLastMove(undefined);
+    setShowTextHint(false);
     setBlunderWarning(null);
     setHintMoveUci(null);
     setHintLoading(false);
@@ -415,7 +425,7 @@ export function EndgameTrainerView({
                 theme={settings.boardTheme}
                 lastMove={lastMove}
                 movableColor={
-                  status === 'playing' ? (lesson.playerColor === 'w' ? 'white' : 'black') : undefined
+                  status === 'playing' && !blunderWarning ? (lesson.playerColor === 'w' ? 'white' : 'black') : undefined
                 }
                 arrows={arrows}
                 resetSignal={resetSig}
@@ -443,7 +453,7 @@ export function EndgameTrainerView({
           <div className="flex flex-wrap gap-2 text-xs">
             <button
               type="button"
-              disabled={status !== 'playing' || hintLoading}
+              disabled={status !== 'playing' || hintLoading || !!blunderWarning}
               onClick={handleShowHint}
               className="flex-1 py-2 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
             >
@@ -477,7 +487,7 @@ export function EndgameTrainerView({
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold border border-cizgi bg-yuzey-2 text-metin-soluk">
-                  {evalSource === 'syzygy' ? 'Syzygy 7-Taş' : 'Stockfish'}
+                  {evalSource === 'syzygy' ? uiText("Syzygy 7-Taş", "Syzygy 7-piece") : 'Stockfish'}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-md font-semibold text-[11px] border ${
@@ -495,12 +505,34 @@ export function EndgameTrainerView({
               {lang === 'en' ? lesson.objectiveEn : lesson.objectiveTr}
             </p>
 
-            {showTextHint && (
+            {lesson.goal === 'draw' && status !== 'completed' && (
+              <p className="text-xs font-semibold text-ana">
+                {lang === 'en' ? 'Hold the position for this many turns' : 'Beraberliği koruman gereken hamle sayısı'}
+                {' · '}{Math.max(0, userMovesMade - (blunderWarning || status === 'thinking' ? 1 : 0))}/{lesson.targetPliesToDraw ?? 10}
+              </p>
+            )}
+            {status !== 'thinking' && guide && !blunderWarning && (
+              <div className="border-l-2 border-ana pl-3 text-sm leading-relaxed">
+                <strong className="block text-ana">{status === 'completed'
+                  ? uiText('Bir kez daha', 'Try it again') : uiText('Hamleden önce', 'Before you move')}</strong>
+                {guide}
+              </div>
+            )}
+            {blunderWarning && status === 'playing' && new Chess(currentFen).isStalemate() &&
+              <p className="text-sm">{guide}</p>}
+            {showTextHint && userMovesMade === 0 && (
               <div className="p-2.5 rounded-xl bg-yuzey-2 border border-safran/45 text-safran">
                 {lang === 'en' ? lesson.hintEn : lesson.hintTr}
               </div>
             )}
 
+            {showTextHint && !hintLoading && status === 'playing' && (
+              <p role="status" className="text-sm text-safran">
+                {hintSan
+                  ? lang === 'en' ? `Consider ${hintSan}. What is the strongest reply?` : `${hintSan} hamlesini düşün. Rakibin en güçlü yanıtı ne olur?`
+                  : uiText('Hamle önerisi alınamadı. Yeniden deneyebilirsin.', 'Move hint unavailable. Try again.')}
+              </p>
+            )}
             {status === 'thinking' && (
               <div className="text-[11px] font-mono text-metin-soluk">{t('lessons.thinking')}</div>
             )}
@@ -509,7 +541,9 @@ export function EndgameTrainerView({
               <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/60 text-safran flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{blunderWarning}</span>
+                  <span>{blunderWarning === 'offline'
+                    ? uiText('Savunma hamlesi hesaplanamadı. Geri alıp tekrar dene.', 'Could not calculate a reply. Undo and try again.')
+                    : t(blunderWarning)}</span>
                 </span>
                 <button
                   type="button"

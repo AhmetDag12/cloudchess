@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import { Ban, Flag, Send, Trash2 } from 'lucide-react';
 import type { ChatMessage } from '../../../shared/protocol';
@@ -45,7 +46,7 @@ export function ChatBox({
     <div className="flex flex-col h-56 bg-yuzey border border-cizgi rounded-xl overflow-hidden">
       <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
         {visibleMessages.length === 0 && (
-          <p className="text-metin-soluk text-center py-8">Henüz mesaj yok.</p>
+          <p className="text-metin-soluk text-center py-8">{uiText("Henüz mesaj yok.", "No messages yet.")}</p>
         )}
         {visibleMessages.map((m) => {
           const isOtherUser = Boolean(m.userId && (!myUserId || m.userId !== myUserId));
@@ -56,11 +57,11 @@ export function ChatBox({
                   <TitleBadge title={m.title} size="xs" />
                   <span className="font-semibold text-ana">{m.sender}</span>
                 </span>
-                {m.isGuest && !m.sender.includes('(Misafir)') && (
-                  <span className="ml-1 text-[10px] text-metin-soluk">(misafir)</span>
+                {m.isGuest && !m.sender.includes(uiText("(Misafir)", "(Guest)")) && (
+                  <span className="ml-1 text-[10px] text-metin-soluk">{uiText("(misafir)", "(guest)")}</span>
                 )}
                 {m.role === 'spectator' && (
-                  <span className="ml-1 text-[10px] text-metin-soluk">(izleyici)</span>
+                  <span className="ml-1 text-[10px] text-metin-soluk">{uiText("(izleyici)", "(spectator)")}</span>
                 )}
                 <span className="text-metin-soluk">: </span>
                 <span className="text-metin break-words">{m.text}</span>
@@ -71,7 +72,7 @@ export function ChatBox({
                     type="button"
                     onClick={() => onReportMessage(m.userId, m.sender)}
                     className="p-0.5 text-metin-soluk hover:text-ana"
-                    title="Kullanıcıyı şikayet et"
+                    title={uiText("Kullanıcıyı şikayet et", "Report user")}
                   >
                     <Flag className="w-3 h-3" />
                   </button>
@@ -81,7 +82,7 @@ export function ChatBox({
                     type="button"
                     onClick={() => onBlockUser(m.userId!, m.sender)}
                     className="p-0.5 text-metin-soluk hover:text-tehlike"
-                    title="Kullanıcıyı engelle"
+                    title={uiText("Kullanıcıyı engelle", "Block user")}
                   >
                     <Ban className="w-3 h-3" />
                   </button>
@@ -91,7 +92,7 @@ export function ChatBox({
                     type="button"
                     onClick={() => onDeleteMessage(m.id)}
                     className="p-0.5 text-metin-soluk hover:text-tehlike"
-                    title="Mesajı sil (Admin)"
+                    title={uiText("Mesajı sil (Admin)", "Delete message (admin)")}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -105,13 +106,13 @@ export function ChatBox({
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Mesaj yaz..."
+          placeholder={uiText("Mesaj yaz...", "Write a message…")}
           maxLength={240}
           className="flex-1 bg-transparent px-3 py-2.5 text-xs text-metin placeholder:text-metin-soluk focus:outline-none"
         />
         <button
           className="px-3.5 text-xs font-medium bg-yuzey-2 border-l border-cizgi hover:bg-ana/15 text-metin flex items-center gap-1 transition-colors"
-          aria-label="Gönder"
+          aria-label={uiText("Gönder", "Send")}
         >
           <Send className="w-3.5 h-3.5" />
         </button>

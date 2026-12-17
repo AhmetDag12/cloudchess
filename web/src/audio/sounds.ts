@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 /**
  * CloudChess Ses Motoru — tamamen Web Audio ile sentezlenir (lisans derdi yok, 0 KB indirme).
  *
@@ -30,9 +31,9 @@ export type SoundEvent =
 export type SoundTheme = 'wood' | 'crisp' | 'soft';
 
 export const SOUND_THEMES: Array<{ id: SoundTheme; label: string; desc: string }> = [
-  { id: 'wood', label: 'Klasik Ahşap', desc: 'Tok, sıcak ahşap tahta' },
-  { id: 'crisp', label: 'Turnuva', desc: 'Net, kuru vinil tahta tıkı' },
-  { id: 'soft', label: 'Sakin', desc: 'Keçe tabanlı, yumuşak' },
+  { id: 'wood', get label() { return uiText("Klasik Ahşap", "Classic wood"); }, get desc() { return uiText("Tok, sıcak ahşap tahta", "Warm wooden board"); } },
+  { id: 'crisp', get label() { return uiText("Turnuva", "Tournament"); }, get desc() { return uiText("Net, kuru vinil tahta tıkı", "Crisp vinyl board"); } },
+  { id: 'soft', get label() { return uiText("Sakin", "Quiet"); }, get desc() { return uiText("Keçe tabanlı, yumuşak", "Soft felt pieces"); } },
 ];
 
 interface ThemeProfile {

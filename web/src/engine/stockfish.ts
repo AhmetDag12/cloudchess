@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 
 export interface PvLine {
@@ -29,11 +30,11 @@ export const BOT_LEVELS: Array<{
   skill: number;
   depth: number;
 }> = [
-  { id: 'beginner', label: 'Başlangıç', elo: '~800', desc: 'Rahat antrenman', skill: 1, depth: 2 },
-  { id: 'easy', label: 'Kolay', elo: '~1100', desc: 'Temel taktikler', skill: 5, depth: 4 },
-  { id: 'medium', label: 'Orta', elo: '~1500', desc: 'Kulüp seviyesi', skill: 10, depth: 7 },
-  { id: 'hard', label: 'Zor', elo: '~1900', desc: 'Güçlü hesaplama', skill: 15, depth: 10 },
-  { id: 'master', label: 'Usta', elo: '~2400', desc: 'Tam Stockfish gücü', skill: 20, depth: 13 },
+  { id: 'beginner', get label() { return uiText("Başlangıç", "Beginner"); }, elo: '~800', get desc() { return uiText("Rahat antrenman", "Relaxed practice"); }, skill: 1, depth: 2 },
+  { id: 'easy', get label() { return uiText("Kolay", "Easy"); }, elo: '~1100', get desc() { return uiText("Temel taktikler", "Basic tactics"); }, skill: 5, depth: 4 },
+  { id: 'medium', get label() { return uiText("Orta", "Medium"); }, elo: '~1500', get desc() { return uiText("Kulüp seviyesi", "Club level"); }, skill: 10, depth: 7 },
+  { id: 'hard', get label() { return uiText("Zor", "Hard"); }, elo: '~1900', get desc() { return uiText("Güçlü hesaplama", "Deep calculation"); }, skill: 15, depth: 10 },
+  { id: 'master', get label() { return uiText("Usta", "Master"); }, elo: '~2400', get desc() { return uiText("Tam Stockfish gücü", "Full Stockfish strength"); }, skill: 20, depth: 13 },
 ];
 
 let cachedScriptUrl: Promise<string> | null = null;
@@ -66,13 +67,13 @@ export class StockfishClient {
 
   async init(signal?: AbortSignal): Promise<void> {
     if (this.ready && this.worker) return;
-    if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+    if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
       try {
         const url = await resolveStockfishUrl();
-        if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+        if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
         this.worker = new Worker(url);
         await this.sendAndWait('uci', 'uciok', signal);
@@ -103,7 +104,7 @@ export class StockfishClient {
   private sendAndWait(cmd: string, token: string, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       const worker = this.worker;
-      if (!worker) return reject(new Error('Stockfish başlatılamadı'));
+      if (!worker) return reject(new Error(uiText("Stockfish başlatılamadı", "Could not start Stockfish")));
 
       const cleanup = () => {
         worker.removeEventListener('message', onMsg);
@@ -118,11 +119,11 @@ export class StockfishClient {
       };
       const onErr = (err: ErrorEvent) => {
         cleanup();
-        reject(new Error(err.message || 'Stockfish yükleme hatası'));
+        reject(new Error(err.message || uiText("Stockfish yükleme hatası", "Could not load Stockfish")));
       };
       const onAbort = () => {
         cleanup();
-        reject(new DOMException('İptal edildi', 'AbortError'));
+        reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
       };
 
       worker.addEventListener('message', onMsg);
@@ -146,7 +147,7 @@ export class StockfishClient {
   }
 
   async evaluateFen(fen: string, depth = 12, signal?: AbortSignal): Promise<EngineEval> {
-    if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+    if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
     const probe = new Chess(fen);
     if (probe.isCheckmate()) {
@@ -167,7 +168,7 @@ export class StockfishClient {
     }
 
     return this.enqueue(async () => {
-      if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+      if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
       if (!this.ready || !this.worker) {
         await this.init(signal);
       }
@@ -189,7 +190,7 @@ export class StockfishClient {
     const signal = opts?.signal;
     const depth = opts?.depth ?? 13;
     const multiPv = Math.max(1, Math.min(3, opts?.multiPv ?? 3));
-    if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+    if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
     const probe = new Chess(fen);
     if (probe.isCheckmate()) {
@@ -214,7 +215,7 @@ export class StockfishClient {
     }
 
     return this.enqueue(async () => {
-      if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+      if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
       if (!this.ready || !this.worker) {
         await this.init(signal);
       }
@@ -229,10 +230,10 @@ export class StockfishClient {
     difficulty: BotDifficulty,
     signal?: AbortSignal
   ): Promise<string> {
-    if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+    if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
     const ev = await this.enqueue(async () => {
-      if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+      if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
       if (!this.ready || !this.worker) {
         await this.init(signal);
       }
@@ -257,8 +258,8 @@ export class StockfishClient {
   private runSearch(fen: string, depth: number, signal?: AbortSignal): Promise<EngineEval> {
     return new Promise((resolve, reject) => {
       const worker = this.worker;
-      if (!worker) return reject(new Error('Stockfish hazır değil'));
-      if (signal?.aborted) return reject(new DOMException('İptal edildi', 'AbortError'));
+      if (!worker) return reject(new Error(uiText("Stockfish hazır değil", "Stockfish is not ready")));
+      if (signal?.aborted) return reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
 
       const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
       const sign = turn === 'w' ? 1 : -1;
@@ -316,7 +317,7 @@ export class StockfishClient {
         if (line.startsWith('bestmove')) {
           cleanup();
           if (aborted) {
-            reject(new DOMException('İptal edildi', 'AbortError'));
+            reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
             return;
           }
           const best = line.split(/\s+/)[1];
@@ -331,7 +332,7 @@ export class StockfishClient {
       const onErr = (err: ErrorEvent) => {
         cleanup();
         this.terminate();
-        reject(new Error(err.message || 'Stockfish analiz hatası'));
+        reject(new Error(err.message || uiText("Stockfish analiz hatası", "Stockfish analysis error")));
       };
 
       const onAbort = () => {
@@ -340,7 +341,7 @@ export class StockfishClient {
           worker.postMessage('stop');
         } catch {
           cleanup();
-          reject(new DOMException('İptal edildi', 'AbortError'));
+          reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
         }
       };
 
@@ -361,8 +362,8 @@ export class StockfishClient {
   ): Promise<EngineEval> {
     return new Promise((resolve, reject) => {
       const worker = this.worker;
-      if (!worker) return reject(new Error('Stockfish hazır değil'));
-      if (signal?.aborted) return reject(new DOMException('İptal edildi', 'AbortError'));
+      if (!worker) return reject(new Error(uiText("Stockfish hazır değil", "Stockfish is not ready")));
+      if (signal?.aborted) return reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
 
       const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
       const sign = turn === 'w' ? 1 : -1;
@@ -441,7 +442,7 @@ export class StockfishClient {
         if (line.startsWith('bestmove')) {
           cleanup();
           if (aborted) {
-            reject(new DOMException('İptal edildi', 'AbortError'));
+            reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
             return;
           }
           const best = line.split(/\s+/)[1];
@@ -454,7 +455,7 @@ export class StockfishClient {
       const onErr = (err: ErrorEvent) => {
         cleanup();
         this.terminate();
-        reject(new Error(err.message || 'Stockfish analiz hatası'));
+        reject(new Error(err.message || uiText("Stockfish analiz hatası", "Stockfish analysis error")));
       };
 
       const onAbort = () => {
@@ -463,7 +464,7 @@ export class StockfishClient {
           worker.postMessage('stop');
         } catch {
           cleanup();
-          reject(new DOMException('İptal edildi', 'AbortError'));
+          reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
         }
       };
 

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 export type AuthMode = 'login' | 'register' | 'link';
 export type AuthForm = {
   mode: AuthMode;
@@ -35,6 +36,6 @@ export function finishGoogle(userId?: string): AuthForm | null {
   sessionStorage.removeItem(pendingKey);
   const googleCode = params.get('code');
   if (!pending || state !== pending.state || Date.now() - pending.time > 600000 ||
-      pending.userId !== userId || !googleCode) throw new Error('Google girişi iptal edildi veya süresi doldu.');
+      pending.userId !== userId || !googleCode) throw new Error(uiText("Google girişi iptal edildi veya süresi doldu.", "Google sign-in canceled or expired."));
   return { mode: pending.mode, googleCode, verifier: pending.verifier };
 }

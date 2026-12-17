@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { TitleBadge } from './TitleBadge';
 import { PLAYER_TITLES } from '../../../shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -150,7 +151,7 @@ const CHALLENGE_PRESETS: Array<{
   { key: '5+3', label: '5 + 3', labelEn: '5 + 3', clockLimitSec: 300, clockIncrementSec: 3 },
   { key: '10+0', label: '10 + 0', labelEn: '10 + 0', clockLimitSec: 600, clockIncrementSec: 0 },
   { key: '15+10', label: '15 + 10', labelEn: '15 + 10', clockLimitSec: 900, clockIncrementSec: 10 },
-  { key: '1d', label: '1 Gün', labelEn: '1 Day', days: 1 },
+  { key: '1d', get label() { return uiText("1 Gün", "1 day"); }, labelEn: '1 Day', days: 1 },
 ];
 
 const AI_PRESETS: Array<{
@@ -339,7 +340,7 @@ export function LichessPlayView({
       } catch (err) {
         if (signal.aborted) return;
         if (err instanceof LichessApiError && err.status === 401) await handleUnauthorized();
-        else setErrorMsg(err instanceof Error ? err.message : 'Lichess bağlantı hatası');
+        else setErrorMsg(err instanceof Error ? err.message : uiText("Lichess bağlantı hatası", "Lichess connection failed"));
       } finally {
         if (lobbyRequest.current === controller) {
           lobbyRequest.current = null;
@@ -720,7 +721,7 @@ export function LichessPlayView({
       setLinkError(null);
     } else {
       setLinkStatus('error');
-      setLinkError(res.error || 'Lichess hesabı eşlenemedi.');
+      setLinkError(res.error || uiText("Lichess hesabı eşlenemedi.", "Could not link Lichess account."));
     }
   }, [session, cloudProfile, onLinkLichess]);
 
@@ -732,7 +733,7 @@ export function LichessPlayView({
       setLinkStatus('idle');
     } else {
       setLinkStatus('error');
-      setLinkError(res.error || 'Bağlantı kaldırılamadı.');
+      setLinkError(res.error || uiText("Bağlantı kaldırılamadı.", "Could not unlink account."));
     }
   }, [session, cloudProfile, onUnlinkLichess]);
 

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { createContext, useContext } from 'react';
 
 export type BoardTheme =
@@ -76,27 +77,27 @@ export interface UserSettings {
 }
 
 export const PIECE_SETS: Array<{ id: PieceSet; label: string }> = [
-  { id: 'cburnett', label: 'Klasik' },
+  { id: 'cburnett', get label() { return uiText("Klasik", "Classic"); } },
   { id: 'merida', label: 'Merida' },
   { id: 'chessnut', label: 'Chessnut' },
   { id: 'fantasy', label: 'Fantasy' },
-  { id: 'celtic', label: 'Kelt' },
+  { id: 'celtic', get label() { return uiText("Kelt", "Celtic"); } },
   { id: 'spatial', label: 'Spatial' },
   { id: 'kiwen-suwi', label: 'Kiwen' },
-  { id: 'rhosgfx', label: 'Piksel' },
-  { id: 'shapes', label: 'Şekiller' },
+  { id: 'rhosgfx', get label() { return uiText("Piksel", "Pixel"); } },
+  { id: 'shapes', get label() { return uiText("Şekiller", "Shapes"); } },
 ];
 
 export const BOARD_THEMES: Array<{ id: BoardTheme; label: string; swatch: [string, string] }> = [
-  { id: 'nane', label: 'Nane', swatch: ['#e9efe0', '#7fa88a'] },
-  { id: 'brown', label: 'Ahşap', swatch: ['#f0d9b5', '#b58863'] },
-  { id: 'walnut', label: 'Ceviz', swatch: ['#d7c3a8', '#7c5338'] },
-  { id: 'green', label: 'Turnuva', swatch: ['#eeeed2', '#769656'] },
-  { id: 'olive', label: 'Zeytin', swatch: ['#e8e4cf', '#8b8f5a'] },
-  { id: 'slate', label: 'Arduvaz', swatch: ['#dee3e6', '#8ca2ad'] },
-  { id: 'blue', label: 'Okyanus', swatch: ['#e3e9f2', '#5b7fa6'] },
-  { id: 'marble', label: 'Mermer', swatch: ['#e9e4dc', '#a39a8e'] },
-  { id: 'obsidian', label: 'Obsidyen', swatch: ['#8c96a3', '#3d4654'] },
+  { id: 'nane', get label() { return uiText("Nane", "Mint"); }, swatch: ['#e9efe0', '#7fa88a'] },
+  { id: 'brown', get label() { return uiText("Ahşap", "Wood"); }, swatch: ['#f0d9b5', '#b58863'] },
+  { id: 'walnut', get label() { return uiText("Ceviz", "Walnut"); }, swatch: ['#d7c3a8', '#7c5338'] },
+  { id: 'green', get label() { return uiText("Turnuva", "Tournament"); }, swatch: ['#eeeed2', '#769656'] },
+  { id: 'olive', get label() { return uiText("Zeytin", "Olive"); }, swatch: ['#e8e4cf', '#8b8f5a'] },
+  { id: 'slate', get label() { return uiText("Arduvaz", "Slate"); }, swatch: ['#dee3e6', '#8ca2ad'] },
+  { id: 'blue', get label() { return uiText("Okyanus", "Ocean"); }, swatch: ['#e3e9f2', '#5b7fa6'] },
+  { id: 'marble', get label() { return uiText("Mermer", "Marble"); }, swatch: ['#e9e4dc', '#a39a8e'] },
+  { id: 'obsidian', get label() { return uiText("Obsidyen", "Obsidian"); }, swatch: ['#8c96a3', '#3d4654'] },
 ];
 
 export const ANIMATION_MS: Record<AnimationSpeed, number> = {

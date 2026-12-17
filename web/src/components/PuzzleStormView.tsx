@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -170,7 +171,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         if (signal?.aborted) return;
 
         if (!item) {
-          setLoadError('Bulmaca yüklenemedi. Tekrar deneyin.');
+          setLoadError(uiText("Bulmaca yüklenemedi. Tekrar deneyin.", "Could not load puzzle. Try again."));
           setLoadingPuzzle(false);
           transitioningRef.current = false;
           return;
@@ -191,7 +192,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         prefetchNext(targetScore + 1, signal);
       } catch {
         if (!abortRef.current?.signal.aborted) {
-          setLoadError('Bulmaca yüklenirken hata oluştu.');
+          setLoadError(uiText("Bulmaca yüklenirken hata oluştu.", "Error loading puzzle."));
           setLoadingPuzzle(false);
           transitioningRef.current = false;
         }
@@ -363,13 +364,13 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-bold">
-                <Zap className="w-3.5 h-3.5" /> 3 Dakika • 3 Can
+                <Zap className="w-3.5 h-3.5" /> {uiText("3 Dakika • 3 Can", "3 minutes • 3 lives")}
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-metin pt-1">
-                Bulmaca Fırtınası
+                {uiText("Bulmaca Fırtınası", "Puzzle Storm")}
               </h2>
               <p className="text-xs sm:text-sm text-metin-soluk">
-                Artan zorlukta arka arkaya gelen taktikleri 3 dakika içinde çöz. Her yanlış hamlede 1 can kaybedersin.
+                {uiText("Artan zorlukta arka arkaya gelen taktikleri 3 dakika içinde çöz. Her yanlış hamlede 1 can kaybedersin.", "Solve progressively harder tactics in three minutes. Each wrong move costs one life.")}
               </p>
             </div>
           </div>
@@ -377,7 +378,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
               <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
-                <Trophy className="w-3.5 h-3.5 text-safran" /> Rekor Skor
+                <Trophy className="w-3.5 h-3.5 text-safran" /> {uiText("Rekor Skor", "High score")}
               </div>
               <div className="font-mono text-xl font-extrabold text-ana mt-1 tabular">
                 {stats.bestScore}
@@ -385,14 +386,14 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
               <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-ana" /> En İyi Seri
+                <Flame className="w-3.5 h-3.5 text-ana" /> {uiText("En İyi Seri", "Best streak")}
               </div>
               <div className="font-mono text-xl font-extrabold text-metin mt-1 tabular">
                 {stats.bestStreak}
               </div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">Toplam Koşu</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Toplam Koşu", "Total runs")}</div>
               <div className="font-mono text-xl font-extrabold text-metin mt-1 tabular">
                 {stats.runs}
               </div>
@@ -404,7 +405,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             onClick={startRun}
             className="w-full btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
           >
-            <Play className="w-4 h-4 fill-current" /> Fırtınayı Başlat
+            <Play className="w-4 h-4 fill-current" /> {uiText("Fırtınayı Başlat", "Start Storm")}
           </button>
         </div>
       </div>
@@ -420,38 +421,38 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-xl font-extrabold text-metin flex items-center gap-2">
-                <Zap className="w-5 h-5 text-safran" /> Fırtına Tamamlandı
+                <Zap className="w-5 h-5 text-safran" /> {uiText("Fırtına Tamamlandı", "Storm complete")}
               </h2>
               <p className="text-xs text-metin-soluk mt-0.5">
-                {lives <= 0 ? '3 canın tükendi.' : '3 dakikalık süre doldu.'}
+                {lives <= 0 ? uiText("3 canın tükendi.", "You used all three lives.") : uiText("3 dakikalık süre doldu.", "Time’s up.")}
               </p>
             </div>
             {isNewRecord && (
               <span className="px-2.5 py-1 rounded-full bg-safran text-safran-ustu text-xs font-extrabold">
-                Yeni Rekor!
+                {uiText("Yeni Rekor!", "New record!")}
               </span>
             )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">Skor</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Skor", "Score")}</div>
               <div className="font-mono text-2xl font-extrabold text-ana tabular">{score}</div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">Rekor</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Rekor", "Record")}</div>
               <div className="font-mono text-2xl font-extrabold text-safran tabular">
                 {stats.bestScore}
               </div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">En İyi Seri</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("En İyi Seri", "Best streak")}</div>
               <div className="font-mono text-2xl font-extrabold text-metin tabular">
                 {maxStreak}
               </div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">Doğru / Hata</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Doğru / Hata", "Correct / Wrong")}</div>
               <div className="font-mono text-lg font-extrabold text-metin tabular mt-1">
                 <span className="text-ana">{solvedCount}</span> /{' '}
                 <span className="text-tehlike">{failedCount}</span>
@@ -462,7 +463,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
           {history.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-semibold text-metin-soluk">
-                Bulmaca Geçmişi (Analiz için tıkla)
+                {uiText("Bulmaca Geçmişi (Analiz için tıkla)", "Puzzle history (tap to analyze)")}
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
                 {history.map((item, idx) => (
@@ -475,7 +476,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
                         ? 'bg-ana/15 border-ana/40 text-ana hover:bg-ana/25'
                         : 'bg-tehlike/15 border-tehlike/40 text-tehlike hover:bg-tehlike/25'
                     }`}
-                    title={`#${idx + 1} • ELO ${item.puzzle.rating} — Analiz tahtasında aç`}
+                    title={(isEnglish() ? `#${idx + 1} • Rating ${item.puzzle.rating} — Open in analysis` : `#${idx + 1} • ELO ${item.puzzle.rating} — Analiz tahtasında aç`)}
                   >
                     {item.solved ? (
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -494,7 +495,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             onClick={startRun}
             className="w-full btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
           >
-            <RotateCcw className="w-4 h-4" /> Tekrar Oyna
+            <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
           </button>
         </div>
       </div>
@@ -525,10 +526,10 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
               />
               <span className="font-semibold text-metin">
                 {loadingPuzzle
-                  ? 'Sonraki bulmaca hazırlanıyor...'
+                  ? uiText("Sonraki bulmaca hazırlanıyor...", "Preparing next puzzle…")
                   : playerColor === 'w'
-                    ? 'Beyaz oynar'
-                    : 'Siyah oynar'}
+                    ? uiText("Beyaz oynar", "White to move")
+                    : uiText("Siyah oynar", "Black to move")}
               </span>
             </div>
             {puzzle && (
@@ -585,7 +586,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
               {formatClockSeconds(timeLeft)}
             </div>
 
-            <div className="flex items-center gap-1" aria-label={`Kalan can: ${lives}`}>
+            <div className="flex items-center gap-1" aria-label={(isEnglish() ? `Lives left ${lives}` : `Kalan can: ${lives}`)}>
               {Array.from({ length: MAX_LIVES }).map((_, idx) => (
                 <Heart
                   key={idx}
@@ -599,18 +600,18 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
 
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Skor</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Skor", "Score")}</div>
               <div className="font-mono text-lg font-extrabold text-ana tabular">{score}</div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Seri</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Seri", "Streak")}</div>
               <div className="font-mono text-lg font-extrabold text-safran tabular flex items-center justify-center gap-1">
                 <Flame className="w-4 h-4" />
                 {streak}
               </div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Rekor</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Rekor", "Record")}</div>
               <div className="font-mono text-lg font-extrabold text-metin tabular">
                 {Math.max(stats.bestScore, score)}
               </div>
@@ -625,14 +626,14 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
                 onClick={() => loadNextPuzzle(score)}
                 className="px-2 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold"
               >
-                Tekrar
+                {uiText("Tekrar", "Retry")}
               </button>
             </div>
           )}
 
           {history.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-metin-soluk">Son Bulmacalar</div>
+              <div className="text-[11px] font-semibold text-metin-soluk">{uiText("Son Bulmacalar", "Recent puzzles")}</div>
               <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
                 {history.slice(-18).map((item, idx) => (
                   <span
@@ -655,7 +656,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             onClick={finishRun}
             className="w-full py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin-soluk hover:text-tehlike transition-colors"
           >
-            Koşuyu Bitir
+            {uiText("Koşuyu Bitir", "End run")}
           </button>
         </div>
       </div>

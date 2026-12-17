@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { Download, History, Swords, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -172,8 +173,8 @@ export function HistoryDrawer({
                       {SOURCE_BADGE[g.source] || g.source}
                     </span>
                     <span className="font-semibold text-metin truncate">
-                      {g.whiteName || 'Beyaz'} <span className="text-metin-soluk font-normal">vs</span>{' '}
-                      {g.blackName || 'Siyah'}
+                      {g.whiteName || uiText("Beyaz", "White")} <span className="text-metin-soluk font-normal">vs</span>{' '}
+                      {g.blackName || uiText("Siyah", "Black")}
                     </span>
                   </div>
                   <span className="font-bold font-mono px-2 py-0.5 rounded bg-yuzey-2 text-ana shrink-0">
@@ -190,7 +191,7 @@ export function HistoryDrawer({
                 <div className="flex items-center justify-between pt-1 gap-2">
                   <span className="text-[11px] text-metin-soluk font-mono">
                     {g.whiteAccuracy !== undefined
-                      ? `B %${g.whiteAccuracy} / S %${g.blackAccuracy}`
+                      ? (isEnglish() ? `W ${g.whiteAccuracy}% / B ${g.blackAccuracy}%` : `B %${g.whiteAccuracy} / S %${g.blackAccuracy}`)
                       : t('history.notAnalyzed')}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -200,7 +201,7 @@ export function HistoryDrawer({
                         onDeleteGame(g.id);
                       }}
                       className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike hover:bg-tehlike/15"
-                      title="Maçı sil"
+                      title={uiText("Maçı sil", "Delete game")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 const NOTIF_PREF_KEY = 'cloudchess_notifications_v1';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -53,7 +54,7 @@ export async function enableNotifications(
   authToken?: string
 ): Promise<{ ok: boolean; pushRegistered: boolean; error?: string }> {
   if (!isNotificationSupported()) {
-    return { ok: false, pushRegistered: false, error: 'Tarayıcı bildirimleri desteklenmiyor.' };
+    return { ok: false, pushRegistered: false, error: uiText("Tarayıcı bildirimleri desteklenmiyor.", "This browser does not support notifications.") };
   }
 
   let perm = Notification.permission;
@@ -62,7 +63,7 @@ export async function enableNotifications(
   }
   if (perm !== 'granted') {
     setNotificationPref(false);
-    return { ok: false, pushRegistered: false, error: 'Bildirim izni verilmedi.' };
+    return { ok: false, pushRegistered: false, error: uiText("Bildirim izni verilmedi.", "Notification permission denied.") };
   }
 
   setNotificationPref(true);

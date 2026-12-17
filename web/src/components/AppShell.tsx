@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../i18n';
@@ -508,7 +509,7 @@ export function AppShell({
       {/* Mobil Alt Gezinme Çubuğu (PWA & Mobil Web için optimize edilmiş 5 temel sekme) */}
       {showMobileBar && (
         <nav
-          aria-label="Mobil Gezinme"
+          aria-label={uiText("Mobil Gezinme", "Mobile navigation")}
           className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey/95 backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
         >
           <div className="grid grid-cols-5 h-14">

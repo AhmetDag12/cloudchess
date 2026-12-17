@@ -1,9 +1,10 @@
+import { uiText } from '../i18n/language.ts';
 import { Crown, Award } from 'lucide-react';
 import type { PlayerTitle } from '../../../shared/protocol';
 
 const titles: Record<PlayerTitle, string> = {
-  GM: 'Büyükusta', IM: 'Uluslararası Usta', FM: 'FIDE Ustası', NM: 'Ulusal Usta', CM: 'Usta Adayı',
-  WGM: 'Kadın Büyükusta', WIM: 'Kadın Uluslararası Usta', WFM: 'Kadın FIDE Ustası', WCM: 'Kadın Usta Adayı',
+  get GM() { return uiText("Büyükusta", "Grandmaster"); }, get IM() { return uiText("Uluslararası Usta", "International Master"); }, get FM() { return uiText("FIDE Ustası", "FIDE Master"); }, get NM() { return uiText("Ulusal Usta", "National Master"); }, get CM() { return uiText("Usta Adayı", "Candidate Master"); },
+  get WGM() { return uiText("Kadın Büyükusta", "Woman Grandmaster"); }, get WIM() { return uiText("Kadın Uluslararası Usta", "Woman International Master"); }, get WFM() { return uiText("Kadın FIDE Ustası", "Woman FIDE Master"); }, get WCM() { return uiText("Kadın Usta Adayı", "Woman Candidate Master"); },
 };
 
 export function TitleBadge({ title, size = 'sm', expanded = false }: {

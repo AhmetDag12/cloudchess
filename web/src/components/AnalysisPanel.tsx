@@ -1,3 +1,4 @@
+import { percent } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -105,7 +106,7 @@ export function AnalysisPanel({
               <MoveBadge classification={selectedMove.classification} size="sm" showLabel />
             </div>
             <span className="font-mono text-[11px] text-metin-soluk shrink-0">
-              %{Math.round(selectedMove.accuracy)} {t('analysis.accuracyShort').toLowerCase()}
+              {percent(Math.round(selectedMove.accuracy))} {t('analysis.accuracyShort').toLowerCase()}
             </span>
           </div>
 

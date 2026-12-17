@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useState } from 'react';
 import { Check, Copy, MessageCircle, Share2 } from 'lucide-react';
 import type { TimeControl } from '../../../shared/protocol';
@@ -22,14 +23,14 @@ export function ShareInviteActions({
   const tcLabel = timeControl
     ? ` (${formatTimeControl(timeControl.initialMs, timeControl.incrementMs)})`
     : '';
-  const shareText = `CloudChess'te seni satranç maçına davet ediyorum!${tcLabel}\nOda Kodu: ${roomCode}\nHemen katıl: ${inviteUrl}`;
+  const shareText = (isEnglish() ? `Join me for a game on CloudChess!${tcLabel} Room code ${roomCode} Join here ${inviteUrl}` : `CloudChess'te seni satranç maçına davet ediyorum!${tcLabel}\nOda Kodu: ${roomCode}\nHemen katıl: ${inviteUrl}`);
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(inviteUrl);
     if (ok) {
       setCopied(true);
-      onNotice?.('Davet linki kopyalandı');
+      onNotice?.(uiText("Davet linki kopyalandı", "Invite link copied"));
       window.setTimeout(() => setCopied(false), 1800);
     }
   };
@@ -41,8 +42,8 @@ export function ShareInviteActions({
     }
     try {
       await navigator.share({
-        title: `CloudChess — Maç Daveti (${roomCode})`,
-        text: `CloudChess'te seni satranç maçına davet ediyorum!${tcLabel} Oda: ${roomCode}`,
+        title: (isEnglish() ? `CloudChess invitation (${roomCode})` : `CloudChess — Maç Daveti (${roomCode})`),
+        text: (isEnglish() ? `Join me for a game on CloudChess!${tcLabel} Room ${roomCode}` : `CloudChess'te seni satranç maçına davet ediyorum!${tcLabel} Oda: ${roomCode}`),
         url: inviteUrl,
       });
     } catch {
@@ -58,14 +59,14 @@ export function ShareInviteActions({
           type="button"
           onClick={handleCopy}
           className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-medium text-metin transition-colors"
-          title="Davet linkini tek tıkla kopyala"
+          title={uiText("Davet linkini tek tıkla kopyala", "Copy invite link")}
         >
           {copied ? (
             <Check className="w-3.5 h-3.5 text-ana" />
           ) : (
             <Copy className="w-3.5 h-3.5 text-ana" />
           )}
-          <span>{copied ? 'Kopyalandı' : 'Davet'}</span>
+          <span>{copied ? uiText("Kopyalandı", "Copied") : uiText("Davet", "Invite")}</span>
         </button>
 
         <a
@@ -74,7 +75,7 @@ export function ShareInviteActions({
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-ana/20 hover:bg-ana/30 border border-ana/40 text-ana font-medium transition-colors"
-          title="WhatsApp ile maça davet et"
+          title={uiText("WhatsApp ile maça davet et", "Invite via WhatsApp")}
         >
           <MessageCircle className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">WhatsApp</span>
@@ -87,9 +88,9 @@ export function ShareInviteActions({
     <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-metin">Arkadaşını Maça Davet Et</div>
+          <div className="text-xs font-semibold text-metin">{uiText("Arkadaşını Maça Davet Et", "Challenge a friend")}</div>
           <div className="text-[11px] text-metin-soluk">
-            Şifresiz tek tıkla katılma bağlantısı{tcLabel}
+            {uiText("Şifresiz tek tıkla katılma bağlantısı", "Join in one click without a password")}{tcLabel}
           </div>
         </div>
         <span className="font-mono text-sm font-bold tracking-widest px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-ana">
@@ -104,7 +105,7 @@ export function ShareInviteActions({
           className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold transition-colors"
         >
           {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-          {copied ? 'Kopyalandı' : 'Linki Kopyala'}
+          {copied ? uiText("Kopyalandı", "Copied") : uiText("Linki Kopyala", "Copy link")}
         </button>
 
         <a
@@ -122,7 +123,7 @@ export function ShareInviteActions({
             onClick={handleNativeShare}
             className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
           >
-            <Share2 className="w-3.5 h-3.5" /> Paylaş
+            <Share2 className="w-3.5 h-3.5" /> {uiText("Paylaş", "Share")}
           </button>
         )}
       </div>

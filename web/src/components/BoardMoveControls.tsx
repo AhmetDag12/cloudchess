@@ -1,3 +1,4 @@
+import { percent } from '../i18n/language.ts';
 import {
   ChevronFirst,
   ChevronLast,
@@ -121,7 +122,7 @@ export function BoardMoveControls({
               ) : null}
             </div>
             <span className="font-mono text-metin-soluk tabular shrink-0">
-              %{Math.round(analyzedMove.accuracy)}
+              {percent(Math.round(analyzedMove.accuracy))}
             </span>
           </div>
           {expText && (

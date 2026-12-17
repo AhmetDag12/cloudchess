@@ -1,3 +1,4 @@
+import { uiText, isEnglish } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -45,10 +46,10 @@ import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
 
 const themeGroups = [
-  { label: 'Karışık', themes: ['mix'] },
-  { label: 'Mat', themes: ['mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'smotheredMate'] },
-  { label: 'Taktik', themes: ['fork', 'pin', 'skewer', 'hangingPiece', 'trappedPiece', 'sacrifice', 'discoveredAttack'] },
-  { label: 'Oyunsonu', themes: ['endgame', 'promotion'] },
+  { get label() { return uiText("Karışık", "Mixed"); }, themes: ['mix'] },
+  { get label() { return uiText("Mat", "Mate"); }, themes: ['mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'smotheredMate'] },
+  { get label() { return uiText("Taktik", "Tactics"); }, themes: ['fork', 'pin', 'skewer', 'hangingPiece', 'trappedPiece', 'sacrifice', 'discoveredAttack'] },
+  { get label() { return uiText("Oyunsonu", "Endgame"); }, themes: ['endgame', 'promotion'] },
 ];
 
 interface PuzzleViewProps {
@@ -169,13 +170,13 @@ export function PuzzleView({
 
         if (controller.signal.aborted) return;
         if (!item) {
-          setLoadErr('Bulmaca yüklenemedi. İnternet bağlantınızı kontrol edin.');
+          setLoadErr(uiText("Bulmaca yüklenemedi. İnternet bağlantınızı kontrol edin.", "Could not load puzzle. Check your connection."));
           return;
         }
         startPuzzle(item);
       } catch {
         if (!controller.signal.aborted) {
-          setLoadErr('Bulmaca yüklenirken hata oluştu.');
+          setLoadErr(uiText("Bulmaca yüklenirken hata oluştu.", "Error loading puzzle."));
         }
       }
     },
@@ -390,13 +391,13 @@ export function PuzzleView({
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Lobiye dön"
+            aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Puzzle className="w-4 h-4 text-ana shrink-0" />
           <span className="text-sm font-bold truncate">
-            {mode === 'storm' ? 'Bulmaca Fırtınası' : 'Taktik Bulmacaları'}
+            {mode === 'storm' ? uiText("Bulmaca Fırtınası", "Puzzle Storm") : uiText("Taktik Bulmacaları", "Tactical puzzles")}
           </span>
         </div>
 
@@ -413,7 +414,7 @@ export function PuzzleView({
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -429,7 +430,7 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span className="truncate">Günün Bulmacası</span>
+              <span className="truncate">{uiText("Günün Bulmacası", "Daily puzzle")}</span>
             </button>
             <button
               type="button"
@@ -437,7 +438,7 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
             >
               <Flame className="w-3.5 h-3.5" />
-              <span className="truncate">Taktik</span>
+              <span className="truncate">{uiText("Taktik", "Tactics")}</span>
             </button>
             <button
               type="button"
@@ -445,7 +446,7 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-safran text-safran-ustu transition-colors"
             >
               <Zap className="w-3.5 h-3.5" />
-              <span className="truncate">Fırtına (3 dk)</span>
+              <span className="truncate">{uiText("Fırtına (3 dk)", "Storm (3 min)")}</span>
             </button>
           </div>
           <PuzzleStormView onAnalyzePosition={onAnalyzePosition} />
@@ -467,14 +468,14 @@ export function PuzzleView({
                 />
                 <span className="font-semibold text-metin">
                   {status === 'loading'
-                    ? 'Bulmaca yükleniyor...'
+                    ? uiText("Bulmaca yükleniyor...", "Loading puzzle…")
                     : status === 'solved'
-                      ? 'Harika! Bulmacayı çözdün'
+                      ? uiText("Harika! Bulmacayı çözdün", "Well played! Puzzle solved")
                       : status === 'revealed'
-                        ? 'Çözüm gösterildi'
+                        ? uiText("Çözüm gösterildi", "Solution shown")
                         : playerColor === 'w'
-                          ? 'Beyaz oynar — En iyi hamleyi bul'
-                          : 'Siyah oynar — En iyi hamleyi bul'}
+                          ? uiText("Beyaz oynar — En iyi hamleyi bul", "White to move — find the best move")
+                          : uiText("Siyah oynar — En iyi hamleyi bul", "Black to move — find the best move")}
                 </span>
               </div>
               {puzzle && (
@@ -528,7 +529,7 @@ export function PuzzleView({
               }`}
             >
               <Calendar className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Günün Bulmacası</span>
+              <span className="truncate">{uiText("Günün Bulmacası", "Daily puzzle")}</span>
               {dailyDoneToday && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
             </button>
             <button
@@ -541,7 +542,7 @@ export function PuzzleView({
               }`}
             >
               <Flame className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Taktik</span>
+              <span className="truncate">{uiText("Taktik", "Tactics")}</span>
             </button>
             <button
               type="button"
@@ -549,14 +550,14 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-metin-soluk hover:text-metin transition-colors"
             >
               <Zap className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Fırtına (3 dk)</span>
+              <span className="truncate">{uiText("Fırtına (3 dk)", "Storm (3 min)")}</span>
             </button>
           </div>
 
           {/* İstatistik kartı */}
           <div className="grid grid-cols-4 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Puan</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5 flex items-center justify-center gap-1">
                 {stats.rating}
                 {ratingDelta !== null && (
@@ -571,20 +572,20 @@ export function PuzzleView({
               </div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Günlük Seri</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Günlük Seri", "Daily streak")}</div>
               <div className="font-mono text-base font-bold text-safran mt-0.5">
                 🔥 {getEffectiveDailyStreak(stats)}
               </div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Seri / Rekor</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Seri / Rekor", "Streak / Record")}</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5">
                 {stats.streak}{' '}
                 <span className="text-xs text-metin-soluk font-normal">/ {stats.bestStreak}</span>
               </div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">Çözülen</div>
+              <div className="text-[10px] text-metin-soluk">{uiText("Çözülen", "Solved")}</div>
               <div className="font-mono text-base font-bold text-metin mt-0.5">
                 {stats.solved}
               </div>
@@ -599,7 +600,7 @@ export function PuzzleView({
                 onClick={() => loadCurrent(mode === 'daily' ? 'daily' : 'training', theme, difficulty)}
                 className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold shrink-0"
               >
-                Tekrar Dene
+                {uiText("Tekrar Dene", "Try again")}
               </button>
             </div>
           ) : status === 'solved' ? (
@@ -607,7 +608,7 @@ export function PuzzleView({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-ana font-semibold text-sm">
                   <CheckCircle2 className="w-4 h-4" />
-                  {hadMistake ? 'Tamamlandı!' : 'Kusursuz Çözüm!'}
+                  {hadMistake ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
                 </div>
                 {ratingDelta !== null && (
                   <span
@@ -621,9 +622,9 @@ export function PuzzleView({
               </div>
               {puzzle?.isDaily && getEffectiveDailyStreak(stats) > 0 && (
                 <div className="px-2.5 py-1.5 rounded-lg bg-safran/15 border border-safran/35 text-xs font-semibold text-safran flex items-center justify-between">
-                  <span>🔥 {getEffectiveDailyStreak(stats)} günlük seri!</span>
+                  <span>🔥 {getEffectiveDailyStreak(stats)} {uiText("günlük seri!", "day streak!")}</span>
                   <span className="text-[10px] font-mono text-metin-soluk">
-                    En iyi: {stats.bestDailyStreak ?? getEffectiveDailyStreak(stats)} gün
+                    {uiText("En iyi:", "Best")} {stats.bestDailyStreak ?? getEffectiveDailyStreak(stats)} {uiText("gün", "days")}
                   </span>
                 </div>
               )}
@@ -631,7 +632,7 @@ export function PuzzleView({
                 onClick={handleNext}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
               >
-                {mode === 'daily' ? 'Taktik Antrenmanına Geç' : 'Sonraki Bulmaca'}{' '}
+                {mode === 'daily' ? uiText("Taktik Antrenmanına Geç", "Practice tactics") : uiText("Sonraki Bulmaca", "Next puzzle")}{' '}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -639,17 +640,17 @@ export function PuzzleView({
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1.5 text-tehlike font-medium">
                 <XCircle className="w-4 h-4 text-tehlike" />
-                Doğru hamle bu değil — tekrar dene veya ipucu al.
+                {uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
               </span>
             </div>
           ) : status === 'revealed' ? (
             <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
-              <div className="text-xs text-metin-soluk">Çözüm tahtada oynatıldı.</div>
+              <div className="text-xs text-metin-soluk">{uiText("Çözüm tahtada oynatıldı.", "The solution was played on the board.")}</div>
               <button
                 onClick={handleNext}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
               >
-                Sonraki Bulmaca <ArrowRight className="w-4 h-4" />
+                {uiText("Sonraki Bulmaca", "Next puzzle")} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           ) : null}
@@ -662,28 +663,28 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
               <Lightbulb className="w-3.5 h-3.5 text-ana" />
-              {hintLevel === 0 ? 'İpucu' : hintLevel === 1 ? 'Hedefi Göster' : 'İpucu Açık'}
+              {hintLevel === 0 ? uiText("İpucu", "Hint") : hintLevel === 1 ? uiText("Hedefi Göster", "Show target") : uiText("İpucu Açık", "Hint active")}
             </button>
             <button
               disabled={!isInteractive}
               onClick={handleRevealSolution}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
-              <Eye className="w-3.5 h-3.5 text-metin-soluk" /> Çözüm
+              <Eye className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Çözüm", "Solution")}
             </button>
             <button
               disabled={!puzzle || status === 'loading'}
               onClick={() => puzzle && startPuzzle(puzzle)}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> Sıfırla
+              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Sıfırla", "Reset")}
             </button>
             <button
               disabled={!puzzle}
               onClick={() => puzzle && onAnalyzePosition(fen)}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
-              <Compass className="w-3.5 h-3.5 text-ana" /> Analiz Et
+              <Compass className="w-3.5 h-3.5 text-ana" /> {uiText("Analiz Et", "Analyze")}
             </button>
           </div>
 
@@ -691,21 +692,21 @@ export function PuzzleView({
           {mode === 'training' && (
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-metin">Tema & Zorluk</span>
+                <span className="font-semibold text-metin">{uiText("Tema & Zorluk", "Theme and difficulty")}</span>
                 <button
                   onClick={() => loadCurrent('training', theme, difficulty)}
                   className="inline-flex items-center gap-1 text-[11px] text-ana hover:underline"
                 >
-                  <RefreshCw className="w-3 h-3" /> Yeni Bulmaca
+                  <RefreshCw className="w-3 h-3" /> {uiText("Yeni Bulmaca", "New puzzle")}
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'easier', label: 'Kolay' },
-                    { id: 'normal', label: 'Orta' },
-                    { id: 'harder', label: 'Zor' },
+                    { id: 'easier', label: uiText("Kolay", "Easy") },
+                    { id: 'normal', label: uiText("Orta", "Medium") },
+                    { id: 'harder', label: uiText("Zor", "Hard") },
                   ] as const
                 ).map((d) => (
                   <button
@@ -722,7 +723,7 @@ export function PuzzleView({
                 ))}
               </div>
 
-              <div className="flex flex-wrap gap-1 rounded-xl bg-zemin p-1" role="group" aria-label="Tema grubu">
+              <div className="flex flex-wrap gap-1 rounded-xl bg-zemin p-1" role="group" aria-label={uiText("Tema grubu", "Theme group")}>
                 {themeGroups.map((item) => (
                   <button
                     key={item.label}
@@ -764,12 +765,12 @@ export function PuzzleView({
               <div className="flex items-center justify-between text-metin-soluk">
                 <span>
                   Lichess #{puzzle.id}
-                  {puzzle.plays ? ` • ${puzzle.plays.toLocaleString('tr-TR')} deneme` : ''}
+                  {puzzle.plays ? (isEnglish() ? ` • ${puzzle.plays.toLocaleString('en-US')} attempts` : ` • ${puzzle.plays.toLocaleString('tr-TR')} deneme`) : ''}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk">
                   {puzzle.source === 'lichess-live'
-                    ? 'Lichess Canlı'
-                    : `Lichess DB (${dbCount.toLocaleString('tr-TR')})`}
+                    ? uiText("Lichess Canlı", "Lichess live")
+                    : `Lichess DB (${dbCount.toLocaleString(uiText("tr-TR", "en-US"))})`}
                 </span>
               </div>
 
@@ -794,7 +795,7 @@ export function PuzzleView({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] text-ana hover:underline pt-1"
                 >
-                  Lichess&apos;te incele <ExternalLink className="w-3 h-3" />
+                  {uiText("Lichess'te incele", "View on Lichess")} <ExternalLink className="w-3 h-3" />
                 </a>
               )}
             </div>

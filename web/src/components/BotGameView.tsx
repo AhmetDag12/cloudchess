@@ -1,3 +1,4 @@
+import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -91,7 +92,7 @@ export function BotGameView({
   const [maiaProgress, setMaiaProgress] = useState<number | null>(null);
   const [usingFallback, setUsingFallback] = useState(false);
   const [maiaError, setMaiaError] = useState<string | null>(null);
-  const [botRemark, setBotRemark] = useState<string>(botMeta.remarks.start);
+  const [botRemark, setBotRemark] = useState<keyof typeof botMeta.remarks>('start');
   const [status, setStatus] = useState<'playing' | 'finished'>('playing');
   const [result, setResult] = useState<'1-0' | '0-1' | '1/2-1/2' | undefined>(undefined);
   const [endReason, setEndReason] = useState<string>('');
@@ -191,36 +192,36 @@ export function BotGameView({
         soundEngine.playForMove(played, c.isCheck());
 
         if (c.turn() !== botColor) {
-          if (c.isCheck()) setBotRemark(botMeta.remarks.check);
-          else if (played.captured) setBotRemark(botMeta.remarks.capture);
-          else if (winProb !== undefined && winProb > 0.68) setBotRemark(botMeta.remarks.advantage);
+          if (c.isCheck()) setBotRemark('check');
+          else if (played.captured) setBotRemark('capture');
+          else if (winProb !== undefined && winProb > 0.68) setBotRemark('advantage');
           else if (winProb !== undefined && winProb < 0.32)
-            setBotRemark(botMeta.remarks.disadvantage);
+            setBotRemark('disadvantage');
         }
       }
 
       if (c.isGameOver()) {
         let res: '1-0' | '0-1' | '1/2-1/2' = '1/2-1/2';
-        let reason = 'Berabere';
+        let reason = uiText("Berabere", "Draw");
         if (c.isCheckmate()) {
           res = c.turn() === 'w' ? '0-1' : '1-0';
-          reason = 'Şah Mat';
+          reason = uiText("Şah Mat", "Checkmate");
         } else if (c.isStalemate()) {
-          reason = 'Pat';
+          reason = uiText("Pat", "Stalemate");
         } else if (c.isThreefoldRepetition()) {
-          reason = 'Üçlü Tekrar';
+          reason = uiText("Üçlü Tekrar", "Threefold repetition");
         } else if (c.isInsufficientMaterial()) {
-          reason = 'Yetersiz Materyal';
+          reason = uiText("Yetersiz Materyal", "Insufficient material");
         } else if (c.isDrawByFiftyMoves()) {
-          reason = '50 Hamle Kuralı';
+          reason = uiText("50 Hamle Kuralı", "50-move rule");
         }
         finishGame(res, reason);
 
         if (res === '1/2-1/2') {
-          setBotRemark(botMeta.remarks.draw);
+          setBotRemark('draw');
         } else {
           const playerWon = (res === '1-0') === (config.playerColor === 'w');
-          setBotRemark(playerWon ? botMeta.remarks.lose : botMeta.remarks.win);
+          setBotRemark(playerWon ? 'lose' : 'win');
         }
 
         window.setTimeout(() => {
@@ -353,8 +354,8 @@ export function BotGameView({
     botAbortRef.current?.abort();
     setBotThinking(false);
     const res = config.playerColor === 'w' ? '0-1' : '1-0';
-    finishGame(res, 'Terk');
-    setBotRemark(botMeta.remarks.win);
+    finishGame(res, uiText("Terk", "Resignation"));
+    setBotRemark('win');
     soundEngine.play('defeat');
   };
 
@@ -372,7 +373,7 @@ export function BotGameView({
     setStatus('playing');
     setResult(undefined);
     setEndReason('');
-    setBotRemark(botMeta.remarks.start);
+    setBotRemark('start');
     setAnalysis(null);
     setAnalyzing(null);
     setMistakeTrainerOpen(false);
@@ -503,10 +504,10 @@ export function BotGameView({
 
   const liveAnnouncement = useMemo(() => {
     if (status === 'finished' && result) {
-      return `Oyun bitti: ${result}${endReason ? ` (${endReason})` : ''}`;
+      return (isEnglish() ? `Game over — ${result}${endReason ? ` (${endReason})` : ''}` : `Oyun bitti: ${result}${endReason ? ` (${endReason})` : ''}`);
     }
     const lastSan = replay.moves[replay.moves.length - 1];
-    return lastSan ? `Son hamle: ${lastSan}` : '';
+    return lastSan ? (isEnglish() ? `Last move — ${lastSan}` : `Son hamle: ${lastSan}`) : '';
   }, [status, result, endReason, replay.moves]);
 
   return (
@@ -632,7 +633,7 @@ export function BotGameView({
                       data-maia-error={usingFallback ? (maiaError ?? '') : ''}
                     >
                       {maiaProgress !== null
-                        ? `${t('bot.loadingMaia')} (%${maiaProgress})...`
+                        ? `${t('bot.loadingMaia')} (${percent(maiaProgress)})...`
                         : botThinking
                           ? `${botMeta.name} ${t('bot.thinking')}`
                           : status === 'finished' && opening
@@ -771,7 +772,7 @@ export function BotGameView({
                     <span className="font-mono text-ana">{botMeta.elo}</span>
                     <span className="text-metin-soluk">• {(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}</span>
                   </div>
-                  <p className="text-xs text-metin-soluk mt-0.5 leading-snug">&ldquo;{botRemark}&rdquo;</p>
+                  <p className="text-xs text-metin-soluk mt-0.5 leading-snug">&ldquo;{botMeta.remarks[botRemark]}&rdquo;</p>
                 </div>
               </div>
             )}
@@ -820,7 +821,7 @@ export function BotGameView({
             ) : (
               <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-ana">Oyun Bitti ({result})</span>
+                  <span className="font-bold text-ana">{uiText("Oyun Bitti (", "Game over (")}{result})</span>
                   <span className="text-xs px-2 py-0.5 rounded-lg bg-yuzey-2 text-metin-soluk">
                     {endReason}
                   </span>
@@ -833,14 +834,14 @@ export function BotGameView({
                   >
                     <StudioMenuIcon name="analysis" active className="w-4 h-4 shrink-0" />
                     {analyzing
-                      ? `Analiz (${analyzing.cur}/${analyzing.total})`
-                      : 'Stockfish Analiz'}
+                      ? (isEnglish() ? `Analysis (${analyzing.cur}/${analyzing.total})` : `Analiz (${analyzing.cur}/${analyzing.total})`)
+                      : uiText("Stockfish Analiz", "Stockfish analysis")}
                   </button>
                   <button
                     onClick={handleRestart}
                     className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
                   >
-                    <RotateCcw className="w-4 h-4" /> Tekrar Oyna
+                    <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
                   </button>
                 </div>
               </div>

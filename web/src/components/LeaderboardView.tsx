@@ -1,3 +1,4 @@
+import { uiText, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -49,7 +50,7 @@ export function LeaderboardView({
     setError(null);
     const res = await fetchLeaderboard({ limit: 50, activeOnly });
     if (!res.ok) {
-      setError(res.error || 'Lider tablosu yüklenemedi.');
+      setError(res.error || uiText("Lider tablosu yüklenemedi.", "Could not load leaderboard."));
       setLoading(false);
       return;
     }
@@ -82,7 +83,7 @@ export function LeaderboardView({
             type="button"
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label="Lobiye dön"
+            aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -97,10 +98,10 @@ export function LeaderboardView({
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
               <StudioMenuIcon name="leaderboard" className="w-4 h-4 text-safran shrink-0" />
-              <span className="truncate">Top 50 Lider Tablosu</span>
+              <span className="truncate">{uiText("Top 50 Lider Tablosu", "Top 50 players")}</span>
             </h1>
             <p className="text-[11px] text-metin-soluk truncate">
-              Toplam {totalRanked.toLocaleString('tr-TR')} sıralamalı oyuncu
+              {uiText("Toplam", "Total")} {totalRanked.toLocaleString(uiText("tr-TR", "en-US"))} {uiText("sıralamalı oyuncu", "ranked players")}
             </p>
           </div>
         </div>
@@ -111,7 +112,7 @@ export function LeaderboardView({
             onClick={load}
             disabled={loading}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin disabled:opacity-50"
-            title="Yenile"
+            title={uiText("Yenile", "Refresh")}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-ana' : ''}`} />
           </button>
@@ -119,7 +120,7 @@ export function LeaderboardView({
             type="button"
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title="Ayarlar"
+            title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -137,7 +138,7 @@ export function LeaderboardView({
                 !activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              Tümü
+              {uiText("Tümü", "All")}
             </button>
             <button
               type="button"
@@ -146,7 +147,7 @@ export function LeaderboardView({
                 activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              Aktif (1+ Maç)
+              {uiText("Aktif (1+ Maç)", "Active (1+ games)")}
             </button>
           </div>
 
@@ -156,7 +157,7 @@ export function LeaderboardView({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Oyuncu ara (#kod veya ad)..."
+              placeholder={uiText("Oyuncu ara (#kod veya ad)...", "Find a player by tag or name…")}
               className="w-full pl-8 pr-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
             />
           </div>
@@ -175,12 +176,12 @@ export function LeaderboardView({
               </span>
               <TitleBadge title={myEntry.title} size="xs" />
               <span className="font-semibold text-sm text-metin truncate">
-                Benim Sıram ({myEntry.handle})
+                {uiText("Benim Sıram (", "My rank (")}{myEntry.handle})
               </span>
             </div>
             <div className="flex items-center gap-3 font-mono text-xs tabular">
               <span className="text-metin-soluk">
-                {myEntry.wins}G / {myEntry.draws}B / {myEntry.losses}M
+                {myEntry.wins}{uiText("G /", "W /")} {myEntry.draws}{uiText("B /", "D /")} {myEntry.losses}{uiText("M", "L")}
               </span>
               <span className="font-extrabold text-ana text-sm">
                 {myEntry.rating}
@@ -224,7 +225,7 @@ export function LeaderboardView({
                           p.online ? 'bg-ana' : 'bg-metin-soluk/40'
                         }`}
                       />
-                      {p.online ? 'Çevrimiçi' : 'Çevrimdışı'}
+                      {p.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
                     </span>
                   </div>
 
@@ -235,7 +236,7 @@ export function LeaderboardView({
 
                   <div className="flex items-center justify-between text-xs font-mono tabular pt-1 border-t border-cizgi/60">
                     <span className="text-metin-soluk">
-                      {p.wins}G • {p.draws}B • {p.losses}M
+                      {p.wins}{uiText("G •", "W •")} {p.draws}{uiText("B •", "D •")} {p.losses}{uiText("M", "L")}
                     </span>
                     <span className="text-base font-extrabold text-ana">
                       {p.rating}
@@ -255,20 +256,20 @@ export function LeaderboardView({
           </div>
         ) : loading ? (
           <div className="kart p-8 text-center text-xs text-metin-soluk">
-            Lider tablosu yükleniyor...
+            {uiText("Lider tablosu yükleniyor...", "Loading leaderboard…")}
           </div>
         ) : filtered.length === 0 ? (
           <div className="kart p-8 text-center text-xs text-metin-soluk">
-            Eşleşen oyuncu bulunamadı.
+            {uiText("Eşleşen oyuncu bulunamadı.", "No matching players.")}
           </div>
         ) : (
           <div className="kart overflow-hidden">
             <div className="grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
               <span>#</span>
-              <span>Oyuncu</span>
+              <span>{uiText("Oyuncu", "Player")}</span>
               <span className="text-right">ELO</span>
-              <span className="text-right">G / B / M</span>
-              <span className="hidden sm:block text-right">Kazanma</span>
+              <span className="text-right">{uiText("G / B / M", "W / D / L")}</span>
+              <span className="hidden sm:block text-right">{uiText("Kazanma", "Win rate")}</span>
             </div>
             <div className="divide-y divide-cizgi/60">
               {filtered.map((entry) => {
@@ -307,7 +308,7 @@ export function LeaderboardView({
                       {entry.wins}/{entry.draws}/{entry.losses}
                     </span>
                     <span className="hidden sm:block text-right font-mono text-[11px] font-bold text-metin tabular">
-                      %{winPct}
+                      {percent(winPct)}
                     </span>
                   </button>
                 );

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Megaphone, Wrench, X } from 'lucide-react';
 import type { SiteBannerTone, SiteConfig } from '../../../shared/protocol';
@@ -98,7 +99,7 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
             type="button"
             onClick={handleDismissBanner}
             className="p-1 rounded-lg hover:bg-yuzey-2 text-metin-soluk hover:text-metin shrink-0"
-            aria-label="Duyuruyu kapat"
+            aria-label={uiText("Duyuruyu kapat", "Dismiss announcement")}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -124,7 +125,7 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
               <ToneIcon tone={t.tone} />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
-                  Yönetici Duyurusu • {t.from}
+                  {uiText("Yönetici Duyurusu •", "Admin announcement •")} {t.from}
                 </div>
                 <div className="text-metin font-medium break-words">{t.text}</div>
               </div>
@@ -132,7 +133,7 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
                 type="button"
                 onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
                 className="p-1 rounded-lg hover:bg-yuzey-2 text-metin-soluk hover:text-metin shrink-0"
-                aria-label="Bildirimi kapat"
+                aria-label={uiText("Bildirimi kapat", "Dismiss notification")}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
