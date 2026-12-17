@@ -52,6 +52,10 @@ export function useAuthAndSocial() {
   const [authToken, setAuthToken] = useState<string>(
     () => localStorage.getItem(AUTH_TOKEN_KEY) || ''
   );
+  const [recovery, setRecovery] = useState<{ token: string; loginName: string; code: string }>();
+  useEffect(() => {
+    if (recovery && recovery.token !== authToken) setRecovery(undefined);
+  }, [recovery, authToken]);
   const [loginMethod, setLoginMethod] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [friends, setFriends] = useState<FriendSummary[]>([]);
@@ -461,13 +465,13 @@ export function useAuthAndSocial() {
           ...(link ? { Authorization: 'Bearer ' + authToken } : {}),
         },
         signal: AbortSignal.timeout(30_000),
-        body: JSON.stringify({ ...form, link }),
+        body: JSON.stringify({ ...form, link, supportsRecovery: true }),
       });
       if ([502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('application/json'))
         return { ok: false, error: 'Hesap hizmeti geçici olarak yanıt vermiyor. Biraz sonra tekrar dene.' };
       const data = await res.json() as {
         ok: boolean; authToken?: string; loginMethod?: string; profile?: UserProfile;
-        activeSessions?: number; error?: string;
+        activeSessions?: number; error?: string; recoveryCode?: string;
       };
       if (!res.ok || !data.ok || !data.authToken || !data.profile)
         return { ok: false, error: data.error || 'Giriş yapılamadı.' };
@@ -478,6 +482,8 @@ export function useAuthAndSocial() {
       setBannedNotice(null);
       setAuthToken(data.authToken);
       setLoginMethod(data.loginMethod || 'legacy');
+      setRecovery(data.recoveryCode && form.loginName
+        ? { token: data.authToken, loginName: form.loginName, code: data.recoveryCode } : undefined);
       setProfile(data.profile);
       setActiveSessions(data.activeSessions ?? 1);
       return { ok: true };
@@ -1767,6 +1773,8 @@ export function useAuthAndSocial() {
 
   return {
     authToken,
+    recovery: recovery?.token === authToken ? recovery : undefined,
+    dismissRecovery: () => setRecovery(undefined),
     loginMethod,
     profile,
     friends,

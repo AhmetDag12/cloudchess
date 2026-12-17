@@ -238,7 +238,7 @@ async function accountRequest(request: Request, env: Env, register: boolean) {
     const salt = (!register && !link && await hub.passwordSalt(key)) || crypto.randomUUID();
     credentials = { method: 'password', key, salt, digest: await passwordDigest(input.password, salt) };
   }
-  const result = await hub.authenticateAccount(credentials, username, register, token || undefined);
+  const result = await hub.authenticateAccount(credentials, username, register, token || undefined, input.supportsRecovery === true);
   return jsonResponse(request, env, result, result.status);
 }
 
@@ -380,13 +380,15 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           return jsonResponse(request, env, { ok: false, error: 'Giriş adını ve şifre uzunluğunu kontrol et.' }, 400);
         const identity = 'password:' + input.loginName.replace(/İ/g, 'i').toLowerCase();
         const token = extractAuthToken(request);
-        const resetting = typeof input.code === 'string' && /^[a-f0-9]{64}$/.test(input.code);
+        const code = typeof input.code === 'string' && input.code.length <= 160
+          ? input.code.replace(/[\s-]/g, '').toLowerCase() : undefined;
+        const resetting = !!code && /^[a-f0-9]{64}$/.test(code);
         if (!resetting && (!token || input.code !== undefined))
           return jsonResponse(request, env, { ok: false, error: 'Kurtarma bilgileri geçersiz.' }, 400);
         const hub = getHubStub(env);
         const salt = (!resetting && await hub.passwordSalt(identity)) || crypto.randomUUID();
         const digest = await passwordDigest(input.password, salt);
-        const result = await hub.recoverPassword(identity, salt, digest, input.code, token || undefined);
+        const result = await hub.recoverPassword(identity, salt, digest, code, token || undefined);
         return jsonResponse(request, env, result, result.ok ? 200 : 401, { 'Cache-Control': 'no-store' });
       }
 

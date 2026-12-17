@@ -1776,3 +1776,34 @@ test('Recovery rotates codes and revokes existing sessions', async () => {
   assert.equal((await post('login')).status,401);
   assert.equal((await (await post('login',{password:reset.password})).json()).profile.userId,profile.userId);
 });
+
+test('Password registration issues one private code and replaces it only after reset', async () => {
+  const loginName = 'K' + crypto.randomUUID().slice(0,8);
+  const password = crypto.randomUUID();
+  const post = (path, values = {}) => apiFetch('/api/auth/' + path, {
+    method: 'POST', headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName, password, supportsRecovery: true, ...values }),
+  });
+  const response = await post('register');
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const { recoveryCode, authToken, profile } = await response.json();
+  assert.match(recoveryCode, /^[a-f0-9]{64}$/);
+  assert.equal(profile.recoveryCode, undefined);
+  const me = await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+authToken}});
+  assert.equal((await me.text()).includes(recoveryCode), false);
+  const second = await (await post('login')).json();
+  assert.ok(second.authToken);
+  assert.equal(second.recoveryCode, undefined);
+  const replacement = crypto.randomUUID();
+  const values = { code: recoveryCode.toUpperCase().match(/.{8}/g).join(' - '), password: replacement };
+  const responses = await Promise.all([post('recovery', values), post('recovery', values)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200,401]);
+  for (const token of [authToken,second.authToken])
+    assert.equal((await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+token}})).status,401);
+  assert.equal((await post('login')).status,401);
+  const next = await (await post('login',{password:replacement})).json();
+  assert.equal(next.profile.userId,profile.userId);
+  assert.match(next.recoveryCode, /^[a-f0-9]{64}$/);
+  assert.notEqual(next.recoveryCode, recoveryCode);
+  assert.equal((await post('recovery',values)).status,401);
+});

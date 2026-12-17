@@ -1,5 +1,5 @@
 import { Recovery } from './Recovery';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GoogleSignIn } from './GoogleSignIn';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
@@ -10,8 +10,10 @@ export function AccountAccess({ userId, onAuthenticate }: {
   onAuthenticate: (form: AuthForm) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [mode, setMode] = useState<AuthMode>(userId ? 'link' : 'login');
+  const [resetDone, setResetDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const loginForm = useRef<HTMLFormElement>(null);
   const [visible, setVisible] = useState(false);
   const [google, setGoogle] = useState<{ clientId: string; redirect?: boolean }>();
   useEffect(() => {
@@ -21,6 +23,7 @@ export function AccountAccess({ userId, onAuthenticate }: {
     return () => controller.abort();
   }, []);
   const submit = async (form: AuthForm) => {
+    setResetDone(false);
     setBusy(true);
     setError('');
     const result = await onAuthenticate(form);
@@ -60,7 +63,10 @@ export function AccountAccess({ userId, onAuthenticate }: {
         </button>
         <div className="flex items-center gap-3 text-xs text-metin-soluk"><hr className="flex-1 border-cizgi"/>veya<hr className="flex-1 border-cizgi"/></div>
       </>}
-      <form key={mode} className="space-y-4 text-sm" onSubmit={e => {
+      {mode === 'login' && resetDone && <p className="text-sm text-ana" role="status">
+        Şifren değişti. Yeni şifrenle giriş yaptığında yeni kurtarma kodunu kaydet.
+      </p>}
+      <form ref={loginForm} key={mode} className="space-y-4 text-sm" onSubmit={e => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         void submit({ mode, loginName: String(data.get('loginName')).trim(), password: String(data.get('password')) });
@@ -77,12 +83,23 @@ export function AccountAccess({ userId, onAuthenticate }: {
             {visible ? <EyeOff size={20}/> : <Eye size={20}/>}
           </button>
         </div>
-        {mode !== 'login' && <p className="text-xs text-metin-soluk">Giriş adını ve şifreni kaydet. Görünen adını daha sonra değiştirebilirsin. Girişten sonra Hesap &amp; Güvenlik bölümünden kurtarma kodu oluştur.</p>}
+        {mode !== 'login' && <p className="text-xs text-metin-soluk">Giriş adını ve şifreni kaydet. Görünen adını daha sonra değiştirebilirsin. Bir sonraki adımda gösterilen kurtarma kodunu güvenli bir yerde sakla.</p>}
         <button disabled={busy} className="btn-tok btn-tok-ana w-full flex justify-center items-center gap-2">
           {busy ? 'Bekle…' : userId ? 'Şifreyle girişe geç' : mode === 'login' ? 'Giriş yap' : 'Hesabımı oluştur'} <ArrowRight size={16}/>
         </button>
       </form>
-      {mode === 'login' && <Recovery />}
+      {mode === 'login' && <Recovery onReset={name => {
+        setError('');
+        setVisible(false);
+        setResetDone(true);
+        const form = loginForm.current;
+        if (!form) return;
+        const login = form.elements.namedItem('loginName') as HTMLInputElement;
+        const password = form.elements.namedItem('password') as HTMLInputElement;
+        login.value = name;
+        password.value = '';
+        password.focus();
+      }} />}
       {!userId && <details className="text-xs text-metin-soluk">
         <summary className="cursor-pointer py-2">Eski hesabımı taşı</summary>
         <form onSubmit={e => { e.preventDefault(); void submit({ mode: 'login', accountCode: String(new FormData(e.currentTarget).get('code')).trim() }); }}>

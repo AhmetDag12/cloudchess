@@ -7,6 +7,7 @@ export type Credentials =
 
 export type AccountRequest = {
   loginName?: string;
+  supportsRecovery?: boolean;
   username?: string;
   password?: string;
   googleCode?: string;

@@ -230,6 +230,11 @@ function generateSessionToken(): string {
   return `cc_s_${b64url}`;
 }
 
+function newRecoveryCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function sha256Hex(input: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
   const arr = new Uint8Array(buf);
@@ -1125,8 +1130,7 @@ export class LobbyHub extends DurableObject<Env> {
         if (!token || !same(entry.digest, digest)) return invalid;
         const auth = await this.requireUser(token);
         if (!auth.ok || auth.user.userId !== entry.userId) return invalid;
-        const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)),
-          byte => byte.toString(16).padStart(2, '0')).join('');
+        const secret = newRecoveryCode();
         await storage.put(index, { ...entry, recoveryHash: await sha256Hex(secret) });
         return { ok: true, code: secret };
       }
@@ -1159,16 +1163,16 @@ export class LobbyHub extends DurableObject<Env> {
     return entry?.method === 'password' ? entry.salt : undefined;
   }
 
-  async authenticateAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string) {
-    return this.ctx.blockConcurrencyWhile(() => this.resolveAccount(credentials, username, register, linkToken));
+  async authenticateAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string, supportsRecovery = false) {
+    return this.ctx.blockConcurrencyWhile(() => this.resolveAccount(credentials, username, register, linkToken, supportsRecovery));
   }
 
-  private async resolveAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string) {
+  private async resolveAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string, supportsRecovery = false) {
     const storage = this.ctx.storage;
     const index = 'identity:' + credentials.key;
     const invalid = { ok: false, status: 401, error: 'Giriş bilgileri eşleşmedi. Hesabın yoksa önce kayıt ol.' };
     const conflict = { ok: false, status: 409, error: 'Bu giriş yöntemi zaten kullanımda.' };
-    const existing = await storage.get<Credentials & { userId: string }>(index);
+    const existing = await storage.get<Credentials & { userId: string; recoveryHash?: string }>(index);
     let user: StoredUser | null;
     if (linkToken || register) {
       if (existing) return conflict;
@@ -1196,9 +1200,18 @@ export class LobbyHub extends DurableObject<Env> {
       if (!user || this.isUserBanned(user) ||
         (user.role === 'admin' && !isAdminAccountCode(user.accountCode, this.env))) return invalid;
     }
+    // Provision once after authentication, including the first login after a reset.
+    // An ordinary login must never rotate an existing code.
+    let recoveryCode: string | undefined;
+    if (supportsRecovery && credentials.method === 'password' && user.role !== 'admin' && !existing?.recoveryHash) {
+      recoveryCode = newRecoveryCode();
+      await storage.put(index, {
+        ...credentials, userId: user.userId, recoveryHash: await sha256Hex(recoveryCode),
+      });
+    }
     const { token } = await this.createSession(user);
     return { ok: true, status: 200, authToken: token, profile: toProfile(user),
-      activeSessions: user.sessionHashes.length, loginMethod: credentials.method };
+      activeSessions: user.sessionHashes.length, loginMethod: credentials.method, recoveryCode };
   }
 
   async loginWithCode(codeRaw: string): Promise<{

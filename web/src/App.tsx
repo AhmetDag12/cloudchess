@@ -13,6 +13,7 @@ import { InviteToast } from './components/InviteToast';
 import { Lobby, type LobbySection } from './components/Lobby';
 import type { SessionConfig } from './components/RoomView';
 import { SiteBanner } from './components/SiteBanner';
+import { RecoveryDialog } from './components/RecoveryCode';
 import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -701,6 +702,7 @@ export default function App() {
 
   return (
     <SettingsContext.Provider value={settings}>
+      {social.recovery && <RecoveryDialog code={social.recovery.code} loginName={social.recovery.loginName} onDismiss={social.dismissRecovery} />}
       {social.bannedNotice && (
         <div className="bg-tehlike/15 border-b border-tehlike/40 px-4 py-2 text-center text-xs text-tehlike flex flex-wrap items-center justify-center gap-3">
           <span>{social.bannedNotice}</span>
