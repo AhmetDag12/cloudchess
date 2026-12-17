@@ -11,6 +11,11 @@ import { temayiOku, temayiUygula } from './storage/tema';
 
 temayiUygula(temayiOku());
 
+const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+if ((memory && memory <= 4) || navigator.hardwareConcurrency <= 4) {
+  document.documentElement.classList.add('lite');
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

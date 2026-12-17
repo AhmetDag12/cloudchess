@@ -594,10 +594,12 @@ export function LichessPlayView({
     return () => window.clearInterval(id);
   }, [goneRemainingSec]);
 
+  const lastServerReplay = useRef<ReturnType<typeof replayLichessMoves>>();
   const serverReplay = useMemo(() => {
-    return replayLichessMoves(gameFull?.initialFen, gameState?.moves || '');
+    return replayLichessMoves(gameFull?.initialFen, gameState?.moves || '', lastServerReplay.current);
   }, [gameFull?.initialFen, gameState?.moves]);
 
+  useEffect(() => { lastServerReplay.current = serverReplay; }, [serverReplay]);
   serverPlyRef.current = serverReplay.sanMoves.length;
 
   useEffect(() => {
@@ -623,7 +625,7 @@ export function LichessPlayView({
 
   const replay = useMemo(() => {
     if (effectiveMoves === (gameState?.moves || '').trim()) return serverReplay;
-    return replayLichessMoves(gameFull?.initialFen, effectiveMoves);
+    return replayLichessMoves(gameFull?.initialFen, effectiveMoves, serverReplay);
   }, [gameFull?.initialFen, effectiveMoves, gameState?.moves, serverReplay]);
 
   const myColor: Color = useMemo(() => {

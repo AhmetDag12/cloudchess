@@ -1089,7 +1089,7 @@ export function Lobby({
             </div>
 
             {/* Yarışma & Topluluk: Turnuvalar, Kulüpler, Liderlik */}
-            <section className="space-y-2 pt-1">
+            <section className="lobby-extras space-y-2 pt-1">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
                   {t('lobby.competeHeading')}
@@ -1214,7 +1214,7 @@ export function Lobby({
             </section>
 
             {/* Antrenman & Canlı İzle */}
-            <section className="space-y-2 pt-1">
+            <section className="lobby-extras space-y-2 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
                   {t('lobby.trainHeading')}
@@ -1836,5 +1836,5 @@ function ModeImage({ src, ...props }: React.ImgHTMLAttributes<HTMLImageElement>)
   useEffect(() => {
     if (ref.current) return whenNear(ref.current, () => setVisible(true));
   }, []);
-  return <img {...props} ref={ref} src={visible ? src : undefined} />;
+  return <img decoding="async" {...props} ref={ref} src={visible ? src : undefined} />;
 }

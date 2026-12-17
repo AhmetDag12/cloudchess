@@ -76,7 +76,7 @@ export function BotGameView({
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
-  const chessRef = useRef<Chess>(config.initialFen ? new Chess(config.initialFen) : new Chess());
+  const [chessRef] = useState(() => ({ current: new Chess(config.initialFen || undefined) }));
   const [gameNumber, setGameNumber] = useState(0);
   const maiaReadyRef = useRef<Promise<boolean> | null>(null);
   const sfFallbackRef = useRef<StockfishClient | null>(null);
@@ -109,10 +109,7 @@ export function BotGameView({
   // Maç sırasında açılış ismini gizle; yalnızca maç bittiğinde analizde göster
   const opening = useOpening(status === 'finished' ? pgn : '');
 
-  const replay = useMemo(
-    () => buildReplayPositions(pgn, config.initialFen),
-    [pgn, config.initialFen]
-  );
+  const [replay, setReplay] = useState(() => buildReplayPositions('', config.initialFen));
   const totalPlies = replay.moves.length;
   const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
   const isViewingLive = !analysis && activePly === totalPlies;
@@ -188,7 +185,14 @@ export function BotGameView({
       setViewPly(null);
 
       if (played) {
-        setLastMove([played.from as Key, played.to as Key]);
+        const last: [Key, Key] = [played.from as Key, played.to as Key];
+        setLastMove(last);
+        setReplay(prev => ({
+          startTurn: prev.startTurn,
+          fens: [...prev.fens, nextFen],
+          moves: [...prev.moves, played.san],
+          lastMoves: [...prev.lastMoves, last],
+        }));
         soundEngine.playForMove(played, c.isCheck());
 
         if (c.turn() !== botColor) {
@@ -228,8 +232,6 @@ export function BotGameView({
           if (res === '1/2-1/2') soundEngine.play('draw');
           else soundEngine.play((res === '1-0') === (config.playerColor === 'w') ? 'victory' : 'defeat');
         }, 180);
-      } else {
-        setPgn(c.pgn());
       }
     },
     [finishGame, config.playerColor, botColor, botMeta.remarks]
@@ -336,17 +338,23 @@ export function BotGameView({
 
   const handleUndo = () => {
     if (status !== 'playing' || botThinking) return;
-    const histLen = chessRef.current.history().length;
-    if (histLen === 0) return;
-    chessRef.current.undo();
-    if (chessRef.current.turn() !== config.playerColor && chessRef.current.history().length > 0) {
-      chessRef.current.undo();
+    if (!totalPlies) return;
+    const chess = chessRef.current;
+    chess.undo();
+    let keep = totalPlies - 1;
+    if (chess.turn() !== config.playerColor && keep > 0) {
+      chess.undo();
+      keep--;
     }
-    const last = chessRef.current.history({ verbose: true }).at(-1);
+    setReplay({
+      startTurn: replay.startTurn,
+      moves: replay.moves.slice(0, keep),
+      fens: replay.fens.slice(0, keep + 1),
+      lastMoves: replay.lastMoves.slice(0, keep + 1),
+    });
     setViewPly(null);
-    setLastMove(last ? [last.from as Key, last.to as Key] : undefined);
-    setFen(chessRef.current.fen());
-    setPgn(chessRef.current.pgn());
+    setLastMove(replay.lastMoves[keep]);
+    setFen(chess.fen());
   };
 
   const handleResign = () => {
@@ -368,7 +376,8 @@ export function BotGameView({
     // İlk bot hamlesinden önce yeniden başlatılırsa FEN değişmez.
     setGameNumber((n) => n + 1);
     setFen(chessRef.current.fen());
-    setPgn(chessRef.current.pgn());
+    setPgn('');
+    setReplay(buildReplayPositions('', config.initialFen));
     setLastMove(undefined);
     setStatus('playing');
     setResult(undefined);

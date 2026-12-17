@@ -125,7 +125,11 @@ export const DEFAULT_SETTINGS: UserSettings = {
 export function loadSettings(): UserSettings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return DEFAULT_SETTINGS;
+    if (!raw) {
+      const lite = document.documentElement.classList.contains('lite') ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      return lite ? { ...DEFAULT_SETTINGS, animation: 'off' } : DEFAULT_SETTINGS;
+    }
     const parsed = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as UserSettings;
     if (!BOARD_THEMES.some((t) => t.id === parsed.boardTheme)) parsed.boardTheme = 'brown';
     if (!PIECE_SETS.some((p) => p.id === parsed.pieceSet)) parsed.pieceSet = 'cburnett';

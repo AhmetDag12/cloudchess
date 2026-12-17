@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Key, MoveMetadata } from '@lichess-org/chessground/types';
@@ -38,7 +38,7 @@ interface BoardProps {
 }
 
 /** Tek bir chess.js örneğiyle sıra, şah durumu ve yasal hedefleri birlikte hesaplar. */
-function analyzeFen(fen: string): {
+function analyzeFen(fen: string, needsMoves: boolean): {
   turnColor: 'white' | 'black';
   inCheck: boolean;
   dests: Map<Key, Key[]>;
@@ -46,7 +46,7 @@ function analyzeFen(fen: string): {
   const dests = new Map<Key, Key[]>();
   try {
     const chess = new Chess(fen);
-    for (const m of chess.moves({ verbose: true })) {
+    for (const m of needsMoves ? chess.moves({ verbose: true }) : []) {
       const list = dests.get(m.from as Key);
       if (list) list.push(m.to as Key);
       else dests.set(m.from as Key, [m.to as Key]);
@@ -136,13 +136,16 @@ function BoardImpl({
     });
   }, [animMs, settings.showLegalMoves]);
 
+  const activeColor = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+  const needsMoves = !viewOnly && (movableColor === 'both' || movableColor === activeColor);
+  const position = useMemo(() => analyzeFen(fen, needsMoves), [fen, needsMoves]);
   const lastMoveKey = lastMove ? `${lastMove[0]}-${lastMove[1]}` : '';
 
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
 
-    const { turnColor, inCheck, dests } = analyzeFen(fen);
+    const { turnColor, inCheck, dests } = position;
 
     api.set({
       fen,
@@ -152,7 +155,7 @@ function BoardImpl({
       lastMove,
       movable: {
         color: viewOnly ? undefined : movableColor,
-        dests: movableColor && !viewOnly ? dests : new Map(),
+        dests: new Map(dests),
       },
       premovable: {
         enabled: premoveEnabled && Boolean(movableColor),
@@ -171,7 +174,7 @@ function BoardImpl({
       return () => clearTimeout(id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fen, orientation, movableColor, premoveEnabled, lastMoveKey, resetSignal, showCoords, viewOnly]);
+  }, [position, fen, orientation, movableColor, premoveEnabled, lastMoveKey, resetSignal, showCoords, viewOnly]);
 
   useEffect(() => {
     apiRef.current?.set({ drawable: { autoShapes: arrows ?? [] } });

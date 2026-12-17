@@ -472,3 +472,16 @@ body {
   border: 2px solid #dcd9d0;
 }
 
+
+/* Avoid repeated compositing behind scrolling headers on constrained devices. */
+.lite [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.lite .board-shell { box-shadow: 0 0 0 1px var(--cizgi); }
+.lite .saat-nabiz, .lite .animate-pulse { animation: none; }
+.lite .lobby-extras {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 360px;
+}
+.lite .lobby-extras img { transition: none; }

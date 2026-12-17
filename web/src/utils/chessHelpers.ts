@@ -71,10 +71,10 @@ export function buildReplayPositions(
 
   try {
     const hist = source.history({ verbose: true });
-    const replay = startFen ? new Chess(startFen) : new Chess();
+    // Verbose chess.js history already contains the FEN after each ply.
+    const replay = hist.length && hist[0].before !== fens[0] ? start : null;
     for (const h of hist) {
-      replay.move(h);
-      fens.push(replay.fen());
+      fens.push(replay ? replay.move(h).after : h.after);
       moves.push(h.san);
       lastMoves.push([h.from as Key, h.to as Key]);
     }

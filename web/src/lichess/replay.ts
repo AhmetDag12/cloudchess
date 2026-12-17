@@ -24,16 +24,27 @@ const CASTLE_ROOK_MAP: Record<string, Record<string, string>> = {
   e8: { h8: 'g8', a8: 'c8' },
 };
 
+// Keep the source separate from the public replay. Only exact prefix extensions
+// are reusable. Takebacks, changed start positions and invalid feeds rebuild.
+const replaySources = new WeakMap<LichessReplayResult, { start: string; moves: string }>();
+
 export function replayLichessMoves(
   initialFen: string | undefined,
-  uciMoves: string
+  uciMoves: string,
+  previous?: LichessReplayResult
 ): LichessReplayResult {
   const cleanInitial =
     initialFen && initialFen !== 'startpos' ? initialFen.trim() : '';
 
   let chess: Chess;
   let invalidInitialFen = false;
-  if (cleanInitial) {
+  const trimmed = uciMoves ? uciMoves.trim() : '';
+  const source = previous && replaySources.get(previous);
+  const prior = previous && source && source.start === cleanInitial &&
+    trimmed.startsWith(source.moves + ' ') ? previous : undefined;
+  if (prior) {
+    chess = new Chess(prior.currentFen);
+  } else if (cleanInitial) {
     try {
       chess = new Chess(cleanInitial);
     } catch {
@@ -44,16 +55,16 @@ export function replayLichessMoves(
     chess = new Chess();
   }
 
-  const startFen = chess.fen();
-  const startTurn = chess.turn() as 'w' | 'b';
-  const fens: string[] = [startFen];
-  const sanMoves: string[] = [];
-  const lastMoves: Array<[string, string] | undefined> = [undefined];
+  const startFen = prior?.initialFen ?? chess.fen();
+  const startTurn = prior?.startTurn ?? chess.turn();
+  const fens = prior ? prior.fens.slice() : [startFen];
+  const sanMoves: string[] = prior ? prior.sanMoves.slice() : [];
+  const lastMoves: LichessReplayResult['lastMoves'] = prior ? prior.lastMoves.slice() : [undefined];
   let invalidCount = 0;
 
-  const trimmed = uciMoves ? uciMoves.trim() : '';
-  if (trimmed && !invalidInitialFen) {
-    const tokens = trimmed.split(/\s+/);
+  const pending = prior && source ? trimmed.slice(source.moves.length).trim() : trimmed;
+  if (pending && !invalidInitialFen) {
+    const tokens = pending.split(/\s+/);
     for (const uci of tokens) {
       if (!uci) continue;
       const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(uci);
@@ -91,13 +102,14 @@ export function replayLichessMoves(
         break;
       }
 
-      fens.push(chess.fen());
+      fens.push(moved.after);
       sanMoves.push(moved.san);
       lastMoves.push([moved.from, moved.to]);
     }
   }
 
-  return {
+  const priorUsed = Boolean(prior);
+  const result: LichessReplayResult = {
     initialFen: startFen,
     startTurn,
     fens,
@@ -105,12 +117,16 @@ export function replayLichessMoves(
     lastMoves,
     currentFen: chess.fen(),
     // The live board only needs positions. Serialize move text on export.
-    get pgn() { return chess.pgn(); },
+    get pgn(): string {
+      return priorUsed ? replayLichessMoves(initialFen, trimmed).pgn : chess.pgn();
+    },
     turn: chess.turn() as 'w' | 'b',
     inCheck: chess.inCheck(),
     invalidCount,
     invalidInitialFen,
   };
+  if (!invalidCount && !invalidInitialFen) replaySources.set(result, { start: cleanInitial, moves: trimmed });
+  return result;
 }
 
 export function isLichessGameOver(status: string | undefined): boolean {

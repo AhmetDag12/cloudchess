@@ -2561,3 +2561,30 @@ test('saved lines retain independent personal bests and bookmarks', () => {
   assert.deepEqual(rows,[{moves:'e4 c5',starred:true,white:90,black:0}]);
   assert.equal(rememberLine(rows,'e4 c5','star')[0].white,90);
 });
+
+import { extendRoomReplay } from '../web/src/utils/liveReplay.ts';
+test('live replay preserves export and history across extensions, takebacks and corrections', () => {
+  let previous = replayLichessMoves(undefined, 'e2e4 e7e5');
+  for (const moves of [
+    'e2e4 e7e5 g1f3', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1h1',
+    'e2e4 e7e5', 'e2e4 c7c5', 'e2e4 c7c5 bad', 'e2e4 c7c5 g1f3',
+  ]) {
+    const snapshot = previous.pgn;
+    const next = replayLichessMoves(undefined, moves, previous);
+    assert.deepEqual(next, replayLichessMoves(undefined, moves));
+    assert.equal(previous.pgn, snapshot);
+    previous = next;
+  }
+  const fen = 'k7/4P3/8/8/8/8/8/K7 w - - 0 1';
+  assert.deepEqual(replayLichessMoves(fen, 'e7e8q', previous), replayLichessMoves(fen, 'e7e8q'));
+});
+test('room replay requires a matching PGN prefix and verified final FEN', () => {
+  const base = replayLichessMoves(undefined, 'e2e4 e7e5');
+  const next = replayLichessMoves(undefined, 'e2e4 e7e5 g1f3');
+  const positions = { fens: base.fens, moves: base.sanMoves, lastMoves: base.lastMoves, startTurn: base.startTurn };
+  const update = (pgn, fen) => extendRoomReplay(positions, base.pgn, pgn, fen);
+  assert.deepEqual(update(next.pgn, next.currentFen)?.moves, next.sanMoves);
+  assert.equal(update(next.pgn, base.currentFen), undefined);
+  assert.equal(update(next.pgn.replace('e5', 'c5'), next.currentFen), undefined);
+  assert.equal(update(base.pgn, base.currentFen), undefined);
+});

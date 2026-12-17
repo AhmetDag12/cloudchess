@@ -1,4 +1,5 @@
 import { uiText, isEnglish } from '../i18n/language.ts';
+import { extendRoomReplay } from '../utils/liveReplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -209,10 +210,20 @@ export function RoomView({
     }
   }, [fatalError, onLeave]);
 
-  const replay = useMemo(
-    () => buildReplayPositions(state?.pgn || '', state?.initialFen),
-    [state?.pgn, state?.initialFen]
-  );
+  const lastReplay = useRef<{
+    pgn: string; initialFen?: string; positions: ReturnType<typeof buildReplayPositions>;
+  } | null>(null);
+  const replay = useMemo(() => {
+    const prev = lastReplay.current;
+    if (prev && state && prev.initialFen === state.initialFen && state.ply === prev.positions.moves.length + 1) {
+      const next = extendRoomReplay(prev.positions, prev.pgn, state.pgn, state.fen);
+      if (next) return next;
+    }
+    return buildReplayPositions(state?.pgn || '', state?.initialFen);
+  }, [state?.pgn, state?.initialFen, state?.ply, state?.fen]);
+  useEffect(() => {
+    lastReplay.current = { pgn: state?.pgn || '', initialFen: state?.initialFen, positions: replay };
+  }, [state?.pgn, state?.initialFen, replay]);
   const totalPlies = replay.moves.length;
   const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
   const isViewingLive = !analysis && activePly === totalPlies;
