@@ -52,6 +52,8 @@ import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
 import { openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
+import { Coverage, PracticalTree, RatingFilters } from './PracticalTree';
+import { loadPracticalBook, sampleMoves, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
 import { GamePractice } from './GamePractice';
 import type { PracticePosition } from '../utils/gamePractice';
 import { Board } from './Board';
@@ -110,9 +112,15 @@ export function OpeningsRepertoireView({
   const [explorerSource, setExplorerSource] = useState<ExplorerSourceKind>(() =>
     cloudAnalysisEnabled() && hasExplorerAuth() ? 'masters' : 'offline_eco'
   );
+  const [treeSide, setTreeSide] = useState<'w'|'b'>();
+  const [treeDepth, setTreeDepth] = useState(6);
+  const [book, setBook] = useState<PracticalBook>();
+  const [filters, setFilters] = useState<BookFilters>({rating:0,speed:''});
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const catalog = useMemo(() => openingIndex(ecoDict), [ecoDict]);
   const rankedMoves = useMemo(() => {
+    // Derive moves synchronously so coverage never applies the previous position's moves.
+    if (explorerSource === 'sample') return book ? sampleMoves(book,currentFen,filters) : [];
     if (explorerSource !== 'offline_eco') return explorerMoves;
     const counts = continuations(catalog, steps.map(m => m.san));
     const moves = explorerMoves.map(move => ({...move, lineCount: counts.get(move.san) ?? 0}));
@@ -126,7 +134,7 @@ export function OpeningsRepertoireView({
       }
     }
     return moves.sort((a,b) => b.lineCount - a.lineCount);
-  },[steps, currentFen, catalog, explorerMoves, explorerSource]);
+  },[steps, currentFen, catalog, explorerMoves, explorerSource, book, filters]);
   const [explorerOpening, setExplorerOpening] = useState<OpeningInfo | null>(null);
   const [explorerAuthRequired, setExplorerAuthRequired] = useState(false);
   const [explorerLoading, setExplorerLoading] = useState(false);
@@ -170,6 +178,18 @@ export function OpeningsRepertoireView({
     setExplorerLoading(true);
     setExplorerAuthRequired(false);
 
+    if (explorerSource === 'sample') {
+      loadPracticalBook().then(data => {
+        if (controller.signal.aborted) return;
+        setBook(data);
+      }).catch(() => {
+        if (!controller.signal.aborted) setLoadError('sample');
+      }).finally(() => {
+        if (!controller.signal.aborted) setExplorerLoading(false);
+      });
+      return () => controller.abort();
+    }
+
     if (explorerSource === 'offline_eco') {
       queryOfflineEcoMoves(currentFen)
         .then((res) => {
@@ -192,7 +212,7 @@ export function OpeningsRepertoireView({
     }
 
     const timer = window.setTimeout(() => {
-      void queryLichessExplorer(currentFen, explorerSource, controller.signal)
+      void queryLichessExplorer(currentFen, explorerSource, controller.signal, filters)
       .then((res) => {
         if (controller.signal.aborted) return;
         setExplorerMoves(res.moves);
@@ -206,7 +226,7 @@ export function OpeningsRepertoireView({
 
     }, 200);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [tab, explorerSource, currentFen, storedGames, playerSide, tokenVersion, retry]);
+  }, [tab, explorerSource, currentFen, storedGames, playerSide, tokenVersion, retry, filters]);
 
   const currentOpeningInfo = useMemo(() => {
     if (explorerOpening) return explorerOpening;
@@ -229,7 +249,7 @@ export function OpeningsRepertoireView({
       setLine(next);
       setCursor(next.length);
       setRepNotice(null);
-      setExplorerSource('offline_eco');
+      if (explorerSource !== 'sample' && explorerSource !== 'lichess') setExplorerSource('offline_eco');
       setPendingPromo(null);
     } catch {
       setRepNotice(en ? 'Could not load this line.' : 'Bu varyant yüklenemedi.');
@@ -251,6 +271,30 @@ export function OpeningsRepertoireView({
   };
 
   const linePgn = notation(steps.map(s => s.san)) + ' *';
+
+  const saveTree = async (paths: BranchStep[][], side: 'w'|'b') => {
+    const entries = new Map<string, RepertoireEntry>();
+    for (const path of paths) {
+      const history = steps.slice(-2).map(s => s.fenBefore);
+      for (const move of path) {
+        if (move.side === side) {
+          const entry = createRepertoireEntry({
+            color: side, fenBefore: move.before, fenAfter: move.after, san: move.san, uci: move.uci,
+            openingName: ecoDict[normFen(move.after)]?.name ?? currentOpeningInfo?.name,
+            leadIn: history.slice(-2),
+          });
+          entries.set(entry.id,entry);
+        }
+        history.push(move.before);
+      }
+    }
+    const added = await putRepertoireEntries([...entries.values()]);
+    const rows = await getAllRepertoire();
+    const ids = new Set(rows.map(row => row.id));
+    if ([...entries.keys()].some(id => !ids.has(id))) throw new Error('Storage unavailable');
+    setRepertoire(rows);
+    return added;
+  };
 
   const handleSaveCurrentLine = async (targetColor: 'w' | 'b') => {
     const entries: RepertoireEntry[] = steps
@@ -350,6 +394,7 @@ export function OpeningsRepertoireView({
   const dueDate = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'tr-TR', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
+  const prepared = useMemo(() => new Set(repertoire.map(r => r.normFenBefore)), [repertoire]);
   const savedSet = useMemo(() => new Set(repertoire.map((r) => r.id)), [repertoire]);
   const filteredRepertoire = useMemo(
     () => repertoire.filter((r) => r.color === repColorFilter),
@@ -636,6 +681,7 @@ export function OpeningsRepertoireView({
                 <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
                   {(
                     [
+                      { id: 'sample', label: en ? 'Rating tree' : 'Elo ağacı' },
                       { id: 'masters', label: t('openings.srcMasters') },
                       { id: 'lichess', label: t('openings.srcLichess') },
                       { id: 'offline_eco', label: t('openings.srcOffline') },
@@ -682,6 +728,35 @@ export function OpeningsRepertoireView({
                   </button>
                 </div>
               </div>
+
+              {(explorerSource === 'sample' || explorerSource === 'lichess') &&
+                <RatingFilters value={filters} change={setFilters} live={explorerSource === 'lichess'}/>}
+              {explorerSource === 'sample' && book && !loadError && <>
+                <p className="text-[11px] text-metin-soluk">
+                  <a href="https://database.lichess.org/" target="_blank" rel="noopener noreferrer" className="underline">Lichess CC0</a>
+                  {' · '}{en ? '1 Jan & 1 Sep 2025 sample · first 16 plies' : '1 Ocak ve 1 Eylül 2025 örneklemi · ilk 16 yarım hamle'}
+                  {' · '}{Object.values(book.dates).reduce((a,b) => a+b,0).toLocaleString(en?'en-US':'tr-TR')} {en ? 'games' : 'maç'}
+                </p>
+                {!explorerLoading && rankedMoves.length > 0 && <>
+                  <strong className="block text-xs">{en ? 'Games in this position' : 'Bu konumdaki maçlar'} · {rankedMoves.reduce((n,m) => n+m.total,0).toLocaleString(en?'en-US':'tr-TR')}</strong>
+                  <Coverage fen={currentFen} moves={rankedMoves} prepared={prepared}
+                    play={m => playExplorerMove(m.uci.slice(0,2),m.uci.slice(2,4),m.uci[4] as PromotionPiece | undefined)} />
+                  <PracticalTree prefix={steps.map(s => s.san)} key={currentFen+filters.rating+filters.speed} fen={currentFen} book={book}
+                    side={treeSide ?? turnColor} setSide={setTreeSide} depth={treeDepth} setDepth={setTreeDepth}
+                    train={targets => {
+                      const queue = reviewQueue(repertoire.filter(r => targets.has(r.normFenBefore)),Date.now());
+                      if (!queue.length) {
+                        setRepNotice(en ? 'No cards due in this tree.' : 'Bu ağaçta zamanı gelen kart yok.');
+                        return;
+                      }
+                      setPractice([]);
+                      setPreviewCard(null);
+                      review.start(queue);
+                      setTab('review');
+                    }}
+                    filters={filters} play={path => selectLine([...steps,...path].map(s => s.san).join(' '))} save={saveTree}/>
+                </>}
+              </>}
 
               {explorerAuthRequired && (
                 <div className="p-3 rounded-xl bg-safran/10 border border-safran/45 space-y-2 text-xs">
@@ -751,11 +826,12 @@ export function OpeningsRepertoireView({
               )}
               {explorerLoading ? <div className="py-5 text-center text-xs text-metin-soluk">{t('insights.loading')}</div>
                 : loadError ? <div role="alert" className="text-xs space-y-2">
-                  <p>{loadError === 'HTTP 429'
+                  <p>{loadError === 'sample' ? (en ? 'Could not load the game sample.' : 'Maç örneklemi yüklenemedi.')
+                    : loadError === 'HTTP 429'
                     ? (en ? 'Lichess rate limit reached. Wait a minute before retrying.' : 'Lichess istek sınırına ulaşıldı. Bir dakika bekle.')
                     : (en ? 'Could not load online games.' : 'Çevrimiçi maçlar yüklenemedi.')}</p>
                   <button className="mr-3 text-ana" onClick={() => setExplorerSource('offline_eco')}>{t('openings.useOfflineEco')}</button>
-                  {loadError !== 'HTTP 429' && <button onClick={() => setRetry(n => n+1)}>{en ? 'Retry' : 'Tekrar dene'}</button>}
+                  <button onClick={() => setRetry(n => n+1)}>{en ? 'Retry' : 'Tekrar dene'}</button>
                 </div>
                 : explorerAuthRequired ? null
                 : rankedMoves.length ? <>
@@ -768,7 +844,9 @@ export function OpeningsRepertoireView({
                     save={handleSaveExplorerMove}
                     play={m => playExplorerMove(m.uci.slice(0,2), m.uci.slice(2,4), m.uci[4] as PromotionPiece | undefined)} />
                 </> : <div className="py-4 text-center text-xs text-metin-soluk">
-                  {explorerSource === 'my_games'
+                  {explorerSource === 'sample'
+                    ? (en ? 'No data here. Clear filters, step back or try the live Lichess tab.' : 'Bu konumda veri yok. Filtreleri temizle, geri dön veya canlı Lichess sekmesini dene.')
+                    : explorerSource === 'my_games'
                     ? (en ? 'No finished games match this position and color.' : 'Bu konum ve renkle eşleşen tamamlanmış maç yok.')
                     : t('openings.noMoves')}
                 </div>}

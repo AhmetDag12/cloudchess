@@ -116,7 +116,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
             <span className="font-mono tabular text-metin-soluk">{m.lineCount ? number.format(m.lineCount) : '—'}</span>
           </> : <span className="flex-1 min-w-0 space-y-1" title={detail}>
             <span className="flex flex-wrap justify-between text-[11px] gap-1">
-              <span>{number.format(m.total)} {en ? 'games' : 'maç'}</span>
+              <span>{number.format(m.total)} {en ? (m.total === 1 ? 'game' : 'games') : 'maç'}</span>
               <strong>{sideName} {percent(Math.round(scoreFor(m,side)*100))}</strong>
             </span>
             <span className="flex rounded overflow-hidden text-[10px] text-center font-mono" role="img" aria-label={detail}>

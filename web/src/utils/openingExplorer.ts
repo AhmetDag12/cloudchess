@@ -1,10 +1,11 @@
+import type { BookFilters } from './practicalBook.ts';
 import { cloudAnalysisEnabled } from './cloudEval.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict, normFen, type OpeningInfo } from '../hooks/useOpening.ts';
 import { EXPLORER_PAT_KEY, loadLichessSession } from '../lichess/auth.ts';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
-export type ExplorerSourceKind = 'masters' | 'lichess' | 'offline_eco' | 'my_games';
+export type ExplorerSourceKind = 'masters' | 'lichess' | 'sample' | 'offline_eco' | 'my_games';
 
 export interface ExplorerMoveItem {
   uci: string;
@@ -135,10 +136,23 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
   return copyEco(result);
 }
 
+const remoteCache = new Map<string, { expires: number; result: ExplorerResult }>();
+let cooldown = 0;
+
+export function explorerUrl(fen: string, db: 'masters'|'lichess', filters?: BookFilters) {
+  const params = new URLSearchParams({ fen, topGames:'0', moves:'20' });
+  if (db === 'lichess' && filters) {
+    if (filters.rating) params.set('ratings', String(filters.rating));
+    if (filters.speed) params.set('speeds', filters.speed);
+  }
+  return 'https://explorer.lichess.ovh/' + db + '?' + params;
+}
+
 export async function queryLichessExplorer(
   fen: string,
   db: 'masters' | 'lichess',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  filters?: BookFilters
 ): Promise<ExplorerResult> {
   if (!cloudAnalysisEnabled()) return queryOfflineEcoMoves(fen);
   const bearer = resolveExplorerBearer();
@@ -149,7 +163,10 @@ export async function queryLichessExplorer(
       authRequired: true,
     };
   }
-  const url = `https://explorer.lichess.ovh/${db}?fen=${encodeURIComponent(fen)}&topGames=0&moves=10`;
+  const url = explorerUrl(normFen(fen) + ' 0 1', db, filters);
+  const hit = remoteCache.get(url);
+  if (hit && hit.expires > Date.now()) return copyEco(hit.result);
+  if (cooldown > Date.now()) return { source: db, moves: [], error: 'HTTP 429' };
 
   try {
     const res = await fetch(url, {
@@ -168,6 +185,7 @@ export async function queryLichessExplorer(
       };
     }
     if (!res.ok) {
+      if (res.status === 429) cooldown = Date.now() + 60000;
       return {
         moves: [],
         source: db,
@@ -201,11 +219,10 @@ export async function queryLichessExplorer(
       openingName: m.opening ? `${m.opening.eco} ${m.opening.name}` : undefined,
       source: db,
     }));
-    return {
-      moves,
-      source: db,
-      opening: data.opening ?? null,
-    };
+    const result = { moves, source: db, opening: data.opening ?? null };
+    if (remoteCache.size >= 180) remoteCache.delete(remoteCache.keys().next().value!);
+    remoteCache.set(url, { expires: Date.now() + 900000, result });
+    return copyEco(result);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { moves: [], source: db };

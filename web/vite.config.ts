@@ -184,6 +184,15 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/practical-v1\.json$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chess-practical-v1',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 1, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
             urlPattern: /\/openings\.json$/i,
             handler: 'CacheFirst',
             options: {

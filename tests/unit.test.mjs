@@ -2559,3 +2559,95 @@ test('opening practice checks saved analysis against the actual position and val
     assert.deepEqual(run(change),[]);
   }
 });
+
+import { buildBranches, practicalChoice, sampleMoves } from '../web/src/utils/practicalBook.ts';
+import { explorerUrl } from '../web/src/utils/openingExplorer.ts';
+
+test('rating and speed buckets aggregate legal moves by position, independent of counters', () => {
+  const fen = new Chess().fen();
+  const root = fen.split(' ').slice(0,4).join(' ');
+  const book = {positions:{[root]: { e2e4:[0,8,39,12,40,6,41,3,81,4], d2d4:[0,1], e2e6:[39,99] }}};
+  const moves = sampleMoves(book, fen.replace('0 1','4 3'), {rating:1600,speed:'blitz'});
+  assert.equal(moves.length,1);
+  assert.deepEqual([moves[0].san,moves[0].white,moves[0].draws,moves[0].black],['e4',12,6,3]);
+  assert.equal(sampleMoves(book,fen,{rating:0,speed:''})[0].total,33);
+  assert.equal(sampleMoves(book,fen,{rating:2200,speed:'classical'})[0].total,4);
+  assert.equal(sampleMoves(book,fen,{rating:1000,speed:'rapid'}).length,0);
+});
+
+test('practical choice requires engine support, 15 games and side-aware score', () => {
+  const moves = [['a7a5',1,14],['b7b5',5,10],['c7c5',6,9],['d7d5',0,14]].map(([uci,white,black]) =>
+    ({uci,white,black,draws:0,total:white+black}));
+  const lines = [['c7c5',-20],['b7b5',30],['a7a5',31],['d7d5',0]].map(([m,cp])=>({cp,pvUci:[m]}));
+  assert.equal(practicalChoice(moves,'b',{depth:10,lines}).uci,'b7b5');
+  assert.equal(practicalChoice(moves,'b',{depth:9,lines}),undefined);
+  assert.equal(practicalChoice(moves,'b',{depth:10,lines:[]}),undefined);
+});
+
+test('practical tree expands frequent replies, trims unsupported lines and respects abort', async () => {
+  const chess = new Chess();
+  const root = chess.fen();
+  const key = fen => fen.split(' ').slice(0,4).join(' ');
+  const positions = {[key(root)]:{e2e4:[0,370],d2d4:[0,20],g1f3:[0,10]}};
+  for (const san of ['e4','d4','Nf3']) positions[key(new Chess().move(san).after)] = {g8f6:[2,16]};
+  const ctrl = new AbortController();
+  const run = () => buildBranches({positions},root,{rating:0,speed:''},'b',6,async()=>({
+    depth:10,lines:[{cp:0,pvUci:['g8f6']}]
+  }),ctrl.signal,()=>{});
+  assert.deepEqual((await run()).paths.map(path=>path.map(m=>m.san)),[['e4','Nf6'],['d4','Nf6']]);
+  ctrl.abort();
+  await assert.rejects(run(),{name:'AbortError'});
+});
+
+test('only Lichess player pool receives speed and rating filters', () => {
+  const args = {rating:1800,speed:'rapid'};
+  const params = new URL(explorerUrl(new Chess().fen(),'lichess',args)).searchParams;
+  assert.equal(params.get('ratings'),'1800');
+  assert.equal(params.get('speeds'),'rapid');
+  assert.equal(new URL(explorerUrl(new Chess().fen(),'masters',args)).searchParams.has('ratings'),false);
+});
+
+import { replyCoverage, exportTreePgn } from '../web/src/utils/practicalBook.ts';
+test('reply coverage weights actual games and exported branches retain their starting line', () => {
+  const board = new Chess();
+  board.move('e4');
+  const key = new Chess(board.fen()).move('c5').after.split(' ').slice(0,4).join(' ');
+  const {total,covered,missing} = replyCoverage(board.fen(),[{uci:'c7c5',total:80},{uci:'e7e5',total:20}],new Set([key]));
+  assert.equal(total,100);
+  assert.equal(covered,80);
+  assert.deepEqual(missing.map(m => m.uci),['e7e5']);
+  const text = exportTreePgn(['e4'],[[{uci:'c7c5'},{uci:'g1f3'}],[{uci:'e7e5'},{uci:'f1c4'}]]);
+  const lines = text.split(/\n\n(?=\[Event )/);
+  assert.deepEqual(lines.map(pgn => { const c = new Chess(); c.loadPgn(pgn); return c.history(); }),
+    [['e4','c5','Nf3'],['e4','e5','Bc4']]);
+});
+
+test('live opening cache separates filters, isolates copies and pauses after rate limiting', async t => {
+  const previous = cloudAnalysisEnabled();
+  setCloudAnalysisEnabled(true);
+  t.after(() => setCloudAnalysisEnabled(previous));
+  const {queryLichessExplorer} = await import('../web/src/utils/openingExplorer.ts');
+  const original = Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=> 'fixture'}});
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis,'sessionStorage',original);
+    else delete globalThis.sessionStorage;
+  });
+  let calls = 0;
+  t.mock.method(globalThis,'fetch',async url => {
+    calls++;
+    if (url.includes('speeds=rapid')) return new Response('',{status:429});
+    return Response.json({moves:[{san:'e4',white:10,black:7,draws:3}]});
+  });
+  const fen = new Chess().fen();
+  const get = (rating, speed='blitz') => queryLichessExplorer(fen,'lichess',undefined,{rating,speed});
+  (await get(1400)).moves[0].white = 0;
+  assert.equal((await get(1400)).moves[0].white,10);
+  assert.equal(calls,1);
+  await get(1600);
+  assert.equal(calls,2);
+  assert.equal((await get(1400,'rapid')).error,'HTTP 429');
+  assert.equal((await get(1800)).error,'HTTP 429');
+  assert.equal((await get(1400)).moves.length,1);
+  assert.equal(calls,3);
+});
