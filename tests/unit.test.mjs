@@ -2525,3 +2525,37 @@ test('Stockfish alternatives require actual scores within half a pawn for either
   assert.equal(strongAlternative(lines, 'd7d6'), false);
   assert.equal(strongAlternative([{ cp: 33, pvUci: ['e2e4'] }, { cp: -18, pvUci: ['d2d4'] }], 'd2d4'), false);
 });
+
+import { practiceFromGames } from '../web/src/utils/gamePractice.ts';
+
+test('personal opening practice groups repeated deviations and respects player identity and alternatives', () => {
+  const game = { pgn:'1. d4 d5 2. c4', userColor:'w', result:'0-1', date:'2026-01-01' };
+  const book = importPgnIntoRepertoire('1. e4 e5','w');
+  const games = [game, {...game,userColor:null}, {...game,result:'*'}, {...game,userColor:'b'}, {...game,pgn:'bad'}, {...game,id:'second'}];
+  const {ranked, eligible} = practiceFromGames(games, book, 'w');
+  assert.equal(eligible, 2);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].games, 2);
+  assert.equal(ranked[0].played, 'd4');
+  assert.equal(ranked[0].loss, undefined);
+  assert.equal(practiceFromGames(games, book, 'b').ranked.length, 0);
+  assert.equal(practiceFromGames(games, [...book,...importPgnIntoRepertoire('1. d4','w')], 'both').ranked.length, 0);
+  const studied = schedulePosition(book, Rating.Good, Date.parse('2026-01-02'));
+  assert.equal(practiceFromGames(games, studied, 'both').ranked.length, 0);
+  assert.equal(practiceFromGames([{...game,date:'2026-01-03'}], studied, 'both').ranked.length, 1);
+});
+
+test('opening practice checks saved analysis against the actual position and validates the engine move', () => {
+  const pgn = '1. e4 f6 2. d4';
+  const [black] = importPgnIntoRepertoire(pgn,'b');
+  const mistake = { ply:2, color:'b', playedSan:'f6', fenBefore:black.fenBefore, bestMoveUci:'c7c5', cpLoss:100 };
+  const run = overrides => practiceFromGames([{ pgn, result:'1-0',userColor:'b',
+    analysisSummary:{mistakes:[{...mistake,...overrides}]} }], [], 'both').ranked;
+  const [position] = run({});
+  assert.equal(position.targets[0].san,'c5');
+  assert.equal(position.targets[0].leadIn.length,1);
+  assert.equal(position.loss,100);
+  for (const change of [{cpLoss:99},{color:'w'},{bestMoveUci:'f7f6'},{bestMoveUci:'a7a1'},{ply:26},{fenBefore:black.fenAfter},{playedSan:'e5'}]) {
+    assert.deepEqual(run(change),[]);
+  }
+});

@@ -52,11 +52,15 @@ import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
 import { openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
+import { GamePractice } from './GamePractice';
+import type { PracticePosition } from '../utils/gamePractice';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
 
 interface OpeningsRepertoireViewProps {
+  libraryVersion: number;
+  onOpenImport: () => void;
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -76,6 +80,8 @@ interface HistoryStep {
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export function OpeningsRepertoireView({
+  libraryVersion,
+  onOpenImport,
   settings,
   onBack,
   onOpenSettings,
@@ -150,7 +156,7 @@ export function OpeningsRepertoireView({
     let active = true;
     getAllStoredGames(200).then(games => { if (active) setStoredGames(games); });
     return () => { active = false; };
-  }, [explorerSource]);
+  }, [explorerSource, libraryVersion]);
 
 
   // Kasif sorgusu
@@ -335,6 +341,12 @@ export function OpeningsRepertoireView({
   const dueCards = useMemo(() => reviewQueue(repertoire, nowMs), [repertoire, nowMs]);
   const review = useOpeningReview(tab === 'review', reloadRepertoire);
   const activeCard = review.card;
+  const [practice, setPractice] = useState<PracticePosition[]>([]);
+  const context = activeCard && practice.find(p => p.targets[0].normFenBefore === activeCard.normFenBefore);
+  const startDue = () => {
+    setPractice([]);
+    review.start(reviewQueue(repertoire, Date.now()));
+  };
   const dueDate = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'tr-TR', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
@@ -596,7 +608,7 @@ export function OpeningsRepertoireView({
               type="button"
               onClick={() => {
                 setPreviewCard(null);
-                if (tab !== 'review' || !activeCard) review.start(reviewQueue(repertoire, Date.now()));
+                if (tab !== 'review' || !activeCard) startDue();
                 setTab('review');
               }}
               className={`py-2 rounded-lg transition-colors ${
@@ -727,6 +739,15 @@ export function OpeningsRepertoireView({
                   </select>
                   {en ? 'Finished games from the last 200 saved on this device, up to move 12.' : 'Bu cihazdaki son 200 kayıttan tamamlanan maçların ilk 12 hamlesi.'}
                 </div>
+              )}
+              {explorerSource === 'my_games' && (
+                <GamePractice games={storedGames} repertoire={repertoire} side={playerSide} en={en}
+                  onImport={onOpenImport} onStart={positions => {
+                    setPreviewCard(null);
+                    setPractice(positions);
+                    review.start(positions.map(p => p.targets));
+                    setTab('review');
+                  }} />
               )}
               {explorerLoading ? <div className="py-5 text-center text-xs text-metin-soluk">{t('insights.loading')}</div>
                 : loadError ? <div role="alert" className="text-xs space-y-2">
@@ -887,13 +908,21 @@ export function OpeningsRepertoireView({
                   </div>
 
                   <div aria-live="polite" className="space-y-3">
+                    {context && <p className="text-metin-soluk">
+                      {en ? `From your games · ${context.games}×` : `Maçlarından · ${context.games} kez`}
+                      {' · '}{context.loss !== undefined
+                        ? (en ? 'Evaluation loss' : 'Değerlendirme kaybı')
+                        : (en ? 'Repertoire deviation' : 'Repertuvardan sapma')}
+                    </p>}
                     {review.intro && (en ? 'Replaying the last moves…' : 'Son hamleler oynatılıyor…')}
                     {review.status === 'checking' && (en ? 'Checking with Stockfish…' : 'Stockfish kontrol ediyor…')}
                     {review.alternative && (en ? 'Strong alternative. Try your repertoire move. No penalty.'
                       : 'Güçlü bir alternatif. Puanın değişmedi. Şimdi repertuvarındaki hamleyi bul.')}
                     {review.ready && (
                       <div className="flex items-center justify-between gap-2">
-                        <p>{t('openings.reviewPrompt')}</p>
+                        <p>{context?.loss !== undefined
+                          ? (en ? 'Find the suggested move on the board.' : 'Önerilen hamleyi tahtada bul.')
+                          : t('openings.reviewPrompt')}</p>
                         <button className="rounded-lg bg-yuzey-2 px-3 py-2 text-safran" onClick={review.showHint}>
                           {review.hint ? activeCard.san : en ? 'Hint' : 'İpucu'}
                         </button>
@@ -911,6 +940,10 @@ export function OpeningsRepertoireView({
                             {en ? 'Try again soon' : 'Birazdan tekrar dene'} · {review.group.map(e => e.san).join(' / ')}
                           </p>
                         )}
+                        {context && <p className="text-metin-soluk">
+                          {en ? 'You played ' : 'Maçta oynadığın hamle '}{context.played}
+                          {context.loss !== undefined && ` (−${(context.loss / 100).toFixed(2)})`}
+                        </p>}
                         {review.status === 'error' ? (
                           <button className="text-tehlike" onClick={review.retrySave}>
                             {en ? 'Could not save. Retry' : 'Kaydedilemedi. Tekrar dene'}
@@ -928,7 +961,7 @@ export function OpeningsRepertoireView({
                 </>
               ) : (
                 <div className="py-6 text-center space-y-2">
-                  {!!dueCards.length && <button className="rounded-xl bg-ana text-ana-ustu px-4 py-2" onClick={() => review.start(dueCards)}>{t('openings.tabReview')} ({dueCards.length})</button>}
+                  {!!dueCards.length && <button className="rounded-xl bg-ana text-ana-ustu px-4 py-2" onClick={startDue}>{t('openings.tabReview')} ({dueCards.length})</button>}
                   <CheckCircle2 className="w-7 h-7 text-ana mx-auto" />
                   <div className="font-bold text-metin">{dueCards.length ? (en ? 'Start a new session' : 'Yeni oturuma başla') : t('openings.allCaughtUp')}</div>
                   <p className="text-metin-soluk">{repertoire.length ? (en ? 'Next review · ' : 'Sonraki tekrar · ') + dueDate(repertoire[0].dueAt) : t('openings.allCaughtUpDesc')}</p>

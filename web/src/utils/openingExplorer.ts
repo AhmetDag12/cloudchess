@@ -215,6 +215,7 @@ export async function queryLichessExplorer(
 }
 
 interface OpeningPly {
+  fen: string;
   normFen: string;
   uci: string;
   san: string;
@@ -223,7 +224,7 @@ interface OpeningPly {
 
 const myGamesPathCache = new Map<string, OpeningPly[]>();
 
-function extractOpeningPlies(g: StoredGameRecord): OpeningPly[] {
+export function extractOpeningPlies(g: StoredGameRecord): OpeningPly[] {
   if (!g.pgn) return [];
   const key = (g.initialFen || '') + '|' + g.pgn;
   const cached = myGamesPathCache.get(key);
@@ -239,6 +240,7 @@ function extractOpeningPlies(g: StoredGameRecord): OpeningPly[] {
       ? new Chess(g.initialFen) : null;
     for (const h of history) {
       list.push({
+        fen: replay?.fen() ?? h.before,
         normFen: normFen(replay?.fen() ?? h.before),
         uci: h.lan,
         san: h.san,

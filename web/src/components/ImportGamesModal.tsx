@@ -312,6 +312,7 @@ export function ImportGamesModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label={lang === 'en' ? 'Close' : 'Kapat'}
             className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
           >
             <X className="w-4 h-4" />
@@ -325,7 +326,7 @@ export function ImportGamesModal({
               [
                 { id: 'lichess', label: 'Lichess' },
                 { id: 'chesscom', label: 'Chess.com' },
-                { id: 'pgn', label: 'PGN / Dosya' },
+                { id: 'pgn', label: lang === 'en' ? 'PGN / File' : 'PGN / Dosya' },
               ] as const
             ).map((tItem) => (
               <button
@@ -428,8 +429,8 @@ export function ImportGamesModal({
                   onChange={(e) => setPgnPlayerName(e.target.value)}
                   placeholder={
                     lang === 'en'
-                      ? 'Your name in PGN (optional, for Insights)'
-                      : 'PGN içindeki adın (isteğe bağlı, İçgörüler için)'
+                      ? 'Your name in PGN (for personal practice)'
+                      : 'PGN içindeki adın (kişisel çalışma için)'
                   }
                   className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin focus:outline-none focus:border-ana"
                 />
