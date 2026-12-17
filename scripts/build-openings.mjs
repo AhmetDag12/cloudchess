@@ -27,7 +27,7 @@ async function main() {
       try {
         chess.loadPgn(pgn);
         const key = normalizeFen(chess.fen());
-        openings[key] = { eco: eco.trim(), name: name.trim() };
+        openings[key] = { eco: eco.trim(), name: name.trim(), line: chess.history().join(" ") };
       } catch {
         // Nadir geçersiz satırları atla
       }

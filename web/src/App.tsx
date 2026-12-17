@@ -911,6 +911,7 @@ export default function App() {
 
           {screen.kind === 'openings' && (
             <OpeningsRepertoireView
+              onAnalyze={pgn => setScreen({ kind: 'analysis', ctx: { pgn } })}
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}

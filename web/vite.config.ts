@@ -187,7 +187,7 @@ export default defineConfig({
             urlPattern: /\/openings\.json$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'chess-openings-v1',
+              cacheName: 'chess-openings-v2',
               cacheableResponse: { statuses: [0, 200] },
               expiration: { maxEntries: 2, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },

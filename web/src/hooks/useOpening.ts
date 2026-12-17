@@ -6,6 +6,7 @@ export { normFen };
 export interface OpeningInfo {
   eco: string;
   name: string;
+  line?: string;
 }
 
 let cache: Record<string, OpeningInfo> | null = null;

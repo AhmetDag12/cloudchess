@@ -2291,6 +2291,7 @@ test('offline explorer uses legal successor positions and isolates cached result
   }));
   const first = await queryOfflineEcoMoves(root);
   assert.deepEqual(first.moves.map(m => m.uci), ['e2e4']);
+  assert.equal(first.moves[0].total, 0);
   first.moves[0].san = 'edited';
   assert.equal((await queryOfflineEcoMoves(root)).moves[0].san, 'e4');
   assert.deepEqual((await queryOfflineEcoMoves('bad fen')).moves, []);
@@ -2426,4 +2427,55 @@ test('Background notifications use the selected language and preserve player and
   send('Maç Daveti','Çağla seni satranç maçına davet etti!');
   await result;
   assert.deepEqual(result,['Maç Daveti','Çağla seni satranç maçına davet etti!']);
+});
+
+test('Opening search ranks families, matches Turkish aliases and preserves move order', async () => {
+  const { openingIndex, searchLines, replayLine, notation, continuations } = await import('../web/src/utils/openingStudy.ts');
+  const index = openingIndex({
+    a: { eco:'C42', name:"Petrov's Defense: Italian Variation", line:'e4 e5 Nf3 Nf6 Bc4' },
+    b: { eco:'C50', name:'Italian Game', line:'e4 e5 Nf3 Nc6 Bc4' },
+    c: { eco:'B20', name:'Sicilian Defense', line:'e4 c5' },
+    d: { eco:'B90', name:'Sicilian Defense: Najdorf Variation', line:'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6' },
+    old: { eco:'A00', name:'Legacy record' },
+  });
+  assert.equal(searchLines(index,'Italian')[0].eco,'C50');
+  assert.equal(searchLines(index,'italyan')[0].eco,'C50');
+  assert.equal(searchLines(index,'SİCİLYA')[0].eco,'B20');
+  assert.equal(searchLines(index,'1. e4 c5 2. Nf3')[0].eco,'B90');
+  assert.equal(searchLines(index,'c5 e4').length,0);
+  assert.equal(searchLines(index,'  ').length,0);
+  const steps = replayLine(searchLines(index,'B90')[0].line);
+  const board = new Chess();
+  board.loadPgn(notation(steps.map(m => m.san)) + ' *');
+  assert.equal(steps.at(-1).fenAfter,board.fen());
+  assert.equal(steps.at(-1).uci,'a7a6');
+  assert.equal(continuations(index,['e4']).get('c5'),2);
+  assert.equal(continuations(index,['e4','c5']).get('Nf3'),1);
+  assert.throws(() => replayLine('e4 e4'));
+});
+
+test('Explorer scores follow the side to move and rounded bars always add up', async () => {
+  const { resultWidths, scoreFor } = await import('../web/src/utils/openingStudy.ts');
+  const counts = { white:6, draws:2, black:2 };
+  assert.equal(scoreFor(counts,'w'),0.7);
+  assert.equal(scoreFor(counts,'b'),0.3);
+  assert.deepEqual(resultWidths({white:0,draws:0,black:0}),[0,0,0]);
+  for (let white=1;white<80;white++) {
+    const bars = resultWidths({white,draws:7,black:5});
+    assert.equal(bars.reduce((a,b)=>a+b),100);
+    assert.ok(bars.every(n => n >= 0));
+  }
+});
+
+test('Personal explorer counts a game once, excludes unfinished records and keeps opponent replies', () => {
+  const board = new Chess();
+  const games = [
+    { pgn:'1. Nf3 Nf6 2. Ng1 Ng8 3. e4 e5 *', result:'1-0', userColor:'w' },
+    { pgn:'1. d4 d5 *', result:'*', userColor:'w' },
+    { pgn:'1. c4 c5 *', result:'1/2-1/2' },
+  ];
+  assert.deepEqual(queryMyGamesExplorer(board.fen(),games,'w').moves.map(m=>m.san),['Nf3']);
+  assert.equal(queryMyGamesExplorer(board.fen(),games).moves.length,2);
+  board.move('Nf3');
+  assert.equal(queryMyGamesExplorer(board.fen(),games,'w').moves[0].san,'Nf6');
 });

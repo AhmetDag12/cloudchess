@@ -7,6 +7,9 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronLeft,
+  ChevronRight,
+  Copy,
+  ChartNoAxesCombined,
   FlipHorizontal2,
   KeyRound,
   Plus,
@@ -47,7 +50,9 @@ import {
   reviewSm2Card,
   type Sm2Quality,
 } from '../utils/repertoire';
-import { isLegalPromotion } from '../utils/chessHelpers';
+import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
+import { openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
+import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
@@ -56,6 +61,7 @@ interface OpeningsRepertoireViewProps {
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
+  onAnalyze: (pgn: string) => void;
   onOpenLichess?: () => void;
 }
 
@@ -75,13 +81,21 @@ export function OpeningsRepertoireView({
   onBack,
   onOpenSettings,
   onOpenLichess,
+  onAnalyze,
 }: OpeningsRepertoireViewProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review'>('explorer');
   const [flipped, setFlipped] = useState(false);
 
   // Tahta pozisyon gecmisi (Kasif / Repertuvarim modlari icin)
-  const [steps, setSteps] = useState<HistoryStep[]>([]);
+  const en = lang === 'en';
+  const [line, setLine] = useState<HistoryStep[]>([]);
+  const [cursor, setCursor] = useState(0);
+  const steps = useMemo(() => line.slice(0, cursor), [line, cursor]);
+  const [previewUci, setPreviewUci] = useState('');
+  const [playerSide, setPlayerSide] = useState<'w'|'b'|'both'>('both');
+  const [loadError, setLoadError] = useState('');
+  const [retry, setRetry] = useState(0);
   const currentFen = steps.length > 0 ? steps[steps.length - 1].fenAfter : START_FEN;
   const lastMove: [Key, Key] | undefined =
     steps.length > 0 ? [steps[steps.length - 1].from, steps[steps.length - 1].to] : undefined;
@@ -92,6 +106,22 @@ export function OpeningsRepertoireView({
     cloudAnalysisEnabled() && hasExplorerAuth() ? 'masters' : 'offline_eco'
   );
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
+  const catalog = useMemo(() => openingIndex(ecoDict), [ecoDict]);
+  const rankedMoves = useMemo(() => {
+    if (explorerSource !== 'offline_eco') return explorerMoves;
+    const counts = continuations(catalog, steps.map(m => m.san));
+    const moves = explorerMoves.map(move => ({...move, lineCount: counts.get(move.san) ?? 0}));
+    // Some intermediate positions have no ECO name of their own.
+    const missing = [...counts.keys()].filter(san => !moves.some(m => m.san === san));
+    if (missing.length) {
+      const board = new Chess(currentFen);
+      for (const m of board.moves({verbose:true})) {
+        if (missing.includes(m.san)) moves.push({ san:m.san, uci:m.lan, white:0, black:0, draws:0,
+          total:0, source:'offline_eco', lineCount:counts.get(m.san)! });
+      }
+    }
+    return moves.sort((a,b) => b.lineCount - a.lineCount);
+  },[steps, currentFen, catalog, explorerMoves, explorerSource]);
   const [explorerOpening, setExplorerOpening] = useState<OpeningInfo | null>(null);
   const [explorerAuthRequired, setExplorerAuthRequired] = useState(false);
   const [explorerLoading, setExplorerLoading] = useState(false);
@@ -118,14 +148,25 @@ export function OpeningsRepertoireView({
 
   useEffect(() => {
     loadOpeningsDict().then(setEcoDict);
-    getAllStoredGames(200).then(setStoredGames);
     reloadRepertoire();
   }, [reloadRepertoire]);
+
+  useEffect(() => {
+    if (explorerSource !== 'my_games') return;
+    let active = true;
+    getAllStoredGames(200).then(games => { if (active) setStoredGames(games); });
+    return () => { active = false; };
+  }, [explorerSource]);
+
 
   // Kasif sorgusu
   useEffect(() => {
     if (tab !== 'explorer') return;
     const controller = new AbortController();
+    setPreviewUci('');
+    setLoadError('');
+    setExplorerMoves([]);
+    setExplorerOpening(null);
     setExplorerLoading(true);
     setExplorerAuthRequired(false);
 
@@ -143,26 +184,29 @@ export function OpeningsRepertoireView({
     }
 
     if (explorerSource === 'my_games') {
-      const res = queryMyGamesExplorer(currentFen, storedGames, 'both');
+      const res = queryMyGamesExplorer(currentFen, storedGames, playerSide);
       setExplorerMoves(res.moves);
-      setExplorerOpening(ecoDict[normFen(currentFen)] ?? null);
+      setExplorerOpening(null);
       setExplorerLoading(false);
       return () => controller.abort();
     }
 
-    queryLichessExplorer(currentFen, explorerSource, controller.signal)
+    const timer = window.setTimeout(() => {
+      void queryLichessExplorer(currentFen, explorerSource, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         setExplorerMoves(res.moves);
-        setExplorerOpening(res.opening ?? ecoDict[normFen(currentFen)] ?? null);
+        setExplorerOpening(res.opening ?? null);
+        setLoadError(res.error ?? '');
         setExplorerAuthRequired(Boolean(res.authRequired));
       })
       .finally(() => {
         if (!controller.signal.aborted) setExplorerLoading(false);
       });
 
-    return () => controller.abort();
-  }, [tab, explorerSource, currentFen, storedGames, ecoDict, tokenVersion]);
+    }, 200);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [tab, explorerSource, currentFen, storedGames, playerSide, tokenVersion, retry]);
 
   const currentOpeningInfo = useMemo(() => {
     if (explorerOpening) return explorerOpening;
@@ -173,29 +217,40 @@ export function OpeningsRepertoireView({
     return ecoDict[normFen(currentFen)] ?? null;
   }, [explorerOpening, steps, ecoDict, currentFen]);
 
-  const playExplorerMove = useCallback((from: string, to: string, promo?: PromotionPiece) => {
-    setSteps((prev) => {
-      const baseFen = prev.length > 0 ? prev[prev.length - 1].fenAfter : START_FEN;
-      const c = new Chess(baseFen);
-      try {
-        const m = c.move({ from, to, ...(promo ? { promotion: promo } : {}) });
-        soundEngine.playForMove(m, c.isCheck());
-        return [
-          ...prev,
-          {
-            fenBefore: baseFen,
-            fenAfter: c.fen(),
-            san: m.san,
-            uci: `${m.from}${m.to}${m.promotion ?? ''}`,
-            from: m.from as Key,
-            to: m.to as Key,
-          },
-        ];
-      } catch {
-        return prev;
+  const seek = (ply: number) => {
+    setPreviewCard(null);
+    setPendingPromo(null);
+    setCursor(Math.max(0, Math.min(ply, line.length)));
+  };
+
+  const selectLine = (moves: string) => {
+    try {
+      const next = replayLine(moves);
+      setLine(next);
+      setCursor(next.length);
+      setRepNotice(null);
+      setExplorerSource('offline_eco');
+      setPendingPromo(null);
+    } catch {
+      setRepNotice(en ? 'Could not load this line.' : 'Bu varyant yüklenemedi.');
+    }
+  };
+
+  const playExplorerMove = (from: string, to: string, promo?: PromotionPiece) => {
+    const board = new Chess(currentFen);
+    try {
+      const m = board.move({ from, to, promotion: promo });
+      soundEngine.playForMove(m, board.isCheck());
+      if (line[cursor]?.uci !== m.lan) {
+        setLine([...steps, {fenBefore: currentFen, fenAfter: m.after, san: m.san, uci: m.lan, from: m.from, to: m.to}]);
       }
-    });
-  }, []);
+      setCursor(cursor + 1);
+    } catch {
+      setRepNotice(en ? 'Invalid move for this position.' : 'Bu konumda geçersiz hamle.');
+    }
+  };
+
+  const linePgn = notation(steps.map(s => s.san)) + ' *';
 
   const handleSaveCurrentLine = async (targetColor: 'w' | 'b') => {
     const entries: RepertoireEntry[] = steps
@@ -443,7 +498,9 @@ export function OpeningsRepertoireView({
                         ? 'white'
                         : 'black'
                 }
-                arrows={reviewArrows}
+                arrows={tab === 'explorer' && previewUci ? [{
+                  orig: previewUci.slice(0,2) as Key, dest: previewUci.slice(2,4) as Key, brush: 'green',
+                }] : reviewArrows}
                 resetSignal={tab === 'review' ? drillResetSig : undefined}
                 onMove={handleBoardMove}
               />
@@ -473,7 +530,7 @@ export function OpeningsRepertoireView({
                     setPreviewCard(null);
                     return;
                   }
-                  setSteps((s) => s.slice(0, -1));
+                  seek(cursor - 1);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 inline-flex items-center gap-1"
               >
@@ -481,9 +538,17 @@ export function OpeningsRepertoireView({
               </button>
               <button
                 type="button"
+                disabled={cursor === line.length || !!previewCard}
+                onClick={() => seek(cursor + 1)}
+                aria-label={en ? 'Next move' : 'Sonraki hamle'}
+                className="p-2 rounded-xl bg-yuzey border border-cizgi disabled:opacity-40"
+              >
+                <ChevronRight size={15}/>
+              </button>
+              <button type="button"
                 disabled={steps.length === 0 && !previewCard}
                 onClick={() => {
-                  setSteps([]);
+                  seek(0);
                   setPreviewCard(null);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 inline-flex items-center gap-1"
@@ -500,17 +565,29 @@ export function OpeningsRepertoireView({
             </div>
           )}
 
-          {steps.length > 0 && tab !== 'review' && (
+          {cursor > 0 && tab === 'explorer' && (
+            <div className="flex justify-between text-xs gap-2">
+              <button type="button" className="flex items-center gap-1.5 py-2 text-metin-soluk"
+                onClick={async () => setRepNotice(await copyToClipboard(linePgn)
+                  ? (en ? 'PGN copied.' : 'PGN kopyalandı.') : (en ? 'Copy failed.' : 'Kopyalanamadı.'))}>
+                <Copy size={14}/> {en ? 'Copy PGN' : 'PGN kopyala'}
+              </button>
+              <button type="button" className="flex items-center gap-1.5 py-2 font-semibold text-ana"
+                onClick={() => onAnalyze(linePgn)}><ChartNoAxesCombined size={15}/>{en ? 'Analyze line' : 'Varyantı analiz et'}</button>
+            </div>
+          )}
+          {line.length > 0 && tab !== 'review' && (
             <div className="kart px-3 py-2 text-[11px] font-mono text-metin-soluk flex flex-wrap gap-x-2 gap-y-1">
-              {steps.map((s, idx) => (
+              {line.map((s, idx) => (
                 <button
                   key={`${s.uci}-${idx}`}
                   type="button"
                   onClick={() => {
                     setPreviewCard(null);
-                    setSteps((prev) => prev.slice(0, idx + 1));
+                    seek(idx + 1);
                   }}
-                  className="hover:text-ana"
+                  aria-current={idx + 1 === cursor ? 'step' : undefined}
+                  className={`px-1.5 py-1 rounded hover:text-ana ${idx+1 === cursor ? 'bg-ana/15 text-ana font-bold' : idx >= cursor ? 'opacity-60' : ''}`}
                 >
                   {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
                   {s.san}
@@ -571,6 +648,8 @@ export function OpeningsRepertoireView({
 
           {tab === 'explorer' && (
             <div className="kart p-3.5 space-y-3">
+              <OpeningCatalog index={catalog} onSelect={selectLine} />
+              {currentOpeningInfo && <OpeningPlan {...currentOpeningInfo}/>}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
                   {(
@@ -587,6 +666,7 @@ export function OpeningsRepertoireView({
                       disabled={!cloudAnalysisEnabled() && (s.id === 'masters' || s.id === 'lichess')}
                       title={!cloudAnalysisEnabled() && (s.id === 'masters' || s.id === 'lichess')
                         ? (lang === 'en' ? 'Local analysis only' : 'Sadece yerel analiz açık') : undefined}
+                      aria-pressed={explorerSource === s.id}
                       onClick={() => setExplorerSource(s.id)}
                       className={`px-2.5 py-1 rounded-lg border transition-colors ${
                         explorerSource === s.id
@@ -602,15 +682,19 @@ export function OpeningsRepertoireView({
                 <div className="flex items-center gap-1 text-[11px]">
                   <button
                     type="button"
+                    disabled={cursor < 1}
+                    title={en ? 'Save White moves' : 'Beyaz hamlelerini kaydet'}
                     onClick={() => handleSaveCurrentLine('w')}
-                    className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-semibold text-metin inline-flex items-center gap-1"
+                    className="px-2 py-1 rounded-lg disabled:opacity-40 bg-yuzey-2 border border-cizgi hover:border-ana/50 font-semibold text-metin inline-flex items-center gap-1"
                   >
                     <Plus className="w-3 h-3 text-ana" /> {t('lobby.white')}
                   </button>
                   <button
                     type="button"
+                    disabled={cursor < 2}
+                    title={en ? 'Save Black moves' : 'Siyah hamlelerini kaydet'}
                     onClick={() => handleSaveCurrentLine('b')}
-                    className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 font-semibold text-metin inline-flex items-center gap-1"
+                    className="px-2 py-1 rounded-lg disabled:opacity-40 bg-yuzey-2 border border-cizgi hover:border-ana/50 font-semibold text-metin inline-flex items-center gap-1"
                   >
                     <Plus className="w-3 h-3 text-safran" /> {t('lobby.black')}
                   </button>
@@ -662,98 +746,41 @@ export function OpeningsRepertoireView({
                 </div>
               )}
 
-              {explorerLoading ? (
-                <div className="py-6 text-center text-xs text-metin-soluk">
-                  {t('insights.loading')}
-                </div>
-              ) : explorerMoves.length > 0 ? (
-                <div className="space-y-1">
-                  {explorerMoves.map((em) => {
-                    const wPct = em.total ? Math.round((em.white / em.total) * 100) : 33;
-                    const dPct = em.total ? Math.round((em.draws / em.total) * 100) : 34;
-                    const bPct = Math.max(0, 100 - wPct - dPct);
-                    const repId = `${turnColor}|${normFen(currentFen)}|${em.uci}`;
-                    const inRep = savedSet.has(repId);
-                    return (
-                      <div
-                        key={em.uci}
-                        className="grid grid-cols-[64px_56px_1fr_auto] items-center gap-2 px-2 py-1.5 rounded-lg bg-zemin/70 border border-cizgi/60 text-[11px]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            playExplorerMove(
-                              em.uci.slice(0, 2),
-                              em.uci.slice(2, 4),
-                              em.uci[4] as PromotionPiece | undefined
-                            )
-                          }
-                          className="font-mono font-bold text-metin hover:text-ana text-left truncate"
-                        >
-                          {em.san}
-                        </button>
-                        <span className="font-mono text-[10px] text-metin-soluk tabular">
-                          {em.source === 'offline_eco'
-                            ? 'ECO'
-                            : em.total.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            playExplorerMove(
-                              em.uci.slice(0, 2),
-                              em.uci.slice(2, 4),
-                              em.uci[4] as PromotionPiece | undefined
-                            )
-                          }
-                          className="h-3.5 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold"
-                          title={em.openingName}
-                        >
-                          <div
-                            style={{ width: `${wPct}%` }}
-                            className="bg-[#eef3ec] text-[#16201a] flex items-center justify-center"
-                          >
-                            {em.source !== 'offline_eco' && wPct >= 18 ? `${wPct}%` : ''}
-                          </div>
-                          <div
-                            style={{ width: `${dPct}%` }}
-                            className="bg-[#68776e] text-white flex items-center justify-center"
-                          >
-                            {em.source !== 'offline_eco' && dPct >= 18 ? `${dPct}%` : ''}
-                          </div>
-                          <div
-                            style={{ width: `${bPct}%` }}
-                            className="bg-[#1e2822] text-[#eef3ec] flex items-center justify-center"
-                          >
-                            {em.source !== 'offline_eco' && bPct >= 18 ? `${bPct}%` : ''}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveExplorerMove(em)}
-                          disabled={inRep}
-                          className={`p-1 rounded-md border transition-colors ${
-                            inRep
-                              ? 'bg-ana/15 border-ana/40 text-ana'
-                              : 'bg-yuzey border-cizgi hover:border-safran text-metin-soluk hover:text-safran'
-                          }`}
-                          title={t('openings.addMoveBtn')}
-                        >
-                          {inRep ? (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          ) : (
-                            <Plus className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="py-5 text-center text-xs text-metin-soluk">
-                  {t('openings.noMoves')}
+              {explorerSource === 'my_games' && (
+                <div className="flex flex-wrap gap-2 text-xs items-center text-metin-soluk">
+                  <select className="bg-zemin p-2 rounded-lg border border-cizgi"
+                    aria-label={en ? 'My color' : 'Oynadığım renk'} value={playerSide}
+                    onChange={e => setPlayerSide(e.target.value as typeof playerSide)}>
+                    <option value="both">{en ? 'All games' : 'Tüm maçlar'}</option>
+                    <option value="w">{en ? 'I played White' : 'Beyaz oynadım'}</option>
+                    <option value="b">{en ? 'I played Black' : 'Siyah oynadım'}</option>
+                  </select>
+                  {en ? 'Finished games from the last 200 saved on this device, up to move 12.' : 'Bu cihazdaki son 200 kayıttan tamamlanan maçların ilk 12 hamlesi.'}
                 </div>
               )}
+              {explorerLoading ? <div className="py-5 text-center text-xs text-metin-soluk">{t('insights.loading')}</div>
+                : loadError ? <div role="alert" className="text-xs space-y-2">
+                  <p>{loadError === 'HTTP 429'
+                    ? (en ? 'Lichess rate limit reached. Wait a minute before retrying.' : 'Lichess istek sınırına ulaşıldı. Bir dakika bekle.')
+                    : (en ? 'Could not load online games.' : 'Çevrimiçi maçlar yüklenemedi.')}</p>
+                  <button className="mr-3 text-ana" onClick={() => setExplorerSource('offline_eco')}>{t('openings.useOfflineEco')}</button>
+                  {loadError !== 'HTTP 429' && <button onClick={() => setRetry(n => n+1)}>{en ? 'Retry' : 'Tekrar dene'}</button>}
+                </div>
+                : explorerAuthRequired ? null
+                : rankedMoves.length ? <>
+                  {explorerSource === 'offline_eco' && <p className="text-[11px] text-metin-soluk">
+                    {en ? 'Counts show catalog lines following this move order. A dash marks a position reached by another move order.'
+                      : 'Sayılar bu hamle sırasını izleyen katalog varyantlarını gösterir. Tire, farklı bir sırayla ulaşılan konumu belirtir.'}
+                  </p>}
+                  <ExplorerMoveList moves={rankedMoves} side={turnColor} saved={savedSet}
+                    idPrefix={`${turnColor}|${normFen(currentFen)}|`} preview={setPreviewUci}
+                    save={handleSaveExplorerMove}
+                    play={m => playExplorerMove(m.uci.slice(0,2), m.uci.slice(2,4), m.uci[4] as PromotionPiece | undefined)} />
+                </> : <div className="py-4 text-center text-xs text-metin-soluk">
+                  {explorerSource === 'my_games'
+                    ? (en ? 'No finished games match this position and color.' : 'Bu konum ve renkle eşleşen tamamlanmış maç yok.')
+                    : t('openings.noMoves')}
+                </div>}
             </div>
           )}
 

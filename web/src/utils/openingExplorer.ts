@@ -13,6 +13,7 @@ export interface ExplorerMoveItem {
   draws: number;
   black: number;
   total: number;
+  lineCount?: number;
   averageRating?: number;
   openingName?: string;
   source: ExplorerSourceKind;
@@ -87,10 +88,10 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
       moves.push({
         uci: `${m.from}${m.to}${m.promotion ?? ''}`,
         san: m.san,
-        white: 1,
-        draws: 1,
-        black: 1,
-        total: 1,
+        white: 0,
+        draws: 0,
+        black: 0,
+        total: 0,
         openingName: `${info.eco} ${info.name}`,
         source: 'offline_eco',
       });
@@ -110,10 +111,10 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
         moves.push({
           uci: `${hit.from}${hit.to}${hit.promotion ?? ''}`,
           san: hit.san,
-          white: 42,
-          draws: 30,
-          black: 28,
-          total: 100,
+          white: 0,
+          draws: 0,
+          black: 0,
+          total: 0,
           openingName: r.label,
           source: 'offline_eco',
         });
@@ -122,7 +123,10 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
   }
 
   const result: ExplorerResult = {
-    moves: moves.slice(0, 12),
+    moves: moves.sort((a,b) => {
+      const priority = ['e4','d4','Nf3','c4','e5','c5','Nf6','d5'];
+      return (priority.indexOf(a.san) + 1 || 99) - (priority.indexOf(b.san) + 1 || 99);
+    }),
     source: 'offline_eco',
     opening: currentOpening,
   };
@@ -182,8 +186,12 @@ export async function queryLichessExplorer(
         opening?: OpeningInfo;
       }>;
     };
-    const moves: ExplorerMoveItem[] = (data.moves ?? []).map((m) => ({
-      uci: m.uci,
+    const legal = new Map(new Chess(fen).moves({ verbose: true }).map(m => [m.san, m.lan]));
+    const moves: ExplorerMoveItem[] = (data.moves ?? []).filter(m =>
+      legal.has(m.san) && [m.white, m.draws, m.black].every(n => Number.isSafeInteger(n) && n >= 0)
+      && m.white + m.draws + m.black > 0
+    ).map((m) => ({
+      uci: legal.get(m.san)!,
       san: m.san,
       white: m.white,
       draws: m.draws,
@@ -272,10 +280,14 @@ function gamePositions(games: StoredGameRecord[], colorFilter: ColorFilter) {
   for (const g of games.slice(0, 200)) {
     const { pgn, initialFen, userColor, result } = g;
     snapshot.push({ pgn, initialFen, userColor, result });
-    if (colorFilter !== 'both' && g.userColor && g.userColor !== colorFilter) continue;
+    if (!['1-0','0-1','1/2-1/2'].includes(result)) continue;
+    if (colorFilter !== 'both' && g.userColor !== colorFilter) continue;
+    const seen = new Set<string>();
     const plies = extractOpeningPlies(g);
     for (const step of plies) {
-      if (colorFilter !== 'both' && step.color !== colorFilter) continue;
+      // Count the first visit to a position once per game, including the opponent's replies.
+      if (seen.has(step.normFen)) continue;
+      seen.add(step.normFen);
       let agg = positions.get(step.normFen);
       if (!agg) {
         agg = new Map();
