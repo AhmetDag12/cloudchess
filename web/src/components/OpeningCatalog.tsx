@@ -7,7 +7,7 @@ import { familyOf, notation, openingIndex, resultWidths, scoreFor, searchLines }
 
 type Catalog = ReturnType<typeof openingIndex>;
 
-export function OpeningCatalog({ index, onSelect }: { index: Catalog; onSelect: (line: string) => void }) {
+export function OpeningCatalog({ index, onSelect, showQuick }: { showQuick: boolean; index: Catalog; onSelect: (line: string) => void }) {
   const { lang } = useI18n();
   const en = lang === 'en';
   const [query, setQuery] = useState('');
@@ -30,7 +30,7 @@ export function OpeningCatalog({ index, onSelect }: { index: Catalog; onSelect: 
         placeholder={en ? 'Name, ECO or moves · e4 c5' : 'Ad, ECO veya hamle · e4 c5'} />
       {query && <button type="button" aria-label={en ? 'Clear search' : 'Aramayı temizle'} onClick={() => setQuery('')}><X size={16}/></button>}
     </div>
-    {!query.trim() ? <div className="flex flex-wrap gap-1.5 text-xs">
+    {!query.trim() ? showQuick && <div className="flex flex-wrap gap-1.5 text-xs">
       {(en ? ['Sicilian','Italian','Ruy Lopez',"Queen’s Gambit"] : ['Sicilya','İtalyan','İspanyol','Vezir Gambiti']).map(q =>
         <button key={q} type="button" className="px-2 py-1.5 rounded-lg bg-yuzey-2 text-metin hover:text-ana" onClick={() => setQuery(q)}>{q}</button>)}
     </div> : <div>
@@ -82,6 +82,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
   const en = lang === 'en';
   const [sort, setSort] = useState('games');
   const eco = moves[0]?.source === 'offline_eco';
+  const maxCount = Math.max(1,...moves.map(m => m.lineCount ?? 0));
   const ordered = useMemo(() => {
     if (eco || sort === 'games') return moves;
     return [...moves].sort((a,b) => scoreFor(b,side) - scoreFor(a,side) || b.total - a.total);
@@ -105,7 +106,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
       const inRep = saved.has(idPrefix + m.uci);
       const widths = resultWidths(m);
       const detail = `${t('lobby.white')} ${m.white} · ${en ? 'Draw' : 'Beraberlik'} ${m.draws} · ${t('lobby.black')} ${m.black}`;
-      return <div key={m.uci} className="flex items-center gap-1.5 rounded-xl bg-zemin/70 border border-cizgi/60 hover:border-ana/60 px-2">
+      return <div key={m.uci} className="study-move flex items-center gap-1.5 rounded-xl bg-zemin/70 border border-cizgi/60 hover:border-ana/60 px-2">
         <button type="button" onClick={() => play(m)} aria-label={en ? `Play ${m.san}` : `${m.san} oyna`}
           onPointerEnter={e => { if (e.pointerType === 'mouse') preview(m.uci); }}
           onPointerLeave={() => preview('')} onFocus={() => preview(m.uci)} onBlur={() => preview('')}
@@ -113,6 +114,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
           <strong className="min-w-11 font-mono text-sm text-ana">{m.san}</strong>
           {eco ? <>
             <span className="flex-1 min-w-0 leading-snug">{m.openingName || (en ? 'Book continuation' : 'Kitap devamı')}</span>
+            {!!m.lineCount && <i aria-hidden="true" style={{width:(100*m.lineCount/maxCount)+"%"}}/>}
             <span className="font-mono tabular text-metin-soluk">{m.lineCount ? number.format(m.lineCount) : '—'}</span>
           </> : <span className="flex-1 min-w-0 space-y-1" title={detail}>
             <span className="flex flex-wrap justify-between text-[11px] gap-1">

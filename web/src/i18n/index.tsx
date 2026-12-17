@@ -353,8 +353,8 @@ const TR = {
   'insights.studyBtn': 'Çalış',
 
   'nav.openings': 'Açılış & Repertuvar',
-  'openings.title': 'Açılış Kaşifi & FSRS Repertuvar',
-  'openings.subtitle': 'Varyantları keşfet, repertuvarına kaydet ve FSRS kartlarıyla tekrar et',
+  'openings.title': 'Açılış Kâşifi',
+  'openings.subtitle': 'Açılışları keşfet ve kendi repertuvarını oluştur',
   'openings.resetBoard': 'Sıfırla',
   'openings.tabExplorer': 'Kaşif',
   'openings.tabRepertoire': 'Repertuvarım',
@@ -757,8 +757,8 @@ const EN: Record<I18nKey, string> = {
   'insights.studyBtn': 'Study',
 
   'nav.openings': 'Openings & Prep',
-  'openings.title': 'Opening Explorer & FSRS Repertoire',
-  'openings.subtitle': 'Explore variations, save lines to your repertoire, and drill with FSRS cards',
+  'openings.title': 'Opening Explorer',
+  'openings.subtitle': 'Explore openings and build your repertoire',
   'openings.resetBoard': 'Reset',
   'openings.tabExplorer': 'Explorer',
   'openings.tabRepertoire': 'My Repertoire',

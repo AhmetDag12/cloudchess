@@ -5,6 +5,9 @@ import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
   ArrowLeft,
   BookOpen,
+  Compass,
+  Library,
+  CalendarCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -50,12 +53,16 @@ import {
 import { useOpeningReview } from '../hooks/useOpeningReview';
 import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
-import { openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
+import { familyOf, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
 import { Coverage, PracticalTree, RatingFilters } from './PracticalTree';
 import { loadPracticalBook, sampleMoves, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
 import { GamePractice } from './GamePractice';
 import type { PracticePosition } from '../utils/gamePractice';
+import { LineWorkout } from './LineWorkout';
+import { StudyShelf, WorkoutBar } from './StudyShelf';
+import { readStudies, rememberLine, storeStudies, type WorkoutSide } from '../utils/openingWorkout';
+import './openingStudio.css';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
@@ -70,14 +77,7 @@ interface OpeningsRepertoireViewProps {
   onOpenLichess?: () => void;
 }
 
-interface HistoryStep {
-  fenBefore: string;
-  fenAfter: string;
-  san: string;
-  uci: string;
-  from: Key;
-  to: Key;
-}
+type HistoryStep = ReturnType<typeof replayLine>[number];
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -96,9 +96,12 @@ export function OpeningsRepertoireView({
 
   // Tahta pozisyon gecmisi (Kasif / Repertuvarim modlari icin)
   const en = lang === 'en';
+  const [studies,setStudies] = useState(readStudies);
+  const [training,setTraining] = useState<WorkoutSide>();
   const [line, setLine] = useState<HistoryStep[]>([]);
   const [cursor, setCursor] = useState(0);
   const steps = useMemo(() => line.slice(0, cursor), [line, cursor]);
+  const selectedMoves = steps.map(m => m.san).join(' ');
   const [previewUci, setPreviewUci] = useState('');
   const [playerSide, setPlayerSide] = useState<'w'|'b'|'both'>('both');
   const [loadError, setLoadError] = useState('');
@@ -237,17 +240,43 @@ export function OpeningsRepertoireView({
     return ecoDict[normFen(currentFen)] ?? null;
   }, [explorerOpening, steps, ecoDict, currentFen]);
 
+  const family = familyOf(currentOpeningInfo?.name);
+  const title = currentOpeningInfo && (en || !family ? currentOpeningInfo.name
+    : currentOpeningInfo.name.replace(family[0], family[1]));
+  const focusBoard = () => {
+    if (window.innerWidth < 1024) window.scrollTo({top:0, behavior:'instant'});
+  };
   const seek = (ply: number) => {
     setPreviewCard(null);
     setPendingPromo(null);
     setCursor(Math.max(0, Math.min(ply, line.length)));
   };
 
+  function remember(moves:string,change:Parameters<typeof rememberLine>[2]) {
+    const next = rememberLine(studies,moves,change);
+    setStudies(next);
+    if (!storeStudies(next)) setRepNotice(en?'Only available in this session.':'Yalnızca bu oturumda saklanabildi.');
+  }
+  useEffect(() => {
+    if (tab !== 'explorer' || training || pendingPromo) return;
+    const key = (e:KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+        (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input,select,textarea,[role=dialog]')))) return;
+      if (document.querySelector('[aria-modal=true]')) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCursor(c => Math.min(line.length,Math.max(0,c+(e.key==='ArrowRight'?1:-1))));
+      } else if (e.key.toLowerCase()==='f') setFlipped(f => !f);
+    };
+    window.addEventListener('keydown',key);
+    return () => window.removeEventListener('keydown',key);
+  },[tab,training,pendingPromo,line.length]);
   const selectLine = (moves: string) => {
     try {
       const next = replayLine(moves);
       setLine(next);
       setCursor(next.length);
+      focusBoard();
       setRepNotice(null);
       if (explorerSource !== 'sample' && explorerSource !== 'lichess') setExplorerSource('offline_eco');
       setPendingPromo(null);
@@ -457,8 +486,13 @@ export function OpeningsRepertoireView({
     playExplorerMove(from, to);
   };
 
+  if (training && steps.length) return <LineWorkout line={steps} side={training}
+    tip={family?.[en?3:2]} title={title || notation(steps.map(s=>s.san))}
+    close={() => setTraining(undefined)}
+    finish={(side,score) => remember(selectedMoves,{side,score})}/>;
+
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="opening-studio min-h-screen bg-zemin text-metin flex flex-col">
       <header className="sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -470,13 +504,13 @@ export function OpeningsRepertoireView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
+            <h1 className="text-base sm:text-lg font-extrabold text-metin truncate flex items-center gap-1.5">
               <BookOpen className="w-4 h-4 text-safran shrink-0" />
               <span>{t('openings.title')}</span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">
+            <p className="text-xs text-metin-soluk truncate">
               {currentOpeningInfo
-                ? `${currentOpeningInfo.eco} • ${currentOpeningInfo.name}`
+                ? `${currentOpeningInfo.eco} · ${title}`
                 : t('openings.subtitle')}
             </p>
           </div>
@@ -492,8 +526,8 @@ export function OpeningsRepertoireView({
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-        <div className="space-y-2.5">
+      <main className="studio-layout">
+        <div className="studio-board space-y-2.5">
           <BoardStage
             compact
             board={
@@ -547,8 +581,12 @@ export function OpeningsRepertoireView({
             }
           />
 
+          {tab === 'explorer' && !line.length && <div className="board-guide">
+            <span><i/>{en?'White to move':'Beyaz oynar'}</span>
+            <span>{en?'Play a move or choose an opening':'Bir hamle oyna veya açılış seç'}</span>
+          </div>}
           {tab !== 'review' && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="studio-controls flex flex-wrap items-center gap-1.5 text-xs">
               <button
                 type="button"
                 disabled={steps.length === 0 && !previewCard}
@@ -592,6 +630,9 @@ export function OpeningsRepertoireView({
             </div>
           )}
 
+          {tab === 'explorer' && cursor>0 && <WorkoutBar study={studies.find(r=>r.moves===selectedMoves)}
+            canBlack={cursor>1} star={() => remember(selectedMoves,'star')}
+            start={side => {setPendingPromo(null);setTraining(side);window.scrollTo(0,0);}}/>}
           {cursor > 0 && tab === 'explorer' && (
             <div className="flex justify-between text-xs gap-2">
               <button type="button" className="flex items-center gap-1.5 py-2 text-metin-soluk"
@@ -604,7 +645,7 @@ export function OpeningsRepertoireView({
             </div>
           )}
           {line.length > 0 && tab !== 'review' && (
-            <div className="kart px-3 py-2 text-[11px] font-mono text-metin-soluk flex flex-wrap gap-x-2 gap-y-1">
+            <div className="move-strip kart px-3 py-2 text-xs font-mono text-metin-soluk flex flex-wrap gap-x-1 gap-y-1">
               {line.map((s, idx) => (
                 <button
                   key={`${s.uci}-${idx}`}
@@ -626,7 +667,7 @@ export function OpeningsRepertoireView({
 
         {/* Sag Panel: 3 Sekme */}
         <div className="space-y-3 min-w-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+          <div className="studio-tabs grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
@@ -638,7 +679,7 @@ export function OpeningsRepertoireView({
                 tab === 'explorer' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              {t('openings.tabExplorer')}
+              <Compass size={15}/>{t('openings.tabExplorer')}
             </button>
             <button
               type="button"
@@ -647,20 +688,21 @@ export function OpeningsRepertoireView({
                 tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              {t('openings.tabRepertoire')} ({repertoire.length})
+              <Library size={15}/>{t('openings.tabRepertoire')} ({repertoire.length})
             </button>
             <button
               type="button"
               onClick={() => {
                 setPreviewCard(null);
                 if (tab !== 'review' || !activeCard) startDue();
+                focusBoard();
                 setTab('review');
               }}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              {t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
+              <CalendarCheck size={15}/>{t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
             </button>
           </div>
 
@@ -675,10 +717,11 @@ export function OpeningsRepertoireView({
 
           {tab === 'explorer' && (
             <div className="kart p-3.5 space-y-3">
-              <OpeningCatalog index={catalog} onSelect={selectLine} />
+              <OpeningCatalog index={catalog} onSelect={selectLine} showQuick={cursor>0 || explorerSource!=='offline_eco'}/>
+              {!cursor && explorerSource==='offline_eco' && <StudyShelf studies={studies} select={selectLine} star={moves => remember(moves,'star')}/>}
               {currentOpeningInfo && <OpeningPlan {...currentOpeningInfo}/>}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
+              <div className="space-y-2">
+                <div className="studio-sources">
                   {(
                     [
                       { id: 'sample', label: en ? 'Rating tree' : 'Elo ağacı' },
@@ -707,7 +750,8 @@ export function OpeningsRepertoireView({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1 text-[11px]">
+                {!!cursor && <div className="flex items-center gap-1 text-xs">
+                  <span className="mr-auto text-metin-soluk">{en?'Save to repertoire':'Repertuvara kaydet'}</span>
                   <button
                     type="button"
                     disabled={cursor < 1}
@@ -726,7 +770,7 @@ export function OpeningsRepertoireView({
                   >
                     <Plus className="w-3 h-3 text-safran" /> {t('lobby.black')}
                   </button>
-                </div>
+                </div>}
               </div>
 
               {(explorerSource === 'sample' || explorerSource === 'lichess') &&
@@ -752,6 +796,7 @@ export function OpeningsRepertoireView({
                       setPractice([]);
                       setPreviewCard(null);
                       review.start(queue);
+                      focusBoard();
                       setTab('review');
                     }}
                     filters={filters} play={path => selectLine([...steps,...path].map(s => s.san).join(' '))} save={saveTree}/>
@@ -821,6 +866,7 @@ export function OpeningsRepertoireView({
                     setPreviewCard(null);
                     setPractice(positions);
                     review.start(positions.map(p => p.targets));
+                    focusBoard();
                     setTab('review');
                   }} />
               )}
@@ -855,6 +901,11 @@ export function OpeningsRepertoireView({
 
           {tab === 'repertoire' && (
             <div className="kart p-3.5 space-y-3 text-xs">
+              <div className="studio-metrics">
+                <div><strong>{prepared.size}</strong>{en?'Positions':'Konum'}</div>
+                <div><strong>{dueCards.length}</strong>{en?'Due now':'Tekrar zamanı'}</div>
+                <div><strong>{new Set(repertoire.filter(r=>r.memory || r.repetitions).map(r=>r.normFenBefore)).size}</strong>{en?'Studied':'Çalışılan'}</div>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex p-0.5 rounded-lg bg-zemin border border-cizgi font-semibold">
                   <button

@@ -2651,3 +2651,43 @@ test('live opening cache separates filters, isolates copies and pauses after rat
   assert.equal((await get(1400)).moves.length,1);
   assert.equal(calls,3);
 });
+
+import { beginWorkout, playerTurn, workoutStep, starterLines, rememberLine } from '../web/src/utils/openingWorkout.ts';
+test('all featured lines replay legally and practice alternates correctly on either side', async () => {
+  const {replayLine} = await import('../web/src/utils/openingStudy.ts');
+  assert.equal(new Set(starterLines.map(s=>s[4])).size,12);
+  for (const [,,,,moves] of starterLines) {
+    const line = replayLine(moves);
+    for (const side of ['w','b']) {
+      let state = beginWorkout(side);
+      for (const [i,step] of line.entries()) {
+        assert.equal(playerTurn(state), (i%2===0) === (side==='w'));
+        const play = {uci:step.uci};
+        assert.equal(workoutStep(state,line,playerTurn(state)?'auto':play),state);
+        state=workoutStep(state,line,playerTurn(state)?play:'auto');
+      }
+      assert.equal(state.ply,line.length);
+      assert.deepEqual(state.assisted,[]);
+      assert.equal(workoutStep(state,line,'auto'),state);
+    }
+  }
+});
+test('a hinted wrong move only counts once and retry skips already mastered plies', () => {
+  const line = ['e2e4','e7e5','g1f3','b8c6','f1c4'].map(uci=>({uci}));
+  let state = beginWorkout('w');
+  state=workoutStep(state,line,{uci:'d2d4'});
+  assert.equal(state.ply,0);
+  state=workoutStep(state,line,'hint');
+  assert.deepEqual(state.assisted,[0]);
+  state=beginWorkout('w',[0,4]);
+  state=workoutStep(state,line,{uci:'e2e4'});
+  assert.equal(state.ply,4);
+  assert.equal(workoutStep(state,line,{uci:'f1c4'}).ply,line.length);
+});
+test('saved lines retain independent personal bests and bookmarks', () => {
+  let rows=rememberLine([],'e4 c5','star');
+  for (const score of [90,50]) rows=rememberLine(rows,'e4 c5',{side:'w',score});
+  rows=rememberLine(rows,'e4 c5',{side:'b',score:0});
+  assert.deepEqual(rows,[{moves:'e4 c5',starred:true,white:90,black:0}]);
+  assert.equal(rememberLine(rows,'e4 c5','star')[0].white,90);
+});
