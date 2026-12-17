@@ -1,3 +1,4 @@
+import pin from './maiaModel.json';
 import { scoreAndSampleMaiaCandidates, type MaiaBotTraits } from './maiaScoring';
 
 export type MaiaWorkerRequest =
@@ -9,7 +10,7 @@ export type MaiaWorkerRequest =
       priorFens: string[];
       selfElo: number;
       oppoElo: number;
-      traits: MaiaBotTraits;
+      traits?: MaiaBotTraits; // Only bot play applies a personality.
     }
   | { type: 'cancel'; id: number };
 
@@ -19,6 +20,7 @@ export type MaiaWorkerResponse =
   | {
       type: 'result';
       id: number;
+      policy?: [string, number][];
       move: { uci: string; winProb?: number } | null;
       error?: string;
     };
@@ -44,6 +46,7 @@ type Maia3Instance = {
     topP?: number;
     topK?: number;
   }) => Promise<{
+    moves: Map<string, number>;
     bestMove: string;
     candidates: Array<{
       uci: string;
@@ -71,6 +74,15 @@ async function evictCachedModel(url: string): Promise<void> {
 
 class InvalidModelError extends Error {}
 
+async function verifyWeights(bytes: ArrayBuffer) {
+  if (bytes.byteLength !== pin.bytes) throw new InvalidModelError('Invalid Maia-3 model length');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  if (Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') !== pin.sha256) {
+    throw new InvalidModelError('Invalid Maia-3 model digest');
+  }
+  return bytes;
+}
+
 async function fetchModelBytes(
   url: string,
   onProgress?: (pct: number) => void,
@@ -94,7 +106,7 @@ async function fetchModelBytes(
     if (buf.byteLength <= 1_000_000) {
       throw new InvalidModelError(`Maia-3 model boyutu geçersiz (${buf.byteLength} bayt)`);
     }
-    return buf;
+    return verifyWeights(buf);
   }
 
   const out = new Uint8Array(total);
@@ -117,7 +129,7 @@ async function fetchModelBytes(
     }
   }
   if (loaded !== total) throw new InvalidModelError('Maia-3 model dosyası eksik');
-  return out.buffer;
+  return verifyWeights(out.buffer);
 }
 
 async function ensureLoadedInWorker(): Promise<{ ok: boolean; error?: string }> {
@@ -220,11 +232,15 @@ ctx.onmessage = (ev: MessageEvent<MaiaWorkerRequest>) => {
             priorFens: msg.priorFens.slice(-8),
             selfElo: msg.selfElo,
             oppoElo: msg.oppoElo,
-            topK: 8,
+            topK: msg.traits ? 8 : 0, // Policy only needs one forward pass.
             temperature: 0,
           });
           if (canceledIds.has(msg.id)) {
             canceledIds.delete(msg.id);
+            return;
+          }
+          if (!msg.traits) {
+            ctx.postMessage({ type: 'result', id: msg.id, move: null, policy: [...res.moves] });
             return;
           }
           const move = scoreAndSampleMaiaCandidates({

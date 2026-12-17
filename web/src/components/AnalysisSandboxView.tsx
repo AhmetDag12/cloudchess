@@ -1,3 +1,4 @@
+import { MaiaAnalysis } from './MaiaAnalysis';
 import { analysisGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -441,7 +442,11 @@ export function AnalysisSandboxView({
     }
   };
 
+  const [maiaPreview, setMaiaPreview] = useState('');
   const arrows = useMemo(() => {
+    if (maiaPreview) return [{
+      orig: maiaPreview.slice(0, 2) as Key, dest: maiaPreview.slice(2, 4) as Key, brush: 'blue' as const,
+    }];
     if (selectedAnalyzedMove) return buildAnalysisArrows(selectedAnalyzedMove);
     if (!analysis && liveEval) {
       if (liveEval.lines && liveEval.lines.length > 0) {
@@ -472,7 +477,7 @@ export function AnalysisSandboxView({
       }
     }
     return [];
-  }, [selectedAnalyzedMove, analysis, liveEval, multiPvCount]);
+  }, [maiaPreview, selectedAnalyzedMove, analysis, liveEval, multiPvCount]);
 
   const activeEval = analysis
     ? selectedAnalyzedMove
@@ -713,6 +718,11 @@ export function AnalysisSandboxView({
                 <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
                   {analysisError}
                 </div>
+              )}
+
+              {!mistakeTrainerOpen && !analyzing && (
+                <MaiaAnalysis fen={currentFen} fens={replay.fens} ply={clampedPly}
+                  played={replay.moves[clampedPly]} preview={maiaPreview} onPreview={setMaiaPreview} />
               )}
 
               {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}

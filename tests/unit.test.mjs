@@ -2588,3 +2588,15 @@ test('room replay requires a matching PGN prefix and verified final FEN', () => 
   assert.equal(update(next.pgn.replace('e5', 'c5'), next.currentFen), undefined);
   assert.equal(update(base.pgn, base.currentFen), undefined);
 });
+
+import { policyRows } from '../web/src/engine/maiaPolicy.ts';
+test('Maia keeps absolute move probabilities and includes the played move outside the top five', () => {
+  const fen = replayLichessMoves(undefined, '').currentFen;
+  const policy = [['e2e4',.4],['d2d4',.3],['g1f3',.12],['c2c4',.1],['b1c3',.05],['a2a4',.02],['a2a3',.01]];
+  const rows = policyRows(fen, policy, 'a3');
+  assert.equal(rows.length, 6);
+  assert.equal(rows[0].probability,.4);
+  assert.deepEqual(rows.at(-1), {san:'a3',uci:'a2a3',probability:.01,played:true});
+  assert.throws(() => policyRows(fen, [['e2e5', 1]]));
+  assert.throws(() => policyRows(fen, [['e2e4', NaN]]));
+});

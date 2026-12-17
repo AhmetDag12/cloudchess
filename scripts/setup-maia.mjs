@@ -1,10 +1,13 @@
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
+const pin = JSON.parse(await fs.readFile('web/src/engine/maiaModel.json', 'utf8'));
+const valid = bytes => bytes.length === pin.bytes && createHash('sha256').update(bytes).digest('hex') === pin.sha256;
 const MODEL_SRC = path.resolve('node_modules/maia3-js/models/maia3_5m.onnx');
 const MODEL_FALLBACK_URL =
-  'https://huggingface.co/cemoss17/maia3-onnx/resolve/main/maia3_5m.onnx';
+  'https://huggingface.co/cemoss17/maia3-onnx/resolve/' + pin.revision + '/maia3_5m.onnx';
 const MODEL_OUT = path.resolve('web/public/models/maia3_5m.onnx');
 
 const ORT_DIST = path.resolve('node_modules/onnxruntime-web/dist');
@@ -13,34 +16,18 @@ const MAX_ASSET_BYTES = 24 * 1024 * 1024;
 
 async function ensureModel() {
   await fs.mkdir(path.dirname(MODEL_OUT), { recursive: true });
-  if (existsSync(MODEL_OUT)) {
-    const st = await fs.stat(MODEL_OUT);
-    if (st.size > 15 * 1024 * 1024 && st.size < MAX_ASSET_BYTES) {
-      console.log(`Maia-3 modeli zaten hazır: ${MODEL_OUT} (${(st.size / 1e6).toFixed(1)} MB)`);
-      return;
-    }
-  }
-
+  if (existsSync(MODEL_OUT) && valid(await fs.readFile(MODEL_OUT))) return;
+  let bytes;
   if (existsSync(MODEL_SRC)) {
-    await fs.copyFile(MODEL_SRC, MODEL_OUT);
-    const st = await fs.stat(MODEL_OUT);
-    console.log(
-      `Maia-3 modeli kopyalandı: /models/maia3_5m.onnx (${(st.size / 1e6).toFixed(1)} MB)`
-    );
-    return;
+    bytes = await fs.readFile(MODEL_SRC);
+  } else {
+    const res = await fetch(MODEL_FALLBACK_URL);
+    if (!res.ok) throw new Error('Maia-3 HTTP ' + res.status);
+    bytes = Buffer.from(await res.arrayBuffer());
   }
-
-  console.log('Maia-3 modeli HuggingFace üzerinden indiriliyor...');
-  const res = await fetch(MODEL_FALLBACK_URL);
-  if (!res.ok) throw new Error(`Maia-3 modeli indirilemedi: HTTP ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength < 15 * 1024 * 1024) {
-    throw new Error(`İndirilen Maia-3 modeli beklenenden küçük: ${buf.byteLength}`);
-  }
-  await fs.writeFile(MODEL_OUT, buf);
-  console.log(
-    `Maia-3 modeli indirildi: /models/maia3_5m.onnx (${(buf.byteLength / 1e6).toFixed(1)} MB)`
-  );
+  if (!valid(bytes)) throw new Error('Maia-3 5M SHA-256 mismatch');
+  await fs.writeFile(MODEL_OUT, bytes);
+  console.log('Maia-3 5M SHA-256 verified');
 }
 
 async function ensureOrtWasm() {

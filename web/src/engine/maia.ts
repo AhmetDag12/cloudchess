@@ -324,7 +324,8 @@ let sharedError: string | null = null;
 
 const progressListeners = new Set<(pct: number) => void>();
 const pendingLoads = new Map<number, (ok: boolean) => void>();
-const pendingPredicts = new Map<number, (move: { uci: string; winProb?: number } | null) => void>();
+type Prediction = Extract<MaiaWorkerResponse, { type: 'result' }>;
+const pendingPredicts = new Map<number, (prediction: Prediction | null) => void>();
 
 export function isMaiaLoaded(): boolean {
   return sharedLoaded;
@@ -384,7 +385,7 @@ function getOrCreateWorker(): Worker | null {
       sharedLoaded = msg.ok;
       sharedError = msg.ok ? null : msg.error ?? uiText("Maia-3 yüklenemedi.", "Could not load Maia-3.");
       if (!msg.ok) {
-        console.warn(uiText("[Maia-3] yüklenemedi, Stockfish yedek motoru kullanılacak:", "[Maia-3] Loading failed. Switching to Stockfish."), sharedError);
+        console.warn(uiText("[Maia-3] yüklenemedi:", "[Maia-3] Loading failed."), sharedError);
       }
       const resolve = pendingLoads.get(msg.id);
       if (resolve) {
@@ -402,14 +403,14 @@ function getOrCreateWorker(): Worker | null {
       const resolve = pendingPredicts.get(msg.id);
       if (resolve) {
         pendingPredicts.delete(msg.id);
-        resolve(msg.move);
+        resolve(msg);
       }
     }
   };
 
   const handleWorkerFailure = (ev: ErrorEvent | MessageEvent) => {
     const detail = ev instanceof ErrorEvent && ev.message ? `: ${ev.message}` : '';
-    console.warn((isEnglish() ? `[Maia-3] Worker error${detail}. Switching to Stockfish.` : `[Maia-3] Worker hatası${detail}, Stockfish yedek motoru kullanılacak.`));
+    console.warn((isEnglish() ? `[Maia-3] Worker error${detail}.` : `[Maia-3] Worker hatası${detail}.`));
     resetWorkerState((isEnglish() ? `Could not start Maia-3 worker${detail}` : `Maia-3 Worker başlatılamadı${detail}`));
   };
   worker.onerror = handleWorkerFailure;
@@ -466,16 +467,26 @@ export async function getMaiaBotMove(opts: {
   playerElo?: number;
   signal?: AbortSignal;
 }): Promise<{ uci: string; winProb?: number } | null> {
-  if (opts.signal?.aborted) return null;
+  const { fen, priorFens, bot, playerElo, signal } = opts;
+  const response = await predict({
+    fen, priorFens, selfElo: bot.elo, oppoElo: playerElo ?? bot.elo, traits: bot.traits,
+  }, signal);
+  return response?.move ?? null;
+}
 
-  const ready = await ensureMaiaLoaded();
-  if (!ready || opts.signal?.aborted) return null;
+export async function getMaiaPolicy(fen: string, priorFens: string[], elo: number, signal: AbortSignal) {
+  const response = await predict({ fen, priorFens, selfElo: elo, oppoElo: elo }, signal);
+  return response?.policy;
+}
 
+async function predict(
+  input: Omit<Extract<MaiaWorkerRequest, { type: 'predict' }>, 'type' | 'id'>,
+  signal?: AbortSignal
+): Promise<Prediction | null> {
+  if (signal?.aborted || !(await ensureMaiaLoaded()) || signal?.aborted) return null;
   const worker = getOrCreateWorker();
   if (!worker) return null;
-
-  const { fen, priorFens, bot, playerElo, signal } = opts;
-  return new Promise<{ uci: string; winProb?: number } | null>((resolve) => {
+  return new Promise(resolve => {
     const id = nextReqId++;
 
     const onAbort = () => {
@@ -498,15 +509,7 @@ export async function getMaiaBotMove(opts: {
       resolve(move);
     });
 
-    const req: MaiaWorkerRequest = {
-      type: 'predict',
-      id,
-      fen,
-      priorFens: priorFens.slice(-8),
-      selfElo: bot.elo,
-      oppoElo: playerElo ?? bot.elo,
-      traits: bot.traits,
-    };
+    const req: MaiaWorkerRequest = { type: 'predict', id, ...input, priorFens: input.priorFens.slice(-8) };
     worker.postMessage(req);
   });
 }
