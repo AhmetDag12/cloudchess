@@ -1,28 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AuthForm, AuthMode } from '../utils/googleAuth';
-
-type Identity = {
-  initialize(options: { client_id: string; callback: (result: { credential: string }) => void }): void;
-  renderButton(parent: HTMLElement, options: { text: string; size: string; width: number }): void;
-};
-let script: Promise<Identity> | undefined;
-function loadIdentity() {
-  if (!script) {
-    script = new Promise<Identity>((resolve, reject) => {
-      const element = document.createElement('script');
-      element.src = 'https://accounts.google.com/gsi/client';
-      element.async = true;
-      element.onload = () => {
-        const id = (window as Window & { google?: { accounts?: { id?: Identity } } }).google?.accounts?.id;
-        if (id) resolve(id);
-        else reject(new Error('Google Identity Services'));
-      };
-      element.onerror = () => { element.remove(); reject(new Error('Google Identity Services')); };
-      document.head.appendChild(element);
-    }).catch(error => { script = undefined; throw error; });
-  }
-  return script;
-}
+import { loadIdentity } from '../utils/googleIdentity';
 
 export function GoogleSignIn({ clientId, mode, submit }: {
   clientId: string; mode: AuthMode; submit: (form: AuthForm) => Promise<void>;
@@ -30,11 +8,15 @@ export function GoogleSignIn({ clientId, mode, submit }: {
   const slot = useRef<HTMLDivElement>(null);
   const submitRef = useRef(submit);
   submitRef.current = submit;
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt(n => n + 1);
   useEffect(() => {
     const parent = slot.current!;
     let active = true;
-    loadIdentity().then(id => {
+    let timer: number | undefined;
+    setStatus('loading');
+    const connect = (canRetry: boolean) => loadIdentity().then(id => {
       if (!active) return;
       id.initialize({
         client_id: clientId,
@@ -44,13 +26,36 @@ export function GoogleSignIn({ clientId, mode, submit }: {
       });
       id.renderButton(parent, {
         text: mode === 'register' ? 'signup_with' : mode === 'link' ? 'continue_with' : 'signin_with',
-        size: 'large', width: Math.min(400, parent.clientWidth),
+        size: 'large', width: Math.min(400, parent.clientWidth || 260),
       });
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; parent.replaceChildren(); };
-  }, [clientId, mode]);
+      setStatus('ready');
+    }).catch(() => {
+      if (!active) return;
+      parent.replaceChildren();
+      if (canRetry && navigator.onLine) {
+        timer = window.setTimeout(() => connect(false), 1200);
+      } else {
+        setStatus('failed');
+        window.addEventListener('online', retry, { once: true });
+      }
+    });
+    void connect(true);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener('online', retry);
+      parent.replaceChildren();
+    };
+  }, [clientId, mode, attempt]);
+
   return <div>
-    {failed && <p role="alert" className="text-xs text-tehlike">Google oturum açma hizmeti yüklenemedi.</p>}
-    <div ref={slot} className="min-h-10 w-full" />
+    {status === 'loading' && <p role="status" className="py-2 text-sm text-metin-soluk">Google girişi yükleniyor…</p>}
+    {status === 'failed' && <div role="alert" className="space-y-2 text-sm">
+      <p>Google’a bağlanılamadı. İnternet bağlantını kontrol et. Sorun sürerse farklı bir ağdan dene.</p>
+      <button type="button" className="w-full rounded-xl border border-cizgi py-3 font-semibold text-ana" onClick={retry}>
+        Google ile tekrar dene
+      </button>
+    </div>}
+    <div ref={slot} className={status === 'ready' ? 'min-h-10 w-full' : 'w-full'} />
   </div>;
 }

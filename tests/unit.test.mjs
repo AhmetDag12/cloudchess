@@ -2310,3 +2310,44 @@ test('personal opening index handles filters, same-length PGN edits and result c
   game.pgn = '1. d4 d5 *';
   assert.deepEqual(queryMyGamesExplorer(root, games).moves.map(m => m.san), ['d4', 'e4']);
 });
+
+test('Google Identity shares pending requests, clears failed scripts and recovers after a timeout', async () => {
+  const { loadIdentity } = await import('../web/src/utils/googleIdentity.ts');
+  const oldWindow = globalThis.window;
+  const oldDocument = globalThis.document;
+  const scripts = [];
+  let timeout;
+  globalThis.window = {
+    setTimeout(fn) { timeout = fn; return 1; },
+    clearTimeout() { timeout = undefined; },
+  };
+  globalThis.document = {
+    head: { appendChild(element) { scripts.push(element); } },
+    createElement() { return { remove() { this.removed = true; } }; },
+  };
+  try {
+    const first = loadIdentity();
+    assert.equal(first, loadIdentity());
+    assert.equal(scripts.length, 1);
+    scripts[0].onerror();
+    await assert.rejects(first);
+    assert.ok(scripts[0].removed);
+    const stalled = loadIdentity();
+    timeout();
+    await assert.rejects(stalled);
+    assert.ok(scripts[1].removed);
+    const third = loadIdentity();
+    const id = { initialize() {}, renderButton() {} };
+    window.google = { accounts: { id } };
+    scripts[2].onload();
+    assert.equal(await third, id);
+    assert.equal(await loadIdentity(), id);
+    assert.equal(scripts.length, 3);
+    assert.equal(timeout, undefined);
+  } finally {
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+    if (oldDocument === undefined) delete globalThis.document;
+    else globalThis.document = oldDocument;
+  }
+});
