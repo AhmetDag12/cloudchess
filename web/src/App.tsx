@@ -132,7 +132,7 @@ type ActiveScreen =
   | { kind: 'lobby' }
   | { kind: 'room'; session: SessionConfig }
   | { kind: 'bot'; config: BotConfig }
-  | { kind: 'analysis'; ctx?: ReviewContext }
+  | { kind: 'analysis'; ctx?: ReviewContext; fromLesson?: boolean }
   | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string }
   | { kind: 'coordinates' }
   | { kind: 'insights' }
@@ -817,7 +817,7 @@ export default function App() {
               profile={social.profile}
               authToken={social.authToken}
               settings={settings}
-              onBack={() => setScreen({ kind: 'lobby' })}
+              onBack={() => setScreen(screen.fromLesson ? { kind: 'lessons' } : { kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenImport={() => setImportOpen(true)}
               onHistoryUpdated={() => {
@@ -884,6 +884,9 @@ export default function App() {
 
           {screen.kind === 'lessons' && (
             <EndgameTrainerView
+              onAnalyze={(initialFen, pgn, userColor) => setScreen({
+                kind: 'analysis', fromLesson: true, ctx: { initialFen, pgn, userColor },
+              })}
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}

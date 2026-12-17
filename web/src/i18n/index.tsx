@@ -383,7 +383,7 @@ const TR = {
 
   'nav.lessons': 'Oyunsonu Dersleri',
   'lessons.title': 'İnteraktif Oyunsonu Dersleri',
-  'lessons.subtitle': 'Syzygy 7-taş tablebase + Stockfish koçluğuyla 16 pratik oyunsonu dersi',
+  'lessons.subtitle': 'Mat, terfi ve beraberlik savunması',
   'lessons.catAll': 'Tümü',
   'lessons.catBasic': 'Temel Matlar',
   'lessons.catPawn': 'Piyon',
@@ -781,7 +781,7 @@ const EN: Record<I18nKey, string> = {
 
   'nav.lessons': 'Endgame Lessons',
   'lessons.title': 'Interactive Endgame Lessons',
-  'lessons.subtitle': '16 endgames with guided practice, Syzygy tablebases and Stockfish',
+  'lessons.subtitle': 'Mates, promotions and drawing techniques',
   'lessons.catAll': 'All',
   'lessons.catBasic': 'Basic Mates',
   'lessons.catPawn': 'Pawns',

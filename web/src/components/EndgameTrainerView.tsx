@@ -1,3 +1,6 @@
+import { loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
+import { endgameRoots } from '../data/endgameRoots';
+import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { lessonGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +15,8 @@ import {
   Lightbulb,
   RotateCcw,
   Settings,
-  Trophy,
+  GraduationCap,
+  Search,
   Undo2,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../shared/protocol';
@@ -35,6 +39,7 @@ interface EndgameTrainerViewProps {
   settings: UserSettings;
   onBack: () => void;
   onOpenSettings: () => void;
+  onAnalyze: (fen: string, pgn: string, color: 'w' | 'b') => void;
   onLessonCompleted?: () => void;
 }
 
@@ -51,11 +56,20 @@ export function EndgameTrainerView({
   settings,
   onBack,
   onOpenSettings,
+  onAnalyze,
   onLessonCompleted,
 }: EndgameTrainerViewProps) {
   const { t, lang } = useI18n();
   const [categoryFilter, setCategoryFilter] = useState<'all' | EndgameCategory>('all');
-  const [lessonId, setLessonId] = useState<string>(ENDGAME_LESSONS[0].id);
+  const en = lang === 'en';
+  const [resume] = useState(loadLesson);
+  const [lessonId, setLessonId] = useState(resume.lesson.id);
+  const [moves, setMoves] = useState(resume.moves);
+  const [sans, setSans] = useState(resume.sans);
+  const [query, setQuery] = useState('');
+  const [unfinished, setUnfinished] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(() => loadEndgameProgress());
 
   const lesson: EndgameLesson = useMemo(
@@ -63,10 +77,12 @@ export function EndgameTrainerView({
     [lessonId]
   );
 
-  const [fenHistory, setFenHistory] = useState<string[]>([lesson.fen]);
+  const [fenHistory, setFenHistory] = useState(resume.fens);
   const currentFen = fenHistory[fenHistory.length - 1];
-  const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
-  const [userMovesMade, setUserMovesMade] = useState(0);
+  const lastUci = moves[moves.length - 1];
+  const lastMove: [Key, Key] | undefined = lastUci
+    ? [lastUci.slice(0,2) as Key, lastUci.slice(2,4) as Key] : undefined;
+  const userMovesMade = Math.ceil(moves.length / 2);
   const [status, setStatus] = useState<'playing' | 'thinking' | 'completed'>('playing');
   const [blunderWarning, setBlunderWarning] = useState<'lessons.blunderWinLost' | 'lessons.blunderDrawLost' | 'offline' | null>(null);
   const guide = useMemo(() => lessonGuide(lesson, currentFen, lang, status === 'completed'),
@@ -81,9 +97,7 @@ export function EndgameTrainerView({
   const [showTextHint, setShowTextHint] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
-  const [evalSource, setEvalSource] = useState<'syzygy' | 'stockfish'>(() =>
-    countBoardPieces(lesson.fen) <= 7 ? 'syzygy' : 'stockfish'
-  );
+  const [evalSource, setEvalSource] = useState<'syzygy' | 'stockfish' | null>(null);
 
   const sfRef = useRef<StockfishClient | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -99,21 +113,34 @@ export function EndgameTrainerView({
   const resetLesson = useCallback((target: EndgameLesson) => {
     abortRef.current?.abort();
     setFenHistory([target.fen]);
-    setLastMove(undefined);
-    setUserMovesMade(0);
+    setMoves([]);
+    setSans([]);
     setStatus('playing');
     setBlunderWarning(null);
     setHintMoveUci(null);
     setHintLoading(false);
     setShowTextHint(false);
     setPendingPromo(null);
-    setEvalSource(countBoardPieces(target.fen) <= 7 ? 'syzygy' : 'stockfish');
+    setEvalSource(null);
     setResetSig((n) => n + 1);
   }, []);
 
+  const selectLesson = (target: EndgameLesson) => {
+    setLessonId(target.id);
+    resetLesson(target);
+    boardRef.current?.scrollIntoView({ block: 'start' });
+  };
+
   useEffect(() => {
-    resetLesson(lesson);
-  }, [lesson, resetLesson]);
+    if (status === 'completed') saveLesson(lessonId, []);
+    else if (status === 'playing' && !blunderWarning && moves.length % 2 === 0) saveLesson(lessonId, moves);
+  }, [moves, lessonId, status, blunderWarning]);
+
+  const analyze = () => {
+    const game = new Chess(lesson.fen);
+    for (const uci of moves) game.move(uci);
+    onAnalyze(lesson.fen, game.pgn(), lesson.playerColor);
+  };
 
   const completeLesson = useCallback(
     (targetId: string) => {
@@ -136,15 +163,21 @@ export function EndgameTrainerView({
       cpWhite?: number;
       mateWhite?: number;
     }> => {
-      if (countBoardPieces(fen) <= 7) {
+      if (cloudAnalysisEnabled() && countBoardPieces(fen) <= 7) {
+        const request = new AbortController();
+        const abort = () => request.abort();
+        const timeout = window.setTimeout(abort, 3500);
+        signal.addEventListener('abort', abort, { once: true });
         try {
           const res = await fetch(
             `https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`,
-            { signal }
+            { signal: request.signal }
           );
           if (res.ok) {
             const data = (await res.json()) as TablebaseResponse;
-            if (data.moves && data.moves.length > 0 && data.moves[0].uci) {
+            if (data.moves?.[0]?.uci && data.category &&
+                ['win','loss','draw','cursed-win','blessed-loss'].includes(data.category)) {
+              new Chess(fen).move(data.moves[0].uci);
               if (!signal.aborted) setEvalSource('syzygy');
               return {
                 bestMove: data.moves[0].uci,
@@ -154,6 +187,9 @@ export function EndgameTrainerView({
           }
         } catch {
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        } finally {
+          window.clearTimeout(timeout);
+          signal.removeEventListener('abort', abort);
         }
       }
 
@@ -172,19 +208,10 @@ export function EndgameTrainerView({
   const isBlunderAfterUserMove = (
     targetLesson: EndgameLesson,
     evalInfo: {
-      tbCategory?: TablebaseResponse['category'];
       cpWhite?: number;
       mateWhite?: number;
     }
   ): boolean => {
-    if (evalInfo.tbCategory && evalInfo.tbCategory !== 'unknown') {
-      // Syzygy her zaman hamle sırası kendisinde olan (yani rakip) bakış açısındandır
-      if (targetLesson.goal === 'win') {
-        return evalInfo.tbCategory !== 'loss';
-      }
-      return evalInfo.tbCategory === 'win';
-    }
-
     if (targetLesson.playerColor === 'w') {
       if (targetLesson.goal === 'win') {
         if (evalInfo.mateWhite !== undefined) return evalInfo.mateWhite <= 0;
@@ -222,19 +249,21 @@ export function EndgameTrainerView({
       const nextHistory = [...fenHistory, afterUserFen];
       const nextUserMoves = userMovesMade + 1;
       setFenHistory(nextHistory);
-      setLastMove([from as Key, to as Key]);
-      setUserMovesMade(nextUserMoves);
+      abortRef.current?.abort();
+      setMoves(prev => [...prev, played.lan]);
+      setSans(prev => [...prev, played.san]);
       setHintMoveUci(null);
       setHintLoading(false);
       setShowTextHint(false);
       setBlunderWarning(null);
+      setEvalSource(null);
 
       // 1. Oyun bitti mi?
       if (probe.isCheckmate()) {
         completeLesson(lesson.id);
         return;
       }
-      if (probe.isDraw()) {
+      if (probe.isDraw() || repeats(nextHistory)) {
         if (lesson.goal === 'draw') {
           completeLesson(lesson.id);
         } else {
@@ -253,7 +282,11 @@ export function EndgameTrainerView({
         const res = await evaluatePosition(afterUserFen, controller.signal);
         if (controller.signal.aborted) return;
 
-        const isBlunder = isBlunderAfterUserMove(lesson, res);
+        const exact = losesGoal(lesson, userMovesMade === 0 ? played.lan : '', res.tbCategory);
+        if (exact === undefined && res.mateWhite === undefined && res.cpWhite === undefined) {
+          throw new Error('Missing evaluation');
+        }
+        const isBlunder = exact ?? isBlunderAfterUserMove(lesson, res);
         if (isBlunder) {
           setBlunderWarning(
             lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost'
@@ -277,8 +310,10 @@ export function EndgameTrainerView({
           ...(replyUci[4] ? { promotion: replyUci[4] as PromotionPiece } : {}),
         });
         soundEngine.playForMove(oppMove, oppChess.isCheck());
-        setFenHistory([...nextHistory, oppChess.fen()]);
-        setLastMove([replyUci.slice(0, 2) as Key, replyUci.slice(2, 4) as Key]);
+        const fullHistory = [...nextHistory, oppChess.fen()];
+        setFenHistory(fullHistory);
+        setMoves(prev => [...prev, oppMove.lan]);
+        setSans(prev => [...prev, oppMove.san]);
 
         if (oppChess.isCheckmate()) {
           setBlunderWarning(
@@ -288,7 +323,7 @@ export function EndgameTrainerView({
           return;
         }
 
-        if (oppChess.isDraw()) {
+        if (oppChess.isDraw() || repeats(fullHistory)) {
           if (lesson.goal === 'draw') {
             completeLesson(lesson.id);
             return;
@@ -323,19 +358,26 @@ export function EndgameTrainerView({
       fenHistory.length >= 3 && new Chess(currentFen).turn() === lesson.playerColor ? 2 : 1;
     const sliced = fenHistory.slice(0, Math.max(1, fenHistory.length - backSteps));
     setFenHistory(sliced);
-    setLastMove(undefined);
     setShowTextHint(false);
     setBlunderWarning(null);
     setHintMoveUci(null);
     setHintLoading(false);
     setStatus('playing');
-    setUserMovesMade((m) => Math.max(0, m - 1));
+    setMoves(prev => prev.slice(0, -backSteps));
+    setSans(prev => prev.slice(0, -backSteps));
+    setPendingPromo(null);
+    setEvalSource(null);
     setResetSig((n) => n + 1);
   };
 
   const handleShowHint = async () => {
     setShowTextHint(true);
     if (status !== 'playing' || hintLoading) return;
+    if (!moves.length && endgameRoots[currentFen]) {
+      setHintMoveUci(endgameRoots[currentFen].best);
+      setEvalSource('syzygy');
+      return;
+    }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -354,13 +396,14 @@ export function EndgameTrainerView({
     }
   };
 
-  const filteredLessons = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? ENDGAME_LESSONS
-        : ENDGAME_LESSONS.filter((l) => l.category === categoryFilter),
-    [categoryFilter]
-  );
+  const pool = ENDGAME_LESSONS.filter(item => categoryFilter === 'all' || item.category === categoryFilter);
+  const filteredLessons = pool.filter(item =>
+    (!unfinished || !progress.completedIds.includes(item.id)) &&
+    (en ? item.titleEn : item.titleTr).toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)));
+  const next = nextLesson(pool, lesson.id, progress.completedIds);
+  const title = en ? lesson.titleEn : lesson.titleTr;
+  const color = lesson.playerColor === 'w' ? t('lobby.white') : t('lobby.black');
+  const completedCount = ENDGAME_LESSONS.filter(item => progress.completedIds.includes(item.id)).length;
 
   const arrows: DrawShape[] =
     hintMoveUci && hintMoveUci.length >= 4
@@ -372,10 +415,6 @@ export function EndgameTrainerView({
           },
         ]
       : [];
-
-  const completedCount = progress.completedIds.length;
-  const nextLessonIdx =
-    (ENDGAME_LESSONS.findIndex((l) => l.id === lesson.id) + 1) % ENDGAME_LESSONS.length;
 
   return (
     <div className="min-h-screen bg-zemin text-metin flex flex-col">
@@ -391,10 +430,11 @@ export function EndgameTrainerView({
           </button>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
-              <Trophy className="w-4 h-4 text-safran shrink-0" />
-              <span>{t('lessons.title')}</span>
+              <GraduationCap className="w-4 h-4 text-safran shrink-0" />
+              <span className="hidden sm:inline">{t('lessons.title')}</span>
+              <span className="sm:hidden">{uiText('Oyunsonu', 'Endgames')}</span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">{t('lessons.subtitle')}</p>
+            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">{t('lessons.subtitle')}</p>
           </div>
         </div>
 
@@ -414,7 +454,15 @@ export function EndgameTrainerView({
       </header>
 
       <main className="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-        <div className="space-y-3">
+        <div ref={boardRef} className="min-w-0 space-y-2 scroll-mt-20 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-ana">{color} · {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}</div>
+              <h2 className="font-extrabold text-base sm:text-xl tracking-tight">{title}</h2>
+            </div>
+            <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
+              onClick={() => listRef.current?.scrollIntoView({block:'start'})}>{en ? 'Lessons' : 'Dersler'} ↓</button>
+          </div>
           <BoardStage
             compact
             board={
@@ -450,7 +498,7 @@ export function EndgameTrainerView({
             }
           />
 
-          <div className="flex flex-wrap gap-2 text-xs">
+          <div className="flex flex-wrap gap-2 text-xs [&>button]:min-h-11">
             <button
               type="button"
               disabled={status !== 'playing' || hintLoading || !!blunderWarning}
@@ -458,7 +506,7 @@ export function EndgameTrainerView({
               className="flex-1 py-2 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Lightbulb className="w-3.5 h-3.5 text-safran" />{' '}
-              {hintLoading ? '...' : t('lessons.hintBtn')}
+              {hintLoading ? '...' : uiText('İpucu','Hint')}
             </button>
             <button
               type="button"
@@ -466,45 +514,44 @@ export function EndgameTrainerView({
               onClick={handleUndoLastUserTurn}
               className="flex-1 py-2 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
             >
-              <Undo2 className="w-3.5 h-3.5 text-ana" /> {t('lessons.undoBtn')}
+              <Undo2 className="w-3.5 h-3.5 text-ana" /> {uiText('Geri al','Undo')}
             </button>
             <button
               type="button"
               onClick={() => resetLesson(lesson)}
               className="py-2 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 font-semibold inline-flex items-center justify-center gap-1.5"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {t('lessons.resetBtn')}
+              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText('Sıfırla','Reset')}
             </button>
+          </div>
+          <div role="status" className="text-center text-xs font-semibold text-ana">
+            {status === 'thinking' ? t('lessons.thinking')
+              : status === 'completed' ? t('lessons.completedBadge')
+              : blunderWarning ? uiText('Hamleni geri alıp yeniden dene.', 'Undo and try again.')
+              : hintSan ? uiText('Öneri', 'Hint') + ' · ' + hintSan : null}
           </div>
         </div>
 
-        {/* Sag Kolon: Aktif Ders Koçlugu & 16 Ders Secicisi */}
         <div className="space-y-3 min-w-0">
-          <div className="kart p-4 space-y-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-extrabold text-sm text-metin">
-                {lang === 'en' ? lesson.titleEn : lesson.titleTr}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold border border-cizgi bg-yuzey-2 text-metin-soluk">
-                  {evalSource === 'syzygy' ? uiText("Syzygy 7-Taş", "Syzygy 7-piece") : 'Stockfish'}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-md font-semibold text-[11px] border ${
-                    lesson.goal === 'win'
-                      ? 'bg-ana/15 border-ana/45 text-ana'
-                      : 'bg-safran/15 border-safran/45 text-safran'
-                  }`}
-                >
-                  {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}
-                </span>
-              </div>
+          <div className="kart p-4 space-y-2.5 text-sm border-t-2 border-t-ana/60">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-base">{en ? 'Lesson plan' : 'Ders planı'}</strong>
+              {evalSource && <span className="text-xs font-semibold text-ana">
+                {evalSource === 'syzygy' ? 'Syzygy' : (en ? 'Stockfish estimate' : 'Stockfish tahmini')}
+              </span>}
             </div>
-
             <p className="text-metin-soluk leading-relaxed">
               {lang === 'en' ? lesson.objectiveEn : lesson.objectiveTr}
             </p>
 
+            {sans.length > 0 && <div className="flex flex-wrap gap-1 rounded-xl bg-zemin px-3 py-2 text-xs font-mono">
+              {sans.slice(-8).map((san, i) => {
+                const at = Math.max(0, sans.length - 8) + i + (lesson.playerColor === 'b' ? 1 : 0);
+                return <span key={at} className={i === Math.min(8,sans.length)-1 ? 'font-bold text-ana' : ''}>
+                  {at % 2 === 0 ? Math.floor(at/2)+1+'. ' : i === 0 ? Math.floor(at/2)+1+'… ' : ''}{san}
+                </span>;
+              })}
+            </div>}
             {lesson.goal === 'draw' && status !== 'completed' && (
               <p className="text-xs font-semibold text-ana">
                 {lang === 'en' ? 'Hold the position for this many turns' : 'Beraberliği koruman gereken hamle sayısı'}
@@ -533,24 +580,32 @@ export function EndgameTrainerView({
                   : uiText('Hamle önerisi alınamadı. Yeniden deneyebilirsin.', 'Move hint unavailable. Try again.')}
               </p>
             )}
-            {status === 'thinking' && (
-              <div className="text-[11px] font-mono text-metin-soluk">{t('lessons.thinking')}</div>
-            )}
-
             {blunderWarning && status !== 'completed' && (
               <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/60 text-safran flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{blunderWarning === 'offline'
                     ? uiText('Savunma hamlesi hesaplanamadı. Geri alıp tekrar dene.', 'Could not calculate a reply. Undo and try again.')
-                    : t(blunderWarning)}</span>
+                    : evalSource === 'stockfish' && userMovesMade > 1
+                      ? uiText('Stockfish bu devam yolunda hedefin tehlikeye girdiğini tahmin ediyor.', 'Stockfish estimates this line puts your goal at risk.')
+                      : t(blunderWarning)}</span>
                 </span>
+                {userMovesMade === 1 && blunderWarning !== 'offline' && (
+                  <p className="text-metin text-sm leading-relaxed">{en ? lesson.hintEn : lesson.hintTr}</p>
+                )}
                 <button
                   type="button"
-                  onClick={handleUndoLastUserTurn}
-                  className="px-2.5 py-1 rounded-lg bg-safran text-safran-ustu font-bold"
+                  onClick={() => {
+                    handleUndoLastUserTurn();
+                    if (userMovesMade === 1 && endgameRoots[lesson.fen]) {
+                      setHintMoveUci(endgameRoots[lesson.fen].best);
+                      setEvalSource('syzygy');
+                    }
+                    boardRef.current?.scrollIntoView({ block: 'start' });
+                  }}
+                  className="px-2.5 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold"
                 >
-                  {t('lessons.undoBtn')}
+                  {userMovesMade === 1 ? uiText('İpucuyla tekrar dene', 'Retry with hint') : t('lessons.undoBtn')}
                 </button>
               </div>
             )}
@@ -565,17 +620,34 @@ export function EndgameTrainerView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setLessonId(ENDGAME_LESSONS[nextLessonIdx].id)}
+                  onClick={() => selectLesson(next)}
                   className="w-full py-2 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-bold inline-flex items-center justify-center gap-1.5"
                 >
-                  <span>{t('lessons.nextLesson')}</span>
+                  <span>{t('lessons.nextLesson')} · {en ? next.titleEn : next.titleTr}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             )}
+            <button type="button" className="w-full rounded-xl border border-cizgi bg-zemin text-sm min-h-11 font-bold text-ana"
+              disabled={status === 'thinking'} onClick={analyze}>
+              {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
+            </button>
           </div>
 
-          <div className="kart p-3.5 space-y-3">
+          <div ref={listRef} className="kart p-3.5 space-y-3 scroll-mt-20">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold">{en ? 'Lesson library' : 'Ders kitaplığı'}</h2>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" checked={unfinished} onChange={e => setUnfinished(e.target.checked)} />
+                {en ? 'Unfinished' : 'Tamamlanmayanlar'}
+              </label>
+            </div>
+            <progress aria-label={t('lessons.title')} className="w-full h-1.5 rounded-full overflow-hidden accent-ana" value={completedCount} max={ENDGAME_LESSONS.length} />
+            <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
+              <Search size={16} className="text-metin-soluk" />
+              <input className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none" type="search" value={query}
+                aria-label={en ? 'Search lessons' : 'Ders ara'} placeholder={en ? 'Search lessons' : 'Ders ara'} onChange={e => setQuery(e.target.value)} />
+            </label>
             <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
               {(
                 [
@@ -589,8 +661,8 @@ export function EndgameTrainerView({
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setCategoryFilter(cat.id)}
-                  className={`px-2.5 py-1 rounded-lg border transition-colors ${
+                  aria-pressed={categoryFilter === cat.id} onClick={() => setCategoryFilter(cat.id)}
+                  className={`px-2.5 min-h-9 rounded-lg border transition-colors ${
                     categoryFilter === cat.id
                       ? 'bg-ana text-ana-ustu border-ana'
                       : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -602,14 +674,17 @@ export function EndgameTrainerView({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
-              {filteredLessons.map((item, idx) => {
+              {!filteredLessons.length && <button type="button" className="col-span-full text-ana text-sm py-3"
+                onClick={() => { setQuery(''); setCategoryFilter('all'); setUnfinished(false); }}>
+                {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}</button>}
+              {filteredLessons.map(item => {
                 const isDone = progress.completedIds.includes(item.id);
                 const active = item.id === lesson.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setLessonId(item.id)}
+                    aria-current={active ? "step" : undefined} onClick={() => selectLesson(item)}
                     className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
                       active
                         ? 'bg-ana/15 border-ana text-metin'
@@ -617,8 +692,8 @@ export function EndgameTrainerView({
                     }`}
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="font-bold truncate">
-                        {idx + 1}. {lang === 'en' ? item.titleEn : item.titleTr}
+                      <div className="font-bold">
+                        {ENDGAME_LESSONS.indexOf(item) + 1}. {lang === 'en' ? item.titleEn : item.titleTr}
                       </div>
                       <div className="text-[10px] text-metin-soluk">
                         {item.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')} •{' '}

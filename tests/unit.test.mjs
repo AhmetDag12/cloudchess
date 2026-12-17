@@ -1674,8 +1674,8 @@ test('SM-2 repertoire scheduling, PGN import, and prep deviation detection work 
   assert.equal(oppNovelty?.whoDeviated, 'opponent');
 });
 
-test('all 16 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
-  assert.equal(ENDGAME_LESSONS.length, 16);
+test('all 22 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
+  assert.equal(ENDGAME_LESSONS.length, 22);
   const seenIds = new Set();
 
   for (const lesson of ENDGAME_LESSONS) {
@@ -2599,4 +2599,38 @@ test('Maia keeps absolute move probabilities and includes the played move outsid
   assert.deepEqual(rows.at(-1), {san:'a3',uci:'a2a3',probability:.01,played:true});
   assert.throws(() => policyRows(fen, [['e2e5', 1]]));
   assert.throws(() => policyRows(fen, [['e2e4', NaN]]));
+});
+
+import { endgameRoots } from '../web/src/data/endgameRoots.ts';
+import { restoreLesson, losesGoal, nextLesson, repeats } from '../web/src/utils/lessonSession.ts';
+
+test('every offline lesson hint and alternative is legal, including the stalemate trap', () => {
+  for (const lesson of ENDGAME_LESSONS) {
+    const root = endgameRoots[lesson.fen];
+    const legal = new Chess(lesson.fen).moves({verbose:true}).map(m => m.lan);
+    assert.ok(root.hold.includes(root.best), lesson.id);
+    assert.ok(root.hold.every(uci => legal.includes(uci)), lesson.id);
+    assert.equal(losesGoal(lesson, root.best), false);
+  }
+  const lesson = ENDGAME_LESSONS.find(l => l.id === 'prac_underpromotion');
+  assert.equal(losesGoal(lesson, 'c7c8q'), true);
+  assert.equal(losesGoal(lesson, 'c7c8r'), false);
+  const board = new Chess(lesson.fen);
+  board.move('c7c8q');
+  assert.ok(board.isStalemate());
+  assert.equal(losesGoal(lesson, '', 'unknown'), undefined);
+  assert.equal(losesGoal(lesson, '', 'draw'), true);
+});
+test('lesson resume accepts only complete legal turns and category navigation skips completed lessons', () => {
+  const id = 'prac_underpromotion';
+  const resumed = restoreLesson(JSON.stringify({id, moves:['c7c8r','a7a6']}));
+  assert.deepEqual(resumed.sans, ['c8=R','Ka6']);
+  assert.equal(resumed.fens.length,3);
+  for (const moves of [['c7c8r'], ['c7c8q','a7a6'], ['e2e4','e7e5']]) {
+    assert.deepEqual(restoreLesson(JSON.stringify({id,moves})).moves, []);
+  }
+  const list = ENDGAME_LESSONS.filter(l => l.category === 'basic_mates');
+  assert.equal(nextLesson(list,list.at(-1).id,[list[0].id]).id,list[1].id);
+  assert.equal(repeats(['a w - - 0 1','a b - - 0 1','a w - - 2 2']),false);
+  assert.equal(repeats(['a w - - 0 1','a w - - 2 2','a w - - 4 3']),true);
 });

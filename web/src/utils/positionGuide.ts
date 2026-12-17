@@ -3,6 +3,12 @@ import type { EndgameLesson } from '../data/endgameLessons';
 import type { Lang } from '../i18n/language';
 
 const plans: Record<string, [string, string]> = {
+  mate_backrank: ['Beyaz şahın ikinci yataya çıkışı kapalı. İlk yatayın tamamını hangi taşınla kontrol edebilirsin?', 'The king cannot escape to the second rank. Which piece can cover the entire first rank?'],
+  mate_net: ['Veziri rakip şaha yaklaştırdığında alınabiliyor mu? Şahınla koruduğun kareleri kontrol et.', 'Can the king capture your queen if you bring it closer? Check which squares your king guards.'],
+  pawn_sprint: ['Beyaz şahın b1’e kaç adımda varacağını say. Piyonun kaç hamleye ihtiyaç duyuyor?', 'Count the steps from the white king to b1. How many moves does your pawn need?'],
+  pawn_corner: ['Kenar piyonunun dış tarafında bir hat yok. Beyaz şah seni köşeden uzaklaştırabilir mi?', 'A rook pawn has no outside file. Can the white king force you away from the corner?'],
+  prac_wrong_bishop: ['Terfi karesinin rengiyle filin bulunduğu karenin rengini karşılaştır. Şahın hangi karede güvende?', 'Compare the color of the promotion square with the bishop’s square. Where is your king safe?'],
+  prac_underpromotion: ['Terfi hamlen şah çekiyor mu? Çekmiyorsa her terfi seçeneğinden sonra siyah şahın karelerini say.', 'Does promotion give check? If it does not, count the king’s legal squares after each promotion.'],
   mate_kq: ['Veziri oynatmadan önce rakip şahın kaçış karelerini say. Şahın yaklaşırken rakibe bir hamle bırak.', 'Count the king’s escape squares before moving the queen. Leave one free while your king approaches.'],
   mate_kr: ['Kalenin kestiği hattı koru. Şahınla yaklaşırken rakip şahın kaleye saldırabileceği kareleri kontrol et.', 'Keep the rook’s barrier intact. As your king approaches, watch for squares where the enemy king could attack your rook.'],
   mate_krr: ['Şah bir kaleye yaklaştığında onu aynı yatayın uzak ucuna taşı. Diğer kale kaçış yolunu tutmalı.', 'When the king approaches a rook, slide it to the far end of its rank. The other rook should still cut off the escape route.'],
