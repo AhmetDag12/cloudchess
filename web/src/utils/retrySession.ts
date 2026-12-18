@@ -1,0 +1,53 @@
+type Result = 'first' | 'assisted' | 'skipped';
+type Card = { fenBefore: string; bestMoveUci: string };
+export interface RetrySession {
+  deck: string;
+  queue: number[];
+  results: Result[];
+  assisted: boolean;
+  solved: boolean;
+}
+
+// A change in the position or the saved engine move invalidates old card indices.
+export function deckId(cards: Card[]) {
+  let hash = 2166136261;
+  for (const card of cards) {
+    for (const c of card.fenBefore + '/' + card.bestMoveUci + '|') {
+      hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+    }
+  }
+  return cards.length + '-' + (hash >>> 0).toString(36);
+}
+
+export function retryRound(cards: Card[], raw?: string | null): RetrySession {
+  const deck = deckId(cards);
+  if (raw) {
+    try {
+      const state = JSON.parse(raw);
+      const {queue, results, assisted, solved} = state;
+      if (state.deck === deck && Array.isArray(queue) && queue.length > 0 &&
+          queue.length <= cards.length && new Set(queue).size === queue.length &&
+          queue.every(n=>Number.isInteger(n) && n>=0 && n<cards.length) &&
+          Array.isArray(results) && results.length <= queue.length &&
+          results.every(r=>['first','assisted','skipped'].includes(r)) &&
+          typeof assisted === 'boolean' && typeof solved === 'boolean' &&
+          (results.length < queue.length || (!solved && !assisted))) return state;
+    } catch { /* Ignore incomplete local data. */ }
+  }
+  return { deck, queue:cards.map((_,i)=>i), results:[], assisted:false, solved:false };
+}
+
+export function updateRound(state: RetrySession, action:'help'|'solve'|'next'|'repeat'): RetrySession {
+  const {queue,results,assisted,solved} = state;
+  if (results.length === queue.length) {
+    if (action !== 'repeat') return state;
+    const missed = queue.filter((_,i)=>results[i] !== 'first');
+    return missed.length ? {...state,queue:missed,results:[]} : state;
+  }
+  if (action === 'next') {
+    const result: Result = solved ? assisted ? 'assisted' : 'first' : 'skipped';
+    return {...state,results:[...results,result],solved:false,assisted:false};
+  }
+  if (solved || action === 'repeat') return state;
+  return action === 'solve' ? {...state,solved:true} : {...state,assisted:true};
+}

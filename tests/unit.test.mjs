@@ -2736,3 +2736,32 @@ test('archived candidates are legal, ordered for the mover and keyed by FEN-4', 
     }
   }
 });
+
+test('personal training retains first attempts and retries only assisted and skipped positions', async () => {
+  const {retryRound, updateRound} = await import('../web/src/utils/retrySession.ts');
+  const cards = ['e2e4','d2d4','g1f3'].map(bestMoveUci=>({fenBefore:new Chess().fen(),bestMoveUci}));
+  const start=retryRound(cards);
+  const partial=['solve','next','help'].reduce(updateRound,start);
+  const resumed=retryRound(cards,JSON.stringify(partial));
+  assert.deepEqual(resumed,partial);
+  const end=['solve','next','next'].reduce(updateRound,resumed);
+  assert.deepEqual(end.results,['first','assisted','skipped']);
+  const repeat=updateRound(end,'repeat');
+  assert.deepEqual(repeat.queue,[1,2]);
+  const done=['solve','next','solve','next'].reduce(updateRound,repeat);
+  assert.deepEqual(done.results,['first','first']);
+  assert.deepEqual(updateRound(done,'repeat'),done);
+  assert.deepEqual(retryRound(cards,JSON.stringify(done)),done);
+});
+
+test('changed engine moves, bad local data and duplicate card indices reset personal training', async () => {
+  const {retryRound,updateRound} = await import('../web/src/utils/retrySession.ts');
+  const cards=[{fenBefore:new Chess().fen(),bestMoveUci:'e2e4'}];
+  const start=retryRound(cards);
+  const solved=updateRound(start,'solve');
+  assert.equal(retryRound(cards,JSON.stringify(solved)).solved,true);
+  assert.equal(retryRound([{...cards[0],bestMoveUci:'d2d4'}],JSON.stringify(solved)).solved,false);
+  for(const raw of ['[', 'null', ...[[0,0],[-1],[1],[]].map(queue=>JSON.stringify({...solved,queue}))]){
+    assert.deepEqual(retryRound(cards,raw),start);
+  }
+});

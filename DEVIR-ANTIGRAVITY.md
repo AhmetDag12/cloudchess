@@ -58,3 +58,8 @@ Yayın kontrolleri için `node scripts/check-production.mjs`, `python scripts/ch
 2. Ayrı bir diskli ortamda daha geniş tarih aralıklarıyla Elo tablosu oluştur. Örneklem uçlarında seçimlerin kararlılığını ölç. Yeni veri yayımlanırsa sürümlü dosya ve önbellek adlarını birlikte güncelle.
 3. Fiziksel Android cihazda bellek ve ilk Maia yükleme süresini, tablet ve yatay ekranlarda hamle girişini ölç. Kayıtlı hesap, parola e-postası ve gerçek OAuth testlerini ayrı tut.
 4. Konumsal oyun yolunu uzun, birden fazla kabul edilebilir plan içeren açıklamalı maçlarla genişlet. Yeni 80 kısa çalışma tam maç oynatan dersler değildir.
+
+## Kişisel antrenman turları
+
+/insights ekranında kendi rengin belirlenmiş, analizli bir oyunla Hatalarını yeniden oyna bölümünü aç. İlk denemede çöz, ipucu kullan ve konum geç seçeneklerini ayrı ayrı dene. Tekrar turuna yalnızca yardımla veya yeniden deneyerek çözülenler ve geçilenler girer.
+İlerleme tarayıcıda hesap ve evre bazında saklanır. Kart sırası, konumlar veya hedef hamleler değişince tur sıfırlanır. Yenileme ve analizden geri dönüşte aynı kartı kontrol et.

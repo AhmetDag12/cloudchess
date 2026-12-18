@@ -213,7 +213,8 @@ export function InsightsView({
           </div>
         ) : (
           <>
-            {insights.analyzedGames > 0 && <RetryPositions games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
+            {insights.analyzedGames > 0 && <RetryPositions key={profile?.userId ?? 'guest'} owner={profile?.userId ?? 'guest'}
+              analyze={(initialFen,userColor)=>onAnalyzeGame({pgn:'',initialFen,userColor})} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
             {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
               <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="text-metin">
