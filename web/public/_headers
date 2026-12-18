@@ -40,7 +40,7 @@
 /art/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=31536000
 
-/puzzles/*
+/puzzles/*.json
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
 
 /queen-hero-*.webp

@@ -12,7 +12,7 @@ const expected = sha(readFileSync(new URL('../web/public' + asset, import.meta.u
 async function probe(host) {
   const report = [];
   let ok = true;
-  for (const path of ['/', '/bot', asset, ...lobbyAssets, '/api/site', '/api/auth/google', '/api/admin/system', '/sw.js']) {
+  for (const path of ['/', '/bot', '/puzzles', '/puzzles/storm', '/puzzles/training', asset, ...lobbyAssets, '/api/site', '/api/auth/google', '/api/admin/system', '/sw.js']) {
     try {
       const response = await fetch('https://' + host + path, {
         headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(12000),
@@ -21,9 +21,12 @@ async function probe(host) {
       const body = bytes.toString();
       let detail = '';
       let valid = response.ok;
-      if (path === '/' || path === '/bot') {
+      if (path === '/' || path === '/bot' || path.startsWith('/puzzles')) {
+        if (path.startsWith('/puzzles')) {
+          valid &&= /(?:no-cache|max-age=0\b)/i.test(response.headers.get('cache-control') || '');
+        }
         const hasGoogle = response.headers.get('content-security-policy')?.includes('https://accounts.google.com/gsi/client');
-        valid &&= body.includes('/art/lobby/knight.svg') && hasGoogle;
+        valid &&= (path.startsWith('/puzzles') || body.includes('/art/lobby/knight.svg')) && hasGoogle;
         detail = (body.match(/assets\/index-[\w-]+\.js/)?.[0] || 'missing') + (valid ? ' new' : ' old');
         valid &&= body.includes('name="application-version" content="5.0.0"');
       } else if (path === '/api/admin/system') {
