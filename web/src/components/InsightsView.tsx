@@ -159,9 +159,10 @@ export function InsightsView({
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
               <BarChart3 className="w-4 h-4 text-ana shrink-0" />
-              <span>{t('insights.title')}</span>
+              <span className="hidden sm:block">{t('insights.title')}</span>
+              <span className="sm:hidden">{t('nav.insights')}</span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">{t('insights.subtitle')}</p>
+            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">{t('insights.subtitle')}</p>
           </div>
         </div>
 
@@ -172,7 +173,8 @@ export function InsightsView({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{t('insights.importScanCta')}</span>
+            <span className="hidden sm:block">{t('insights.importScanCta')}</span>
+            <span className="sm:hidden">{lang === 'en' ? 'Import' : 'İçe aktar'}</span>
           </button>
           <button
             type="button"
@@ -192,8 +194,9 @@ export function InsightsView({
           </div>
         ) : insights.totalGames === 0 ? (
           <div className="kart p-6 sm:p-8 text-center space-y-3">
-            <BarChart3 className="w-8 h-8 text-safran mx-auto" />
-            <div className="text-sm font-bold text-metin">{t('insights.emptyTitle')}</div>
+            <img className="empty-scene" src="/art/lobby/review.svg" alt="" width="400" height="160" />
+            <h2 className="text-lg font-bold text-metin">{games.length
+              ? uiText('Oynadığın tarafı seç', 'Choose your side') : t('insights.emptyTitle')}</h2>
             <p className="text-xs text-metin-soluk max-w-md mx-auto">{games.length > 0
               ? (lang === 'en' ? 'Choose your side when reviewing a game to include it here.' : 'Maçı kişisel istatistiklerine eklemek için analizde oynadığın rengi seç.')
               : t('insights.emptyDesc')}</p>

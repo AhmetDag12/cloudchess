@@ -1,0 +1,100 @@
+"""Guest smoke test for the mobile site. BASE may point at a local production build."""
+import os
+import re
+import shutil
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+base = os.getenv("BASE", "https://cloudchess.online").rstrip("/")
+captures = os.getenv("CAPTURES")
+
+
+def capture(page, name):
+    if captures:
+        Path(captures).mkdir(parents=True, exist_ok=True)
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(Path(captures) / f"{name}.png"))
+
+
+def check(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(10000)
+    page.add_init_script("localStorage.setItem('cloudchess_lang_v1', 'en')")
+    page.goto(base + "/", wait_until="domcontentloaded")
+    page.locator(".play-cover").wait_for()
+    menu = page.locator("#btn-mobile-menu")
+    menu.click()
+    drawer = page.get_by_role("dialog")
+    expect(drawer.locator("section h2")).to_have_count(4)
+    capture(page, "menu")
+    page.keyboard.press("Escape")
+    expect(drawer).to_have_count(0)
+    expect(menu).to_be_focused()
+    page.locator(".study-link").first.scroll_into_view_if_needed()
+    capture(page, "study")
+    menu.click()
+    drawer.get_by_role("button", name="Endgame Lessons").click()
+    expect(page).to_have_url(re.compile("/lessons/?$"))
+    expect(drawer).to_have_count(0)
+    assert page.evaluate("document.body.style.overflow") != "hidden"
+    print("Menu and keyboard navigation OK")
+
+    page.goto(base + "/puzzles", wait_until="domcontentloaded")
+    for label, path in [("Tactics", "training"), ("Storm", "storm")]:
+        page.locator("button[aria-pressed]").filter(has_text=label).first.click()
+        expect(page).to_have_url(re.compile(f"/puzzles/{path}/?$"))
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("button[aria-pressed=true]").filter(has_text=label).first).to_be_visible()
+    page.go_back(wait_until="domcontentloaded")
+    expect(page.locator("button[aria-pressed=true]").filter(has_text="Tactics").first).to_be_visible()
+    page.locator("button[aria-pressed]").filter(has_text="Daily").first.click()
+    expect(page).to_have_url(re.compile("/puzzles/?$"))
+    capture(page, "puzzles")
+    print("Puzzle history and refresh OK")
+
+    page.goto(base + "/coordinates", wait_until="domcontentloaded")
+    squares = page.locator(".board-shell button[aria-label]")
+    expect(squares).to_have_count(64)
+    expect(squares.first).to_be_disabled()
+    page.get_by_role("button", name="Start 30 seconds").click()
+    target = page.locator(".board-shell .text-6xl").inner_text()
+    page.get_by_role("button", name=target, exact=True).click()
+    expect(page.get_by_text("100%", exact=True)).to_be_visible()
+    capture(page, "coordinates")
+    print("Coordinate exercise OK")
+
+    for section in ("tournaments", "clubs"):
+        url = "**/api/" + section
+        page.route(url, lambda r: r.fulfill(status=503, json={"ok": False}))
+        page.goto(base + "/" + section, wait_until="domcontentloaded")
+        retry = page.get_by_role("alert").get_by_role("button", name="Retry")
+        expect(retry).to_be_visible()
+        expect(page.locator(".empty-scene")).to_have_count(0)
+        page.unroute(url)
+        page.route(url, lambda r: r.fulfill(json={"ok": True, section: []}))
+        retry.click()
+        expect(page.locator(".empty-scene")).to_be_visible()
+        expect(retry).to_have_count(0)
+        capture(page, section)
+        print(section, "error and recovery OK")
+
+    handle = "LongChessPlayerName"
+    player = dict(handle=handle, rank=1, rating=1543, rd=92, online=True,
+                  gamesPlayed=20, wins=10, draws=5, losses=5, ratedGames=20)
+    page.route("**/api/leaderboard*", lambda r: r.fulfill(json={"ok": True, "entries": [player], "totalRanked": 1}))
+    page.goto(base + "/leaderboard", wait_until="domcontentloaded")
+    name = page.get_by_text(handle, exact=True).last
+    expect(name).to_be_visible()
+    assert name.evaluate("el => el.scrollWidth <= el.clientWidth + 1 && el.clientWidth > 0")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    capture(page, "leaders")
+    print("Leaderboard OK")
+    assert not errors, errors
+
+
+with sync_playwright() as pw:
+    chromium = shutil.which("chromium")
+    browser = pw.chromium.launch(**({"executable_path": chromium} if chromium else {"channel": "chrome"}))
+    check(browser.new_page(viewport={"width": 320, "height": 740}, service_workers="block"))
+    browser.close()

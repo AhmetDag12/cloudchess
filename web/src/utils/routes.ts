@@ -77,9 +77,9 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
     titleTr: 'Günlük Satranç Bulmacası & Taktik Antrenmanı — CloudChess',
     titleEn: 'Daily Chess Puzzle & Tactics Training — CloudChess',
     descTr:
-      '12.000+ Lichess bulmacası, günlük seri takibi ve tema odaklı taktik antrenmanı.',
+      '12.000+ Lichess bulmacası, günün bulmacası ve tema odaklı taktik antrenmanı.',
     descEn:
-      '12,000+ Lichess tactical puzzles, daily puzzle streaks, and theme-filtered tactics training.',
+      '12,000+ Lichess tactical puzzles, a daily puzzle, and theme-filtered tactics training.',
   },
   {
     path: '/puzzles/storm',
@@ -166,8 +166,8 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
   {
     path: '/lessons',
     screenKind: 'lessons',
-    titleTr: 'İnteraktif Oyunsonu Dersleri (16 Senaryo) — CloudChess',
-    titleEn: 'Interactive Endgame Lessons (16 Drills) — CloudChess',
+    titleTr: 'İnteraktif Oyunsonu Dersleri (22 Ders) — CloudChess',
+    titleEn: 'Interactive Endgame Lessons (22 Drills) — CloudChess',
     descTr: 'Temel matlar, Lucena/Philidor kale oyunsonları, muhalefet ve pratik oyunsonlarını Syzygy tablebase eşliğinde pratik yap.',
     descEn: 'Practice basic mates, Lucena & Philidor rook endgames, opposition, and practical endings with Syzygy tablebase feedback.',
   },

@@ -1,5 +1,5 @@
 import { uiText, percent } from '../i18n/language.ts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -45,10 +45,13 @@ export function LeaderboardView({
   const [myEntry, setMyEntry] = useState<LeaderboardEntry | undefined>(undefined);
   const [myRank, setMyRank] = useState<number | undefined>(undefined);
 
+  const loadVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
     setError(null);
     const res = await fetchLeaderboard({ limit: 50, activeOnly });
+    if (version !== loadVersion.current) return;
     if (!res.ok) {
       setError(res.error || uiText("Lider tablosu yüklenemedi.", "Could not load leaderboard."));
       setLoading(false);
@@ -77,7 +80,7 @@ export function LeaderboardView({
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+      <header className="community-head flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -87,20 +90,12 @@ export function LeaderboardView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <img
-            src="/art/modes/mode_leaderboard.webp"
-            alt=""
-            aria-hidden="true"
-            width={56}
-            height={32}
-            className="w-14 h-8 rounded-lg object-contain object-center border border-cizgi shrink-0"
-          />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
               <StudioMenuIcon name="leaderboard" className="w-4 h-4 text-safran shrink-0" />
               <span className="truncate">{uiText("Top 50 Lider Tablosu", "Top 50 players")}</span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">
+            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
               {uiText("Toplam", "Total")} {totalRanked.toLocaleString(uiText("tr-TR", "en-US"))} {uiText("sıralamalı oyuncu", "ranked players")}
             </p>
           </div>
@@ -155,6 +150,7 @@ export function LeaderboardView({
             <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
+              aria-label={uiText("Oyuncu ara", "Search players")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={uiText("Oyuncu ara (#kod veya ad)...", "Find a player by tag or name…")}
@@ -264,11 +260,11 @@ export function LeaderboardView({
           </div>
         ) : (
           <div className="kart overflow-hidden">
-            <div className="grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
+            <div className="grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
               <span>#</span>
               <span>{uiText("Oyuncu", "Player")}</span>
               <span className="text-right">ELO</span>
-              <span className="text-right">{uiText("G / B / M", "W / D / L")}</span>
+              <span className="hidden sm:block text-right">{uiText("G / B / M", "W / D / L")}</span>
               <span className="hidden sm:block text-right">{uiText("Kazanma", "Win rate")}</span>
             </div>
             <div className="divide-y divide-cizgi/60">
@@ -284,7 +280,7 @@ export function LeaderboardView({
                     key={entry.handle}
                     type="button"
                     onClick={() => onSelectPlayer(entry.handle)}
-                    className={`w-full grid grid-cols-[44px_1fr_72px_96px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs hover:bg-yuzey-2/80 transition-colors ${
+                    className={`w-full grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs hover:bg-yuzey-2/80 transition-colors ${
                       isMe ? 'bg-ana/10' : ''
                     }`}
                   >
@@ -298,13 +294,18 @@ export function LeaderboardView({
                         }`}
                       />
                       <TitleBadge title={entry.title} size="xs" />
-                      <span className="font-semibold text-metin truncate">{entry.handle}</span>
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-metin [overflow-wrap:anywhere]">{entry.handle}</span>
+                        <span className="block sm:hidden text-[10px] text-metin-soluk mt-1">
+                          {entry.wins}{uiText('G','W')} · {entry.draws}{uiText('B','D')} · {entry.losses}{uiText('M','L')}
+                        </span>
+                      </span>
                     </span>
                     <span className="text-right font-mono font-extrabold text-ana tabular">
                       {entry.rating}
                       {entry.rd > 110 ? '?' : ''}
                     </span>
-                    <span className="text-right font-mono text-[11px] text-metin-soluk tabular">
+                    <span className="hidden sm:block text-right font-mono text-[11px] text-metin-soluk tabular">
                       {entry.wins}/{entry.draws}/{entry.losses}
                     </span>
                     <span className="hidden sm:block text-right font-mono text-[11px] font-bold text-metin tabular">

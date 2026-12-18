@@ -8,6 +8,7 @@ import { TitleBadge } from './TitleBadge';
 interface PlayerBarProps {
   side: Color;
   name: string;
+  wrapName?: boolean;
   avatar?: string;
   handle?: string;
   isGuest?: boolean;
@@ -86,6 +87,7 @@ function formatClock(ms: number): string {
 export function PlayerBar({
   side,
   name,
+  wrapName = false,
   avatar,
   handle,
   isGuest = false,
@@ -187,7 +189,7 @@ export function PlayerBar({
             title={side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
           />
           <TitleBadge title={title} size="xs" />
-          <span className="text-sm font-semibold text-metin truncate">
+          <span title={handle || name} className={`font-semibold text-metin ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}>
             {handle || name}
           </span>
           {isGuest && !handle && (

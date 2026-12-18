@@ -57,6 +57,7 @@ export function EvalBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(whitePct)}
+      aria-valuetext={tooltip}
       className="relative w-7 sm:w-8 self-stretch min-h-[240px] bg-[#181d24] rounded-lg overflow-hidden border border-cizgi shrink-0 shadow-inner select-none"
       title={tooltip}
     >
@@ -68,7 +69,7 @@ export function EvalBar({
       />
       <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-safran/55 pointer-events-none" />
       <span
-        className={`absolute left-0 right-0 z-10 tabular-nums leading-none text-[10px] font-mono font-bold text-center px-0.5 pointer-events-none ${
+        className={`absolute left-0 right-0 z-10 tabular-nums leading-none text-[9px] sm:text-[10px] font-mono font-bold text-center pointer-events-none ${
           labelAtTop ? 'top-1.5' : 'bottom-1.5'
         } ${whiteAdvantage ? 'text-[#0f172a]' : 'text-[#f1f5f9]'}`}
       >

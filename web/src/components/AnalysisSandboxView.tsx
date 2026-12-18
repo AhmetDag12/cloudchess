@@ -503,9 +503,10 @@ export function AnalysisSandboxView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold truncate">
+            <h1 className="text-sm font-bold sm:hidden">{t('nav.analysis')}</h1>
+            <h1 className="text-sm font-bold truncate hidden sm:block">
               {review.result ? `${en ? "Game analysis" : "Maç Analizi"} (${review.result})` : (en ? 'Analysis board & FEN / PGN' : 'Analiz Tahtası & FEN / PGN')}
-            </h2>
+            </h1>
             <p className="text-[11px] text-ana truncate">
               {opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest İnceleme')}
             </p>
@@ -515,7 +516,7 @@ export function AnalysisSandboxView({
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setShowImport((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
+            className="inline-flex items-center whitespace-nowrap gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
           >
             <FileText className="w-3.5 h-3.5 text-ana" /> FEN / PGN
           </button>
@@ -865,7 +866,7 @@ export function AnalysisSandboxView({
                               >
                                 {scoreText}
                               </span>
-                              <span className="font-mono text-metin truncate flex-1">
+                              <span className="font-mono text-metin min-w-0 break-words flex-1">
                                 {sanMoves.join(' ') || firstUci}
                               </span>
                             </button>

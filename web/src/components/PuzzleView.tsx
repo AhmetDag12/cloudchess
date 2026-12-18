@@ -52,7 +52,8 @@ const themeGroups = [
 ];
 
 interface PuzzleViewProps {
-  initialMode?: 'daily' | 'training' | 'storm';
+  mode: 'daily' | 'training' | 'storm';
+  onModeChange: (mode: 'daily' | 'training' | 'storm') => void;
   initialTheme?: string;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -63,14 +64,14 @@ interface PuzzleViewProps {
 type SolveStatus = 'loading' | 'intro' | 'playing' | 'wrong' | 'solved' | 'revealed';
 
 export function PuzzleView({
-  initialMode = 'daily',
+  mode,
+  onModeChange: setMode,
   initialTheme,
   onBack,
   onOpenSettings,
   onAnalyzePosition,
   onPuzzleSolved,
 }: PuzzleViewProps) {
-  const [mode, setMode] = useState<'daily' | 'training' | 'storm'>(initialMode);
   const [theme, setTheme] = useState<string>(initialTheme || 'mix');
   const group = themeGroups.find((item) => item.themes.includes(theme));
   const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
@@ -181,10 +182,6 @@ export function PuzzleView({
     },
     [startPuzzle]
   );
-
-  useEffect(() => {
-    setMode(initialMode);
-  }, [initialMode]);
 
   useEffect(() => {
     if (initialTheme) {
@@ -349,7 +346,7 @@ export function PuzzleView({
     } else {
       loadCurrent('training', theme, difficulty);
     }
-  }, [mode, theme, difficulty, loadCurrent]);
+  }, [mode, theme, difficulty, loadCurrent, setMode]);
 
   const dailyDoneToday = stats.dailySolvedDate === todayIsoDate();
   const isInteractive = status === 'playing' || status === 'wrong';
@@ -381,6 +378,23 @@ export function PuzzleView({
     }
     return [{ orig, dest, brush: 'green' }];
   }, [puzzle, stepIdx, hintLevel]);
+
+  const modeTabs = (
+    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold max-w-xl mx-auto">
+      {([
+        ['daily', Calendar, uiText('Günlük', 'Daily')],
+        ['training', Flame, uiText('Taktik', 'Tactics')],
+        ['storm', Zap, uiText('Fırtına', 'Storm')],
+      ] as const).map(([id, Icon, label]) => (
+        <button type="button" key={id} aria-pressed={id === mode} onClick={() => setMode(id)}
+          className={`min-h-11 rounded-lg flex gap-1 items-center justify-center ${id === mode
+            ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'}`}>
+          <Icon className="w-3.5 h-3.5 shrink-0" /> {label}
+          {id === 'daily' && dailyDoneToday && <CheckCircle2 className="w-3.5 h-3.5" />}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
@@ -422,32 +436,7 @@ export function PuzzleView({
 
       {mode === 'storm' ? (
         <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 space-y-3">
-          <div className="max-w-xl mx-auto grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setMode('daily')}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span className="truncate">{uiText("Günün Bulmacası", "Daily puzzle")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('training')}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-metin-soluk hover:text-metin transition-colors"
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span className="truncate">{uiText("Taktik", "Tactics")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('storm')}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-safran text-safran-ustu transition-colors"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              <span className="truncate">{uiText("Fırtına (3 dk)", "Storm (3 min)")}</span>
-            </button>
-          </div>
+          {modeTabs}
           <PuzzleStormView onAnalyzePosition={onAnalyzePosition} />
         </main>
       ) : (
@@ -516,48 +505,13 @@ export function PuzzleView({
 
         {/* Sağ kolon: Mod, istatistikler, kontroller */}
         <div className="space-y-3">
-          {/* Mod seçici */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setMode('daily')}
-              className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg transition-colors ${
-                mode === 'daily'
-                  ? 'bg-safran text-safran-ustu'
-                  : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{uiText("Günün Bulmacası", "Daily puzzle")}</span>
-              {dailyDoneToday && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('training')}
-              className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg transition-colors ${
-                mode === 'training'
-                  ? 'bg-safran text-safran-ustu'
-                  : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{uiText("Taktik", "Tactics")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('storm')}
-              className="flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-metin-soluk hover:text-metin transition-colors"
-            >
-              <Zap className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{uiText("Fırtına (3 dk)", "Storm (3 min)")}</span>
-            </button>
-          </div>
+          {modeTabs}
 
           {/* İstatistik kartı */}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 min-[440px]:grid-cols-4 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
-              <div className="font-mono text-base font-bold text-ana mt-0.5 flex items-center justify-center gap-1">
+              <div className="font-mono text-base font-bold text-ana mt-0.5 flex flex-wrap items-center justify-center gap-1">
                 {stats.rating}
                 {ratingDelta !== null && (
                   <span

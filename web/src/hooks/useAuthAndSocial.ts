@@ -65,6 +65,7 @@ export function useAuthAndSocial() {
   const [blockedUsers, setBlockedUsers] = useState<BlockedUserSummary[]>([]);
   const [activeSessions, setActiveSessions] = useState<number>(1);
   const [openRooms, setOpenRooms] = useState<OpenRoomListing[]>([]);
+  const tournamentRevision = useRef(0);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [queueCounts, setQueueCounts] = useState<Record<string, number> | null>(null);
   const [activeQueueKey, setActiveQueueKey] = useState<string | null>(null);
@@ -374,6 +375,7 @@ export function useAuthAndSocial() {
             showNotice((isEnglish() ? `${msg.tournamentName} — your tournament game has started!` : `${msg.tournamentName}: Turnuva maçın başladı!`));
             setMatchFound({ roomCode: msg.roomCode, timeControl: msg.timeControl });
           } else if (msg.type === 'tournaments_updated') {
+            tournamentRevision.current++;
             setTournaments(msg.tournaments);
           } else if (msg.type === 'kicked') {
             if (msg.revoked) {
@@ -1259,6 +1261,7 @@ export function useAuthAndSocial() {
     error?: string;
   }> => {
     try {
+      const revision = ++tournamentRevision.current;
       const res = await fetch(`${apiUrl}/api/tournaments`);
       const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
         ok?: boolean;
@@ -1268,7 +1271,7 @@ export function useAuthAndSocial() {
       if (!res.ok || !data.ok) {
         return { ok: false, error: data.error || uiText("Turnuvalar yüklenemedi.", "Could not load tournaments.") };
       }
-      if (data.tournaments) setTournaments(data.tournaments);
+      if (data.tournaments && revision === tournamentRevision.current) setTournaments(data.tournaments);
       return { ok: true, tournaments: data.tournaments ?? [] };
     } catch {
       return { ok: false, error: uiText("Sunucuya ulaşılamadı.", "Could not reach the server.") };
@@ -1405,6 +1408,7 @@ export function useAuthAndSocial() {
         if (!res.ok || !data.ok) {
           return { ok: false, error: data.error || uiText("Turnuva silinemedi.", "Could not delete tournament.") };
         }
+        tournamentRevision.current++;
         setTournaments((prev) => prev.filter((t) => t.id !== id));
         showNotice(uiText("Turnuva silindi.", "Tournament deleted."));
         return { ok: true };

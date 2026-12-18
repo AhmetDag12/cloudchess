@@ -57,6 +57,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [isNewRecord, setIsNewRecord] = useState(false);
 
   const hitsRef = useRef(0);
+  const deadline = useRef(0);
+  const flashTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
@@ -79,13 +82,14 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     setIsNewRecord(false);
     setFinished(false);
     setTimeLeftMs(ROUND_SECONDS * 1000);
+    deadline.current = performance.now() + ROUND_SECONDS * 1000;
     setRunning(true);
     soundEngine.play('gameStart');
   }, [mode, pickOrientation]);
 
   useEffect(() => {
     if (!running) return;
-    const endAt = performance.now() + ROUND_SECONDS * 1000;
+    const endAt = deadline.current;
     let lastBeepSec = 6;
 
     const id = window.setInterval(() => {
@@ -105,13 +109,13 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         setIsNewRecord(res.isNewRecord);
         soundEngine.play(res.isNewRecord ? 'victory' : 'gameEnd');
       }
-    }, 50);
+    }, 100);
 
     return () => clearInterval(id);
   }, [running]);
 
   const handleSquareClick = (sq: string) => {
-    if (!running) return;
+    if (!running || performance.now() >= deadline.current) return;
     if (sq === target) {
       hitsRef.current += 1;
       setHits(hitsRef.current);
@@ -124,7 +128,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
       setFlash({ sq, ok: false });
       soundEngine.play('wrong');
     }
-    window.setTimeout(() => {
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => {
       setFlash((prev) => (prev?.sq === sq ? null : prev));
     }, 240);
   };
@@ -132,7 +137,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const displayRanks = orientation === 'white' ? RANKS : [...RANKS].reverse();
   const displayFiles = orientation === 'white' ? FILES : [...FILES].reverse();
   const totalClicks = hits + misses;
-  const accuracy = totalClicks > 0 ? Math.round((hits / totalClicks) * 100) : 100;
+  const accuracy = totalClicks > 0 ? Math.round((hits / totalClicks) * 100) : 0;
   const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
 
   return (
@@ -165,15 +170,15 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           {/* Süre ve hedef çubuğu */}
           <div className="w-[var(--stage-board)] space-y-1.5">
             <div className="flex items-center justify-between text-xs px-1 gap-2">
-              <span className="text-metin-soluk truncate">
-                {uiText("Bakış:", "View")}{' '}
+              <span className="text-metin-soluk shrink-0">
+                <span className="hidden sm:inline">{uiText("Bakış:", "View")} </span>
                 <strong className="text-metin">
                   {orientation === 'white' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
                 </strong>
               </span>
               {running && (
                 <div className="flex items-center gap-2 font-mono tabular">
-                  <span className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
+                  <span aria-live="polite" aria-atomic="true" className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
                     {uiText("Hedef:", "Target")} {target}
                   </span>
                   <span className="text-[11px] text-metin-soluk">
@@ -211,9 +216,11 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                     <button
                       key={sq}
                       type="button"
+                      disabled={!running}
+                      aria-label={sq}
                       onClick={() => handleSquareClick(sq)}
                       style={{ backgroundColor: isLight ? themeSwatch[0] : themeSwatch[1] }}
-                      className="relative w-full h-full flex items-center justify-center focus:outline-none active:brightness-95"
+                      className="relative w-full h-full flex items-center justify-center focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-safran active:brightness-95"
                     >
                       {isFlashed && (
                         <span
@@ -307,14 +314,14 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         {/* Sağ kolon: Ayarlar & Rekorlar */}
         <div className="space-y-3">
           {/* Canlı skor */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 max-sm:[&>div]:px-1">
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Skor", "Score")}</div>
               <div className="font-mono text-2xl font-bold text-ana mt-0.5">{hits}</div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Doğruluk", "Accuracy")}</div>
-              <div className="font-mono text-2xl font-bold text-metin mt-0.5">{percent(accuracy)}</div>
+              <div className="font-mono text-2xl font-bold text-metin mt-0.5">{totalClicks ? percent(accuracy) : '—'}</div>
             </div>
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Rekorun", "Personal best")}</div>
@@ -359,6 +366,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                 </div>
               </div>
               <button
+                aria-label={uiText('Kenar koordinatlarını göster', 'Show coordinates')}
+                role="switch" aria-checked={showHelperCoords}
                 onClick={() => setShowHelperCoords((v) => !v)}
                 className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
                   showHelperCoords ? 'bg-ana' : 'bg-cizgi'

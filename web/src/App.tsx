@@ -306,8 +306,11 @@ export default function App() {
     if (sp.has('room') || sp.has('tournament') || sp.has('code') || sp.has('error')) return;
 
     const targetPath = screenToPath(screen, lobbySection);
-    if (targetPath && window.location.pathname !== targetPath) {
+    // A trailing slash from a static host must not create a second history entry.
+    const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (targetPath && currentPath !== targetPath) {
       window.history.pushState({}, '', targetPath);
+      window.scrollTo(0, 0);
     }
   }, [screen, lobbySection, lang, social.siteConfig?.siteName]);
 
@@ -836,7 +839,8 @@ export default function App() {
 
           {screen.kind === 'puzzles' && (
             <PuzzleView
-              initialMode={screen.mode}
+              mode={screen.mode}
+              onModeChange={mode => setScreen({ ...screen, mode })}
               initialTheme={screen.theme}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}

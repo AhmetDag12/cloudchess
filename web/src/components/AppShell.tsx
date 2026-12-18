@@ -1,5 +1,5 @@
 import { uiText } from '../i18n/language.ts';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Tema } from '../storage/tema';
@@ -70,6 +70,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { t } = useI18n();
+  const drawer = useRef<HTMLDivElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -78,11 +79,32 @@ export function AppShell({
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const panel = drawer.current;
+    if (!panel) return;
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panel.querySelector('button')?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
+      if (e.key !== 'Tab') return;
+      const buttons = panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const close = () => setMobileMenuOpen(false);
+    desktop.addEventListener?.('change', close);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', onKey);
+      desktop.removeEventListener?.('change', close);
+      if (previous instanceof HTMLElement && document.activeElement === document.body) {
+        previous.focus({ preventScroll: true });
+      }
+    };
   }, [mobileMenuOpen]);
 
   if (zenMode) {
@@ -121,11 +143,17 @@ export function AppShell({
       key: 'learn',
       title: t('nav.groupLearn'),
       items: [
-        { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
         { id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' },
         { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
         { id: 'openings', label: t('nav.openings'), icon: 'openings' },
         { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
+      ],
+    },
+    {
+      key: 'review',
+      title: uiText('Maç inceleme', 'Game review'),
+      items: [
+        { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
         { id: 'insights', label: t('nav.insights'), icon: 'insights' },
       ],
     },
@@ -144,24 +172,6 @@ export function AppShell({
         { id: 'tv', label: t('nav.tv'), icon: 'tv' },
       ],
     },
-  ];
-
-  const mobileMenuDestinations: NavItem[] = [
-    { id: 'open', label: t('nav.open'), icon: 'open', badge: openRoomsCount },
-    { id: 'bot', label: t('nav.bot'), icon: 'bot' },
-    {
-      id: 'tournaments',
-      label: t('nav.tournaments'),
-      icon: 'tournaments',
-      badge: activeTournamentsCount,
-    },
-    { id: 'clubs', label: t('nav.clubs'), icon: 'clubs' },
-    { id: 'leaderboard', label: t('nav.leaderboard'), icon: 'leaderboard' },
-    { id: 'openings', label: t('nav.openings'), icon: 'openings' },
-    { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
-    { id: 'insights', label: t('nav.insights'), icon: 'insights' },
-    { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
-    { id: 'tv', label: t('nav.tv'), icon: 'tv' },
   ];
 
   const showMobileBar = !hideMobileNav;
@@ -348,10 +358,11 @@ export function AppShell({
             onClick={() => setMobileMenuOpen(false)}
           />
           <div
+            ref={drawer}
             role="dialog"
             aria-modal="true"
             aria-label={t('nav.menu')}
-            className="absolute inset-x-0 bottom-0 bg-yuzey border-t border-cizgi rounded-t-2xl shadow-2xl max-h-[82dvh] overflow-y-auto px-4 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
+            className="absolute inset-x-0 bottom-0 bg-yuzey border-t border-cizgi rounded-t-2xl shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
           >
             <div className="mx-auto w-10 h-1 rounded-full bg-cizgi" />
 
@@ -376,8 +387,11 @@ export function AppShell({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {mobileMenuDestinations.map((item) => {
+            {navGroups.map(group => (
+              <section key={group.key} className="space-y-1.5">
+                <h2 className="px-1 text-[11px] uppercase tracking-wider font-bold text-metin-soluk">{group.title}</h2>
+                <div className="grid grid-cols-2 gap-1.5">
+              {group.items.map((item) => {
                 const active = activeNav === item.id;
                 return (
                   <button
@@ -387,7 +401,8 @@ export function AppShell({
                       setMobileMenuOpen(false);
                       onNavigate(item.id);
                     }}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left text-xs font-semibold transition-colors touch-manipulation ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex min-w-0 min-h-11 items-center gap-1.5 p-2 rounded-xl border text-left text-xs font-semibold transition-colors touch-manipulation ${
                       active
                         ? 'bg-ana/15 border-ana text-metin'
                         : 'bg-zemin border-cizgi text-metin hover:border-ana/50'
@@ -406,7 +421,7 @@ export function AppShell({
                         className="w-[17px] h-[17px]"
                       />
                     </span>
-                    <span className="truncate flex-1">{item.label}</span>
+                    <span className="flex-1 min-w-0 leading-tight [overflow-wrap:anywhere]">{item.label}</span>
                     {item.badge !== undefined && item.badge > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-ana/20 text-ana text-[10px] font-mono font-bold tabular">
                         {item.badge}
@@ -415,7 +430,9 @@ export function AppShell({
                   </button>
                 );
               })}
-            </div>
+                </div>
+              </section>
+            ))}
 
             <div className="pt-2 border-t border-cizgi grid grid-cols-2 gap-2 text-xs">
               <button

@@ -104,7 +104,7 @@ export default defineConfig({
         // and large installation artwork need not block service worker activation.
         globPatterns: [
           'index.html', 'assets/*.{js,css}', 'favicon.ico', 'icon-192.png',
-          'icon.svg', 'art/lobby/knight.svg', 'art/lobby/pair.svg', 'registerSW.js',
+          'icon.svg', 'art/lobby/*.svg', 'registerSW.js',
         ],
         globIgnores: [
           'assets/{AdminPanelModal,ClubsView,LeaderboardView,LichessPlayView,LichessTvView,RoomView,TournamentsView}-*.js',

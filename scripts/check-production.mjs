@@ -5,13 +5,14 @@ import { readFileSync } from 'node:fs';
 const defaultClient = readFileSync(new URL('../worker/wrangler.toml', import.meta.url), 'utf8')
   .match(/^DEFAULT_GOOGLE_CLIENT_ID = "([^"]+)"/m)?.[1];
 const asset = '/art/bots/defne-384.webp';
+const lobbyAssets = ['knight', 'pair', 'arena', 'team', 'ending', 'study', 'review'].map(name => `/art/lobby/${name}.svg`);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const expected = sha(readFileSync(new URL('../web/public' + asset, import.meta.url)));
 
 async function probe(host) {
   const report = [];
   let ok = true;
-  for (const path of ['/', '/bot', asset, '/art/lobby/knight.svg', '/art/lobby/pair.svg', '/api/site', '/api/auth/google', '/api/admin/system', '/sw.js']) {
+  for (const path of ['/', '/bot', asset, ...lobbyAssets, '/api/site', '/api/auth/google', '/api/admin/system', '/sw.js']) {
     try {
       const response = await fetch('https://' + host + path, {
         headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(12000),

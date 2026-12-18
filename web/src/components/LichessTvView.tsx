@@ -226,6 +226,7 @@ export function LichessTvView({
           compact
           topBar={
             <PlayerBar
+              wrapName
               side={topColor}
               name={formatPlayerName(topColor === 'w' ? game?.white : game?.black)}
               connected={status === 'live'}
@@ -247,6 +248,7 @@ export function LichessTvView({
           }
           bottomBar={
             <PlayerBar
+              wrapName
               side={bottomColor}
               name={formatPlayerName(bottomColor === 'w' ? game?.white : game?.black)}
               connected={status === 'live'}

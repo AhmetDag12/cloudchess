@@ -485,3 +485,25 @@ body {
   contain-intrinsic-size: auto 360px;
 }
 .lite .lobby-extras img { transition: none; }
+
+.community-head button {
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.community-head > div:last-child { flex-shrink: 0; }
+@media (max-width: 380px) {
+  .community-head { padding-inline: 8px; gap: 4px; }
+  .community-head > div { gap: 4px; }
+  .community-head h1 > svg { display: none; }
+  .community-head button { min-width: 36px; padding-inline: 8px; }
+}
+.empty-scene {
+  width: min(100%, 300px);
+  margin: 0 auto 18px;
+  border-radius: 16px;
+  aspect-ratio: 5/2;
+}

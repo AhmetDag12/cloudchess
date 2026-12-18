@@ -1,5 +1,5 @@
 import { uiText } from '../i18n/language.ts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -66,6 +66,9 @@ export function ClubsView({
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClubDetail | null>(null);
+  const detailVersion = useRef(0);
+  const listVersion = useRef(0);
+  const [listError, setListError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,12 +87,14 @@ export function ClubsView({
 
   const loadList = useCallback(async () => {
     setLoadingList(true);
+    const version = ++listVersion.current;
     const res = await fetchClubs();
+    if (version !== listVersion.current) return;
     if (res.ok && res.clubs) {
       setClubs(res.clubs);
-      setErrorMsg(null);
-    } else if (res.error) {
-      setErrorMsg(res.error);
+      setListError(null);
+    } else {
+      setListError(res.error || uiText('Kulüpler yüklenemedi.', 'Could not load clubs.'));
     }
     setLoadingList(false);
   }, [fetchClubs]);
@@ -97,7 +102,9 @@ export function ClubsView({
   const loadDetail = useCallback(
     async (clubId: string) => {
       setLoadingDetail(true);
+      const version = ++detailVersion.current;
       const res = await fetchClubDetail(clubId);
+      if (version !== detailVersion.current) return;
       if (res.ok && res.club) {
         setDetail(res.club);
         setErrorMsg(null);
@@ -115,11 +122,13 @@ export function ClubsView({
 
   useEffect(() => {
     if (!selectedId) {
+      setLoadingDetail(false);
       setDetail(null);
       setConfirmDelete(false);
       return;
     }
     void loadDetail(selectedId);
+    return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -233,7 +242,7 @@ export function ClubsView({
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+      <header className="community-head flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -243,22 +252,14 @@ export function ClubsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <img
-            src="/art/modes/mode_clubs.webp"
-            alt=""
-            aria-hidden="true"
-            width={56}
-            height={32}
-            className="w-14 h-8 rounded-lg object-contain object-center border border-cizgi shrink-0"
-          />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
               <StudioMenuIcon name="clubs" className="w-4 h-4 text-ana shrink-0" />
-              <span className="truncate">
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">
                 {selectedId && detail ? `[${detail.tag}] ${detail.name}` : t('clubs.title')}
               </span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">
+            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
               {selectedId && detail
                 ? `${detail.memberCount} • Ø ${detail.avgRating} ELO • ${detail.ownerHandle}`
                 : t('clubs.subtitle')}
@@ -274,7 +275,7 @@ export function ClubsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{t('clubs.create')}</span>
+              <span className="max-sm:sr-only">{t('clubs.create')}</span>
             </button>
           )}
           <button
@@ -522,13 +523,20 @@ export function ClubsView({
             </form>
 
             {/* Kulüp Listesi */}
+            {listError && !loadingList && (
+              <div role="alert" className="kart p-4 text-center text-sm">
+                {listError}
+                <button type="button" className="ml-2 min-h-10 font-bold text-ana" onClick={loadList}>
+                  {uiText('Tekrar dene', 'Retry')}
+                </button>
+              </div>
+            )}
             {loadingList && clubs.length === 0 ? (
-              <div className="kart p-8 text-center text-xs text-metin-soluk">...</div>
-            ) : clubs.length === 0 ? (
+              <div role="status" className="kart p-8 text-center text-xs text-metin-soluk">{uiText('Kulüpler yükleniyor…', 'Loading clubs…')}</div>
+            ) : listError && clubs.length === 0 ? null : clubs.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
-                <div className="mx-auto w-12 h-12 rounded-2xl bg-zemin border border-cizgi flex items-center justify-center text-2xl text-ana">
-                  ♛
-                </div>
+                <img className="empty-scene" src="/art/lobby/team.svg" alt="" width="400" height="160" />
+                <h2 className="text-lg font-bold">{uiText('Kendi takımını kur', 'Start a team')}</h2>
                 <p className="text-xs text-metin-soluk">{t('clubs.empty')}</p>
                 <button
                   type="button"

@@ -23,7 +23,7 @@ def check(browser, host):
     try:
         page.goto("https://" + host + "/", wait_until="domcontentloaded")
         step = "account panel"
-        page.get_by_text(re.compile("Giriş / Hesap|Sign In / Account")).first.click()
+        page.get_by_role("button", name=re.compile("Giriş yap veya ücretsiz hesap oluştur|Sign in or create a free account", re.I)).click()
         step = "Google button"
         # GIS can render an accessible button in the host document or inside its iframe.
         label = re.compile("Google", re.I)

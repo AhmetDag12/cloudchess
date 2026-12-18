@@ -1,5 +1,5 @@
 import { uiText, isEnglish } from '../i18n/language.ts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -130,7 +130,10 @@ export function TournamentsView({
   const [filter, setFilter] = useState<'active' | 'past'>('active');
   const [selectedId, setSelectedId] = useState<string | null>(initialTournamentId ?? null);
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
-  const [loadingList, setLoadingList] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const listVersion = useRef(0);
+  const detailVersion = useRef(0);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -163,10 +166,16 @@ export function TournamentsView({
     }
   }, [defaultClubId, onClearDefaultClub]);
 
+  const countdownVisible = selectedId
+    ? detail?.status === 'running' || detail?.status === 'upcoming'
+    : filter === 'active' && tournaments.some(t => t.status === 'upcoming' || t.status === 'running');
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    if (!countdownVisible) return;
+    const tick = () => { if (!document.hidden) setNowMs(Date.now()); };
+    tick();
+    const id = window.setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [countdownVisible]);
 
   useEffect(() => {
     if (initialTournamentId) setSelectedId(initialTournamentId);
@@ -174,14 +183,19 @@ export function TournamentsView({
 
   const refreshList = useCallback(async () => {
     setLoadingList(true);
-    await fetchTournaments();
+    const version = ++listVersion.current;
+    const result = await fetchTournaments();
+    if (version !== listVersion.current) return;
+    setListError(result.ok ? null : result.error || uiText('Turnuvalar yüklenemedi.', 'Could not load tournaments.'));
     setLoadingList(false);
   }, [fetchTournaments]);
 
   const loadDetail = useCallback(
     async (id: string, silent = false) => {
       if (!silent) setLoadingDetail(true);
+      const version = ++detailVersion.current;
       const res = await fetchTournamentDetail(id);
+      if (version !== detailVersion.current) return;
       if (res.ok && res.tournament) {
         setDetail(res.tournament);
         setActionError(null);
@@ -199,23 +213,28 @@ export function TournamentsView({
 
   useEffect(() => {
     if (!selectedId) {
+      setLoadingDetail(false);
       setDetail(null);
       setConfirmDelete(false);
       setJoinPassword('');
       return;
     }
-    loadDetail(selectedId);
+    void loadDetail(selectedId);
+    return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
 
   // Turnuva detayındayken canlı otomatik yenileme (5 sn)
   useEffect(() => {
     if (!selectedId || !detail) return;
     if (detail.status !== 'upcoming' && detail.status !== 'running') return;
+    let pending = false;
     const id = window.setInterval(() => {
-      loadDetail(selectedId, true);
+      if (pending || document.hidden || loadingDetail || busyAction) return;
+      pending = true;
+      void loadDetail(selectedId, true).finally(() => { pending = false; });
     }, 5000);
     return () => clearInterval(id);
-  }, [selectedId, detail?.status, loadDetail]);
+  }, [selectedId, detail?.status, loadDetail, loadingDetail, busyAction]);
 
   const filteredList = useMemo(() => {
     return tournaments.filter((t) =>
@@ -357,7 +376,7 @@ export function TournamentsView({
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+      <header className="community-head flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -367,22 +386,14 @@ export function TournamentsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <img
-            src="/art/modes/mode_tournaments.webp"
-            alt=""
-            aria-hidden="true"
-            width={56}
-            height={32}
-            className="w-14 h-8 rounded-lg object-contain object-center border border-cizgi shrink-0"
-          />
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold truncate flex items-center gap-1.5">
+            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
               <StudioMenuIcon name="tournaments" className="w-4 h-4 text-ana shrink-0" />
-              <span className="truncate">
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">
                 {selectedId && detail ? detail.name : tr('tournaments.title')}
               </span>
             </h1>
-            <p className="text-[11px] text-metin-soluk truncate">
+            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
               {selectedId && detail
                 ? (isEnglish() ? `${detail.timeKey} • ${detail.durationMinutes} min • ${detail.createdByHandle}` : `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`)
                 : tr('tournaments.subtitle')}
@@ -398,7 +409,7 @@ export function TournamentsView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{tr('tournaments.create')}</span>
+              <span className="max-sm:sr-only">{tr('tournaments.create')}</span>
             </button>
           )}
           <button
@@ -778,8 +789,21 @@ export function TournamentsView({
               </div>
             </div>
 
-            {filteredList.length === 0 ? (
+            {listError && !loadingList && (
+              <div role="alert" className="kart p-4 text-center text-sm">
+                {listError}
+                <button type="button" className="ml-2 min-h-10 font-bold text-ana" onClick={refreshList}>
+                  {uiText('Tekrar dene', 'Retry')}
+                </button>
+              </div>
+            )}
+            {loadingList && !filteredList.length ? (
+              <div className="kart p-6 text-center text-sm text-metin-soluk" role="status">
+                {uiText('Turnuvalar yükleniyor…', 'Loading tournaments…')}
+              </div>
+            ) : listError && !filteredList.length ? null : filteredList.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
+                <img className="empty-scene" src="/art/lobby/arena.svg" alt="" width="400" height="160" />
                 <div className="text-xs text-metin-soluk">
                   {filter === 'active'
                     ? uiText("Şu anda aktif veya yaklaşan turnuva yok.", "No live or upcoming tournaments.")

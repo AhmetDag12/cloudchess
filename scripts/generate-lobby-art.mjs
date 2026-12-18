@@ -67,3 +67,35 @@ ${sparkle(180,20,11)+sparkle(67,55,8)+sparkle(290,52,7)}
 ${board(180,134,24)}
 ${piece(226,112,.45,'jade',pawn)}
 ${piece(139,118,.5,'ivory',pawn)}`);
+
+// Small scenes share the lobby palette and the same piece geometry.
+const rook = `<path d="M-53-46 Q-34-98-38-162 L-61-178 V-225 H-34 V-202 H-12 V-225 H12 V-202 H34 V-225 H61 V-178 L38-162 Q34-98 53-46Z"/>
+<rect x="-50" y="-166" width="100" height="11" rx="5" fill="url(#gold)"/>
+<path d="M-59-178 H59" stroke="#644426" stroke-width="4"/>`;
+function scene(name,objects,accent='#38594e') {
+  save(name,400,160,`<rect width="400" height="160" fill="#112f2a"/>
+    <circle cx="200" cy="130" r="155" fill="${accent}"/>
+    <circle cx="200" cy="109" r="90" fill="none" stroke="#dfbe71" opacity=".48"/>
+    <circle cx="200" cy="109" r="77" fill="url(#sun)" opacity=".15"/>
+    <path d="M0 92L55 74L161 110L303 66L400 91V160H0" fill="#1f4136"/>
+    <path d="M0 109L127 89L275 115L400 86V160H0" fill="#0e2921"/>
+    ${board(200,160,34)}${sparkle(82,64,10)+sparkle(315,45,9)+sparkle(339,68,5)}
+    ${objects}`);
+}
+scene('study',`<path d="M34 107Q117 4 213 91T373 87" fill="none" stroke="#ffda89" stroke-width="2" stroke-dasharray="3 6"/>
+${piece(128,119,.34,'jade',pawn)+piece(271,122,.34,'jade',pawn)+piece(201,141,.49,'ivory',knight)}`);
+scene('ending',`<circle cx="219" cy="82" r="61" fill="url(#sun)"/>
+${piece(237,116,.38,'jade',rook)+piece(171,144,.42,'ivory',pawn)}`, '#5b5940');
+scene('team',`<path d="M120 32 Q200 52 200 16 Q200 52 280 32 V84 Q280 121 200 145 Q120 121 120 84Z" fill="#183d33" stroke="#e0bf6f" stroke-width="2"/>
+${piece(142,120,.34,'jade',pawn)+piece(258,120,.34,'jade',pawn)+piece(200,142,.43,'ivory',rook)}`);
+scene('arena',`<g transform="translate(200 81)" fill="url(#gold)" stroke="#fff2b4">
+<path d="M-41-38 H-69 Q-66 2-28 0 M41-38 H69 Q66 2 28 0" fill="none" stroke-width="6"/>
+<path d="M-45-52H45 Q42 1 9 12 V25 L30 36 H-30 L-9 25V12 Q-42 1-45-52Z"/>
+<rect x="-38" y="36" width="76" height="13" rx="3" fill="url(#jade)"/>
+<path d="M-40-44H40" stroke="#815129" stroke-width="3"/></g>
+${sparkle(200,60,21)+piece(104,140,.32,'jade',pawn)+piece(296,140,.32,'jade',pawn)}`, '#57523e');
+scene('review',`<path d="M58 108L110 79L135 92L201 42L260 73L328 27" stroke="#ffd78a" stroke-width="3" fill="none"/>
+${[[110,79],[135,92],[201,42],[260,73],[328,27]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="#ffdd87"/>`).join('')}
+<circle cx="179" cy="83" r="55" stroke="url(#gold)" stroke-width="7" fill="#17342a"/>
+<path d="M222 120L263 149" stroke="url(#gold)" stroke-width="13" stroke-linecap="round"/>
+${piece(179,120,.37,'ivory',pawn)}`);

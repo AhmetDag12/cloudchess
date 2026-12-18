@@ -1298,7 +1298,7 @@ export function LichessPlayView({
                 type="button"
                 onClick={() => setErrorMsg(null)}
                 className="p-0.5 hover:opacity-75"
-                aria-label="Close"
+                aria-label={lang === 'en' ? 'Close' : 'Kapat'}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1367,6 +1367,7 @@ export function LichessPlayView({
                     type="password"
                     value={patInput}
                     onChange={(e) => setPatInput(e.target.value)}
+                    aria-label={t('lichess.tokenSummary')}
                     placeholder={t('lichess.tokenPlaceholder')}
                     autoComplete="off"
                     className="flex-1 h-9 px-3 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
