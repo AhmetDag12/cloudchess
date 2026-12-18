@@ -1,3 +1,4 @@
+import { RetryPositions } from './RetryPositions';
 import { uiText, percent } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -47,6 +48,7 @@ const MOTIF_LABELS_EN: Record<string, string> = {
   trappedPiece: 'Trapped Piece',
   missedTactic: 'Missed Tactic',
   endgameTechnique: 'Endgame Technique',
+  kingSafety:'King safety', development:'Development', doubledPawns:'Doubled pawns',
   positional: 'Positional',
 };
 
@@ -61,6 +63,7 @@ const MOTIF_LABELS_TR: Record<string, string> = {
   get trappedPiece() { return uiText("Sıkışmış Taş", "Trapped piece"); },
   get missedTactic() { return uiText("Kaçan Taktik", "Missed tactic"); },
   get endgameTechnique() { return uiText("Oyunsonu Tekniği", "Endgame technique"); },
+  kingSafety:'Şah güvenliği', development:'Gelişim', doubledPawns:'Üst üste piyonlar',
   get positional() { return uiText("Pozisyonel Hata", "Positional mistake"); },
 };
 
@@ -210,6 +213,7 @@ export function InsightsView({
           </div>
         ) : (
           <>
+            {insights.analyzedGames > 0 && <RetryPositions games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
             {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
               <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="text-metin">
@@ -347,7 +351,7 @@ export function InsightsView({
                       <div key={phase} className="space-y-1">
                         <div className="flex items-center justify-between">
                           <span className={isWeakest ? 'font-bold text-safran' : 'text-metin'}>
-                            {phaseLabel(phase)}
+                            {phaseLabel(phase)} · {insights.phaseSamples[phase]} {lang==='en'?'games':'maç'}
                           </span>
                           <span className="font-mono font-bold tabular text-metin">
                             {val !== null ? percent(val) : '—'}
@@ -365,6 +369,10 @@ export function InsightsView({
                     );
                   })}
                 </div>
+                {insights.weakestPhase && <button className="w-full min-h-10 bg-ana/10 rounded-xl p-2 text-ana font-semibold text-xs"
+                  onClick={()=>onStartThemedPuzzles(insights.weakestPhase!)}>
+                  {lang==='en'?'Practice this phase':'Bu evreyi çalış'} · {phaseLabel(insights.weakestPhase)} →
+                </button>}
               </div>
             </div>
 

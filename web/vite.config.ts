@@ -110,7 +110,8 @@ export default defineConfig({
           'assets/{AdminPanelModal,ClubsView,LeaderboardView,LichessPlayView,LichessTvView,RoomView,TournamentsView}-*.js',
         ],
         navigateFallbackDenylist: [
-          /^\/(models|ort|stockfish|puzzles|pieces|art)\//,
+          /^\/(models|ort|stockfish|pieces|art)\//,
+          /^\/puzzles\/.*\.json$/,
           /^\/(api|ws)\//,
           /^\/favicon\.ico$/,
           /^\/favicon-(16|32)\.png$/,
@@ -184,12 +185,12 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/practical-v1\.json$/i,
+            urlPattern: /\/(?:practical|opening-evals)-v1\.json$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'chess-practical-v1',
+              cacheName: 'chess-practical-v2',
               cacheableResponse: { statuses: [200] },
-              expiration: { maxEntries: 1, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 2, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
           {

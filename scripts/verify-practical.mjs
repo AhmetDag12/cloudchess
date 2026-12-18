@@ -4,6 +4,8 @@ import { Chess } from 'chess.js';
 
 const load = async name => JSON.parse(await readFile(new URL('../web/public/' + name, import.meta.url),'utf8'));
 const { dates, positions } = await load('practical-v1.json');
+const archive = await load('opening-evals-v1.json');
+assert(Object.keys(archive).every(key=>positions[key]));
 const eco = await load('openings.json');
 const root = new Chess().fen().split(' ').slice(0,4).join(' ');
 const ratings = Array(7).fill(0);
@@ -14,6 +16,14 @@ let openings = 0;
 for (const [key, row] of Object.entries(positions)) {
   const board = new Chess(key+' 0 1');
   const legal = new Set(board.moves({verbose:true}).map(m => m.lan));
+  if (archive[key]) {
+    const [depth, lines] = archive[key];
+    assert(depth >= 12 && lines.length >= 3);
+    for (const [uci,cp] of lines) {
+      assert(legal.has(uci), key+' '+uci);
+      assert(Number.isFinite(cp) && (board.turn()==='w' ? cp <= lines[0][1] : cp >= lines[0][1]));
+    }
+  }
   let total = 0;
   if (eco[key]) {
     codes.add(eco[key].eco);
@@ -42,4 +52,4 @@ assert.equal(sum(ratings), sum(Object.values(dates)));
 assert.equal(sum(speeds), sum(ratings));
 assert(ratings.every(n => n > 0) && speeds.every(n => n > 0));
 assert(openings >= 100);
-console.log({dates,games:sum(ratings),ratings,speeds,positions:Object.keys(positions).length,moves,openings,ecoCodes:codes.size});
+console.log({archive:Object.keys(archive).length,dates,games:sum(ratings),ratings,speeds,positions:Object.keys(positions).length,moves,openings,ecoCodes:codes.size});

@@ -39,6 +39,7 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   }, [intro, queue, frame]);
 
   function start(cards: RepertoireEntry[][]) {
+    cancel.current?.abort();
     setQueue(cards);
     setResult(undefined);
     setFrame(0);
@@ -75,7 +76,11 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
       setStatus('checking');
       const controller = new AbortController();
       cancel.current = controller;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+      const deadline = new AbortController();
+      const stop = () => deadline.abort();
+      controller.signal.addEventListener('abort',stop,{once:true});
+      const timer = window.setTimeout(stop,5000);
+      const signal = deadline.signal;
       engine.current ??= new StockfishClient();
       try {
         const ev = await engine.current.evaluateFenMultiPv(card.fenBefore, { depth: 10, multiPv: 3, signal });
@@ -88,7 +93,10 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
         }
       } catch {
         if (controller.signal.aborted) return;
-        // Keep repertoire practice available when the local engine cannot load.
+        // Keep practice available without an engine.
+      } finally {
+        window.clearTimeout(timer);
+        controller.signal.removeEventListener('abort',stop);
       }
     }
     const grade = attemptGrade(!!played, hint, elapsed);

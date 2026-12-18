@@ -31,4 +31,4 @@ The input parser expects one movetext line per Lichess game and requires a match
 * Speed indices correspond to bullet, blitz, rapid, classical. Estimated duration is base seconds plus 40 increments, with lower bounds 29, 179, 479 and 1499 seconds.
 * Result indices correspond to White win, draw, Black win.
 
-The tree uses the selected subset, with at least 15 games per move. Percentages at each fork are conditional on that position. Engine scores come from the existing local Stockfish worker on demand. The sample loads only when selected. Change the asset version in the loader, verifier and service worker when replacing the sample.
+The tree uses the selected subset, with at least 15 games per move. Percentages at each fork are conditional on that position. The tree prefers opening-evals-v1.json and falls back to the local Stockfish worker. See DEVIR-ANTIGRAVITY.md for depth and sample selection. The sample loads only when selected. Change the asset version in the loader, verifier and service worker when replacing the sample.

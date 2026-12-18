@@ -1,0 +1,60 @@
+# CloudChess • analiz, açılış ve eğitim devri
+
+## Nereden başlamalı?
+
+Önce `git status -sb` ile çalışma ağacını ve `git log -3 --oneline` ile son sürümü kontrol et. Projenin dili Türkçe ve İngilizce. İlerleme kullanıcıya ait tarayıcıda tutuluyor. Mağaza, görev, ödül veya günlük giriş zorunluluğu ekleme.
+
+| Ekran | Kullanıcı akışı | Uygulama |
+| --- | --- | --- |
+| [/analysis](https://cloudchess.online/analysis) | İnsansı analizi aç, Elo seç, önerilen hamleleri tahtada karşılaştır. Tam maç analizinde incelenecek hamleden önceki konuma dön. | MaiaAnalysis, maia.worker, mistakeExplainer |
+| [/insights](https://cloudchess.online/insights) | Rengini belirttiğin analiz edilmiş maçları aç. Hatalarını yeniden oyna panelinde evre seç, hamle yap, gerekirse ipucu al. | RetryPositions, retryPositions, insightsEngine |
+| [/openings](https://cloudchess.online/openings) | Tuzak seç, karar konumunu veya iki farklı devamı aç. Elo ağacında bant ve tempo seç. Varyantı kaydet ve FSRS tekrarına geç. | OpeningDecisions, PracticalTree, practicalBook, useOpeningReview |
+| [/puzzles/training](https://cloudchess.online/puzzles/training) | Çalışma yolundaki 12 konudan birini seç. Bir soruyu ipucusuz doğru çöz. Sonuç bu cihazda saklanır. | PuzzleView, learningPath |
+| [/lessons](https://cloudchess.online/lessons) | 22 uzun dersten ya da 80 tek hamle alıştırmasından birini seç. Yeni alıştırmaların her birinde tek doğru başlangıç ve bir örnek devam var. | EndgameTrainerView, technique, techniquePositions, positionGuide |
+
+## 2 • Analiz
+
+- Maia, tüm yasal hamleler üzerindeki seçim olasılığını tahmin ediyor. Bu değer kazanma olasılığı değil. Stockfish puanı ayrı gösteriliyor. İki oyuncu aynı Elo varsayımıyla modelleniyor. Model yalnızca talep edildiğinde yükleniyor.
+- [CSSLab Maia3](https://github.com/CSSLab/maia3), [resmî 5M kontrol noktası](https://huggingface.co/UofTCSSLab/Maia3-5M) ve [kullanılan ONNX dönüşümü](https://huggingface.co/cemoss17/maia3-onnx/tree/2a8295492e802fdea829cc9d30d8ad42fc3c7f72) ayrı kaynaklar. Hugging Face LFS kaydını ve yerel dosyayı karşılaştırdım. Boyut 22.550.022 bayt, SHA-256 değeri `f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`. Bu kontrol dönüşümün resmî kontrol noktasıyla sayısal eşdeğerliğini veya Elo kalibrasyonunu kanıtlamaz. ONNX deposu ayrı bir ağırlık lisansı belirtmiyor. Yeni dağıtım seçenekleri için lisans koşullarını hak sahibiyle netleştir.
+- [Stockfish](https://github.com/official-stockfish/Stockfish) ve [tarayıcı sürümü](https://github.com/nmrugg/stockfish.js) ile analiz yapılıyor. Somut taktikler önce kontrol ediliyor. Şah güvenliği, erken vezir hareketi ve üst üste piyonlar için gözlemlenebilir koşullar varsa ilgili açıklama seçiliyor.
+- Son 500 kayıt içindeki kullanıcı hataları FEN’in ilk dört alanıyla gruplanıyor. Aynı maçtaki tekrarlar tek sayılıyor. Öncelik sırası farklı maçlarda tekrarlanma sayısı, motif sıklığı ve beklenen skor kaybı. Bir oturum en çok 12 konum getiriyor. Alıştırma kayıtlı motor hamlesini soruyor. Diğer yasal cevapları kayıp diye puanlamıyor.
+- Evre doğruluğu, o evre için analiz verisi olan maçların ortalaması. Örneklem sayıları görünür. Eski kayıtlarda yeni sınıfların görünmesi için yeniden analiz gerekli.
+
+## 3 • Açılış verileri
+
+- [Lichess maç ve değerlendirme arşivleri](https://database.lichess.org/) ve [ECO sözlüğü](https://github.com/lichess-org/chess-openings) CC0. Mevcut örneklem 1 Ocak ve 1 Eylül 2025 tarihli 573.237 maçtan oluşuyor. 28.012 pozisyon, 213.141 konum-hamle çifti, sözlükle eşleşen 1.651 konum ve 355 ECO kodu var. İstatistikler tüm Lichess oyuncularını temsil etmiyor.
+- Maç istatistiklerini yeniden üretmek için [practical-book.md](scripts/practical-book.md) kullan. [Lichess hazır değerlendirmelerinin](https://database.lichess.org/#evals) ilk 25.000.000 sıkıştırılmış baytında bulunan tam satırlar tarandı. Sıkıştırılmış kesitin SHA-256 değeri `980ef37ad7c91796800b9975710fd79666c49ac8a3c848fd331377569df4d225`. Kaynak düzenli yenilendiği için ileride sonuç değişebilir.
+- `scripts/join-evals.py` sıkıştırması açılmış JSONL akışı okur. Sadece pratik havuzdaki pozisyonları tutar. En az 12 derinlikte, en az üç adaylı ve ilk adayları santipiyon cinsinden puanlanmış en derin kaydı seçer. Mat puanlarını santipiyona dönüştürmez. Şahın kaleye gittiği rok gösterimini standart UCI biçimine çevirir. Sonuç 12.451 konum ve yaklaşık 1,5 MB. İlk sayfa yüklenirken indirilmez.
+- Yeni kesit oluştururken HTTP 206 yanıtını ve dosya boyutunu kontrol et. Kesitin yarıda bitmesi zstd hatası üretebilir. Tam arşiv işleniyorsa bu hatayı kabul etme. Eski çıktıyı doğrulanmamış veriyle değiştirme.
+- Ağaçta hamle başına en az 15 oyun aranır. Rakipte en az %5 payı olan yanıtlar açılır. Öğrenci tarafında en iyi değerlendirmeden 50 cp içindeki adaylar arasından maç skoru en yüksek olan seçilir. Beraberlik yarım puan. Arşivde olmayan konumlarda cihazdaki Stockfish kullanılır. En çok 48 konum genişletilir.
+- [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) tekrarları aynı konumun alternatif hedeflerini birlikte planlıyor. Yanlış kart iki kart sonrasına veya kısa kuyruğun sonuna eklenir. Güçlü alternatif için çalışan motor ve yeterli derinlik gerekir. Açılış sapmaları için `gamePractice.ts` kullanılıyor.
+
+## 4 • Eğitim
+
+- İlk 22 dersin kimlikleri korunuyor. Yeni 80 kısa alıştırma 10 teknik aileye ayrıldı. 40 beyaz ve 40 siyah konumu var. Syzygy WDL ile her yasal ilk hamle tarandı. Hedefi koruyan tek hamle kabul ediliyor. Devam örneği aynı sonucu koruyan olası bir yol. En hızlı mat iddiası yok.
+- Üretim için Python 3.12 ve `chess==2.0.0` ile [python-chess örnek Syzygy dosyaları](https://github.com/niklasf/python-chess/tree/main/data/syzygy/regular) kullanıldı. Tablolar depoya eklenmedi. `python scripts/build-technique.py /tablo/dizini` deterministik seçim yapıyor. Yeniden üretirken eski kullanıcıların ilerlemesini korumak için konum sırasını karşılaştır.
+- [Lichess bulmaca arşivindeki](https://database.lichess.org/#puzzles) yerel 12.000 soruya dayalı çalışma yolu üç bölümden oluşuyor. Temeller, oyun ortası, hesap ve oyun sonu. Konu başına bir başarılı soru ilerleme göstergesidir. Ustalık ölçümü değildir.
+- Çevrimdışıyken kısa oyun sonları ve önceden önbelleğe alınmış bulmaca paketleri kullanılabilir. İlk ziyaret, indirilmeyen paketler, canlı kaynaklar ve bazı motor işlevleri ağ gerektirir.
+
+## 5 • Kontrol ve devam
+
+Yerel doğrulama sırası aşağıdadır. Cloudflare web dağıtımı ana dala gönderimle tetiklenir.
+
+```sh
+npm ci
+node scripts/ensure-web-assets.mjs
+npm run lint
+npm run typecheck
+npm test
+npm run build:web
+node scripts/verify-practical.mjs
+```
+
+Yayın kontrolleri için `node scripts/check-production.mjs`, `python scripts/check-navigation.py` ve `python scripts/check-google-button.py` kullan. Bunlar gerçek hesap bilgisi gerektirmez.
+
+### Sonraki ayrıntılı kontrol
+
+1. ONNX ve resmî 5M modeli aynı FEN, hamle geçmişi, renk ve Elo değerlerinde çalıştır. Yasal hamle sıralaması ve olasılık farklarını raporla.
+2. Ayrı bir diskli ortamda daha geniş tarih aralıklarıyla Elo tablosu oluştur. Örneklem uçlarında seçimlerin kararlılığını ölç. Yeni veri yayımlanırsa sürümlü dosya ve önbellek adlarını birlikte güncelle.
+3. Fiziksel Android cihazda bellek ve ilk Maia yükleme süresini, tablet ve yatay ekranlarda hamle girişini ölç. Kayıtlı hesap, parola e-postası ve gerçek OAuth testlerini ayrı tut.
+4. Konumsal oyun yolunu uzun, birden fazla kabul edilebilir plan içeren açıklamalı maçlarla genişlet. Yeni 80 kısa çalışma tam maç oynatan dersler değildir.

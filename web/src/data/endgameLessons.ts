@@ -1,3 +1,4 @@
+import { drills } from './technique.ts';
 export type EndgameCategory =
   | 'basic_mates'
   | 'pawn_endgames'
@@ -17,6 +18,7 @@ export interface EndgameLesson {
   hintTr: string;
   hintEn: string;
   targetPliesToDraw?: number;
+  line?: string[];
 }
 
 export const ENDGAME_LESSONS: EndgameLesson[] = [
@@ -311,3 +313,4 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintEn: 'Choose a rook on c8. A queen would also cover a6 and cause stalemate.',
   },
 ];
+ENDGAME_LESSONS.push(...drills);

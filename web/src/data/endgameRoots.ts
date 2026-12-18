@@ -1,3 +1,4 @@
+import { positions } from './techniquePositions.ts';
 // Lichess Syzygy tablebase /standard. Each key is a validated starting FEN.
 // hold includes every move preserving the lesson goal, from the mover's perspective.
 export const endgameRoots: Record<string, {best: string; hold: string[]}> = {
@@ -24,3 +25,4 @@ export const endgameRoots: Record<string, {best: string; hold: string[]}> = {
   '7k/8/5K2/7P/8/8/8/5B2 b - - 0 1': {'best': 'h8h7', 'hold': ['h8h7', 'h8g8']},
   '8/k1P5/2K5/8/8/8/8/8 w - - 0 1': {'best': 'c7c8r', 'hold': ['c7c8r', 'c6d7', 'c6d6']},
 };
+for (const [fen, best] of positions) endgameRoots[fen] = { best, hold: [best] };

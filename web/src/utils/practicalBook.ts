@@ -146,3 +146,22 @@ export function exportTreePgn(prefix: string[], paths: BranchStep[][]) {
     return board.pgn();
   }).join('\n\n');
 }
+
+export type Archive = Record<string, [number, [string, number][]]>;
+let archive: Promise<Archive> | undefined;
+export function loadArchive() {
+  return archive ??= fetch('/opening-evals-v1.json').then(async response => {
+    if (!response.ok) throw Error();
+    return await response.json() as Archive;
+  }).catch(() => {
+    archive = undefined;
+    return {} as Archive;
+  });
+}
+
+export function archivedEval(data: Archive, fen: string): EngineEval | undefined {
+  const row = data[normFen(fen)];
+  if (!row || row[0] < 12 || row[1].length < 3) return;
+  const lines = row[1].map(([uci,cp],i)=>({multipv:i+1,cp,pvUci:[uci]}));
+  return {depth:row[0],lines,cp:lines[0].cp,pvUci:lines[0].pvUci,bestMove:lines[0].pvUci[0]};
+}

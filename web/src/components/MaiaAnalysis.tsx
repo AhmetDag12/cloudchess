@@ -13,12 +13,13 @@ interface Props {
   ply: number;
   played?: string;
   engine?: string;
+  review?: import('../engine/analyzer').AnalyzedMove;
   jump: (ply: number) => void;
   preview: string;
   onPreview: (uci: string) => void;
 }
 
-export function MaiaAnalysis({ fen, fens, ply, played, preview, onPreview, engine, jump }: Props) {
+export function MaiaAnalysis({ fen, fens, ply, played, preview, onPreview, engine, review, jump }: Props) {
   const en = useI18n().lang === 'en';
   const [open, setOpen] = useState(false);
   const [elo, setElo] = useState(1500);
@@ -47,6 +48,8 @@ export function MaiaAnalysis({ fen, fens, ply, played, preview, onPreview, engin
 
   const rows = Array.isArray(result) ? result : [];
   const best = rows.find(row => row.uci === engine);
+  const actual = rows.find(row => row.played);
+  const mass = best ? rows.reduce((total,row) => row.probability > best.probability ? total+row.probability : total,0) : 0;
   const selected = rows.find(row => row.uci === preview);
   return (
     <section className="kart overflow-hidden" data-maia-analysis="">
@@ -85,6 +88,18 @@ export function MaiaAnalysis({ fen, fens, ply, played, preview, onPreview, engin
             : (en ? `Stockfish’s choice ranks #${rows.indexOf(best)+1} in Maia’s predictions. Compare the replies to both moves.`
               : `Stockfish’in seçimi Maia’nın tahminlerinde ${rows.indexOf(best)+1}. sırada. İki hamleye karşı verilebilecek yanıtları karşılaştır.`)}
         </p>}
+        {best && <div className="rounded-lg bg-zemin p-3 space-y-2 leading-relaxed">
+          <p>{en?`Estimated chance of choosing ${best.san} at ${elo} Elo`:`${elo} Elo seviyesinde ${best.san} seçme olasılığı`} <strong>{(best.probability*100).toFixed(1)}%</strong></p>
+          <p>{mass > .5
+            ? en?'More than half of the probability is on moves ranked ahead of this one. Compare the threat each candidate leaves behind.':'Olasılığın yarıdan fazlası bu hamleden daha sık beklenen adaylarda. Her adayın hangi tehdide izin verdiğini karşılaştır.'
+            : elo < 1500 ? en?'Check for loose pieces after your move, then look for a forcing reply.':'Hamleden sonra korumasız taşlarını kontrol et ve rakibin zorlayıcı yanıtını ara.'
+            : en?'Calculate the top two choices through the opponent’s strongest reply. Compare king safety and piece activity.':'İlk iki adayı rakibin en güçlü yanıtına kadar hesapla. Şah güvenliğiyle taş etkinliğini karşılaştır.'}</p>
+          {actual && review && review.fenBefore===fen && <>
+            <p>{en?'Played':'Oynanan'} <strong>{actual.san}</strong> · Maia #{rows.indexOf(actual)+1} · {en?'Expected score loss':'Beklenen skor kaybı'} {Math.max(0,review.winDrop).toFixed(1)} {en?'pts':'puan'}</p>
+            {review.explanation && <p>{en?review.explanation.textEn:review.explanation.textTr}</p>}
+            {review.pvSan.length>0 && <p className="font-mono text-ana">Stockfish · {review.pvSan.slice(0,6).join(' ')}</p>}
+          </>}
+        </div>}
         <div role="status">
           {!result && (isMaiaLoaded()
             ? (en ? 'Predicting moves…' : 'Hamleler hesaplanıyor…')

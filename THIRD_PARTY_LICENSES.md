@@ -8,7 +8,10 @@ CloudChess projesi, Stockfish ve Chessground bileşenleri nedeniyle **GNU Genera
 | :--- | :--- | :--- | :--- |
 | **Stockfish (WASM)** | Stockfish Developers | GPL-3.0 | https://github.com/official-stockfish/Stockfish |
 | **Chessground** | Lichess (`@lichess-org/chessground`) | GPL-3.0 | https://github.com/lichess-org/chessground |
-| **Maia-3 & `maia3-js`** | University of Toronto CSSLab | MIT | https://github.com/CSSLab/maia3 |
+| **Maia-3 referans kodu** | CSSLab | AGPL-3.0 | https://github.com/CSSLab/maia3/blob/main/LICENSE |
+| **maia3-js** | Cem Unuvar | MIT | https://www.npmjs.com/package/maia3-js |
+| **Maia-3 5M ONNX ağırlıkları** | cemoss17 | Model kartında ayrı bir lisans etiketi bulunmuyor | https://huggingface.co/cemoss17/maia3-onnx |
+| **ts-fsrs** | Open Spaced Repetition | MIT | https://github.com/open-spaced-repetition/ts-fsrs |
 | **ONNX Runtime Web** | Microsoft Corporation | MIT | https://onnxruntime.ai/ |
 | **chess.js** | Jeff Hlywa | BSD-2-Clause | https://github.com/jhlywa/chess.js |
 
@@ -16,6 +19,7 @@ CloudChess projesi, Stockfish ve Chessground bileşenleri nedeniyle **GNU Genera
 
 | Veri Seti | Kaynak | Lisans |
 | :--- | :--- | :--- |
+| **Lichess değerlendirmeleri ve standart maç arşivleri** | https://database.lichess.org/ | CC0 1.0 Universal |
 | **Lichess Açık Bulmaca Veritabanı** (12.000 doğrulanmış bulmaca) | https://database.lichess.org/#puzzles | CC0 1.0 Universal |
 | **Lichess Satranç Açılışları (ECO)** | https://github.com/lichess-org/chess-openings | CC0 1.0 Universal |
 | **Lichess Canlı TV / Açılış Kaşifi / Syzygy API** | https://lichess.org/api | AGPL-3.0 / Açık API |

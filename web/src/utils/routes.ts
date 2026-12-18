@@ -166,8 +166,8 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
   {
     path: '/lessons',
     screenKind: 'lessons',
-    titleTr: 'İnteraktif Oyunsonu Dersleri (22 Ders) — CloudChess',
-    titleEn: 'Interactive Endgame Lessons (22 Drills) — CloudChess',
+    titleTr: 'İnteraktif Oyunsonu Dersleri (102 Ders) — CloudChess',
+    titleEn: 'Interactive Endgame Lessons (102 Drills) — CloudChess',
     descTr: 'Temel matlar, Lucena/Philidor kale oyunsonları, muhalefet ve pratik oyunsonlarını Syzygy tablebase eşliğinde pratik yap.',
     descEn: 'Practice basic mates, Lucena & Philidor rook endgames, opposition, and practical endings with Syzygy tablebase feedback.',
   },

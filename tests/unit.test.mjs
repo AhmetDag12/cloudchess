@@ -1478,6 +1478,21 @@ test('explainMistake identifies tactical motifs accurately in TR/EN and ignores 
   assert.equal(endgame?.motif, 'endgameTechnique');
   assert.equal(endgame?.puzzleTheme, 'endgame');
 
+  for (const [prefix,played,best,motif] of [
+    ['e4 e5','Qh5','Nf3','development'],
+    ['e4 e5 Nf3 Nc6 Bc4 Bc5','d3','O-O','kingSafety'],
+    ['e4 e5 Nf3 Bb4 Nc3 Bxc3','dxc3','bxc3','doubledPawns'],
+  ]) {
+    const board=new Chess();
+    for(const san of prefix.split(' ')) board.move(san);
+    const fenBefore=board.fen();
+    const bestMoveUci=new Chess(fenBefore).move(best).lan;
+    const playedUci=board.move(played).lan;
+    const note=explainMistake({...base,fenBefore,fenAfter:board.fen(),playedSan:played,playedUci,
+      bestMoveUci,bestMoveSan:best,classification:'Mistake'});
+    assert.equal(note.motif,motif);
+    assert.ok(note.textEn.includes(best) && note.textTr.includes(best));
+  }
   const positional = explainMistake({
     ...base,
     classification: 'Inaccuracy',
@@ -1675,8 +1690,8 @@ test('SM-2 repertoire scheduling, PGN import, and prep deviation detection work 
   assert.equal(oppNovelty?.whoDeviated, 'opponent');
 });
 
-test('all 22 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
-  assert.equal(ENDGAME_LESSONS.length, 22);
+test('all 102 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
+  assert.equal(ENDGAME_LESSONS.length, 102);
   const seenIds = new Set();
 
   for (const lesson of ENDGAME_LESSONS) {
@@ -2653,5 +2668,71 @@ test('room invites reject ambiguous codes and untrusted origins', () => {
     origin+'/?room=ABCDE&room=ABCDF', origin+'/?room=ABCDE&spectate=yes',
     origin+'/?room=AB%2FCD', origin+'/?room=ABCDE&spectate=0&spectate=1']) {
     assert.equal(parseRoomInvite(raw, origin), null);
+  }
+});
+
+test('80 technique drills have distinct positions with legal defense and follow-up', () => {
+  const cards = ENDGAME_LESSONS.filter(l=>l.line);
+  assert.equal(cards.length,80);
+  assert.equal(new Set(ENDGAME_LESSONS.map(l=>l.fen)).size,102);
+  assert.equal(cards.filter(l=>l.playerColor==='b').length,40);
+  for (const item of cards) {
+    assert.deepEqual(endgameRoots[item.fen].hold,[item.line[0]]);
+    const board = new Chess(item.fen);
+    for (const uci of item.line) assert.equal(board.move(uci).lan,uci);
+  }
+});
+
+test('opening trap and defensive branches replay legally and three lines end in mate', async () => {
+  const { traps } = await import('../web/src/data/openingTraps.ts');
+  let mates=0;
+  for (const [,,prefix,line,defense] of traps) {
+    for (const continuation of [line,defense]) {
+      const board=new Chess();
+      for (const san of (prefix+' '+continuation).split(' ')) board.move(san,{strict:true});
+      if (continuation===defense) assert.equal(board.isGameOver(),false);
+      else if (board.isCheckmate()) mates++;
+    }
+  }
+  assert.equal(mates,3);
+});
+
+test('study path has local content for each topic', async () => {
+  const {pathTopics} = await import('../web/src/data/learningPath.ts');
+  const {readFile} = await import('node:fs/promises');
+  const index=JSON.parse(await readFile('web/public/puzzles/index.json','utf8'));
+  for (const [id,,label,tr,en] of pathTopics) {
+    assert.ok(index.buckets.some(b=>b.themeCounts[id]>0),label);
+    assert.ok(tr.length>30 && en.length>30);
+  }
+});
+
+test('practice prioritizes repeated errors, deduplicates transpositions and filters by side', async () => {
+  const {retryPositions} = await import('../web/src/utils/retryPositions.ts');
+  const first={fenBefore:new Chess().fen(),color:'w',playedSan:'f3',bestMoveUci:'e2e4',phase:'opening',winDrop:3};
+  const board=new Chess();
+  board.move('e4');
+  const other={...first, color:'b',fenBefore:board.fen(),bestMoveUci:'c7c5',playedSan:'f6',winDrop:10};
+  const game=(userColor,mistakes)=>({userColor,analysisSummary:{mistakes}});
+  const games=[game('w',[first,first,other]),game('w',[{...first,fenBefore:first.fenBefore.replace('0 1','2 2')}]),game('b',[other])];
+  const cards=retryPositions(games,'');
+  assert.deepEqual(cards.map(c=>[c.bestMoveSan,c.count]),[['e4',2],['c5',1]]);
+  assert.deepEqual(retryPositions(games,'endgame'),[]);
+  assert.deepEqual(retryPositions([game('w',[{...first,bestMoveUci:'a1a8'}])],''),[]);
+});
+
+test('archived candidates are legal, ordered for the mover and keyed by FEN-4', async () => {
+  const {archivedEval} = await import('../web/src/utils/practicalBook.ts');
+  const {readFile}=await import('node:fs/promises');
+  const data=JSON.parse(await readFile('web/public/opening-evals-v1.json','utf8'));
+  assert.ok(Object.keys(data).length>=12000);
+  for(const fen of Object.keys(data).slice(0,80)){
+    const ev=archivedEval(data,fen+' 9 14');
+    const board=new Chess(fen+' 0 1');
+    const legal=board.moves({verbose:true}).map(m=>m.lan);
+    for(const row of ev.lines){
+      assert.ok(legal.includes(row.pvUci[0]));
+      assert.ok(board.turn()==='w'?row.cp<=ev.cp:row.cp>=ev.cp);
+    }
   }
 });

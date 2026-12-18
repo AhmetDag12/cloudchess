@@ -30,6 +30,17 @@ const plans: Record<string, [string, string]> = {
 export function lessonGuide(lesson: EndgameLesson, fen: string, lang: Lang, completed: boolean) {
   const en = lang === 'en';
   const board = new Chess(fen);
+  if (lesson.line) {
+    if (completed) {
+      const game = new Chess(lesson.fen);
+      const [first, reply, follow] = lesson.line.map(m => game.move(m).san);
+      return en ? `After ${first}, one possible defense is ${reply}. Continue with ${follow} to preserve the result.`
+        : `${first} sonrası rakip ${reply} oynarsa ${follow} ile sonucu koruyabilirsin.`;
+    }
+    const king = board.board().flat().find(p => p?.type === 'k' && p.color === lesson.playerColor)?.square;
+    return en ? `${lesson.titleEn} · Your king starts on ${king}. ${lesson.hintEn}`
+      : `${lesson.titleTr} · Şahın ${king} karesinde. ${lesson.hintTr}`;
+  }
   if (completed) return lesson.goal === 'draw'
     ? en ? 'Replay without hints. Which square did you have to protect to stop the pawn?' : 'İpucu olmadan tekrar dene. Piyonu durdurmak için hangi kareyi koruman gerekti?'
     : en ? 'Try again without the arrow. Before each move, predict the strongest defense.' : 'Bu kez ok olmadan dene. Her hamleden önce en güçlü savunmayı tahmin et.';

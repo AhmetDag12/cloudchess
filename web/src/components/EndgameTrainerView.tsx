@@ -67,6 +67,7 @@ export function EndgameTrainerView({
   const [moves, setMoves] = useState(resume.moves);
   const [sans, setSans] = useState(resume.sans);
   const [query, setQuery] = useState('');
+  const [format, setFormat] = useState('all');
   const [unfinished, setUnfinished] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -258,6 +259,13 @@ export function EndgameTrainerView({
       setBlunderWarning(null);
       setEvalSource(null);
 
+      if (lesson.line) {
+        setEvalSource('syzygy');
+        if (played.lan === lesson.line[0]) completeLesson(lesson.id);
+        else setBlunderWarning(lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost');
+        return;
+      }
+
       // 1. Oyun bitti mi?
       if (probe.isCheckmate()) {
         completeLesson(lesson.id);
@@ -396,11 +404,12 @@ export function EndgameTrainerView({
     }
   };
 
-  const pool = ENDGAME_LESSONS.filter(item => categoryFilter === 'all' || item.category === categoryFilter);
+  const pool = ENDGAME_LESSONS.filter(item => (categoryFilter === 'all' || item.category === categoryFilter) &&
+    (format === 'all' || Boolean(item.line) === (format === 'short')));
   const filteredLessons = pool.filter(item =>
     (!unfinished || !progress.completedIds.includes(item.id)) &&
     (en ? item.titleEn : item.titleTr).toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)));
-  const next = nextLesson(pool, lesson.id, progress.completedIds);
+  const next = nextLesson(pool.length ? pool : ENDGAME_LESSONS, lesson.id, progress.completedIds);
   const title = en ? lesson.titleEn : lesson.titleTr;
   const color = lesson.playerColor === 'w' ? t('lobby.white') : t('lobby.black');
   const completedCount = ENDGAME_LESSONS.filter(item => progress.completedIds.includes(item.id)).length;
@@ -552,7 +561,7 @@ export function EndgameTrainerView({
                 </span>;
               })}
             </div>}
-            {lesson.goal === 'draw' && status !== 'completed' && (
+            {!lesson.line && lesson.goal === 'draw' && status !== 'completed' && (
               <p className="text-xs font-semibold text-ana">
                 {lang === 'en' ? 'Hold the position for this many turns' : 'Beraberliği koruman gereken hamle sayısı'}
                 {' · '}{Math.max(0, userMovesMade - (blunderWarning || status === 'thinking' ? 1 : 0))}/{lesson.targetPliesToDraw ?? 10}
@@ -561,13 +570,13 @@ export function EndgameTrainerView({
             {status !== 'thinking' && guide && !blunderWarning && (
               <div className="border-l-2 border-ana pl-3 text-sm leading-relaxed">
                 <strong className="block text-ana">{status === 'completed'
-                  ? uiText('Bir kez daha', 'Try it again') : uiText('Hamleden önce', 'Before you move')}</strong>
+                  ? (lesson.line ? uiText('Örnek devam', 'Example continuation') : uiText('Bir kez daha', 'Try it again')) : uiText('Hamleden önce', 'Before you move')}</strong>
                 {guide}
               </div>
             )}
             {blunderWarning && status === 'playing' && new Chess(currentFen).isStalemate() &&
               <p className="text-sm">{guide}</p>}
-            {showTextHint && userMovesMade === 0 && (
+            {showTextHint && !lesson.line && userMovesMade === 0 && (
               <div className="p-2.5 rounded-xl bg-yuzey-2 border border-safran/45 text-safran">
                 {lang === 'en' ? lesson.hintEn : lesson.hintTr}
               </div>
@@ -615,7 +624,7 @@ export function EndgameTrainerView({
                 <div className="flex items-center gap-1.5 font-bold">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
-                    {lesson.goal === 'win' ? t('lessons.solvedWin') : t('lessons.solvedDraw')}
+                    {lesson.line ? uiText('Tek doğru hamleyi buldun!', 'You found the only move!') : lesson.goal === 'win' ? t('lessons.solvedWin') : t('lessons.solvedDraw')}
                   </span>
                 </div>
                 <button
@@ -641,6 +650,15 @@ export function EndgameTrainerView({
                 <input type="checkbox" checked={unfinished} onChange={e => setUnfinished(e.target.checked)} />
                 {en ? 'Unfinished' : 'Tamamlanmayanlar'}
               </label>
+            </div>
+            <div className="flex gap-2 items-center text-xs">
+              <select aria-label={en ? 'Lesson type' : 'Ders türü'} value={format} onChange={e=>setFormat(e.target.value)}
+                className="bg-zemin rounded-lg p-2 min-h-10 border border-cizgi flex-1 min-w-0">
+                <option value="all">{en ? 'All formats' : 'Tüm türler'}</option>
+                <option value="long">{en ? 'Play to the goal · 22' : 'Hedefe kadar oyna · 22'}</option>
+                <option value="short">{en ? 'Only move · 80' : 'Tek doğru hamle · 80'}</option>
+              </select>
+              <span>{filteredLessons.length} {en ? 'lessons' : 'ders'}</span>
             </div>
             <progress aria-label={t('lessons.title')} className="w-full h-1.5 rounded-full overflow-hidden accent-ana" value={completedCount} max={ENDGAME_LESSONS.length} />
             <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
@@ -675,7 +693,7 @@ export function EndgameTrainerView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
               {!filteredLessons.length && <button type="button" className="col-span-full text-ana text-sm py-3"
-                onClick={() => { setQuery(''); setCategoryFilter('all'); setUnfinished(false); }}>
+                onClick={() => { setQuery(''); setFormat('all'); setCategoryFilter('all'); setUnfinished(false); }}>
                 {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}</button>}
               {filteredLessons.map(item => {
                 const isDone = progress.completedIds.includes(item.id);

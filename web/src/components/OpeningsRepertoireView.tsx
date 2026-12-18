@@ -1,3 +1,4 @@
+import { OpeningDecisions } from './OpeningDecisions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -720,6 +721,7 @@ export function OpeningsRepertoireView({
 
           {tab === 'explorer' && (
             <div className="kart p-3.5 space-y-3">
+              <OpeningDecisions select={selectLine}/>
               <OpeningCatalog index={catalog} onSelect={selectLine} showQuick={cursor>0 || explorerSource!=='offline_eco'}/>
               {!cursor && explorerSource==='offline_eco' && <StudyShelf studies={studies} select={selectLine} star={moves => remember(moves,'star')}/>}
               {currentOpeningInfo && <OpeningPlan {...currentOpeningInfo}/>}

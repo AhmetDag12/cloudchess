@@ -51,6 +51,7 @@ export interface PersonalInsightsReport {
   unanalyzedGames: number;
   avgAccuracy: number | null;
   accuracyTrend: AccuracyTrendPoint[];
+  phaseSamples: Record<'opening'|'middlegame'|'endgame',number>;
   phaseAverages: {
     opening: number | null;
     middlegame: number | null;
@@ -362,6 +363,7 @@ export function computePersonalInsights(
     unanalyzedGames: Math.max(0, totalGames - analyzedGames),
     avgAccuracy: accCount > 0 ? Number((accSum / accCount).toFixed(1)) : null,
     accuracyTrend: trend.slice(-20),
+    phaseSamples: {opening:phaseAcc.opening.count, middlegame:phaseAcc.middlegame.count, endgame:phaseAcc.endgame.count},
     phaseAverages,
     weakestPhase,
     topMistakeMotifs,

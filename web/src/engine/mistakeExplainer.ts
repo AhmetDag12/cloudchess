@@ -13,6 +13,9 @@ export type MistakeMotif =
   | 'trappedPiece'
   | 'missedTactic'
   | 'endgameTechnique'
+  | 'kingSafety'
+  | 'development'
+  | 'doubledPawns'
   | 'positional';
 
 export interface MoveExplanation {
@@ -603,6 +606,41 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
 
   // 9. Pozisyonel zayiflama
   const bestLabel = input.bestMoveSan || input.bestMoveUci;
+  // Describe observable differences only after checking concrete tactical motifs.
+  if (bestLabel) {
+    const before = new Chess(input.fenBefore);
+    const after = new Chess(input.fenAfter);
+    const from = input.playedUci.slice(0,2) as Square;
+    const to = input.playedUci.slice(2,4) as Square;
+    const moved = before.get(from);
+    const bestPiece = before.get(input.bestMoveUci.slice(0,2) as Square);
+    if (/^O-O/.test(input.bestMoveSan) && !/^O-O/.test(input.playedSan)) {
+      return {
+        motif:'kingSafety', puzzleTheme:'defensiveMove',
+        textTr:`${bestLabel} ile şahını merkezden çıkarabilirdin. ${input.playedSan} sonrası merkezin açılması hangi şah çekişlerine izin verir?`,
+        textEn:`${bestLabel} would move the king away from the center. After ${input.playedSan}, what checks become possible if the center opens?`,
+        refutationUci, refutationSan,
+      };
+    }
+    if (moved?.type === 'q' && before.moveNumber() <= 10 && bestPiece &&
+        ['b','n'].includes(bestPiece.type) && input.bestMoveUci[1] === (input.color==='w'?'1':'8')) {
+      return {
+        motif:'development', puzzleTheme:'opening',
+        textTr:`Veziri oynadın. ${bestLabel} ile arka sıradaki bir taşı geliştirmeyi karşılaştır. Rakip vezirine saldırarak tempo kazanabilir mi?`,
+        textEn:`Compare the queen move with developing a back-rank piece by ${bestLabel}. Can your opponent gain time by attacking your queen?`,
+        refutationUci, refutationSan,
+      };
+    }
+    if (moved?.type === 'p' && from[0] !== to[0] && after.get(to)?.type==='p' &&
+        after.board().flat().some(p=>p?.type==='p' && p.color===input.color && p.square!==to && p.square[0]===to[0])) {
+      return {
+        motif:'doubledPawns', puzzleTheme:'quietMove',
+        textTr:`${to[0]} sütununda üst üste piyonların oluştu. ${bestLabel} ile karşılaştır. Öndeki piyonu nasıl savunacaksın?`,
+        textEn:`Your pawns are doubled on the ${to[0]}-file. Compare with ${bestLabel}. How will you defend the front pawn?`,
+        refutationUci, refutationSan, targetSquares:[to],
+      };
+    }
+  }
   return {
     motif: 'positional',
     puzzleTheme: 'advantage',

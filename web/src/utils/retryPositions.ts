@@ -1,0 +1,34 @@
+import { Chess } from 'chess.js';
+import type { StoredGameRecord, PersistedMistakeRecord } from '../storage/idb';
+
+export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12) {
+  const seen = new Map<string, PersistedMistakeRecord & { count: number }>();
+  const counts = new Map<string, number>();
+  for (const game of games) {
+    const inGame = new Set<string>();
+    for (const m of game.analysisSummary?.mistakes ?? []) {
+      if (m.color !== game.userColor || !m.bestMoveUci || !m.fenBefore || (phase && m.phase !== phase)) continue;
+      const key = m.fenBefore.split(' ',4).join(' ');
+      if (inGame.has(key)) continue;
+      inGame.add(key);
+      const old = seen.get(key);
+      const count = (old?.count ?? 0) + 1;
+      seen.set(key, { ...(old && old.winDrop > m.winDrop ? old : m), count });
+      if (m.motif) counts.set(m.motif, (counts.get(m.motif) ?? 0) + 1);
+    }
+  }
+  const frequency = (m: PersistedMistakeRecord) => counts.get(m.motif || '') ?? 0;
+  const sorted = [...seen.values()].sort((a,b) => b.count-a.count || frequency(b)-frequency(a) || b.winDrop-a.winDrop);
+  const output = [];
+  for (const entry of sorted) {
+    try {
+      const board = new Chess(entry.fenBefore);
+      if (board.turn() !== entry.color) continue;
+      const best = board.move(entry.bestMoveUci);
+      if (best.lan !== entry.bestMoveUci || best.san === entry.playedSan) continue;
+      output.push({...entry,bestMoveSan:best.san});
+      if (output.length >= limit) break;
+    } catch { /* Skip outdated or corrupt game summaries. */ }
+  }
+  return output;
+}

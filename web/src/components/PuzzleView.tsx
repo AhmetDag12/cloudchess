@@ -1,3 +1,4 @@
+import { pathTopics } from '../data/learningPath';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -48,6 +49,7 @@ const themeGroups = [
   { get label() { return uiText("Karışık", "Mixed"); }, themes: ['mix'] },
   { get label() { return uiText("Mat", "Mate"); }, themes: ['mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'smotheredMate'] },
   { get label() { return uiText("Taktik", "Tactics"); }, themes: ['fork', 'pin', 'skewer', 'hangingPiece', 'trappedPiece', 'sacrifice', 'discoveredAttack'] },
+  { get label() { return uiText('Plan ve savunma','Plans and defense'); }, themes: pathTopics.slice(4,10).map(t=>t[0]) },
   { get label() { return uiText("Oyunsonu", "Endgame"); }, themes: ['endgame', 'promotion'] },
 ];
 
@@ -73,6 +75,14 @@ export function PuzzleView({
   onPuzzleSolved,
 }: PuzzleViewProps) {
   const [theme, setTheme] = useState<string>(initialTheme || 'mix');
+  const en = isEnglish();
+  const topic = pathTopics.find(row => row[0] === theme);
+  const [completed,setCompleted] = useState<string[]>(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem('cc_learning_path') || '[]');
+      return pathTopics.map(t=>t[0]).filter(id=>Array.isArray(ids) && ids.includes(id));
+    } catch { return []; }
+  });
   const group = themeGroups.find((item) => item.themes.includes(theme));
   const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
   const [stats, setStats] = useState<PuzzleStats>(() => loadPuzzleStats());
@@ -221,10 +231,15 @@ export function PuzzleView({
       setStats(nextStats);
       setRatingDelta(delta);
       if (success && !usedHint.current) {
+        if (mode === 'training' && topic && puzzle.themes.includes(theme) && !completed.includes(theme)) {
+          const next = [...completed,theme];
+          setCompleted(next);
+          try { localStorage.setItem('cc_learning_path',JSON.stringify(next)); } catch { /* Private session */ }
+        }
         onPuzzleSolved?.(puzzle.themes);
       }
     },
-    [puzzle, scored, onPuzzleSolved]
+    [puzzle, scored, onPuzzleSolved, mode, topic, completed, theme]
   );
 
   const commitMove = useCallback(
@@ -507,6 +522,22 @@ export function PuzzleView({
         <div className="space-y-3">
           {modeTabs}
 
+          {mode === 'training' && <div className="kart p-3 text-sm space-y-2">
+            <details>
+              <summary className="cursor-pointer py-1 font-bold text-ana">{en?'Study path':'Çalışma yolu'} · {completed.length}/{pathTopics.length}</summary>
+              <p className="text-xs text-metin-soluk my-2">{en?'Solve one puzzle without a hint for each topic.':'Her konu için bir bulmacayı ipucu almadan çöz.'}</p>
+              {pathTopics.map(([id,tr,label],i)=><div key={id}>
+                {i%4===0 && <h3 className="mt-2 mb-1 text-xs font-bold">{(en?['Foundations','Middlegame','Calculation and endings']:['Temeller','Oyun ortası','Hesap ve oyun sonu'])[i/4]}</h3>}
+                <button type="button" aria-pressed={theme===id} className="w-full text-left px-3 min-h-10 rounded-lg aria-pressed:bg-ana/15 aria-pressed:text-ana"
+                  onClick={e=>{setTheme(id);e.currentTarget.closest('details')?.removeAttribute('open');window.scrollTo(0,0);}}>
+                  {completed.includes(id)?'✓':i+1} · {en?label:tr}
+                </button>
+              </div>)}
+            </details>
+            {topic && <div className="border-l-2 border-ana pl-3 leading-relaxed">
+              <strong>{topic[en?2:1]}</strong><p className="text-xs text-metin-soluk mt-1">{topic[en?4:3]}</p>
+            </div>}
+          </div>}
           {/* İstatistik kartı */}
           <div className="grid grid-cols-2 min-[440px]:grid-cols-4 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
@@ -684,7 +715,7 @@ export function PuzzleView({
               </div>
               {group && group.themes.length > 1 && (
                 <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={group.label}>
-                  {PUZZLE_FILTER_THEMES.filter((item) => group.themes.includes(item.id)).map((item) => (
+                  {[...PUZZLE_FILTER_THEMES,...pathTopics.slice(4,10).map(([id,tr,label])=>({id,label:en?label:tr}))].filter((item) => group.themes.includes(item.id)).map((item) => (
                     <button
                       key={item.id}
                       aria-pressed={theme === item.id}

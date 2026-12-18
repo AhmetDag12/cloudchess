@@ -1,3 +1,4 @@
+import { scoreFor } from '../utils/openingStudy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, GitBranch, Play, Save } from 'lucide-react';
 import { StockfishClient } from '../engine/stockfish';
@@ -6,7 +7,7 @@ import { normFen } from '../utils/pgnParser';
 import type { EngineEval } from '../engine/stockfish';
 import { percent } from '../i18n/language';
 import { useI18n } from '../i18n';
-import { buildBranches, exportTreePgn, replyCoverage, speeds, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
+import { archivedEval, loadArchive, sampleMoves, practicalChoice, type Archive, buildBranches, exportTreePgn, replyCoverage, speeds, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
 
 export function RatingFilters({ value, change, live }: {
   value: BookFilters; change: (filters: BookFilters) => void; live: boolean;
@@ -76,6 +77,16 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
 }) {
   const {lang,t} = useI18n();
   const en = lang === 'en';
+  const [data,setData] = useState<Archive>();
+  useEffect(()=>{
+    let alive = true;
+    void loadArchive().then(rows=>{if (alive) setData(rows);});
+    return ()=>{alive=false;};
+  },[]);
+  const evaluation = data && archivedEval(data,fen);
+  const turn = fen.split(' ')[1] as 'w'|'b';
+  const candidates = useMemo(()=>sampleMoves(book,fen,filters),[book,fen,filters]);
+  const choice = evaluation && practicalChoice(candidates,turn,evaluation);
   const [progress,setProgress] = useState<number|null>(null);
   const [result,setResult] = useState<Awaited<ReturnType<typeof buildBranches>>>();
   const [error,setError] = useState(false);
@@ -95,12 +106,13 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
     const abort = new AbortController();
     controller.current = abort;
     const engine = new StockfishClient();
-    const signal = AbortSignal.any([abort.signal,AbortSignal.timeout(60000)]);
+    const signal = abort.signal;
+    const deadline = window.setTimeout(()=>{ setError(true); abort.abort(); },60000);
     try {
       const tree = await buildBranches(book,fen,filters,side,depth,
         async pos => {
           const key = normFen(pos);
-          const cached = evaluations.get(key);
+          const cached = (data && archivedEval(data,pos)) || evaluations.get(key);
           if (cached) return cached;
           const ev = await engine.evaluateFenMultiPv(pos,{depth:10,multiPv:3,signal});
           if (!signal.aborted && ev.depth >= 10) {
@@ -113,6 +125,7 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
     } catch {
       if (!abort.signal.aborted) setError(true);
     } finally {
+      window.clearTimeout(deadline);
       engine.terminate();
       setProgress(null);
     }
@@ -122,6 +135,19 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
   return <section className="p-3 bg-zemin border border-cizgi rounded-xl text-xs space-y-2">
     <h3 className="flex gap-2 items-center font-bold text-sm"><GitBranch size={16} className="text-ana" />
       {en ? 'Practical variation tree' : 'Pratik varyant ağacı'}</h3>
+    {choice && evaluation && <div className="rounded-lg p-3 bg-ana/10 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-ana text-base">{choice.san}</strong>
+        <span>{en?'Archive depth':'Arşiv derinliği'} {evaluation.depth}</span>
+      </div>
+      <p>{turn==='w'?(en?'White score':'Beyazın skoru'):(en?'Black score':'Siyahın skoru')} · {percent(Math.round(100*scoreFor(choice,turn)))} · {choice.total} {en?'games':'maç'}</p>
+      <p>{en?'Win = 1, draw = ½. Scores follow your rating and speed filters.':'Galibiyet 1, beraberlik ½ puan. Skor seçtiğin Elo ve tempoya göre hesaplanır.'}</p>
+      <div className="flex gap-2 flex-wrap text-xs text-metin-soluk">{evaluation.lines?.map(l=>{
+        const move=candidates.find(m=>m.uci===l.pvUci[0]);
+        return move && <span key={move.uci}>{move.san} · {Math.abs(l.cp!-evaluation.cp!)} cp</span>;
+      })}</div>
+      <p className="text-metin-soluk">{en?'Gap to the best engine move':'En iyi motor hamlesinden fark'}</p>
+    </div>}
     <div className="flex gap-2 flex-wrap items-center">
       <select className="rounded-lg p-2 bg-yuzey-2" disabled={busy || saving}
         aria-label={en ? 'Training side' : 'Çalışacağım renk'} value={side}
@@ -140,8 +166,8 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
       </button>
     </div>
     <p className="text-metin-soluk leading-relaxed">{en
-      ? 'Each move needs 15 games and opponent replies need a 5% share. From Stockfish’s top three at depth 10, we pick the highest scoring move within half a pawn of the best.'
-      : 'Her hamle için en az 15 maç gerekir. Rakibin en az %5 sıklıkla oynadığı yanıtlar alınır. Stockfish 10 yarım hamle derinlikte üç aday inceler. En iyi hamleden en fazla yarım piyon geride kalanlar arasından maç skoru en yüksek olanı önerir.'}</p>
+      ? 'Each move needs 15 games and opponent replies need a 5% share. We use the Lichess evaluation archive or local Stockfish and select the highest scoring candidate within half a pawn of the best.'
+      : 'Her hamle için en az 15 maç gerekir. Rakibin en az %5 sıklıkla oynadığı yanıtlar alınır. Lichess değerlendirme arşivi veya yerel Stockfish kullanılır. En iyi hamleden en fazla yarım piyon geride kalanlar arasından maç skoru en yüksek olanı önerir.'}</p>
     {busy && <p role="status" className="text-ana">{en ? 'Checking positions' : 'Konumlar inceleniyor'} · {progress}</p>}
     {error && <p role="alert">{en ? 'Stockfish unavailable. Try a shorter line or reconnect.' : 'Stockfish çalışmadı. Daha kısa bir varyant seç veya bağlantını kontrol et.'}</p>}
     {result && (count ? <>
