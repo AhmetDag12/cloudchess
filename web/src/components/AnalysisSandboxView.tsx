@@ -507,8 +507,8 @@ export function AnalysisSandboxView({
             <h1 className="text-sm font-bold truncate hidden sm:block">
               {review.result ? `${en ? "Game analysis" : "Maç Analizi"} (${review.result})` : (en ? 'Analysis board & FEN / PGN' : 'Analiz Tahtası & FEN / PGN')}
             </h1>
-            <p className="text-[11px] text-ana truncate">
-              {opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest İnceleme')}
+            <p className="text-[11px] text-ana break-words line-clamp-2">
+              {opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest analiz')}
             </p>
           </div>
         </div>
@@ -1003,7 +1003,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
                   >
                     <Swords className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">{en ? 'Create room from position' : 'Bu Konumdan Oda Kur'}</span>
+                    <span className="min-w-0 break-words leading-snug">{en ? 'Create room from position' : 'Bu Konumdan Oda Kur'}</span>
                   </button>
                   <button
                     type="button"
@@ -1011,7 +1011,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
                   >
                     <StudioMenuIcon name="bot" className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">{en ? 'Play against a bot' : 'Bu Konumu Botla Oyna'}</span>
+                    <span className="min-w-0 break-words leading-snug">{en ? 'Play against a bot' : 'Bu Konumu Botla Oyna'}</span>
                   </button>
                   <button
                     type="button"
@@ -1029,7 +1029,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
                   >
                     <ImageDown className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="truncate">{en ? 'Position card (PNG)' : 'Konum Kartı (PNG)'}</span>
+                    <span className="min-w-0 break-words leading-snug">{en ? 'Position card (PNG)' : 'Konum Kartı (PNG)'}</span>
                   </button>
                   <button
                     type="button"
@@ -1045,7 +1045,7 @@ export function AnalysisSandboxView({
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5 text-safran shrink-0" />
-                    <span className="truncate">{en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}</span>
+                    <span className="min-w-0 break-words leading-snug">{en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}</span>
                   </button>
                 </div>
               </div>

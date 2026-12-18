@@ -31,3 +31,5 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/gsi"
           "$RUNNER_TEMP/gsi/bin/pip" install --quiet playwright==1.56.0
           "$RUNNER_TEMP/gsi/bin/python" scripts/check-google-button.py
+      - name: Verify mobile navigation, lessons and training
+        run: '"$RUNNER_TEMP/gsi/bin/python" scripts/check-navigation.py'

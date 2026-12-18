@@ -40,6 +40,27 @@ def check(page):
     assert page.evaluate("document.body.style.overflow") != "hidden"
     print("Menu and keyboard navigation OK")
 
+    search = page.get_by_label("Search lessons")
+    search.fill("Lucena")
+    lesson = page.get_by_role("button", name=re.compile("Lucena"))
+    expect(lesson).to_have_count(1)
+    lesson.click()
+    expect(page.locator("button[aria-current=step]")).to_contain_text("Lucena")
+    page.get_by_role("button", name=re.compile("Review with Stockfish")).click()
+    expect(page).to_have_url(re.compile("/analysis/?$"))
+    expect(page.locator("cg-board piece")).to_have_count(5)
+    capture(page, "lucena")
+    print("Lucena lesson and position transfer OK")
+
+    page.goto(base + "/openings", wait_until="domcontentloaded")
+    page.get_by_text("e4", exact=True).first.click()
+    expect(page.get_by_text("Black to move", exact=True).first).to_be_visible()
+    undo = page.get_by_role("button", name=re.compile("Undo")).first
+    expect(undo).to_be_enabled()
+    undo.click()
+    expect(undo).to_be_disabled()
+    print("Opening explorer move and undo OK")
+
     page.goto(base + "/puzzles", wait_until="domcontentloaded")
     for label, path in [("Tactics", "training"), ("Storm", "storm")]:
         page.locator("button[aria-pressed]").filter(has_text=label).first.click()

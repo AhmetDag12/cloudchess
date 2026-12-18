@@ -11,7 +11,7 @@ Misafir olarak site haritasındaki 16 adresi Chromium ile taradım. İlk turda 3
 | Yüksek | Liderlik tablosu | Dar ekranda oyuncu adları okunamıyordu. Sonuç sayıları adın altına taşındı. Sıra ve puan ayrı sütunlarda kaldı. | 320 pikselde uzun örnek adla satır genişliğini ölç. |
 | Orta | Mobil menü | Mobil ve masaüstü seçenekleri farklıydı. İki menü de Oyna, Gelişim, Maç inceleme ve Topluluk gruplarını kullanıyor. Menü açıkken arka sayfa kaymıyor. | Dört grubu say, Escape ile kapat, odağı ve derslere geçişi kontrol et. |
 | Orta | Koordinat antrenmanı | Egzersiz öncesinde doğruluk yüzde yüz görünüyordu. Artık ilk denemeye kadar boş. 64 kare ve yardımcı koordinat düğmesi etiketlendi. Süre bitiminden sonraki tıklamalar puan getirmiyor. | Egzersiz öncesinde karelerin devre dışı olduğunu doğrula, başlat ve hedef kareye tıkla. |
-| Orta | Analiz ve canlı TV | Dar ekranda değerlendirme puanı, önerilen hamleler ve uzun oyuncu adları kesiliyordu. Puanın yerleşimi değişti, metinler satıra sığıyor. | Analiz tahtasını ve canlı yayın başlığını dar ekranda incele. |
+| Orta | Analiz ve canlı TV | Dar ekranda değerlendirme puanı, önerilen hamleler ve uzun oyuncu adları kesiliyordu. Puanın yerleşimi değişti, uzun hamleler ve konum araçları alt satıra geçebiliyor. Açılış kaşifindeki tahta çevirme düğmesi mobilde kısaltıldı. | Analiz tahtasını ve canlı yayın başlığını dar ekranda incele. |
 | Orta | Performans | Turnuva sayacı ve ayrıntı sorguları gereksiz çalışabiliyordu. Görünmeyen sekmede yenileme sınırlandı. Koordinat sayacı saniyede 20 yerine 10 kez güncelleniyor. | Zamanlayıcıların koşullarını ve bileşen kapanınca temizlenmesini incele. |
 | Orta | Yayın kontrolü | Google düğmesini arayan test eski giriş metnini kullanıyordu. Türkçe ve İngilizce erişilebilir düğme adlarıyla güncellendi. | İki alan adında Google giriş bileşeninin yüklendiğini denetle. |
 | Düşük | Ana sayfa ve görseller | Açılışlar ve oyun sonu dersleri ayrı kartlara taşındı. Bu kartlar ile kulüp, turnuva ve istatistik ekranları için beş SVG kodla üretildi. | Görsel boyutlarını, dosya içeriklerini ve boş liste görünümlerini kontrol et. |
@@ -20,7 +20,7 @@ Misafir olarak site haritasındaki 16 adresi Chromium ile taradım. İlk turda 3
 ## Tekrarlanabilir kontroller
 
 - `npm test`, `npm run lint`, `npm run typecheck` ve `npm run build:web` uygulama kontrollerini çalıştırır.
-- `python scripts/check-navigation.py` Playwright ile menüyü, bulmaca geçmişini, koordinat alıştırmasını, listeleri ve sıralamayı kontrol eder. Kulüp ve turnuva hataları ile örnek oyuncu yalnızca test tarayıcısında üretilir. Yerel derleme için `BASE` ortam değişkeni kullanılabilir.
+- `python scripts/check-navigation.py` Playwright ile menüyü, Lucena dersinden analize aktarılan beş taşlı konumu, açılış kaşifinde e4 ve geri alma işlemini, bulmaca geçmişini, koordinat alıştırmasını, listeleri ve sıralamayı kontrol eder. Kulüp ve turnuva hataları ile örnek oyuncu yalnızca test tarayıcısında üretilir. Yerel derleme için `BASE` ortam değişkeni kullanılabilir.
 - `node scripts/check-production.mjs` iki alan adında sayfaları, görsel dosyalarını, servis yanıtlarını ve servis çalışanını denetler.
 - `python scripts/check-google-button.py` Chrome üzerinden giriş panelini açar. Hesaba giriş yapmaz.
 

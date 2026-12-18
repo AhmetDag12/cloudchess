@@ -508,7 +508,7 @@ export function OpeningsRepertoireView({
               <BookOpen className="w-4 h-4 text-safran shrink-0" />
               <span>{t('openings.title')}</span>
             </h1>
-            <p className="text-xs text-metin-soluk truncate">
+            <p className="text-xs text-metin-soluk break-words line-clamp-2">
               {currentOpeningInfo
                 ? `${currentOpeningInfo.eco} · ${title}`
                 : t('openings.subtitle')}
@@ -623,9 +623,12 @@ export function OpeningsRepertoireView({
               <button
                 type="button"
                 onClick={() => setFlipped((f) => !f)}
+                aria-label={t('bot.flipBoard')}
                 className="px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 inline-flex items-center gap-1 ml-auto"
               >
-                <FlipHorizontal2 className="w-3.5 h-3.5 text-ana" /> {t('bot.flipBoard')}
+                <FlipHorizontal2 className="w-3.5 h-3.5 text-ana" />
+                <span className="sm:hidden">{en ? 'Flip' : 'Çevir'}</span>
+                <span className="hidden sm:inline">{t('bot.flipBoard')}</span>
               </button>
             </div>
           )}

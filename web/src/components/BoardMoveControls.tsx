@@ -73,9 +73,9 @@ export function BoardMoveControls({
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1.5 text-xs">
+        <div className="flex-1 min-w-0 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0 px-0.5 text-xs">
           {analyzedMove && <MoveBadge classification={analyzedMove.classification} size="xs" />}
-          <span className="font-mono font-bold text-metin truncate">{moveLabel}</span>
+          <span className="font-mono font-bold text-metin text-center break-words min-w-0">{moveLabel}</span>
           <span className="font-mono text-[10px] text-metin-soluk tabular shrink-0">
             {activePly}/{maxPly}
           </span>
