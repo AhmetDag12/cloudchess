@@ -233,6 +233,8 @@ export function ClubsView({
     if (await copyToClipboard(code)) {
       setCopiedInvite(true);
       window.setTimeout(() => setCopiedInvite(false), 1800);
+    } else {
+      window.prompt(uiText('Kulüp davet kodunu kopyala', 'Copy the club invite code'), code);
     }
   };
 

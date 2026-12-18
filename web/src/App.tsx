@@ -1,3 +1,4 @@
+import { parseRoomQuery, roomInviteUrl } from './utils/roomInvite';
 import { localizeResult } from './i18n/serverMessages';
 import { uiText, isEnglish } from './i18n/language.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -395,11 +396,7 @@ export default function App() {
 
   const enterRoom = useCallback((cfg: SessionConfig) => {
     setLobbyNotice(null);
-    const url = new URL(window.location.href);
-    url.searchParams.set('room', cfg.roomCode);
-    if (cfg.spectate) url.searchParams.set('spectate', '1');
-    else url.searchParams.delete('spectate');
-    window.history.replaceState({}, '', url.toString());
+    window.history.replaceState({}, '', roomInviteUrl(cfg.roomCode, cfg.spectate));
     setScreen({ kind: 'room', session: cfg });
   }, []);
 
@@ -447,52 +444,59 @@ export default function App() {
 
     const rawCode = params.get('room');
     const rawTournament = params.get('tournament');
-    if (!rawCode) {
+    if (rawCode === null) {
       if (rawTournament) {
         setScreen({ kind: 'tournaments', tournamentId: rawTournament.trim().toUpperCase() });
       }
       return;
     }
 
-    const code = rawCode.trim().toUpperCase();
-    const wantSpectate = params.get('spectate') === '1';
+    const invite = parseRoomQuery(params);
+    const failInvite = (message: string) => {
+      leaveToLobby(message);
+      window.scrollTo(0, 0);
+    };
+    if (!invite) {
+      failInvite(uiText('Davet bağlantısı geçersiz. Oda kodunu kontrol et.', 'Invalid invitation. Check the room code.'));
+      return;
+    }
+    const { code, spectate: wantSpectate } = invite;
     const savedToken = localStorage.getItem(`chess_token_${code}`) || '';
     const checkQuery = wantSpectate ? '?spectate=1' : '';
 
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    const initialUrl = window.location.href;
     let cancelled = false;
+    const isCurrent = () => !cancelled && window.location.href === initialUrl;
     fetch(`${getWorkerApiUrl()}/api/rooms/${code}/check${checkQuery}`, {
+      signal: controller.signal,
       headers: savedToken ? { 'X-Room-Token': savedToken } : undefined,
-    })
-      .then(async (res) => {
-        const data = (await res.json().then(localizeResult).catch(() => ({}))) as {
-          ok?: boolean;
-          isFull?: boolean;
-          canRejoin?: boolean;
-          error?: string;
-        };
-        if (cancelled) return;
-        if (!res.ok || !data.ok) {
-          window.history.replaceState({}, '', window.location.pathname);
-          setLobbyNotice(data.error || (isEnglish() ? `Room ${code} was not found or has expired.` : `Oda (${code}) bulunamadı veya süresi doldu.`));
-          return;
-        }
-        setScreen({
-          kind: 'room',
-          session: {
-            roomCode: code,
-            name: localStorage.getItem('chess_username') || uiText("Oyuncu", "Player"),
-            spectate: wantSpectate || Boolean(data.isFull && !data.canRejoin),
-          },
-        });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLobbyNotice(uiText("Sunucuya bağlanılamadı. Lütfen tekrar deneyin.", "Could not connect. Please try again."));
-        }
+    }).then(async res => {
+      if (!isCurrent()) return;
+      if (res.status === 404) {
+        failInvite(isEnglish() ? `Room ${code} was not found or has expired.` : `Oda (${code}) bulunamadı veya süresi doldu.`);
+        return;
+      }
+      const data = await res.json() as { ok?: boolean; isFull?: boolean; canRejoin?: boolean };
+      if (!isCurrent()) return;
+      if (!res.ok || !data.ok) throw new Error();
+      enterRoom({
+        roomCode: code,
+        name: localStorage.getItem('chess_username') || uiText('Oyuncu', 'Player'),
+        spectate: wantSpectate || Boolean(data.isFull && !data.canRejoin),
       });
+    }).catch(() => {
+      if (isCurrent()) failInvite(uiText(
+        `Odaya bağlanılamadı. ${code} koduyla tekrar dene.`,
+        `Could not connect. Try again with code ${code}.`
+      ));
+    }).finally(() => window.clearTimeout(timeout));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
   }, []);
 

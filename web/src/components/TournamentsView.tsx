@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../utils/chessHelpers';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -362,10 +363,13 @@ export function TournamentsView({
     setDetail(null);
   };
 
-  const copyShareUrl = () => {
+  const copyShareUrl = async () => {
     if (!detail) return;
-    const url = `${window.location.origin}${window.location.pathname}?tournament=${encodeURIComponent(detail.id)}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
+    const url = `${window.location.origin}/tournaments?tournament=${encodeURIComponent(detail.id)}`;
+    if (!await copyToClipboard(url)) {
+      window.prompt(uiText('Turnuva bağlantısını kopyala', 'Copy the tournament link'), url);
+      return;
+    }
     setCopiedLink(true);
     window.setTimeout(() => setCopiedLink(false), 1800);
   };

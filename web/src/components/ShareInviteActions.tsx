@@ -1,3 +1,4 @@
+import { roomInviteUrl } from '../utils/roomInvite';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { useState } from 'react';
 import { Check, Copy, MessageCircle, Share2 } from 'lucide-react';
@@ -19,7 +20,7 @@ export function ShareInviteActions({
 }: ShareInviteActionsProps) {
   const [copied, setCopied] = useState(false);
 
-  const inviteUrl = `${window.location.origin}/?room=${roomCode}`;
+  const inviteUrl = roomInviteUrl(roomCode);
   const tcLabel = timeControl
     ? ` (${formatTimeControl(timeControl.initialMs, timeControl.incrementMs)})`
     : '';
@@ -28,7 +29,9 @@ export function ShareInviteActions({
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(inviteUrl);
-    if (ok) {
+    if (!ok) {
+      window.prompt(uiText('Davet bağlantısını kopyala', 'Copy the invite link'), inviteUrl);
+    } else {
       setCopied(true);
       onNotice?.(uiText("Davet linki kopyalandı", "Invite link copied"));
       window.setTimeout(() => setCopied(false), 1800);
@@ -46,8 +49,9 @@ export function ShareInviteActions({
         text: (isEnglish() ? `Join me for a game on CloudChess!${tcLabel} Room ${roomCode}` : `CloudChess'te seni satranç maçına davet ediyorum!${tcLabel} Oda: ${roomCode}`),
         url: inviteUrl,
       });
-    } catch {
-      // Kullanıcı iptal ettiyse yoksay
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      await handleCopy();
     }
   };
 

@@ -202,7 +202,10 @@ function BoardImpl({
         fill ? 'h-full' : className || 'max-w-[min(100%,520px,74vh)]'
       }`}
     >
-      <div ref={containerRef} className="w-full h-full" />
+      {/* The room status banner can move the board without a resize or scroll.
+          Refresh Chessground's hit testing before its mouse/touch handlers run. */}
+      <div ref={containerRef} className="w-full h-full"
+        onPointerDownCapture={() => apiRef.current?.state.dom.bounds.clear()} />
     </div>
   );
 }

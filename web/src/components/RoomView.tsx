@@ -1,3 +1,4 @@
+import { roomInviteUrl } from '../utils/roomInvite';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { extendRoomReplay } from '../utils/liveReplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -675,8 +676,10 @@ export function RoomView({
             <button
               type="button"
               onClick={async () => {
-                const url = `${window.location.origin}/?room=${session.roomCode}&spectate=1`;
-                if (await copyToClipboard(url)) {
+                const url = roomInviteUrl(session.roomCode, true);
+                if (!await copyToClipboard(url)) {
+                  window.prompt(uiText('İzleyici bağlantısını kopyala', 'Copy spectator link'), url);
+                } else {
                   showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
                 }
               }}
@@ -761,8 +764,9 @@ export function RoomView({
                   type="button"
                   onClick={async () => {
                     setMobileMenuOpen(false);
-                    const url = `${window.location.origin}/?room=${session.roomCode}&spectate=1`;
+                    const url = roomInviteUrl(session.roomCode, true);
                     if (await copyToClipboard(url)) showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
+                    else window.prompt(uiText('İzleyici bağlantısını kopyala', 'Copy spectator link'), url);
                   }}
                   className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
                 >

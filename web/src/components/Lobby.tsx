@@ -1,3 +1,4 @@
+import { parseRoomInvite } from '../utils/roomInvite';
 import './lobby.css';
 import { localizeResult } from '../i18n/serverMessages';
 import { uiText, isEnglish } from '../i18n/language.ts';
@@ -351,11 +352,13 @@ export function Lobby({
   };
 
   const handleJoinCode = async (spectate: boolean, explicitCode?: string) => {
-    const code = (explicitCode ?? joinCode).trim().toUpperCase();
-    if (code.length < 5) {
-      setErr(uiText("5-6 karakterlik oda kodunu girin.", "Enter a 5–6 character room code."));
+    const invite = parseRoomInvite(explicitCode ?? joinCode);
+    if (!invite) {
+      setErr(uiText('Geçerli bir oda kodu veya CloudChess davet bağlantısı gir.', 'Enter a valid room code or CloudChess invite link.'));
       return;
     }
+    const { code } = invite;
+    spectate = spectate || invite.spectate;
 
     setLoading(true);
     setErr(null);
@@ -509,6 +512,12 @@ export function Lobby({
       </header>
 
       <main className="flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
+        {err && (
+          <div role="alert" className="fixed top-16 inset-x-3 mx-auto z-50 max-w-md p-3 flex items-center justify-between gap-3 rounded-xl bg-yuzey shadow-xl border border-tehlike text-sm text-metin">
+            <span>{err}</span>
+            <button type="button" className="text-ana p-2 font-semibold" onClick={() => setErr(null)}>{uiText('Kapat', 'Close')}</button>
+          </div>
+        )}
         {/* Mobil Oyun Modu Seçici — masaüstünde gizli (sol yan panel tek gezinme kaynağı) */}
         <div className="md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
@@ -1063,10 +1072,10 @@ export function Lobby({
                   aria-label={t('lobby.joinWithCode')}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !loading && !e.repeat) void handleJoinCode(false); }}
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  maxLength={6}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  autoCapitalize="none" spellCheck={false}
                   placeholder={t('lobby.joinCodePlaceholder')}
-                  className="w-full px-3 py-2.5 rounded-xl bg-zemin border border-cizgi text-sm uppercase tracking-widest font-mono text-center text-metin focus:outline-none focus:border-ana"
+                  className="w-full px-3 py-2.5 rounded-xl bg-zemin border border-cizgi text-sm font-mono text-center text-metin focus:outline-none focus:border-ana"
                 />
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1457,10 +1466,10 @@ export function Lobby({
                   aria-label={t('lobby.joinWithCode')}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !loading && !e.repeat) void handleJoinCode(false); }}
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  maxLength={6}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  autoCapitalize="none" spellCheck={false}
                   placeholder={t('lobby.joinCodePlaceholder')}
-                  className="col-span-2 min-w-0 sm:flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs uppercase tracking-widest font-mono text-center text-metin focus:outline-none focus:border-ana"
+                  className="col-span-2 min-w-0 sm:flex-1 px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs font-mono text-center text-metin focus:outline-none focus:border-ana"
                 />
                 <button
                   type="button"
@@ -1778,11 +1787,6 @@ export function Lobby({
           </section>
         )}
 
-        {err && (
-          <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-center text-xs text-tehlike">
-            {err}
-          </div>
-        )}
       </main>
 
       <footer

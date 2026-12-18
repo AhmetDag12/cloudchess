@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { parseRoomInvite, roomInviteUrl } from '../web/src/utils/roomInvite.ts';
 import { normalizeTimeControl } from '../shared/protocol.ts';
 import {
   isAdminAccountCode,
@@ -2633,4 +2634,24 @@ test('lesson resume accepts only complete legal turns and category navigation sk
   assert.equal(nextLesson(list,list.at(-1).id,[list[0].id]).id,list[1].id);
   assert.equal(repeats(['a w - - 0 1','a b - - 0 1','a w - - 2 2']),false);
   assert.equal(repeats(['a w - - 0 1','a w - - 2 2','a w - - 4 3']),true);
+});
+
+
+test('room invite links preserve spectator mode and omit unrelated parameters', () => {
+  const origin = 'https://cloudchess.online';
+  for (const spectate of [false, true]) {
+    const url = roomInviteUrl('k7m2p9', spectate, origin + '/open?secret=ignore');
+    assert.equal(url, origin + '/?room=K7M2P9' + (spectate ? '&spectate=1' : ''));
+    assert.deepEqual(parseRoomInvite(url, 'https://www.cloudchess.online'), {code:'K7M2P9', spectate});
+  }
+  assert.deepEqual(parseRoomInvite(' ab123 ',origin), {code:'AB123', spectate:false});
+});
+
+test('room invites reject ambiguous codes and untrusted origins', () => {
+  const origin = 'https://cloudchess.online';
+  for (const raw of ['1234', '1234567', '../aa', 'https://example.org/?room=ABCDE',
+    origin+'/?room=ABCDE&room=ABCDF', origin+'/?room=ABCDE&spectate=yes',
+    origin+'/?room=AB%2FCD', origin+'/?room=ABCDE&spectate=0&spectate=1']) {
+    assert.equal(parseRoomInvite(raw, origin), null);
+  }
 });

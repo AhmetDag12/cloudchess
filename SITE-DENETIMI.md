@@ -6,6 +6,9 @@ Misafir olarak site haritasındaki 16 adresi Chromium ile taradım. İlk turda 3
 
 | Öncelik | Bölüm | Sorun ve yapılan değişiklik | Kontrol |
 | --- | --- | --- | --- |
+| Yüksek | Oda davetleri | Kod alanı bağlantıyı altı karakterde kesiyordu. İki giriş alanı da artık bağlantı kabul ediyor ve izleyici tercihini koruyor. Hatalı ve süresi dolmuş davetler görünür uyarı veriyor. | Oyuncu ve izleyici bağlantılarını ayrı oturumlarda aç. Dolu odayı ve tekrar bağlanmayı kontrol et. |
+| Yüksek | Tahtada hamle | Rakip katılınca yer değiştiren tahtada e2 yerine e1 seçilebiliyordu. Hamle başında tahta konumu yeniden okunuyor. | Dokunarak e4 ve e5 oyna. Hamlelerin dört oturuma da ulaştığını doğrula. |
+| Orta | Paylaşım | Pano izni yokken bazı kopyalama işlemleri yanlış başarı gösteriyor veya sessizce başarısız oluyordu. Oda, izleyici ve turnuva bağlantıları ile kulüp kodları elle kopyalanabiliyor. | Kopyalama izni verilmediğinde bağlantı ve kodun seçilebilir olduğunu kontrol et. |
 | Yüksek | Bulmacalar | Mod değişince adres eski modda kalıyordu. Günlük, Taktik ve Fırtına kendi adreslerini kullanıyor. Adres sonundaki eğik çizgi geçmişe ikinci kayıt eklemiyor. | Mod değiştir, yenile, geri git ve seçili düğmeyi doğrula. |
 | Yüksek | Kulüpler ve turnuvalar | Bağlantı hatası boş liste gibi görünebiliyordu. Yükleme, hata, yeniden deneme ve boş liste durumları ayrıldı. Geç gelen yanıtların yeni verileri ezmesine karşı kontrol eklendi. | İki listeye tarayıcıda 503 yanıtı ver, yeniden denemede boş liste döndür ve görünümü kontrol et. |
 | Yüksek | Liderlik tablosu | Dar ekranda oyuncu adları okunamıyordu. Sonuç sayıları adın altına taşındı. Sıra ve puan ayrı sütunlarda kaldı. | 320 pikselde uzun örnek adla satır genişliğini ölç. |
@@ -21,9 +24,10 @@ Misafir olarak site haritasındaki 16 adresi Chromium ile taradım. İlk turda 3
 
 - `npm test`, `npm run lint`, `npm run typecheck` ve `npm run build:web` uygulama kontrollerini çalıştırır.
 - `python scripts/check-navigation.py` Playwright ile menüyü, Lucena dersinden analize aktarılan beş taşlı konumu, açılış kaşifinde e4 ve geri alma işlemini, bulmaca geçmişini, koordinat alıştırmasını, listeleri ve sıralamayı kontrol eder. Kulüp ve turnuva hataları ile örnek oyuncu yalnızca test tarayıcısında üretilir. Yerel derleme için `BASE` ortam değişkeni kullanılabilir.
+- `python scripts/check-room-invites.py` yerel web sunucusu ve yerel Wrangler ile dört ayrı misafir oturumu açar. WhatsApp bağlantısının içeriğini mesaj göndermeden doğrular.
 - `node scripts/check-production.mjs` iki alan adında sayfaları, görsel dosyalarını, servis yanıtlarını ve servis çalışanını denetler.
 - `python scripts/check-google-button.py` Chrome üzerinden giriş panelini açar. Hesaba giriş yapmaz.
 
 ## Kapsam sınırları
 
-Bu turda gerçek hesap oluşturmadım. E-posta teslimi, parola sıfırlama bağlantısı, Google ve Lichess yetkilendirmesinin tamamlanması, iki hesapla canlı maç ve turnuva oluşturma ayrıca denenmeli. Ekran ölçüleri tarayıcıda taklit edildi. Fiziksel eski Android cihazlarda hız ve pil tüketimi ölçülmedi.
+Bu turda gerçek hesap oluşturmadım. E-posta teslimi, parola sıfırlama bağlantısı, Google ve Lichess yetkilendirmesinin tamamlanması, kayıtlı iki hesapla canlı maç ve turnuva oluşturma ayrıca denenmeli. Ekran ölçüleri tarayıcıda taklit edildi. Fiziksel eski Android cihazlarda hız ve pil tüketimi ölçülmedi.
