@@ -26,7 +26,19 @@ export function retryPositions(games: StoredGameRecord[], phase: string, limit =
       if (board.turn() !== entry.color) continue;
       const best = board.move(entry.bestMoveUci);
       if (best.lan !== entry.bestMoveUci || best.san === entry.playedSan) continue;
-      output.push({...entry,bestMoveSan:best.san});
+      const line = [best];
+      if (Array.isArray(entry.pvSan) && entry.pvSan[0] === best.san) {
+        for (const san of entry.pvSan.slice(1,5)) {
+          if (board.isGameOver() || typeof san !== 'string') break;
+          try {
+            const move = board.move(san,{strict:true});
+            if (move.san !== san) break;
+            line.push(move);
+          } catch { break; }
+        }
+        if (line.length % 2 === 0) line.pop();
+      }
+      output.push({...entry,bestMoveSan:best.san,line});
       if (output.length >= limit) break;
     } catch { /* Skip outdated or corrupt game summaries. */ }
   }

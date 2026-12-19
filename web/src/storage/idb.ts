@@ -18,6 +18,7 @@ export interface PersistedMistakeRecord {
   playedSan: string;
   bestMoveUci: string;
   bestMoveSan: string;
+  pvSan?: string[];
 }
 
 export interface TimePressureStats {

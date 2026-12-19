@@ -32,10 +32,15 @@ export function lessonGuide(lesson: EndgameLesson, fen: string, lang: Lang, comp
   const board = new Chess(fen);
   if (lesson.line) {
     if (completed) {
-      const game = new Chess(lesson.fen);
-      const [first, reply, follow] = lesson.line.map(m => game.move(m).san);
-      return en ? `After ${first}, one possible defense is ${reply}. Continue with ${follow} to preserve the result.`
-        : `${first} sonrası rakip ${reply} oynarsa ${follow} ile sonucu koruyabilirsin.`;
+      if (board.isCheckmate()) return en ? 'Checkmate. Which piece covered the last escape square?' : 'Mat. Son kaçış karesini hangi taş kapattı?';
+      if (board.isDraw()) return analysisGuide(fen,lang);
+      return en ? 'Replay the line without hints. What would change if the opponent chose a different reply?' : 'Seriyi ipucusuz tekrar oyna. Rakip farklı bir cevap verse planın nasıl değişirdi?';
+    }
+    if (fen !== lesson.fen) {
+      if (board.isCheck()) return en ? 'You are in check. Compare capturing, blocking and moving your king.' : 'Şah çekildi. Taşı almayı, araya girmeyi ve şahını kaçırmayı karşılaştır.';
+      return lesson.goal === 'draw'
+        ? en ? 'Can you trade into a draw? Check the pawn race before exchanging.' : 'Taş değişimi beraberliğe götürür mü? Değişmeden önce piyon yarışını hesapla.'
+        : en ? 'What did the last move leave undefended? Check for stalemate before taking material.' : 'Son hamle neyi savunmasız bıraktı? Taş almadan önce pat ihtimalini kontrol et.';
     }
     const king = board.board().flat().find(p => p?.type === 'k' && p.color === lesson.playerColor)?.square;
     return en ? `${lesson.titleEn} · Your king starts on ${king}. ${lesson.hintEn}`

@@ -24,7 +24,7 @@ export const drills: EndgameLesson[] = positions.map(([fen, move, reply, follow]
     id: 'tech_' + i, fen, playerColor, goal: draw ? 'draw' : 'win',
     category: group < 4 ? 'pawn_endgames' : [4,5,9].includes(group) ? 'rook_endgames' : 'practical',
     titleTr: tr + tag, titleEn: en + tag, hintTr, hintEn, line: [move, reply, follow],
-    objectiveTr: draw ? 'Beraberliği koruyan tek hamleyi bul.' : 'Kazancı koruyan tek hamleyi bul.',
-    objectiveEn: draw ? 'Find the only move that holds the draw.' : 'Find the only move that keeps the win.',
+    objectiveTr: draw ? 'Rakibin cevaplarına karşı üç hamle boyunca beraberliği koru. Oyun biterse çalışma da biter.' : 'Üç hamle boyunca kazancı koru. Daha erken mat edebilirsen dersi tamamlarsın.',
+    objectiveEn: draw ? 'Hold the draw for three turns or until the game ends.' : 'Keep the win for three turns or deliver checkmate sooner.',
   };
 });

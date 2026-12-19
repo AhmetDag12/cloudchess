@@ -78,6 +78,7 @@ export function buildPersistedAnalysisSummary(
         playedSan: m.san,
         bestMoveUci: m.bestMoveUci,
         bestMoveSan: m.bestMoveSan,
+        pvSan: m.pvSan?.slice(0,5),
       });
     }
   }

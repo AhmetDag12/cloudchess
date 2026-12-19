@@ -2,6 +2,12 @@ import { Chess } from 'chess.js';
 import { ENDGAME_LESSONS, type EndgameLesson } from '../data/endgameLessons.ts';
 import { endgameRoots } from '../data/endgameRoots.ts';
 
+import { techniqueTree } from '../data/techniqueTree.ts';
+
+export function drillAnswers(id:string, moves:string[]) {
+  return techniqueTree[id]?.[moves.join(' ')];
+}
+
 const key = 'cloudchess_lesson_session_v1';
 
 export function restoreLesson(raw: string | null) {
@@ -18,7 +24,7 @@ export function restoreLesson(raw: string | null) {
         fens.push(m.after);
         sans.push(m.san);
       }
-      if (!chess.isGameOver()) return { lesson, fens, moves: moves as string[], sans };
+      if ((!lesson.line || drillAnswers(lesson.id, moves)) && !chess.isGameOver()) return { lesson, fens, moves: moves as string[], sans };
     }
   } catch { /* Corrupt or obsolete sessions start from the first lesson. */ }
   const lesson = ENDGAME_LESSONS[0];

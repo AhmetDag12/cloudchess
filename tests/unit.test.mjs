@@ -2765,3 +2765,53 @@ test('changed engine moves, bad local data and duplicate card indices reset pers
     assert.deepEqual(retryRound(cards,raw),start);
   }
 });
+
+test('all 80 endgame trees accept legal branches, resume and require a follow-up', async () => {
+  const {drillAnswers,restoreLesson}=await import('../web/src/utils/lessonSession.ts');
+  const {techniqueTree}=await import('../web/src/data/techniqueTree.ts');
+  for (const lesson of ENDGAME_LESSONS.filter(l=>l.line)) {
+    const id=lesson.id;
+    const seen=new Set();
+    function visit(moves) {
+      const restored=restoreLesson(JSON.stringify({id,moves}));
+      assert.equal(restored.lesson.id,id);
+      assert.deepEqual(restored.moves,moves);
+      seen.add(moves.join(' '));
+      const answers=drillAnswers(id,moves);
+      assert.ok(Object.keys(answers).length);
+      for (const [move,reply] of Object.entries(answers)) {
+        const board=new Chess(restored.fens.at(-1));
+        assert.equal(board.turn(),lesson.playerColor);
+        assert.equal(board.move(move).lan,move);
+        if (!reply) {
+          assert.ok(moves.length>=2);
+          assert.ok(moves.length===4 || board.isGameOver());
+        } else {
+          assert.equal(board.move(reply).lan,reply);
+          assert.ok(moves.length<4);
+          if (!board.isGameOver()) visit([...moves,move,reply]);
+        }
+      }
+    }
+    visit([]);
+    assert.equal(seen.size,Object.keys(techniqueTree[id]).length);
+  }
+});
+
+test('personal practice restores the next decision and drops corrupt or incomplete lines', async () => {
+  const {retryPositions}=await import('../web/src/utils/retryPositions.ts');
+  const {retryRound,updateRound}=await import('../web/src/utils/retrySession.ts');
+  const deck=pvSan=>retryPositions([{userColor:'w',analysisSummary:{mistakes:[{
+    color:'w',fenBefore:new Chess().fen(),bestMoveUci:'e2e4',playedSan:'f3',pvSan
+  }]}}],'');
+  const cards=deck(['e4','e5','Nf3','Nc6','Bb5','a6']);
+  assert.equal(cards[0].line.length,5);
+  const state=updateRound(updateRound(retryRound(cards),'help'),'advance');
+  const restored=retryRound(cards,JSON.stringify(state));
+  assert.equal(restored.step,1);
+  assert.equal(restored.assisted,true);
+  assert.equal(cards[0].line[restored.step*2].san,'Nf3');
+  assert.equal(retryRound(cards,JSON.stringify({...state,step:3})).step,0);
+  assert.equal(retryRound(deck(['e4','c5','Nf3']),JSON.stringify(state)).step,0);
+  for (const pv of [undefined,['d4','d5','c4'],['e4','e5','bad'],['e4','c5']]) assert.equal(deck(pv)[0].line.length,1);
+});

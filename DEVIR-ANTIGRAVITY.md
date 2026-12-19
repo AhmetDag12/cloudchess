@@ -10,7 +10,7 @@
 | [/insights](https://cloudchess.online/insights) | Rengini belirttiğin analiz edilmiş maçları aç. Hatalarını yeniden oyna panelinde evre seç, hamle yap, gerekirse ipucu al. | RetryPositions, retryPositions, insightsEngine |
 | [/openings](https://cloudchess.online/openings) | Tuzak seç, karar konumunu veya iki farklı devamı aç. Elo ağacında bant ve tempo seç. Varyantı kaydet ve FSRS tekrarına geç. | OpeningDecisions, PracticalTree, practicalBook, useOpeningReview |
 | [/puzzles/training](https://cloudchess.online/puzzles/training) | Çalışma yolundaki 12 konudan birini seç. Bir soruyu ipucusuz doğru çöz. Sonuç bu cihazda saklanır. | PuzzleView, learningPath |
-| [/lessons](https://cloudchess.online/lessons) | 22 uzun dersten ya da 80 tek hamle alıştırmasından birini seç. Yeni alıştırmaların her birinde tek doğru başlangıç ve bir örnek devam var. | EndgameTrainerView, technique, techniquePositions, positionGuide |
+| [/lessons](https://cloudchess.online/lessons) | 22 uzun dersten ya da 80 teknik serisinden birini seç. Rakibin savunmasına karşı iki veya üç hamle oyna. | EndgameTrainerView, technique, techniquePositions, positionGuide |
 
 ## 2 • Analiz
 
@@ -31,7 +31,7 @@
 
 ## 4 • Eğitim
 
-- İlk 22 dersin kimlikleri korunuyor. Yeni 80 kısa alıştırma 10 teknik aileye ayrıldı. 40 beyaz ve 40 siyah konumu var. Syzygy WDL ile her yasal ilk hamle tarandı. Hedefi koruyan tek hamle kabul ediliyor. Devam örneği aynı sonucu koruyan olası bir yol. En hızlı mat iddiası yok.
+- İlk 22 dersin kimlikleri korunuyor. Yeni 80 kısa alıştırma 10 teknik aileye ayrıldı. 40 beyaz ve 40 siyah konumu var. Syzygy WDL ile her yasal ilk hamle tarandı. Hedefi koruyan tek hamle kabul ediliyor. Devam ağacındaki 254 karar konumunda hedefi koruyan tüm hamleler kabul ediliyor. Savunma, sonucu koruyan hamleler arasında oyuncunun doğru seçeneklerini azaltacak şekilde seçiliyor. scripts/build-technique-tree.py ile köklerden yeniden üret. En hızlı mat iddiası yok.
 - Üretim için Python 3.12 ve `chess==2.0.0` ile [python-chess örnek Syzygy dosyaları](https://github.com/niklasf/python-chess/tree/main/data/syzygy/regular) kullanıldı. Tablolar depoya eklenmedi. `python scripts/build-technique.py /tablo/dizini` deterministik seçim yapıyor. Yeniden üretirken eski kullanıcıların ilerlemesini korumak için konum sırasını karşılaştır.
 - [Lichess bulmaca arşivindeki](https://database.lichess.org/#puzzles) yerel 12.000 soruya dayalı çalışma yolu üç bölümden oluşuyor. Temeller, oyun ortası, hesap ve oyun sonu. Konu başına bir başarılı soru ilerleme göstergesidir. Ustalık ölçümü değildir.
 - Çevrimdışıyken kısa oyun sonları ve önceden önbelleğe alınmış bulmaca paketleri kullanılabilir. İlk ziyaret, indirilmeyen paketler, canlı kaynaklar ve bazı motor işlevleri ağ gerektirir.
@@ -57,9 +57,11 @@ Yayın kontrolleri için `node scripts/check-production.mjs`, `python scripts/ch
 1. ONNX ve resmî 5M modeli aynı FEN, hamle geçmişi, renk ve Elo değerlerinde çalıştır. Yasal hamle sıralaması ve olasılık farklarını raporla.
 2. Ayrı bir diskli ortamda daha geniş tarih aralıklarıyla Elo tablosu oluştur. Örneklem uçlarında seçimlerin kararlılığını ölç. Yeni veri yayımlanırsa sürümlü dosya ve önbellek adlarını birlikte güncelle.
 3. Fiziksel Android cihazda bellek ve ilk Maia yükleme süresini, tablet ve yatay ekranlarda hamle girişini ölç. Kayıtlı hesap, parola e-postası ve gerçek OAuth testlerini ayrı tut.
-4. Konumsal oyun yolunu uzun, birden fazla kabul edilebilir plan içeren açıklamalı maçlarla genişlet. Yeni 80 kısa çalışma tam maç oynatan dersler değildir.
+4. Konumsal oyun yolunu uzun, birden fazla kabul edilebilir plan içeren açıklamalı maçlarla genişlet. 80 teknik serisi üç oyuncu hamlesi veya oyun sonu ile sınırlı.
 
 ## Kişisel antrenman turları
 
 /insights ekranında kendi rengin belirlenmiş, analizli bir oyunla Hatalarını yeniden oyna bölümünü aç. İlk denemede çöz, ipucu kullan ve konum geç seçeneklerini ayrı ayrı dene. Tekrar turuna yalnızca yardımla veya yeniden deneyerek çözülenler ve geçilenler girer.
 İlerleme tarayıcıda hesap ve evre bazında saklanır. Kart sırası, konumlar veya hedef hamleler değişince tur sıfırlanır. Yenileme ve analizden geri dönüşte aynı kartı kontrol et.
+
+Yeni analizlerde hatalar için en fazla beş yarım hamle kaydedilir. Kişisel antrenman ilk hamle ile eşleşen yasal devamları oynatır. Eski kayıtlarda devam yoksa maçı tekrar analiz et.
