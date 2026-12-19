@@ -722,7 +722,7 @@ export function AnalysisSandboxView({
               )}
 
               {!mistakeTrainerOpen && !analyzing && (
-                <MaiaAnalysis review={analysis?.moves[clampedPly]} fen={currentFen} fens={replay.fens} ply={clampedPly}
+                <MaiaAnalysis flipped={flipped} review={analysis?.moves[clampedPly]} fen={currentFen} fens={replay.fens} ply={clampedPly}
                   engine={analysis ? analysis.moves[clampedPly]?.bestMoveUci : liveEval?.bestMove}
                   jump={setSelectedPly}
                   played={replay.moves[clampedPly]} preview={maiaPreview} onPreview={setMaiaPreview} />

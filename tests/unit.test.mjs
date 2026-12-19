@@ -2815,3 +2815,29 @@ test('personal practice restores the next decision and drops corrupt or incomple
   assert.equal(retryRound(deck(['e4','c5','Nf3']),JSON.stringify(state)).step,0);
   for (const pv of [undefined,['d4','d5','c4'],['e4','e5','bad'],['e4','c5']]) assert.equal(deck(pv)[0].line.length,1);
 });
+
+test('Maia comparison merges shared choices, includes played and selected moves and handles forced moves', async ()=>{
+  const {comparisonMoves}=await import('../web/src/engine/maiaPolicy.ts');
+  const rows=policyRows(new Chess().fen(),[['e2e4',.5],['d2d4',.3],['c2c4',.15],['g1f3',.05]],'c4');
+  assert.deepEqual(comparisonMoves(rows,'d2d4','g1f3').map(r=>r.san),['e4','d4','c4','Nf3']);
+  assert.deepEqual(comparisonMoves(rows,'e2e4','c2c4').map(r=>r.san),['e4','c4']);
+  assert.deepEqual(comparisonMoves(rows.slice(0,2),'e2e4'),rows.slice(0,2));
+  assert.deepEqual(comparisonMoves([rows[0]]),[rows[0]]);
+  assert.deepEqual(comparisonMoves([]),[]);
+});
+
+test('Maia branch keeps history in order, swaps Elo on black turns, and stops at mate or draw', async ()=>{
+  const {maiaPosition}=await import('../web/src/engine/maiaPolicy.ts');
+  const root=new Chess().fen();
+  const first=maiaPosition(root,[],['e2e4'],900,2100);
+  assert.deepEqual([first.self,first.opponent,first.history],[2100,900,[root]]);
+  const reply=maiaPosition(root,[],['e2e4','c7c5'],900,2100);
+  assert.deepEqual([reply.self,reply.opponent,reply.history],[900,2100,[root,first.fen]]);
+  const long=maiaPosition(root,[],['e2e4','e7e5','g1f3','b8c6','f1b5','a7a6','b5a4','g8f6'],900,2100);
+  assert.equal(long.history.length,7);
+  assert.equal(long.history[0],first.fen);
+  const mate=['f2f3','e7e5','g2g4','d8h4'];
+  assert.equal(maiaPosition(root,[],mate,900,2100).end,'mate');
+  assert.throws(()=>maiaPosition(root,[],[...mate,'a2a3'],900,2100));
+  assert.equal(maiaPosition('7k/8/8/8/8/8/1r6/1K6 w - - 0 1',[],['b1b2'],900,2100).end,'draw');
+});

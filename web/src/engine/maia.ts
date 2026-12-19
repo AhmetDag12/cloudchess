@@ -474,8 +474,8 @@ export async function getMaiaBotMove(opts: {
   return response?.move ?? null;
 }
 
-export async function getMaiaPolicy(fen: string, priorFens: string[], elo: number, signal: AbortSignal) {
-  const response = await predict({ fen, priorFens, selfElo: elo, oppoElo: elo }, signal);
+export async function getMaiaPolicy(fen: string, priorFens: string[], elo: number, signal: AbortSignal, opponent = elo) {
+  const response = await predict({ fen, priorFens, selfElo: elo, oppoElo: opponent }, signal);
   return response?.policy;
 }
 
