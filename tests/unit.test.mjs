@@ -63,7 +63,19 @@ import {
   fetchWsTicketWithRetry,
   getWorkerApiUrl,
   getWorkerWsUrl,
+  reconnectDelay,
 } from '../web/src/hooks/useChessRoom.ts';
+import {
+  collectRounds,
+  filterByRound,
+  filterTournamentList,
+  shouldAlertPairing,
+} from '../web/src/utils/tournamentRounds.ts';
+import {
+  clubTournamentStatusKey,
+  countOnlineMembers,
+  sortClubMembers,
+} from '../web/src/utils/clubSort.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -3310,4 +3322,79 @@ test('room clock, lag quota, and mating material helpers enforce server authorit
   assert.equal(cleanHeaderValue('Evil"\r\n[Event "X"]'), 'Evil   [Event  X ]');
 });
 
+test('tournamentRounds collects, filters rounds/tournaments, and guards pairing alerts', () => {
+  assert.deepEqual(collectRounds([], []), []);
+  assert.deepEqual(
+    collectRounds(
+      [{ round: 3 }, { round: undefined }, { round: 1 }],
+      [{ round: 2 }, { round: 3 }, {}]
+    ),
+    [1, 2, 3]
+  );
+
+  const games = [
+    { id: 'a', round: 1 },
+    { id: 'b', round: 2 },
+    { id: 'c' },
+  ];
+  assert.deepEqual(filterByRound(games, 'arena', 1), games);
+  assert.deepEqual(filterByRound(games, 'swiss', 'all'), games);
+  assert.deepEqual(filterByRound(games, 'swiss', 2), [{ id: 'b', round: 2 }]);
+  assert.deepEqual(filterByRound(games, 'swiss', 9), []);
+
+  const tournaments = [
+    { id: 'u', status: 'upcoming' },
+    { id: 'r', status: 'running' },
+    { id: 'f', status: 'finished' },
+    { id: 'c', status: 'cancelled' },
+  ];
+  assert.deepEqual(
+    filterTournamentList(tournaments, 'active').map((t) => t.id),
+    ['u', 'r']
+  );
+  assert.deepEqual(
+    filterTournamentList(tournaments, 'past').map((t) => t.id),
+    ['f', 'c']
+  );
+
+  assert.equal(shouldAlertPairing(undefined, 'ROOM1', 'running'), true);
+  assert.equal(shouldAlertPairing('ROOM1', 'ROOM1', 'running'), false);
+  assert.equal(shouldAlertPairing('ROOM1', 'ROOM2', 'running'), true);
+  assert.equal(shouldAlertPairing('ROOM1', 'ROOM2', 'upcoming'), false);
+  assert.equal(shouldAlertPairing('ROOM1', 'ROOM2', 'finished'), false);
+  assert.equal(shouldAlertPairing('ROOM1', undefined, 'running'), false);
+});
+
+test('clubSort sorts online members first by rating and maps tournament status keys', () => {
+  const members = [
+    { id: 'off-hi', online: false, rating: 2200 },
+    { id: 'on-lo', online: true, rating: 1400 },
+    { id: 'on-hi', online: true, rating: 1900 },
+    { id: 'undef-mid', rating: 1700 },
+  ];
+  const sorted = sortClubMembers(members);
+  assert.deepEqual(
+    sorted.map((m) => m.id),
+    ['on-hi', 'on-lo', 'off-hi', 'undef-mid']
+  );
+  // Original array must not be mutated
+  assert.equal(members[0].id, 'off-hi');
+  assert.equal(countOnlineMembers(members), 2);
+  assert.equal(countOnlineMembers([]), 0);
+
+  assert.equal(clubTournamentStatusKey('running'), 'running');
+  assert.equal(clubTournamentStatusKey('upcoming'), 'upcoming');
+  assert.equal(clubTournamentStatusKey('cancelled'), 'cancelled');
+  assert.equal(clubTournamentStatusKey('finished'), 'finished');
+  assert.equal(clubTournamentStatusKey('unknown'), 'finished');
+});
+
+test('reconnectDelay applies bounded exponential backoff', () => {
+  assert.equal(reconnectDelay(0), 1000);
+  assert.equal(reconnectDelay(1), 1000);
+  assert.equal(reconnectDelay(2), 2000);
+  assert.equal(reconnectDelay(3), 4000);
+  assert.equal(reconnectDelay(4), 8000);
+  assert.equal(reconnectDelay(10), 8000);
+});
 

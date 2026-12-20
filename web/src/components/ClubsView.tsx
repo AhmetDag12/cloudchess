@@ -20,6 +20,7 @@ import {
 import type { ClubDetail, ClubSummary, UserProfile } from '../../../shared/protocol';
 import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
+import { clubTournamentStatusKey, countOnlineMembers, sortClubMembers } from '../utils/clubSort';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
@@ -243,18 +244,12 @@ export function ClubsView({
     (detail!.ownerUserId === profile!.userId || profile!.role === 'admin');
 
   const onlineCount = useMemo(
-    () => (detail ? detail.members.filter((m) => m.online).length : 0),
+    () => (detail ? countOnlineMembers(detail.members) : 0),
     [detail]
   );
 
   const sortedMembers = useMemo(
-    () =>
-      detail
-        ? [...detail.members].sort((a, b) => {
-            if (Boolean(a.online) !== Boolean(b.online)) return a.online ? -1 : 1;
-            return b.rating - a.rating;
-          })
-        : [],
+    () => (detail ? sortClubMembers(detail.members) : []),
     [detail]
   );
 
@@ -507,15 +502,16 @@ export function ClubsView({
                   ) : (
                     <div className="space-y-2">
                       {detail.tournaments.map((ct) => {
+                        const statusKey = clubTournamentStatusKey(ct.status);
                         const badge =
-                          ct.status === 'running'
+                          statusKey === 'running'
                             ? { label: uiText('Canlı', 'Live'), cls: 'bg-ana/15 text-ana' }
-                            : ct.status === 'upcoming'
+                            : statusKey === 'upcoming'
                               ? {
                                   label: uiText('Yaklaşan', 'Upcoming'),
                                   cls: 'bg-safran/15 text-safran',
                                 }
-                              : ct.status === 'cancelled'
+                              : statusKey === 'cancelled'
                                 ? {
                                     label: uiText('İptal', 'Canceled'),
                                     cls: 'bg-tehlike/15 text-tehlike',

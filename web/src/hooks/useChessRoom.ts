@@ -98,6 +98,11 @@ export async function fetchWsTicketWithRetry(opts: {
   return fetcher(opts.apiUrl, rotatedToken);
 }
 
+export function reconnectDelay(attempt: number): number {
+  const safeAttempt = Math.max(1, attempt);
+  return Math.min(1000 * 2 ** (safeAttempt - 1), 8000);
+}
+
 export function useChessRoom(
   roomCode: string,
   name: string,
@@ -290,7 +295,7 @@ export function useChessRoom(
           setReconnecting(true);
           setReconnectAttempt(attempt);
         }
-        const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
+        const delay = reconnectDelay(attempt);
         reconnectTimer = window.setTimeout(() => {
           if (!unmounted && wsRef.current === ws) {
             void connect();
