@@ -58,3 +58,9 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 - Modülerleşme satır sayıları: `worker/src/index.ts` **1719 → 1045** (`routes/{http,admin,community}.ts`), `web/src/components/AnalysisSandboxView.tsx` **1208 → 931** (`components/analysis/*`).
 - Test kapsamı: **121/121** birim + **13/13** Worker E2E; `check-responsive-offline.py` 6 ekran boyutunda ve `1/20` / `0/20` + `Endgame (3)` filtre kontrolleriyle geçti.
 
+## Dalga 5 paket ve doğrulama metrikleri
+
+- `npm run build:web` (`7,46 s`): `index-BaZjkYyF.js` **243,49 kB** ham (**69,99 kB** gzip), `coachReplies-DkJO-KUy.js` **91,63 kB** (**17,80 kB** gzip), `annotatedPgn-amzNMCcO.js` **2,41 kB** (**1,24 kB** gzip), `HistoryDrawer-DbZzF3HA.js` **13,32 kB** (**4,21 kB** gzip), `OpeningsRepertoireView-aGsInM2H.js` **81,52 kB** (**27,43 kB** gzip), `MoveNote-CLAsEmpZ.js` **53,55 kB** (**18,50 kB** gzip), `PostGameAnalysisSection-pMQVxT7E.js` **49,41 kB** (**14,17 kB** gzip), `AnalysisSandboxView-D0C71Ofz.js` **40,95 kB** (**13,93 kB** gzip).
+- Test ve veri kapsamı: `lint` (**266** dosya), **125/125** birim + **13/13** Worker E2E, `coachReplies` `989` konum / `20` karar tuzağı, `measure-move-notes.mjs` **8.174/8.192** (`%99,8`), `verify-practical.mjs` (`12.451` arşiv, `573.237` maç); başsız Chromium kontrollerinin tümü geçti.
+
+
