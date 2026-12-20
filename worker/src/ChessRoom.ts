@@ -30,7 +30,6 @@ import {
   FIRST_MOVE_ABORT_MS,
   GRACE_PERIOD_MS,
   MAX_LAG_COMP_MS,
-  VALID_PROMOTIONS,
   WAITING_TTL_MS,
   WS_AUTH_TIMEOUT_MS,
   type PlayerTokenRecord,
@@ -43,6 +42,7 @@ import {
   computeLiveRemaining,
   isCorrespondenceRoom as isCorrespondenceRoomHelper,
 } from './room/clocks';
+import { isValidSquare, normalizePromotion, sanitizeChatText } from './room/validation';
 
 export class ChessRoom extends DurableObject<Env> {
   private room: StoredRoom | null = null;
@@ -975,7 +975,7 @@ export class ChessRoom extends DurableObject<Env> {
         }
       }
 
-      const text = sanitizeText(msg.text, 240);
+      const text = sanitizeChatText(msg.text, 240);
       if (!text) return;
       const isGuest = !meta.userId;
       const chatMsg: ChatMessage = {
@@ -1127,8 +1127,17 @@ export class ChessRoom extends DurableObject<Env> {
         return;
       }
 
-      const promo =
-        msg.promotion && VALID_PROMOTIONS.has(msg.promotion) ? msg.promotion : undefined;
+      if (!isValidSquare(msg.from) || !isValidSquare(msg.to)) {
+        try {
+          ws.send(
+            JSON.stringify({ type: 'error', message: 'Geçersiz hamle' } satisfies ServerMessage)
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      const promo = normalizePromotion(msg.promotion);
 
       try {
         const move = this.chess.move({
