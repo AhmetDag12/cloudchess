@@ -1,3 +1,4 @@
+import { MoveNote } from './MoveNote';
 import { MaiaAnalysis } from './MaiaAnalysis';
 import { analysisGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
@@ -706,10 +707,12 @@ export function AnalysisSandboxView({
             {/* Sağ kolon */}
             <div className="space-y-3 min-w-0">
               {!mistakeTrainerOpen && (
-                <aside className="rounded-xl bg-yuzey border border-cizgi px-3.5 py-3 text-sm leading-relaxed">
-                  <strong className="block text-ana mb-1">{en ? 'Study the position' : 'Konumu incele'}</strong>
-                  {guide}
-                </aside>
+                <MoveNote before={replay.fens[clampedPly-1] ?? ''} san={replay.moves[clampedPly-1] ?? ''} after={currentFen}>
+                  <aside className="rounded-xl bg-yuzey border border-cizgi px-3.5 py-3 text-sm leading-relaxed">
+                    <strong className="block text-ana mb-1">{en ? 'Study the position' : 'Konumu incele'}</strong>
+                    {guide}
+                  </aside>
+                </MoveNote>
               )}
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">

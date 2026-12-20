@@ -1,3 +1,4 @@
+import { MoveNote } from './MoveNote';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { getMaiaPolicy } from '../engine/maia';
@@ -55,6 +56,7 @@ export function MaiaReplies({fen,history,white,black,candidates,engine,flipped,o
       <div className="mx-auto w-full max-w-64 aspect-square">
         <Board fill viewOnly fen={current.fen} orientation={flipped?'black':'white'} lastMove={[last.from,last.to]}/>
       </div>
+      <MoveNote before={last.before} san={last.san} after={last.after}/>
       <div className="flex flex-wrap items-center gap-1">
         {current.line.map((move,i)=><button type="button" key={i} onClick={()=>setLine(line.slice(0,i+1))}
           className={button+(i===line.length-1?' text-ana':'')}>

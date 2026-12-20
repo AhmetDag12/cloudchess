@@ -1,3 +1,4 @@
+import { MoveNote } from './MoveNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -223,6 +224,7 @@ function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'
                 ? answer + (en ? ' · Try the engine’s choice.' : ' · Motorun önerisini bulmayı dene.')
                 : null}
         </div>
+        {solved && <MoveNote before={target.before} san={solvedAlt?.san ?? target.san} after={fen}/>}
         {solved && <p className="text-xs">{assisted?(en?'Solved with help or a retry':'İpucu veya tekrar ile çözüldü'):(en?'First try':'İlk denemede')}</p>}
         {(solved||hint) && <p>{ply===0 && <>{en?'Played':'Oynadığın'} {card.playedSan} · </>}Stockfish {target.san}</p>}
         {!solved && !promotion && !replying && <KeyboardMoveInput key={index+"-"+ply} fen={fen} onPlayMove={(from,to,piece)=>attempt(from+to+(piece||''))}/>}

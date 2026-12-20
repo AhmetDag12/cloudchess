@@ -2946,3 +2946,59 @@ test('POSITIONAL_STUDIES contains 8 unique multi-plan studies with legal moves a
   }
 });
 
+
+import {openingNotes} from '../web/src/data/openingNotes.ts';
+import {moveNote} from '../web/src/utils/moveNote.ts';
+
+test('every authored opening note matches the legal position, move and language',()=>{
+  assert.ok(Object.keys(openingNotes).length>=38);
+  for(const [key,[line,tr,en]] of Object.entries(openingNotes)){
+    const game=new Chess();
+    let last;
+    for(const san of line.split(' '))last=game.move(san,{strict:true});
+    assert.equal(last.before.split(' ',4).join(' ')+' '+last.lan,key);
+    assert.notEqual(tr,en);
+    for (const english of [true,false]) {
+      assert.equal(moveNote(last.before,last.san,last.after,english),english?en:tr);
+    }
+  }
+});
+
+test('transposed openings match, unrelated Bc4 moves and stale boards do not',()=>{
+  function lastNote(moves){
+    const game=new Chess();
+    let m;
+    for(const san of moves.split(' '))m=game.move(san);
+    return moveNote(m.before,m.san,m.after,true);
+  }
+  assert.match(lastNote('Nf3 Nc6 e4 e5 Bc4'),/f7/);
+  assert.equal(lastNote('e4 c5 Bc4'),null);
+  assert.equal(lastNote('a3'),null);
+  assert.equal(moveNote(new Chess().fen(),'e4',new Chess().fen(),true),null);
+  assert.equal(moveNote('invalid','e4','invalid',true),null);
+});
+
+test('board facts explain forks, checks, special moves, open files and passed pawns',()=>{
+  const cases=[
+    ['3k3r/8/8/4N3/8/8/8/K7 w - - 0 1','e5f7',/Fork.*d8.*h8/,/Çatal/],
+    ['4k3/8/8/8/8/8/4B3/K3R3 w - - 0 1','e2b5',/Double check/,/Çifte şah/],
+    ['4k3/8/8/8/8/8/4B3/K3R3 w - - 0 1','e2c4',/Discovered check/,/Açarak şah/],
+    ['7k/8/8/3pP3/8/8/8/K7 w - d6 0 2','e5d6',/En passant.*d5/,/Geçerken alma/],
+    ['7k/P7/8/8/8/8/8/K7 w - - 0 1','a7a8r',/promoted to a rook/,/terfi/],
+    ['4k3/8/8/8/8/8/8/4K2R w K - 0 1','e1g1',/g1.*f1/,/Rokla/],
+    ['7k/8/8/8/8/8/8/R3K3 w - - 0 1','a1c1',/open c-file/,/açık c/],
+    ['7k/8/8/8/8/2P5/8/K7 w - - 0 1','c3c4',/Passed pawn.*c8/,/Geçer piyon/],
+    ['7k/8/8/8/8/2p5/8/K7 b - - 0 1','c3c2',/Passed pawn.*c1/,/Geçer piyon/],
+    ['7k/8/1p6/8/8/2P5/8/K7 w - - 0 1','c3c4',null,null],
+    ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1','g6g7',/Checkmate/,/Mat/],
+    ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1','g6f7',/Stalemate/,/Pat/]
+  ];
+  for(const [fen,uci,en,tr] of cases){
+    const m=new Chess(fen).move(uci);
+    for(const english of [true,false]){
+      const note=moveNote(fen,m.san,m.after,english);
+      if(en) assert.match(note,english?en:tr,m.san);
+      else assert.equal(note,null);
+    }
+  }
+});

@@ -74,3 +74,8 @@ Yeni analizlerde hatalar için en fazla beş yarım hamle kaydedilir. Kişisel a
 - `RetryPositions` içinde ses geri bildirimi, 420 ms rakip yanıt gecikmesi, geçersiz hamle koruması ve alternatif mat kabulü (`evaluateRetryAttempt`) eklendi.
 - `/lessons` ekranına 8 çok-planlı konumsal çalışma dersi (`web/src/data/positionalStudies.ts`, `PositionalStudyPanel.tsx`) eklendi. Her ders en az iki geçerli stratejik plan içerir ve ilerleme `cloudchess_positional_progress_v1` altında tutulur.
 
+
+## Hamleye bağlı açıklamalar
+
+Açılış kaşifi, analiz, Maia devam tahtası ve kişisel antrenman çözümü aynı MoveNote bileşenini kullanır. web/src/data/openingNotes.ts içindeki anahtar hamleden önceki ilk dört FEN alanı ve UCI hamlesidir. Yeni bir satırda başlangıçtan itibaren SAN dizisini ve iki dilde açıklamayı da kaydet. npm test tüm dizileri oynatarak anahtarı denetler.
+web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere bakar. FEN ve hamle uyuşmazsa açıklama gösterilmez. Kontrol için analizde 1. e4 e5 2. Nf3 Nc6 3. Bc4 ile 1. e4 c5 2. Bc4 konumlarını karşılaştır. İlkinde f7 açıklaması, ikincisinde genel rehber görünmeli.

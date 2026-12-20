@@ -1,3 +1,4 @@
+import { MoveNote } from './MoveNote';
 import { OpeningDecisions } from './OpeningDecisions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -636,6 +637,8 @@ export function OpeningsRepertoireView({
             </div>
           )}
 
+          {tab==='explorer' && !training && steps.length>0 && <MoveNote before={steps[steps.length-1].fenBefore}
+            san={steps[steps.length-1].san} after={currentFen}/>}
           {tab === 'explorer' && cursor>0 && <WorkoutBar study={studies.find(r=>r.moves===selectedMoves)}
             canBlack={cursor>1} star={() => remember(selectedMoves,'star')}
             start={side => {setPendingPromo(null);setTraining(side);window.scrollTo(0,0);}}/>}
