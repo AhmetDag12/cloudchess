@@ -144,5 +144,46 @@ export function strategyNote(board:Chess,m:Move,king:Square,en:boolean,name:(p:P
       `${to} karesindeki ${name(piece)} merkeze etki ediyor. ${central.join(' ve ')} üzerindeki baskı hangi piyon sürüşünü destekleyebilir?`,
       `The ${name(piece)} on ${to} influences the center. Which pawn push could its control of ${central.join(' and ')} support?`);
   }
+  if (piece!=='k' && !captured) {
+    const prior=new Chess(m.before);
+    if (prior.isAttacked(from,enemy) && !board.isAttacked(to,enemy)) return say(
+      `Güvenli geri çekilme. ${from} karesinde saldırı altında olan ${name(piece)} ${to} karesine çekilerek baskıdan çıktı. Şimdi hangi yeni kareleri veya taşları kontrol ettiğine bak.`,
+      `Safe retreat. The ${name(piece)} left the attacked square ${from} for ${to}, where it is not attacked. Check which squares or pieces it now controls.`);
+  }
+  if (piece!=='r' && from[1]===home && to[1]!==home) {
+    const backRooks=own.filter(p=>p && p.type==='r' && p.square[1]===home)
+      .sort((a,b)=>a!.square.charCodeAt(0)-b!.square.charCodeAt(0));
+    if (backRooks.length===2) {
+      const f1=backRooks[0]!.square.charCodeAt(0), f2=backRooks[1]!.square.charCodeAt(0);
+      let clear=true;
+      for (let fc=f1+1;fc<f2;fc++) {
+        if (board.get((String.fromCharCode(fc)+home) as Square)) { clear=false; break; }
+      }
+      if (clear) return say(
+        `Kaleler bağlandı. ${to} hamlesiyle ${home}. sıradaki ${backRooks[0]!.square} ve ${backRooks[1]!.square} kaleleri artık birbirini koruyor.`,
+        `Connected rooks. Moving to ${to} cleared the back rank so the rooks on ${backRooks[0]!.square} and ${backRooks[1]!.square} now defend each other.`);
+    }
+  }
+  if (piece==='r' && (to[0]==='d'||to[0]==='e') && from[0]!==to[0]) return say(
+    `Kale ${to} karesiyle merkez ${to[0]} hattına yöneldi. Bu hattın açılması veya desteklenmesi hangi merkez fikrini güçlendirir?`,
+    `The rook moved to ${to} along the central ${to[0]}-file. Which central idea benefits if that file opens or needs support?`);
+  if ((piece==='n'||piece==='b') && from[1]===home && to[1]!==home) return say(
+    `Gelişim. ${name(piece).replace(/^./,c=>c.toUpperCase())} ${from} başlangıç karesinden ${to} karesine çıktı ve ${home}. sırayı rok ile kalelerin bağlantısı için boşalttı.`,
+    `Development. The ${name(piece)} left its starting square ${from} for ${to}, helping clear the ${home}-rank for castling and connecting the rooks.`);
+  if (piece==='p' && !captured && (to[0]==='a'||to[0]==='h') && forward===3) {
+    const guarded=(to[0]==='a'?'b':'g')+(color==='w'?'4':'5');
+    return say(
+      `Kanat önlemi. ${to} piyonu rakip taşların ${guarded} karesini rahatça kullanmasını zorlaştırıyor. Kendi şah kanadı veya vezir kanadı planını zayıflatmadığından emin ol.`,
+      `Flank prophylaxis. The pawn on ${to} restricts enemy pieces from using ${guarded}. Make sure this pawn push does not loosen your own wing unnecessarily.`);
+  }
+  if (piece==='q' && from[1]===home && to[1]!==home) return say(
+    `Vezir ${from} başlangıç karesinden ${to} karesine gelişti ve ${home}. sırayı rahatlattı. Rakibin küçük taşlarla vezire tempo kazanıp kazanamayacağını kontrol et.`,
+    `The queen stepped off ${from} to ${to}, easing the ${home}-rank. Check whether enemy minor pieces can harass the queen with tempo.`);
+  if (piece==='p' && !captured && forward>=4) return say(
+    `Alan kazanımı. ${to} piyon sürüşü rakip kampın yakınına doğru yer açıyor. İlerleyen piyonun arkasında zayıflayan kareler olup olmadığına bak.`,
+    `Space gain. Advancing the pawn to ${to} claims territory toward the opponent’s camp. Check whether any squares left behind become targets.`);
+  if (captured) return say(
+    `${to} karesindeki ${name(captured)} alındı. Şu an ${to} üzerinde hemen geri alma yok; değişim sonrası yeni tehditleri ve açık hatları kontrol et.`,
+    `The ${name(captured)} on ${to} was captured with no immediate recapture on ${to}. Check the resulting threats and newly opened lines.`);
   return null;
 }

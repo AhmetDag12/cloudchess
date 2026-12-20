@@ -651,8 +651,89 @@ export function OpeningsRepertoireView({
             </div>
           )}
 
-          {tab==='explorer' && !training && steps.length>0 && <MoveNote orientation={boardOrientation} before={steps[steps.length-1].fenBefore}
-            san={steps[steps.length-1].san} after={currentFen}/>}
+          {tab === 'explorer' && !training && steps.length > 0 && (
+            <MoveNote
+              orientation={boardOrientation}
+              before={steps[steps.length - 1].fenBefore}
+              san={steps[steps.length - 1].san}
+              after={currentFen}
+              onApplyLine={(ucis) => {
+                const board = new Chess(currentFen);
+                const extra = [...steps];
+                for (const u of ucis) {
+                  if (u.length < 4) break;
+                  try {
+                    const m = board.move({
+                      from: u.slice(0, 2),
+                      to: u.slice(2, 4),
+                      ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+                    });
+                    extra.push({
+                      fenBefore: m.before,
+                      fenAfter: m.after,
+                      san: m.san,
+                      uci: m.lan,
+                      from: m.from,
+                      to: m.to,
+                    });
+                  } catch {
+                    break;
+                  }
+                }
+                if (extra.length > steps.length) {
+                  setLine(extra);
+                  setCursor(extra.length);
+                  focusBoard();
+                  setRepNotice(null);
+                  setPendingPromo(null);
+                }
+              }}
+              onSaveLine={async (sans) => {
+                const board = new Chess(currentFen);
+                const allSteps = [...steps];
+                for (const s of sans) {
+                  try {
+                    const m = board.move(s);
+                    allSteps.push({
+                      fenBefore: m.before,
+                      fenAfter: m.after,
+                      san: m.san,
+                      uci: m.lan,
+                      from: m.from,
+                      to: m.to,
+                    });
+                  } catch {
+                    break;
+                  }
+                }
+                const targetColor: 'w' | 'b' = boardOrientation === 'black' ? 'b' : 'w';
+                const entries = allSteps
+                  .map((step, idx) => ({ ...step, idx }))
+                  .filter((_, idx) => (targetColor === 'w' ? idx % 2 === 0 : idx % 2 === 1))
+                  .map((s) =>
+                    createRepertoireEntry({
+                      color: targetColor,
+                      leadIn: allSteps.slice(Math.max(0, s.idx - 2), s.idx).map((m) => m.fenBefore),
+                      fenBefore: s.fenBefore,
+                      uci: s.uci,
+                      san: s.san,
+                      fenAfter: s.fenAfter,
+                      openingName: currentOpeningInfo
+                        ? `${currentOpeningInfo.eco} ${currentOpeningInfo.name}`
+                        : undefined,
+                    })
+                  );
+                if (!entries.length) return;
+                const added = await putRepertoireEntries(entries);
+                await reloadRepertoire();
+                setRepNotice(
+                  lang === 'en'
+                    ? `Saved ${entries.length} position(s) (${added} new).`
+                    : `${entries.length} konum kaydedildi (${added} yeni).`
+                );
+              }}
+            />
+          )}
           {tab === 'explorer' && cursor>0 && <WorkoutBar study={studies.find(r=>r.moves===selectedMoves)}
             canBlack={cursor>1} star={() => remember(selectedMoves,'star')}
             start={side => {setPendingPromo(null);setTraining(side);window.scrollTo(0,0);}}/>}

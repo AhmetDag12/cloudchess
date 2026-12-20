@@ -713,7 +713,35 @@ export function AnalysisSandboxView({
             {/* Sağ kolon */}
             <div className="space-y-3 min-w-0">
               {!mistakeTrainerOpen && (
-                <MoveNote orientation={flipped?'black':'white'} before={replay.fens[clampedPly-1] ?? ''} san={replay.moves[clampedPly-1] ?? ''} after={currentFen}>
+                <MoveNote
+                  orientation={flipped ? 'black' : 'white'}
+                  before={replay.fens[clampedPly - 1] ?? ''}
+                  san={replay.moves[clampedPly - 1] ?? ''}
+                  after={currentFen}
+                  onApplyLine={applySandboxLine}
+                  onSaveLine={async (sans) => {
+                    try {
+                      const c = initialFen ? new Chess(initialFen) : new Chess();
+                      if (pgn) {
+                        const src = new Chess();
+                        src.loadPgn(pgn);
+                        for (const h of src.history({ verbose: true }).slice(0, clampedPly)) c.move(h);
+                      }
+                      for (const s of sans) c.move(s);
+                      if (initialFen) {
+                        c.setHeader('SetUp', '1');
+                        c.setHeader('FEN', initialFen);
+                      }
+                      const side: 'w' | 'b' = flipped ? 'b' : 'w';
+                      const entries = importPgnIntoRepertoire(c.pgn(), side, 20);
+                      if (entries.length === 0) return;
+                      const added = await putRepertoireEntries(entries);
+                      setRepertoireNotice({ added, side });
+                    } catch {
+                      setRepertoireNotice('error');
+                    }
+                  }}
+                >
                   <aside className="rounded-xl bg-yuzey border border-cizgi px-3.5 py-3 text-sm leading-relaxed">
                     <strong className="block text-ana mb-1">{en ? 'Study the position' : 'Konumu incele'}</strong>
                     {guide}

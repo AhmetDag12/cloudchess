@@ -145,6 +145,25 @@ def main():
         expect(page.locator("[data-offline-banner='true']")).to_have_count(0)
         print("Offline status banner & offline positional study switching OK")
 
+        # 5. CoachContinuation trap/defense preview & Open on main board handoff
+        page.goto(f"{base}/analysis", wait_until="domcontentloaded")
+        inp = page.get_by_label("Enter move in SAN or UCI notation")
+        for mv in ("e4", "e5", "Bc4", "Nc6", "Qh5"):
+            inp.fill(mv)
+            inp.press("Enter")
+        replies = page.locator("[data-coach-replies]")
+        expect(replies).to_be_visible()
+        replies.get_by_role("button", name="Trap · Nf6").click()
+        preview = page.locator("[data-coach-preview]")
+        expect(preview).to_be_visible()
+        expect(preview).to_contain_text("Qxf7")
+        replies.get_by_role("button", name="Alternative · g6").click()
+        expect(preview).to_contain_text("g6")
+        preview.locator("[data-coach-apply]").click()
+        expect(preview).to_have_count(0)
+        expect(page.get_by_text("g6", exact=True).first).to_be_visible()
+        print("CoachContinuation Nf6/g6 preview & Open on main board OK")
+
         ctx.close()
         browser.close()
         assert not errors, f"Page errors detected: {errors}"
