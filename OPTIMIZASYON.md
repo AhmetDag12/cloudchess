@@ -46,3 +46,8 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 
 - `web/src/utils/offlineCache.ts` büyük ONNX/WASM dosyalarını belleğe `Blob` olarak almadan `Content-Length` başlığı ve boyut tahminleriyle denetler; yalnızca `SettingsModal` içindeki önbellek bölümü açıldığında çalışır.
 - `scripts/check-responsive-offline.py` 6 ekran boyutunda (`320×680`–`1280×720`) yatay taşma ve kısa yatay ekranlarda (`667×375`, `844×390`) tahta yüksekliği sınırını, klavye hamle girişini, erişilebilir `role="switch"` anahtarlarını ve çevrimdışı durum şeridini başsız Chromium'da doğrular.
+
+## Koç yanıtları tembel yükleme ve MoveNote kapsamı
+
+- `web/src/utils/coachRepliesLoader.ts` ile `coachReplies.ts` ana `MoveNote` paketinden ayrıldı: **`coachReplies-*.js` `90,72 kB` ham (`17,50 kB` gzip)** ayrı tembel parça olarak üretiliyor; `MoveNote-*.js` `45,75 kB` ham (`15,92 kB` gzip), ana giriş **`index-*.js` `243,26 kB` ham (`69,88 kB` gzip)** seviyesinde kaldı.
+- `strategyNote.ts` içine tahtadan doğrulanabilen 8 ek motif (güvenli geri çekilme, bağlı kaleler, `d`/`e` hattına kale yönlendirme, gelişim, kanat önlemi `a3`/`h3`/`a6`/`h6`, vezir gelişimi, alan kazanımı, karşılıksız taş alma) eklendi; benzersiz `MoveNote` kapsamı **`%82,2 → %98,1`** (`8.039 / 8.192`, `partial: 3865/3865`, `full: 3646/3865`) seviyesine yükseldi.

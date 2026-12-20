@@ -1,5 +1,5 @@
 import { uiText } from '../i18n/language.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -242,6 +242,22 @@ export function ClubsView({
     Boolean(detail && profile) &&
     (detail!.ownerUserId === profile!.userId || profile!.role === 'admin');
 
+  const onlineCount = useMemo(
+    () => (detail ? detail.members.filter((m) => m.online).length : 0),
+    [detail]
+  );
+
+  const sortedMembers = useMemo(
+    () =>
+      detail
+        ? [...detail.members].sort((a, b) => {
+            if (Boolean(a.online) !== Boolean(b.online)) return a.online ? -1 : 1;
+            return b.rating - a.rating;
+          })
+        : [],
+    [detail]
+  );
+
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="community-head flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
@@ -417,14 +433,19 @@ export function ClubsView({
                 {/* Üye Liderlik Tablosu */}
                 <div className="kart overflow-hidden">
                   <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex flex-wrap items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-ana" /> {t('clubs.members')} (
                       {detail.members.length}/50)
+                      {onlineCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-ana/15 text-ana text-[10px] font-semibold">
+                          {onlineCount} {uiText('çevrimiçi', 'online')}
+                        </span>
+                      )}
                     </span>
                     <span className="text-[11px] font-normal text-metin-soluk">ELO</span>
                   </div>
                   <div className="divide-y divide-cizgi/60">
-                    {detail.members.map((m, idx) => (
+                    {sortedMembers.map((m, idx) => (
                       <button
                         key={m.userId}
                         type="button"
@@ -466,28 +487,68 @@ export function ClubsView({
                     </div>
                   </div>
                   {detail.tournaments.length === 0 ? (
-                    <div className="text-xs text-metin-soluk py-4 text-center">
-                      —
+                    <div className="text-xs text-metin-soluk py-5 text-center space-y-2.5">
+                      <p>
+                        {uiText(
+                          'Bu kulüp için henüz turnuva açılmamış.',
+                          'No club tournaments yet.'
+                        )}
+                      </p>
+                      {detail.isMember && (
+                        <button
+                          type="button"
+                          onClick={() => onCreateClubTournament(detail.id)}
+                          className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-1.5 px-3.5"
+                        >
+                          <Trophy className="w-3.5 h-3.5" /> {t('clubs.createTournament')}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {detail.tournaments.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => onOpenTournament(t.id)}
-                          className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left flex items-center justify-between gap-2 text-xs transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-semibold text-metin truncate">{t.name}</div>
-                            <div className="text-[11px] text-metin-soluk font-mono">
-                              {t.timeKey} • {t.format === 'swiss' ? 'Swiss' : 'Arena'} •{' '}
-                              {t.playerCount}
+                      {detail.tournaments.map((ct) => {
+                        const badge =
+                          ct.status === 'running'
+                            ? { label: uiText('Canlı', 'Live'), cls: 'bg-ana/15 text-ana' }
+                            : ct.status === 'upcoming'
+                              ? {
+                                  label: uiText('Yaklaşan', 'Upcoming'),
+                                  cls: 'bg-safran/15 text-safran',
+                                }
+                              : ct.status === 'cancelled'
+                                ? {
+                                    label: uiText('İptal', 'Canceled'),
+                                    cls: 'bg-tehlike/15 text-tehlike',
+                                  }
+                                : {
+                                    label: uiText('Bitti', 'Finished'),
+                                    cls: 'bg-yuzey-2 text-metin-soluk',
+                                  };
+                        return (
+                          <button
+                            key={ct.id}
+                            type="button"
+                            onClick={() => onOpenTournament(ct.id)}
+                            className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left flex items-center justify-between gap-2 text-xs transition-colors"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.cls}`}
+                                >
+                                  {badge.label}
+                                </span>
+                                <span className="font-semibold text-metin truncate">{ct.name}</span>
+                              </div>
+                              <div className="text-[11px] text-metin-soluk font-mono">
+                                {ct.timeKey} • {ct.format === 'swiss' ? 'Swiss' : 'Arena'} •{' '}
+                                {ct.playerCount}
+                              </div>
                             </div>
-                          </div>
-                          <span className="text-[11px] font-semibold text-ana shrink-0">→</span>
-                        </button>
-                      ))}
+                            <span className="text-[11px] font-semibold text-ana shrink-0">→</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

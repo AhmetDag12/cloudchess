@@ -28,6 +28,7 @@ import type {
   UserProfile,
 } from '../../../shared/protocol';
 import { useI18n } from '../i18n';
+import { soundEngine } from '../audio/sounds';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
@@ -142,6 +143,10 @@ export function TournamentsView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [roundFilter, setRoundFilter] = useState<number | 'all'>('all');
+  const [pairingAlertRoom, setPairingAlertRoom] = useState<string | null>(null);
+  const prevRoomCodeRef = useRef<string | undefined>(undefined);
+  const prevTournamentIdRef = useRef<string | undefined>(undefined);
 
   // Oluşturma Modalı
   const [createOpen, setCreateOpen] = useState(false);
@@ -223,6 +228,49 @@ export function TournamentsView({
     void loadDetail(selectedId);
     return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
+
+  useEffect(() => {
+    const curId = detail?.id;
+    const curRoom = detail?.myActiveRoomCode;
+    if (curId !== prevTournamentIdRef.current) {
+      prevTournamentIdRef.current = curId;
+      prevRoomCodeRef.current = curRoom;
+      setPairingAlertRoom(null);
+      setRoundFilter('all');
+      return;
+    }
+    if (detail?.status === 'running' && curRoom && curRoom !== prevRoomCodeRef.current) {
+      soundEngine.play('notify');
+      setPairingAlertRoom(curRoom);
+    } else if (!curRoom) {
+      setPairingAlertRoom(null);
+    }
+    prevRoomCodeRef.current = curRoom;
+  }, [detail?.id, detail?.status, detail?.myActiveRoomCode]);
+
+  const availableRounds = useMemo(() => {
+    if (!detail || detail.format !== 'swiss') return [];
+    const rounds = new Set<number>();
+    for (const g of detail.activeGames) {
+      if (typeof g.round === 'number') rounds.add(g.round);
+    }
+    for (const g of detail.recentGames) {
+      if (typeof g.round === 'number') rounds.add(g.round);
+    }
+    return [...rounds].sort((a, b) => a - b);
+  }, [detail]);
+
+  const visibleActiveGames = useMemo(() => {
+    if (!detail) return [];
+    if (detail.format !== 'swiss' || roundFilter === 'all') return detail.activeGames;
+    return detail.activeGames.filter((g) => g.round === roundFilter);
+  }, [detail, roundFilter]);
+
+  const visibleRecentGames = useMemo(() => {
+    if (!detail) return [];
+    if (detail.format !== 'swiss' || roundFilter === 'all') return detail.recentGames;
+    return detail.recentGames.filter((g) => g.round === roundFilter);
+  }, [detail, roundFilter]);
 
   // Turnuva detayındayken canlı otomatik yenileme (5 sn)
   useEffect(() => {
@@ -522,6 +570,38 @@ export function TournamentsView({
                   </div>
                 )}
 
+                {pairingAlertRoom && detail.myActiveRoomCode === pairingAlertRoom && (
+                  <div
+                    role="status"
+                    className="bg-ana/15 border border-ana/40 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-semibold text-metin inline-flex items-center gap-1.5">
+                      <Swords className="w-4 h-4 text-ana shrink-0" />
+                      {uiText(
+                        'Yeni tur eşleşmen hazır!',
+                        'Your next round pairing is ready!'
+                      )}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onEnterRoom(detail.myActiveRoomCode!, false)}
+                        className="btn-tok btn-tok-ana px-3 py-1.5 text-xs"
+                      >
+                        {uiText('Masaya Geç', 'Go to board')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPairingAlertRoom(null)}
+                        className="p-1.5 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+                        aria-label={uiText('Uyarıyı kapat', 'Dismiss alert')}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {detail.myActiveRoomCode && (
                     <button
@@ -707,24 +787,64 @@ export function TournamentsView({
                 {/* Eşleşmeler & Arena Kuralları */}
                 <div className="space-y-3">
                   <div className="kart p-3.5 space-y-2.5">
-                    <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-                      <Swords className="w-3.5 h-3.5 text-ana" /> {uiText("Canlı & Son Maçlar", "Live and recent games")}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+                        <Swords className="w-3.5 h-3.5 text-ana" /> {uiText("Canlı & Son Maçlar", "Live and recent games")}
+                      </div>
+                      {detail.format === 'swiss' && availableRounds.length > 1 && (
+                        <div className="flex flex-wrap gap-1 text-[10px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setRoundFilter('all')}
+                            className={`px-2 py-0.5 rounded-md border transition-colors ${
+                              roundFilter === 'all'
+                                ? 'bg-ana text-ana-ustu border-ana'
+                                : 'bg-yuzey-2 text-metin-soluk border-cizgi hover:text-metin'
+                            }`}
+                          >
+                            {uiText('Tümü', 'All')}
+                          </button>
+                          {availableRounds.map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => setRoundFilter(r)}
+                              className={`px-2 py-0.5 rounded-md border font-mono transition-colors ${
+                                roundFilter === r
+                                  ? 'bg-safran text-safran-ustu border-safran'
+                                  : 'bg-yuzey-2 text-metin-soluk border-cizgi hover:text-metin'
+                              }`}
+                            >
+                              {uiText(`Tur ${r}`, `R${r}`)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    {detail.activeGames.length === 0 && detail.recentGames.length === 0 ? (
+                    {visibleActiveGames.length === 0 && visibleRecentGames.length === 0 ? (
                       <div className="text-xs text-metin-soluk py-4 text-center">
-                        {uiText("Turnuva aktif olduğunda çevrimiçi oyuncular otomatik eşleştirilir.", "Online players are paired automatically when the tournament starts.")}
+                        {detail.activeGames.length === 0 && detail.recentGames.length === 0
+                          ? uiText("Turnuva aktif olduğunda çevrimiçi oyuncular otomatik eşleştirilir.", "Online players are paired automatically when the tournament starts.")
+                          : uiText("Bu turda eşleşme bulunmuyor.", "No pairings in this round.")}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        {detail.activeGames.map((g) => (
+                        {visibleActiveGames.map((g) => (
                           <div
                             key={g.id}
                             className="flex items-center justify-between gap-2 p-2 rounded-lg bg-ana/10 border border-ana/35 text-xs"
                           >
-                            <span className="truncate font-medium">
-                              {g.whiteHandle} <span className="text-metin-soluk">vs</span>{' '}
-                              {g.blackHandle}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {detail.format === 'swiss' && typeof g.round === 'number' && (
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-safran/15 text-safran shrink-0">
+                                  {uiText(`Tur ${g.round}`, `R${g.round}`)}
+                                </span>
+                              )}
+                              <span className="truncate font-medium">
+                                {g.whiteHandle} <span className="text-metin-soluk">vs</span>{' '}
+                                {g.blackHandle}
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => onEnterRoom(g.roomCode, true)}
@@ -734,15 +854,22 @@ export function TournamentsView({
                             </button>
                           </div>
                         ))}
-                        {detail.recentGames.map((g) => (
+                        {visibleRecentGames.map((g) => (
                           <div
                             key={g.id}
                             className="flex items-center justify-between gap-2 p-2 rounded-lg bg-zemin border border-cizgi text-xs"
                           >
-                            <span className="truncate text-metin">
-                              {g.whiteHandle} <span className="text-metin-soluk">vs</span>{' '}
-                              {g.blackHandle}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {detail.format === 'swiss' && typeof g.round === 'number' && (
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-safran/15 text-safran shrink-0">
+                                  {uiText(`Tur ${g.round}`, `R${g.round}`)}
+                                </span>
+                              )}
+                              <span className="truncate text-metin">
+                                {g.whiteHandle} <span className="text-metin-soluk">vs</span>{' '}
+                                {g.blackHandle}
+                              </span>
+                            </div>
                             <span className="font-mono font-bold text-ana shrink-0">
                               {g.result || '*'}
                             </span>
@@ -752,13 +879,34 @@ export function TournamentsView({
                     )}
                   </div>
 
-                  <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
-                    <div className="font-bold text-metin">{uiText("Arena Puanlama Kuralları", "Arena scoring rules")}</div>
-                    <div>{uiText("• Galibiyet:", "• Win")} <span className="font-mono font-bold text-ana">{uiText("+2 puan", "+2 points")}</span></div>
-                    <div>{uiText("• 2+ Üst Üste Galibiyet Serisi:", "• Winning streak of 2 or more")} <span className="font-mono font-bold text-safran">{uiText("+4 puan", "+4 points")}</span></div>
-                    <div>{uiText("• Beraberlik:", "• Draw")} <span className="font-mono font-bold text-metin">{uiText("+1 puan", "+1 point")}</span> {uiText("(seriyi bozar)", "(breaks streak)")}</div>
-                    <div>{uiText("• Mağlubiyet: 0 puan", "• Loss — 0 points")}</div>
-                  </div>
+                  {detail.format === 'swiss' ? (
+                    <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-metin">
+                          {uiText("İsviçre (Swiss) Kuralları", "Swiss scoring rules")}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold text-safran">
+                          {uiText(
+                            `Tur ${detail.currentRound ?? 0} / ${detail.totalRounds ?? 5}`,
+                            `Round ${detail.currentRound ?? 0} / ${detail.totalRounds ?? 5}`
+                          )}
+                        </span>
+                      </div>
+                      <div>{uiText("• Galibiyet:", "• Win:")} <span className="font-mono font-bold text-ana">{uiText("+1 puan", "+1 point")}</span></div>
+                      <div>{uiText("• Beraberlik:", "• Draw:")} <span className="font-mono font-bold text-metin">{uiText("+0.5 puan", "+0.5 points")}</span></div>
+                      <div>{uiText("• Mağlubiyet: 0 puan", "• Loss: 0 points")}</div>
+                      <div>{uiText("• Bay (tek sayıda oyuncu): +1 puan", "• Bye (odd player count): +1 point")}</div>
+                      <div>{uiText("• Eşitlik bozma: Buchholz puanı", "• Tie-break: Buchholz score")}</div>
+                    </div>
+                  ) : (
+                    <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
+                      <div className="font-bold text-metin">{uiText("Arena Puanlama Kuralları", "Arena scoring rules")}</div>
+                      <div>{uiText("• Galibiyet:", "• Win")} <span className="font-mono font-bold text-ana">{uiText("+2 puan", "+2 points")}</span></div>
+                      <div>{uiText("• 2+ Üst Üste Galibiyet Serisi:", "• Winning streak of 2 or more")} <span className="font-mono font-bold text-safran">{uiText("+4 puan", "+4 points")}</span></div>
+                      <div>{uiText("• Beraberlik:", "• Draw")} <span className="font-mono font-bold text-metin">{uiText("+1 puan", "+1 point")}</span> {uiText("(seriyi bozar)", "(breaks streak)")}</div>
+                      <div>{uiText("• Mağlubiyet: 0 puan", "• Loss — 0 points")}</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

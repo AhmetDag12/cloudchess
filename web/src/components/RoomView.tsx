@@ -1,35 +1,20 @@
-import { roomInviteUrl } from '../utils/roomInvite';
-import { uiText, isEnglish } from '../i18n/language.ts';
+import { isEnglish, uiText } from '../i18n/language.ts';
 import { extendRoomReplay } from '../utils/liveReplay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import {
-  ArrowLeft,
-  ArrowUpDown,
-  Ban,
   BarChart3,
   BookOpen,
   Clock,
-  Eye,
-  EyeOff,
   Flag,
-  Focus,
   Handshake,
-  History,
   List,
   MessageSquare,
-  MessageSquareOff,
-  MoreHorizontal,
   PlusCircle,
-  RotateCcw,
-  Send,
-  Settings,
-  Shield,
-  ShieldAlert,
-  Trash2,
   Undo2,
-  Users,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import type { PromotionPiece, ReportCategory, UserRole } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
@@ -43,7 +28,6 @@ import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import {
   buildAnalysisArrows,
   buildReplayPositions,
-  copyToClipboard,
   isLegalPromotion,
   TERMINATION_TR,
 } from '../utils/chessHelpers';
@@ -57,11 +41,15 @@ import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
+import { MoveNote } from './MoveNote';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import type { ReviewContext } from './AnalysisSandboxView';
 import { PromotionModal } from './PromotionModal';
 import { ReportModal } from './ReportModal';
+import { RoomAdminBar } from './room/RoomAdminBar';
+import { RoomFinishedCard } from './room/RoomFinishedCard';
+import { RoomHeader } from './room/RoomHeader';
 import { ShareInviteActions } from './ShareInviteActions';
 
 export interface SessionConfig {
@@ -125,7 +113,7 @@ export function RoomView({
   onOpenFullAnalysis,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
-  const { state, role, connected, error, fatalError, pingMs, send } = useChessRoom(
+  const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, retryNow } = useChessRoom(
     session.roomCode,
     session.name,
     session.spectate,
@@ -156,9 +144,28 @@ export function RoomView({
   const [boardResetSignal, setBoardResetSignal] = useState(0);
   const [clockSyncKey, setClockSyncKey] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [adminMsgText, setAdminMsgText] = useState('');
   const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(undefined);
   const [peeking, setPeeking] = useState(false);
+  const [premoveQueued, setPremoveQueued] = useState(false);
+
+  useEffect(() => {
+    if (!premoveQueued) return;
+    if (state?.status !== 'playing' || state?.turn === role || role === 'spectator') {
+      setPremoveQueued(false);
+    }
+  }, [premoveQueued, state?.ply, state?.status, state?.turn, role]);
+
+  useEffect(() => {
+    if (!premoveQueued) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPremoveQueued(false);
+        setBoardResetSignal((n) => n + 1);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [premoveQueued]);
 
   const effectiveBlindfold: BlindfoldMode =
     state?.status === 'playing' && role !== 'spectator' && !analysis
@@ -587,257 +594,52 @@ export function RoomView({
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
-      {/* Üst bar */}
-      <header className="relative z-20 flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey/95 backdrop-blur">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            onClick={() => onLeave()}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin shrink-0"
-            aria-label={uiText("Lobiye dön", "Back to lobby")}
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span className="font-mono font-bold text-ana tracking-wider text-sm shrink-0">
-            {session.roomCode}
+      <RoomHeader
+        roomCode={session.roomCode}
+        state={state}
+        role={role}
+        connected={connected}
+        reconnecting={reconnecting}
+        pingMs={pingMs}
+        hasAnalysis={Boolean(analysis)}
+        zen={zen}
+        effectiveBlindfold={effectiveBlindfold}
+        peeking={peeking}
+        canReportOpponent={canReportOpponent}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        setPeeking={setPeeking}
+        cycleBlindfold={cycleBlindfold}
+        onFlip={() => setFlipped((f) => !f)}
+        onToggleZen={onToggleZen}
+        onOpenFriends={onOpenFriends}
+        onOpenHistory={onOpenHistory}
+        onOpenSettings={onOpenSettings}
+        onOpenReport={() => setReportOpen(true)}
+        onLeave={() => onLeave()}
+        onShowToast={showToast}
+      />
+
+      {reconnecting && state && !fatalError && (
+        <div
+          role="status"
+          className="bg-safran/15 border-b border-safran/45 text-metin px-3 py-1.5 text-xs flex flex-wrap items-center justify-center gap-2"
+        >
+          <WifiOff className="w-3.5 h-3.5 text-safran shrink-0" />
+          <span className="font-medium">
+            {lang === 'en'
+              ? `Connection lost — reconnecting (attempt ${Math.max(1, reconnectAttempt)})…`
+              : `Bağlantı koptu — yeniden bağlanılıyor (deneme ${Math.max(1, reconnectAttempt)})…`}
           </span>
-          {state?.chess960Index !== undefined && (
-            <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran font-mono text-[10px] font-bold shrink-0">
-              960 #{state.chess960Index}
-              {state.initialFen?.split(' ')[2] === '-' && (lang === 'en' ? ' · No castling' : ' · Rok yok')}
-            </span>
-          )}
-          {state?.timeControl.daysPerMove && state.timeControl.daysPerMove > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-ana font-mono text-[10px] font-bold shrink-0">
-              {state.timeControl.daysPerMove}{uiText("g/hamle", "days/move")}
-            </span>
-          )}
-          {!connected ? (
-            <span className="text-[11px] text-tehlike truncate">{uiText("Bağlanıyor...", "Connecting…")}</span>
-          ) : pingMs !== null ? (
-            <span className="text-[10px] font-mono text-metin-soluk hidden sm:inline tabular">
-              {pingMs}ms
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {state?.status === 'playing' && role !== 'spectator' && !analysis && (
-            <>
-              {effectiveBlindfold !== 'off' && (
-                <button
-                  type="button"
-                  onPointerDown={() => setPeeking(true)}
-                  onPointerUp={() => setPeeking(false)}
-                  onPointerLeave={() => setPeeking(false)}
-                  onPointerCancel={() => setPeeking(false)}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold select-none touch-none ${
-                    peeking
-                      ? 'bg-safran border-safran text-safran-ustu'
-                      : 'bg-yuzey-2 border-cizgi text-metin hover:border-ana/50'
-                  }`}
-                  title={t('blindfold.peek')}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t('blindfold.peek')}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={cycleBlindfold}
-                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
-                  effectiveBlindfold !== 'off'
-                    ? 'bg-ana/15 border-ana/50 text-ana font-semibold'
-                    : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
-                }`}
-                title={t('blindfold.label')}
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">
-                  {(() => {
-                    const meta = BLINDFOLD_MODES.find((m) => m.id === effectiveBlindfold);
-                    return meta ? (lang === 'en' ? meta.labelEn : meta.labelTr) : '';
-                  })()}
-                </span>
-              </button>
-            </>
-          )}
-          <ShareInviteActions
-            roomCode={session.roomCode}
-            timeControl={state?.timeControl}
-            compact
-            onNotice={showToast}
-          />
           <button
-            onClick={() => setFlipped((f) => !f)}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            title={uiText("Tahtayı Çevir (F)", "Flip board (F)")}
+            type="button"
+            onClick={retryNow}
+            className="px-2 py-0.5 rounded-lg bg-safran text-safran-ustu font-semibold hover:opacity-90"
           >
-            <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
+            {uiText('Şimdi Dene', 'Retry now')}
           </button>
-
-          <div className="hidden sm:flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={async () => {
-                const url = roomInviteUrl(session.roomCode, true);
-                if (!await copyToClipboard(url)) {
-                  window.prompt(uiText('İzleyici bağlantısını kopyala', 'Copy spectator link'), url);
-                } else {
-                  showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
-                }
-              }}
-              className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
-              title={uiText("İzleyici linkini kopyala", "Copy spectator link")}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span className="font-mono text-[11px] tabular">{state?.spectatorCount ?? 0}</span>
-            </button>
-            {canReportOpponent && (
-              <button
-                onClick={() => setReportOpen(true)}
-                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:bg-tehlike/15 text-metin-soluk hover:text-tehlike"
-                title={uiText("Oyuncuyu Şikayet Et", "Report player")}
-              >
-                <ShieldAlert className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              onClick={onToggleZen}
-              className={`p-1.5 rounded-lg border ${zen ? 'bg-safran border-safran text-safran-ustu' : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk'}`}
-              title={uiText("Zen Modu (Z) — yalnızca tahta ve saatler", "Zen mode (Z) — board and clocks only")}
-            >
-              <Focus className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onOpenFriends}
-              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title={uiText("Arkadaşlar", "Friends")}
-            >
-              <Users className="w-4 h-4 text-metin-soluk" />
-            </button>
-            <button
-              onClick={onOpenSettings}
-              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title={uiText("Ayarlar", "Settings")}
-            >
-              <Settings className="w-4 h-4 text-metin-soluk" />
-            </button>
-            <button
-              onClick={onOpenHistory}
-              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              title={uiText("Oyun Geçmişi", "Game history")}
-            >
-              <History className="w-4 h-4 text-ana" />
-            </button>
-          </div>
-
-          <div className="relative sm:hidden">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-expanded={mobileMenuOpen}
-              aria-label={uiText("Diğer oda seçenekleri", "More room options")}
-              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-            {mobileMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-yuzey border border-cizgi shadow-2xl p-1.5 space-y-0.5 text-xs z-30">
-                {state?.status === 'playing' && role !== 'spectator' && !analysis && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      cycleBlindfold();
-                    }}
-                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <EyeOff className="w-3.5 h-3.5 text-ana" /> {t('blindfold.label')}
-                    </span>
-                    <span className="text-[10px] font-semibold text-ana">
-                      {(() => {
-                        const meta = BLINDFOLD_MODES.find((m) => m.id === effectiveBlindfold);
-                        return meta ? (lang === 'en' ? meta.labelEn : meta.labelTr) : '';
-                      })()}
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setMobileMenuOpen(false);
-                    const url = roomInviteUrl(session.roomCode, true);
-                    if (await copyToClipboard(url)) showToast(uiText("İzleyici linki kopyalandı", "Spectator link copied"));
-                    else window.prompt(uiText('İzleyici bağlantısını kopyala', 'Copy spectator link'), url);
-                  }}
-                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Eye className="w-3.5 h-3.5 text-ana" /> {uiText("İzleyici Linki", "Spectator link")}
-                  </span>
-                  <span className="font-mono text-[11px] text-metin-soluk tabular">
-                    {state?.spectatorCount ?? 0}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onToggleZen();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                >
-                  <Focus className="w-3.5 h-3.5 text-safran" />
-                  {zen ? uiText("Zen Modundan Çık", "Exit Zen mode") : uiText("Zen Modu", "Zen mode")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenFriends();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                >
-                  <Users className="w-3.5 h-3.5 text-ana" /> {uiText("Arkadaşlar", "Friends")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenHistory();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                >
-                  <History className="w-3.5 h-3.5 text-ana" /> {uiText("Geçmiş", "History")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenSettings();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-yuzey-2 text-metin"
-                >
-                  <Settings className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Ayarlar", "Settings")}
-                </button>
-                {canReportOpponent && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setReportOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-tehlike/15 text-tehlike font-medium"
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5" /> {uiText("Şikayet Et", "Report")}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
         </div>
-      </header>
+      )}
 
       {copiedNotice && (
         <div className="bg-ana text-ana-ustu text-center text-xs py-1 font-medium">
@@ -964,7 +766,10 @@ export function RoomView({
                 arrows={arrows}
                 resetSignal={boardResetSignal}
                 onMove={handleBoardMove}
-                onPremoveSet={() => soundEngine.play('premove')}
+                onPremoveSet={() => {
+                  soundEngine.play('premove');
+                  setPremoveQueued(true);
+                }}
               />
             }
             overlay={
@@ -974,6 +779,21 @@ export function RoomView({
                   onSelect={confirmPromotion}
                   onCancel={cancelPromotion}
                 />
+              ) : premoveQueued ? (
+                <div className="pointer-events-none absolute top-2 inset-x-0 flex justify-center z-10">
+                  <button
+                    type="button"
+                    data-premove-cancel=""
+                    onClick={() => {
+                      setPremoveQueued(false);
+                      setBoardResetSignal((n) => n + 1);
+                    }}
+                    className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-yuzey/95 border border-safran/60 text-[11px] font-semibold text-metin shadow-lg hover:bg-safran/20"
+                  >
+                    <span>{uiText('Ön hamle hazır · İptal', 'Premove queued · Cancel')}</span>
+                    <X className="w-3 h-3 text-safran" />
+                  </button>
+                </div>
               ) : undefined
             }
             bottomBar={
@@ -1133,200 +953,41 @@ export function RoomView({
               />
             )}
 
-            {/* GM / Admin Oda İçi Kontrol Çubuğu */}
             {isAdmin && state && (
-              <div className="p-3 rounded-xl bg-yuzey border border-safran/45 space-y-2 text-[11px]">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-ana">
-                    <Shield className="w-3.5 h-3.5" /> {uiText("GM Oda Yetkisi", "GM room controls")}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {state.status !== 'finished' && (
-                      <>
-                        <button
-                          onClick={() => send({ type: 'admin_abort_room', reason: uiText("GM kararı", "GM decision") })}
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                        >
-                          {uiText("İptal Et", "Cancel")}
-                        </button>
-                        <button
-                          onClick={() =>
-                            send({ type: 'admin_force_result', result: '1-0', reason: uiText("Hükmen", "Forfeit") })
-                          }
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                        >
-                          1-0
-                        </button>
-                        <button
-                          onClick={() =>
-                            send({ type: 'admin_force_result', result: '1/2-1/2', reason: uiText("Hükmen", "Forfeit") })
-                          }
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                        >
-                          ½-½
-                        </button>
-                        <button
-                          onClick={() =>
-                            send({ type: 'admin_force_result', result: '0-1', reason: uiText("Hükmen", "Forfeit") })
-                          }
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                        >
-                          0-1
-                        </button>
-                        <button
-                          onClick={() =>
-                            send({ type: 'admin_adjust_clock', side: 'w', deltaSeconds: 60 })
-                          }
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                          title={uiText("Beyaz saatine +60sn ekle", "Add 60 seconds to White’s clock")}
-                        >
-                          {uiText("+60s B", "+60s W")}
-                        </button>
-                        <button
-                          onClick={() =>
-                            send({ type: 'admin_adjust_clock', side: 'b', deltaSeconds: 60 })
-                          }
-                          className="px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-                          title={uiText("Siyah saatine +60sn ekle", "Add 60 seconds to Black’s clock")}
-                        >
-                          {uiText("+60s S", "+60s B")}
-                        </button>
-                      </>
-                    )}
-                    <button
-                      onClick={() => send({ type: 'admin_clear_chat' })}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-yuzey-2 border border-cizgi hover:border-tehlike/60 text-metin-soluk hover:text-tehlike transition-colors"
-                      title={uiText("Oda sohbetini tamamen temizle", "Clear room chat")}
-                    >
-                      <Trash2 className="w-3 h-3" /> {uiText("Sohbeti Temizle", "Clear chat")}
-                    </button>
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const t = adminMsgText.trim();
-                    if (!t) return;
-                    send({ type: 'admin_system_message', text: t });
-                    setAdminMsgText('');
-                  }}
-                  className="flex gap-1.5"
-                >
-                  <input
-                    value={adminMsgText}
-                    onChange={(e) => setAdminMsgText(e.target.value)}
-                    placeholder={uiText("[GM] Oda içi duyuru yaz...", "[GM] Write a room announcement…")}
-                    maxLength={240}
-                    className="flex-1 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana"
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana text-ana-ustu font-semibold"
-                  >
-                    <Send className="w-3 h-3" /> {uiText("Gönder", "Send")}
-                  </button>
-                </form>
-
-                {onAdminModerateUser && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {(['w', 'b'] as const).map((side) => {
-                      const p = state.players[side];
-                      if (!p?.userId || p.userId === myUserId) return null;
-                      return (
-                        <div
-                          key={side}
-                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi"
-                        >
-                          <span className="text-metin-soluk font-medium truncate max-w-[100px]">
-                            {side === 'w' ? uiText("B:", "W:") : uiText("S:", "B:")} {p.name}
-                          </span>
-                          <button
-                            onClick={() => handleAdminUserMod(p.userId!, 'mute')}
-                            className="p-1 rounded hover:bg-safran/25 text-metin-soluk hover:text-metin"
-                            title={uiText("1 saat sustur", "Mute for one hour")}
-                          >
-                            <MessageSquareOff className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() => handleAdminUserMod(p.userId!, 'ban')}
-                            className="p-1 rounded hover:bg-tehlike/20 text-tehlike"
-                            title={uiText("Hesabı banla", "Ban account")}
-                          >
-                            <Ban className="w-3 h-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <RoomAdminBar
+                state={state}
+                myUserId={myUserId}
+                hasModerationCallback={Boolean(onAdminModerateUser)}
+                onSend={send}
+                onModerateUser={handleAdminUserMod}
+              />
             )}
 
-            {/* Oyun bitti kartı */}
             {state?.status === 'finished' && (
-              <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-ana">{uiText("Oyun Bitti (", "Game over (")}{state.result})</span>
-                  <span className="text-xs px-2 py-0.5 rounded-lg bg-yuzey-2 text-metin-soluk">
-                    {terminationLabel}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    disabled={Boolean(analyzing) || totalPlies === 0}
-                    onClick={runAnalysis}
-                    className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-xs font-semibold text-ana-ustu"
-                  >
-                    <BarChart3 className="w-4 h-4" />
-                    {analyzing
-                      ? (isEnglish() ? `Analysis (${analyzing.cur}/${analyzing.total})` : `Analiz (${analyzing.cur}/${analyzing.total})`)
-                      : analysis
-                        ? uiText("Yeniden Analiz", "Analyze again")
-                        : uiText("Stockfish Analiz", "Stockfish analysis")}
-                  </button>
-
-                  {role !== 'spectator' && (
-                    <button
-                      onClick={() => send({ type: 'rematch' })}
-                      className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      {state.rematchOfferedBy && state.rematchOfferedBy !== role
-                        ? uiText("Rematch Kabul Et", "Accept rematch")
-                        : state.rematchOfferedBy === role
-                          ? uiText("Rakip Bekleniyor...", "Waiting for opponent…")
-                          : 'Rematch'}
-                    </button>
-                  )}
-                </div>
-
-                {onOpenFullAnalysis && state.pgn && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenFullAnalysis({
-                        id: state.gameId,
-                        isCloudGame: true,
-                        pgn: state.pgn,
-                        initialFen: state.initialFen,
-                        result: state.result,
-                        userColor: role === 'w' || role === 'b' ? role : null,
-                        whiteName: state.players.w?.handle || state.players.w?.name,
-                        blackName: state.players.b?.handle || state.players.b?.name,
-                        openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
-                        autoAnalyze: !analysis,
-                      })
-                    }
-                    className="w-full min-h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
-                  >
-                    {lang === 'en' ? 'Open in Analysis Studio (Maia + Stockfish)' : 'Maia + Stockfish Stüdyosunda incele'}
-                  </button>
+              <>
+                <RoomFinishedCard
+                  state={state}
+                  role={role}
+                  terminationLabel={terminationLabel}
+                  analyzing={analyzing}
+                  analysis={analysis}
+                  analysisError={analysisError}
+                  totalPlies={totalPlies}
+                  opening={opening}
+                  lang={lang}
+                  onRunAnalysis={runAnalysis}
+                  onRematch={() => send({ type: 'rematch' })}
+                  onOpenFullAnalysis={onOpenFullAnalysis}
+                />
+                {activePly > 0 && replay.moves[activePly - 1] && (
+                  <MoveNote
+                    before={replay.fens[activePly - 1]}
+                    san={replay.moves[activePly - 1]}
+                    after={replay.fens[activePly]}
+                    orientation={orientation}
+                  />
                 )}
-
-                {analysisError && <p className="text-xs text-tehlike">{analysisError}</p>}
-              </div>
+              </>
             )}
 
             {/* Sekmeler (Zen modunda gizli) */}

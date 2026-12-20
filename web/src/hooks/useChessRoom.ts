@@ -107,12 +107,15 @@ export function useChessRoom(
   const [state, setState] = useState<RoomStatePayload | null>(null);
   const [role, setRole] = useState<Role>('spectator');
   const [connected, setConnected] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [pingMs, setPingMs] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
+  const retryNowFnRef = useRef<(() => void) | null>(null);
   const welcomedRef = useRef(false);
   const roleRef = useRef<Role>('spectator');
   const lastAckedPlyRef = useRef<number>(-1);
@@ -125,6 +128,10 @@ export function useChessRoom(
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     }
+  }, []);
+
+  const retryNow = useCallback(() => {
+    retryNowFnRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -207,6 +214,8 @@ export function useChessRoom(
         clearInterval(pingTimer);
         retryRef.current = 0;
         setConnected(true);
+        setReconnecting(false);
+        setReconnectAttempt(0);
         setError(null);
         ws.send(
           JSON.stringify({
@@ -258,6 +267,7 @@ export function useChessRoom(
         if (unmounted || wsRef.current !== ws) return;
 
         if (ev.code === 4003) {
+          setReconnecting(false);
           setFatalError(ev.reason === 'Kicked by admin'
             ? uiText("Yönetici oda bağlantınızı sonlandırdı.", "An admin disconnected you.")
             : uiText("Hesabınız askıya alındığı için odadan çıkarıldınız.", "You were removed because your account is suspended."));
@@ -270,11 +280,17 @@ export function useChessRoom(
         }
 
         if (retryRef.current >= 8 && !welcomedRef.current) {
+          setReconnecting(false);
           setFatalError(uiText("Odaya bağlanılamadı. Sunucu veya oda erişilemiyor.", "Could not connect to the room or server."));
           return;
         }
 
-        const delay = Math.min(1000 * 2 ** retryRef.current++, 8000);
+        const attempt = ++retryRef.current;
+        if (welcomedRef.current) {
+          setReconnecting(true);
+          setReconnectAttempt(attempt);
+        }
+        const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
         reconnectTimer = window.setTimeout(() => {
           if (!unmounted && wsRef.current === ws) {
             void connect();
@@ -283,9 +299,28 @@ export function useChessRoom(
       };
     };
 
+    const triggerImmediateReconnect = () => {
+      if (unmounted) return;
+      const ws = wsRef.current;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      clearTimeout(reconnectTimer);
+      retryRef.current = 0;
+      if (welcomedRef.current) {
+        setReconnecting(true);
+        setReconnectAttempt(1);
+      }
+      void connect();
+    };
+    retryNowFnRef.current = triggerImmediateReconnect;
+    window.addEventListener('online', triggerImmediateReconnect);
+
     void connect();
     return () => {
       unmounted = true;
+      retryNowFnRef.current = null;
+      window.removeEventListener('online', triggerImmediateReconnect);
       clearTimeout(reconnectTimer);
       clearInterval(pingTimer);
       const activeWs = wsRef.current;
@@ -294,5 +329,5 @@ export function useChessRoom(
     };
   }, [roomCode, spectate]);
 
-  return { state, role, connected, error, fatalError, pingMs, send };
+  return { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, retryNow };
 }
