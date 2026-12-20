@@ -1,9 +1,27 @@
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
-import { Download, History, Swords, Trash2, X } from 'lucide-react';
+import { Check, Copy, Download, History, Search, Swords, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { SavedGame } from '../storage/history';
-import { getAllStoredGames, inferGameSource, type StoredGameRecord } from '../storage/idb';
+import {
+  getAllStoredGames,
+  inferGameSource,
+  type GameSource,
+  type StoredGameRecord,
+} from '../storage/idb';
+import { downloadTextFile } from '../utils/annotatedPgn';
+import { copyToClipboard } from '../utils/chessHelpers';
+import {
+  DEFAULT_HISTORY_FILTER,
+  exportGamesToPgn,
+  filterHistoryGames,
+  getGameClassCount,
+  hasActiveHistoryFilter,
+  summarizeHistoryCounts,
+  type HistoryAnalysisFilter,
+  type HistoryFilterState,
+  type HistoryResultFilter,
+} from '../utils/historyFilter';
 import { StudioMenuIcon } from './MenuIcons';
 
 interface Props {
@@ -17,7 +35,8 @@ interface Props {
   onOpenImport?: () => void;
 }
 
-const SOURCE_BADGE: Record<string, string> = {
+const SOURCE_ORDER: GameSource[] = ['cloudchess', 'bot', 'lichess', 'chesscom', 'pgn'];
+const SOURCE_BADGE: Record<GameSource, string> = {
   cloudchess: 'CloudChess',
   bot: 'Maia',
   lichess: 'Lichess',
@@ -36,7 +55,10 @@ export function HistoryDrawer({
   onOpenImport,
 }: Props) {
   const { lang, t } = useI18n();
+  const en = lang === 'en';
   const [idbGames, setIdbGames] = useState<StoredGameRecord[]>([]);
+  const [filter, setFilter] = useState<HistoryFilterState>(DEFAULT_HISTORY_FILTER);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +94,42 @@ export function HistoryDrawer({
     );
   }, [idbGames, games]);
 
+  const counts = useMemo(() => summarizeHistoryCounts(mergedList), [mergedList]);
+  const filteredList = useMemo(
+    () => filterHistoryGames(mergedList, filter),
+    [mergedList, filter]
+  );
+  const isFiltered = hasActiveHistoryFilter(filter);
+  const presentSources = SOURCE_ORDER.filter((src) => (counts.bySource[src] ?? 0) > 0);
+
   if (!open) return null;
+
+  const handleCopySingle = async (g: StoredGameRecord) => {
+    const pgn = exportGamesToPgn([g]);
+    if (!pgn) return;
+    const ok = await copyToClipboard(pgn);
+    if (ok) {
+      setCopiedId(g.id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === g.id ? null : cur)), 1600);
+    }
+  };
+
+  const handleDownloadSingle = (g: StoredGameRecord) => {
+    const pgn = exportGamesToPgn([g]);
+    if (!pgn) return;
+    const slug = `${g.whiteName || 'white'}-${g.blackName || 'black'}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'game';
+    downloadTextFile(`cloudchess-${slug}.pgn`, pgn);
+  };
+
+  const handleDownloadFiltered = () => {
+    if (filteredList.length === 0) return;
+    const pgn = exportGamesToPgn(filteredList);
+    if (!pgn) return;
+    downloadTextFile(`cloudchess-history-${filteredList.length}.pgn`, pgn);
+  };
 
   return (
     <div
@@ -102,13 +159,14 @@ export function HistoryDrawer({
                 className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-ana/15 hover:bg-ana/25 text-ana border border-ana/40 font-semibold"
               >
                 <Download className="w-3 h-3" />
-                {lang === 'en' ? 'Import' : 'İçe Aktar'}
+                {en ? 'Import' : 'İçe Aktar'}
               </button>
             )}
             {mergedList.length > 0 && (
               <button
                 onClick={() => {
                   setIdbGames([]);
+                  setFilter(DEFAULT_HISTORY_FILTER);
                   onClearAll();
                 }}
                 className="text-[11px] px-2 py-1 rounded-lg bg-tehlike/15 hover:bg-tehlike/25 text-tehlike border border-tehlike/40"
@@ -116,11 +174,136 @@ export function HistoryDrawer({
                 {t('history.clearAll')}
               </button>
             )}
-            <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
+            <button
+              onClick={onClose}
+              aria-label={en ? 'Close history' : 'Geçmişi kapat'}
+              className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+            >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
+
+        {/* Arama ve filtre şeridi */}
+        {mergedList.length > 0 && (
+          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={filter.query}
+                onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
+                aria-label={en ? 'Search players or openings' : 'Oyuncu veya açılış ara'}
+                placeholder={en ? 'Search player, opening, ECO…' : 'Oyuncu, açılış, ECO ara…'}
+                className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-zemin border border-cizgi text-metin placeholder:text-metin-soluk text-xs focus:outline-none focus:border-ana"
+              />
+              {filter.query && (
+                <button
+                  type="button"
+                  onClick={() => setFilter((f) => ({ ...f, query: '' }))}
+                  aria-label={en ? 'Clear search' : 'Aramayı temizle'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-metin-soluk hover:text-metin"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {presentSources.length > 1 && (
+              <div className="flex flex-wrap gap-1" role="group" aria-label={en ? 'Source filter' : 'Kaynak filtresi'}>
+                <button
+                  type="button"
+                  aria-pressed={filter.source === 'all'}
+                  onClick={() => setFilter((f) => ({ ...f, source: 'all' }))}
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                    filter.source === 'all'
+                      ? 'bg-ana/15 border-ana text-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  {en ? 'All' : 'Tümü'} ({counts.total})
+                </button>
+                {presentSources.map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    aria-pressed={filter.source === src}
+                    onClick={() => setFilter((f) => ({ ...f, source: src }))}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                      filter.source === src
+                        ? 'bg-ana/15 border-ana text-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {SOURCE_BADGE[src]} ({counts.bySource[src]})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={filter.result}
+                aria-label={en ? 'Filter by result' : 'Sonuca göre filtrele'}
+                onChange={(e) =>
+                  setFilter((f) => ({ ...f, result: e.target.value as HistoryResultFilter }))
+                }
+                className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+              >
+                <option value="all">{en ? 'All results' : 'Tüm sonuçlar'}</option>
+                <option value="1-0">1-0</option>
+                <option value="0-1">0-1</option>
+                <option value="1/2-1/2">½-½</option>
+              </select>
+              <select
+                value={filter.analysis}
+                aria-label={en ? 'Filter by analysis' : 'Analiz durumuna göre filtrele'}
+                onChange={(e) =>
+                  setFilter((f) => ({ ...f, analysis: e.target.value as HistoryAnalysisFilter }))
+                }
+                className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+              >
+                <option value="all">{en ? 'All games' : 'Tüm maçlar'}</option>
+                <option value="analyzed">
+                  {en ? 'Analyzed' : 'Analizli'} ({counts.analyzed})
+                </option>
+                <option value="unanalyzed">
+                  {en ? 'Unanalyzed' : 'Analizsiz'} ({counts.total - counts.analyzed})
+                </option>
+                <option value="brilliant">
+                  {en ? 'Brilliant (!!)' : 'Parlak (!!)'}
+                  {counts.brilliantGames > 0 ? ` (${counts.brilliantGames})` : ''}
+                </option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono text-metin-soluk">
+                {filteredList.length} / {mergedList.length} {en ? 'games' : 'maç'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {isFiltered && (
+                  <button
+                    type="button"
+                    onClick={() => setFilter(DEFAULT_HISTORY_FILTER)}
+                    className="px-2 py-0.5 rounded-md border border-cizgi bg-zemin text-metin-soluk hover:text-metin text-[10px] font-semibold"
+                  >
+                    {en ? 'Reset' : 'Temizle'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={filteredList.length === 0}
+                  onClick={handleDownloadFiltered}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-ana/40 bg-ana/10 text-ana hover:bg-ana/20 text-[10px] font-semibold disabled:opacity-40"
+                >
+                  <Download className="w-3 h-3" />
+                  {en ? 'Export PGN' : 'PGN İndir'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {mergedList.length === 0 ? (
@@ -156,68 +339,134 @@ export function HistoryDrawer({
                     className="btn-tok btn-ikincil inline-flex items-center gap-2 text-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {lang === 'en' ? 'Import Lichess / Chess.com' : 'Lichess / Chess.com Aktar'}
+                    {en ? 'Import Lichess / Chess.com' : 'Lichess / Chess.com Aktar'}
                   </button>
                 )}
               </div>
             </div>
-          ) : (
-            mergedList.map((g) => (
-              <div
-                key={g.id}
-                className="p-3 rounded-xl bg-yuzey border border-cizgi space-y-1.5"
+          ) : filteredList.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-3">
+              <p className="text-xs text-metin-soluk">
+                {en ? 'No games match the current filters.' : 'Seçili filtrelere uyan maç bulunamadı.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setFilter(DEFAULT_HISTORY_FILTER)}
+                className="px-3 py-1.5 rounded-lg bg-ana/15 border border-ana/40 text-ana text-xs font-semibold"
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk shrink-0">
-                      {SOURCE_BADGE[g.source] || g.source}
-                    </span>
-                    <span className="font-semibold text-metin truncate">
-                      {g.whiteName || uiText("Beyaz", "White")} <span className="text-metin-soluk font-normal">vs</span>{' '}
-                      {g.blackName || uiText("Siyah", "Black")}
+                {en ? 'Reset filters' : 'Filtreleri sıfırla'}
+              </button>
+            </div>
+          ) : (
+            filteredList.map((g) => {
+              const brilliantCount = getGameClassCount(g, 'Brilliant');
+              const greatCount = getGameClassCount(g, 'Great');
+              const blunderCount = getGameClassCount(g, 'Blunder');
+              return (
+                <div
+                  key={g.id}
+                  className="p-3 rounded-xl bg-yuzey border border-cizgi space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk shrink-0">
+                        {SOURCE_BADGE[g.source] || g.source}
+                      </span>
+                      <span className="font-semibold text-metin truncate">
+                        {g.whiteName || uiText("Beyaz", "White")}{' '}
+                        <span className="text-metin-soluk font-normal">vs</span>{' '}
+                        {g.blackName || uiText("Siyah", "Black")}
+                      </span>
+                    </div>
+                    <span className="font-bold font-mono px-2 py-0.5 rounded bg-yuzey-2 text-ana shrink-0">
+                      {g.result}
                     </span>
                   </div>
-                  <span className="font-bold font-mono px-2 py-0.5 rounded bg-yuzey-2 text-ana shrink-0">
-                    {g.result}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-metin-soluk">
-                  <span>{new Date(g.date).toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR')}</span>
-                  {g.roomCode && <span className="font-mono text-metin-soluk">{g.roomCode}</span>}
-                </div>
-                <div className="text-xs font-medium text-ana truncate">
-                  {g.opening || (lang === 'en' ? 'No opening recorded' : 'Açılış kaydı yok')}
-                </div>
-                <div className="flex items-center justify-between pt-1 gap-2">
-                  <span className="text-[11px] text-metin-soluk font-mono">
-                    {g.whiteAccuracy !== undefined
-                      ? (isEnglish() ? `W ${g.whiteAccuracy}% / B ${g.blackAccuracy}%` : `B %${g.whiteAccuracy} / S %${g.blackAccuracy}`)
-                      : t('history.notAnalyzed')}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => {
-                        setIdbGames((prev) => prev.filter((item) => item.id !== g.id));
-                        onDeleteGame(g.id);
-                      }}
-                      className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike hover:bg-tehlike/15"
-                      title={uiText("Maçı sil", "Delete game")}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        onInspectGame(g);
-                        onClose();
-                      }}
-                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-safran/20 text-ana hover:bg-safran/30 font-medium"
-                    >
-                      <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" /> {t('history.analyze')}
-                    </button>
+                  <div className="flex items-center justify-between text-[11px] text-metin-soluk">
+                    <span>{new Date(g.date).toLocaleString(en ? 'en-US' : 'tr-TR')}</span>
+                    {g.roomCode && <span className="font-mono text-metin-soluk">{g.roomCode}</span>}
+                  </div>
+                  <div className="text-xs font-medium text-ana truncate">
+                    {g.opening || (en ? 'No opening recorded' : 'Açılış kaydı yok')}
+                  </div>
+                  {(brilliantCount > 0 || greatCount > 0 || blunderCount > 0) && (
+                    <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                      {brilliantCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-teal-500/15 border border-teal-500/40 text-metin font-semibold">
+                          !! {brilliantCount}
+                        </span>
+                      )}
+                      {greatCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-metin font-semibold">
+                          ! {greatCount}
+                        </span>
+                      )}
+                      {blunderCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-tehlike/15 border border-tehlike/40 text-tehlike font-semibold">
+                          ?? {blunderCount}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between pt-1 gap-2">
+                    <span className="text-[11px] text-metin-soluk font-mono">
+                      {g.whiteAccuracy !== undefined
+                        ? isEnglish()
+                          ? `W ${g.whiteAccuracy}% / B ${g.blackAccuracy}%`
+                          : `B %${g.whiteAccuracy} / S %${g.blackAccuracy}`
+                        : t('history.notAnalyzed')}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySingle(g)}
+                        className="p-1.5 rounded-lg text-metin-soluk hover:text-safran hover:bg-safran/15"
+                        title={en ? 'Copy PGN' : 'PGN kopyala'}
+                        aria-label={en ? 'Copy PGN' : 'PGN kopyala'}
+                      >
+                        {copiedId === g.id ? (
+                          <Check className="w-3.5 h-3.5 text-ana" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSingle(g)}
+                        className="p-1.5 rounded-lg text-metin-soluk hover:text-ana hover:bg-ana/15"
+                        title={en ? 'Download PGN' : 'PGN indir'}
+                        aria-label={en ? 'Download PGN' : 'PGN indir'}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdbGames((prev) => prev.filter((item) => item.id !== g.id));
+                          onDeleteGame(g.id);
+                        }}
+                        className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike hover:bg-tehlike/15"
+                        title={uiText("Maçı sil", "Delete game")}
+                        aria-label={uiText("Maçı sil", "Delete game")}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onInspectGame(g);
+                          onClose();
+                        }}
+                        className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-safran/20 text-ana hover:bg-safran/30 font-medium"
+                      >
+                        <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 shrink-0" />{' '}
+                        {t('history.analyze')}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

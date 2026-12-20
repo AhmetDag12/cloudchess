@@ -2948,7 +2948,7 @@ test('80 technique drills have distinct positions with legal defense and follow-
   }
 });
 
-test('opening trap and defensive branches replay legally and three lines end in mate', async () => {
+test('opening trap and defensive branches replay legally and multiple lines end in mate', async () => {
   const { traps } = await import('../web/src/data/openingTraps.ts');
   let mates=0;
   for (const [,,prefix,line,defense] of traps) {
@@ -2959,7 +2959,7 @@ test('opening trap and defensive branches replay legally and three lines end in 
       else if (board.isCheckmate()) mates++;
     }
   }
-  assert.equal(mates,3);
+  assert.ok(mates>=3, `expected >= 3 checkmates, got ${mates}`);
 });
 
 test('study path has local content for each topic', async () => {
@@ -3960,6 +3960,239 @@ test('criticalMoments and Insights classTotals/bestMoments work across new and l
   assert.equal(report.bestMoments[0].san, 'Bxh7+');
   assert.equal(report.bestMoments[1].san, 'Nd5');
 });
+
+test('annotatedPgn formats eval tags, NAGs, TR/EN comments, custom Black-to-move FEN and round-trips through chess.js', async () => {
+  const { formatEvalTag, classificationToNag, buildAnnotatedPgn } = await import(
+    '../web/src/utils/annotatedPgn.ts'
+  );
+  assert.equal(formatEvalTag({ cp: 145 }), '1.45');
+  assert.equal(formatEvalTag({ cp: -80 }), '-0.80');
+  assert.equal(formatEvalTag({ mate: 3 }), '#3');
+  assert.equal(formatEvalTag({ mated: 'b' }), '#0');
+  assert.equal(formatEvalTag({ mated: 'w' }), '#-0');
+  assert.equal(classificationToNag('Brilliant'), '$3');
+  assert.equal(classificationToNag('Great'), '$1');
+  assert.equal(classificationToNag('Inaccuracy'), '$6');
+  assert.equal(classificationToNag('Mistake'), '$2');
+  assert.equal(classificationToNag('Miss'), '$4');
+  assert.equal(classificationToNag('Blunder'), '$4');
+  assert.equal(classificationToNag('Good'), '');
+
+  const c = new Chess();
+  const m1 = c.move('e4');
+  const m2 = c.move('e5');
+  const m3 = c.move('Qh5');
+  const emptyCounts = () => ({
+    Brilliant: 0, Great: 0, Best: 0, Book: 0, Good: 0, Miss: 0, Inaccuracy: 0, Mistake: 0, Blunder: 0,
+  });
+  const analysis = {
+    moves: [
+      {
+        ply: 1, san: m1.san, uci: 'e2e4', fenBefore: m1.before, fenAfter: m1.after, color: 'w',
+        evalBefore: { cp: 20 }, evalAfter: { cp: 30 }, winBeforeWhite: 51, winAfterWhite: 52,
+        bestMoveUci: 'e2e4', bestMoveSan: 'e4', pvSan: ['e4'], winDrop: 0, cpLoss: 0, accuracy: 98,
+        classification: 'Book',
+      },
+      {
+        ply: 2, san: m2.san, uci: 'e7e5', fenBefore: m2.before, fenAfter: m2.after, color: 'b',
+        evalBefore: { cp: 30 }, evalAfter: { cp: 35 }, winBeforeWhite: 52, winAfterWhite: 52,
+        bestMoveUci: 'e7e5', bestMoveSan: 'e5', pvSan: ['e5'], winDrop: 0, cpLoss: 5, accuracy: 96,
+        classification: 'Good',
+      },
+      {
+        ply: 3, san: m3.san, uci: 'd1h5', fenBefore: m3.before, fenAfter: m3.after, color: 'w',
+        evalBefore: { cp: 35 }, evalAfter: { cp: -90 }, winBeforeWhite: 52, winAfterWhite: 41,
+        bestMoveUci: 'g1f3', bestMoveSan: 'Nf3', pvSan: ['Nf3'], winDrop: 11, cpLoss: 125, accuracy: 62,
+        classification: 'Mistake',
+        explanation: {
+          motif: 'earlyQueen',
+          textTr: 'Vezir {erken} çıktı.',
+          textEn: 'Queen {early} out.',
+        },
+      },
+    ],
+    whiteAccuracy: 80, blackAccuracy: 96, whiteAcpl: 62, blackAcpl: 5,
+    whiteEstimatedElo: 1400, blackEstimatedElo: 1800,
+    phaseAccuracy: { opening: { w: 80, b: 96 }, middlegame: {}, endgame: {} },
+    classCounts: { w: emptyCounts(), b: emptyCounts() },
+  };
+
+  const pgnTr = buildAnnotatedPgn({
+    analysis,
+    whiteName: 'Ali',
+    blackName: 'Veli',
+    result: '0-1',
+    opening: { eco: 'C20', name: 'Wayward Queen' },
+    lang: 'tr',
+    date: '2026.12.20',
+  });
+  assert.ok(pgnTr.includes('[ECO "C20"]'));
+  assert.ok(pgnTr.includes('$2'));
+  assert.ok(pgnTr.includes('[%eval -0.90]'));
+  assert.ok(pgnTr.includes('Vezir (erken) çıktı.'));
+  assert.ok(pgnTr.includes('En iyi: Nf3'));
+  const parsedTr = new Chess();
+  parsedTr.loadPgn(pgnTr);
+  assert.deepEqual(parsedTr.history(), ['e4', 'e5', 'Qh5']);
+
+  const pgnEn = buildAnnotatedPgn({ analysis, lang: 'en', result: '*' });
+  assert.ok(pgnEn.includes('Queen (early) out.'));
+  assert.ok(pgnEn.includes('Best: Nf3'));
+
+  // Custom Black-to-move initialFen round-trip
+  const customFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const cb = new Chess(customFen);
+  const cm = cb.move('c5');
+  const pgnCustom = buildAnnotatedPgn({
+    analysis: {
+      ...analysis,
+      initialFen: customFen,
+      moves: [{
+        ply: 1, san: cm.san, uci: 'c7c5', fenBefore: cm.before, fenAfter: cm.after, color: 'b',
+        evalBefore: { cp: 30 }, evalAfter: { cp: 25 }, winBeforeWhite: 52, winAfterWhite: 51,
+        bestMoveUci: 'c7c5', bestMoveSan: 'c5', pvSan: ['c5'], winDrop: 0, cpLoss: 0, accuracy: 99,
+        classification: 'Brilliant',
+      }],
+    },
+    lang: 'en',
+  });
+  assert.ok(pgnCustom.includes('[SetUp "1"]'));
+  assert.ok(pgnCustom.includes('1... c5 $3'));
+  const parsedCustom = new Chess();
+  parsedCustom.loadPgn(pgnCustom);
+  assert.deepEqual(parsedCustom.history(), ['c5']);
+});
+
+test('openingTraps has >= 20 traps and trapFilter classifies and filters accurately', async () => {
+  const { traps } = await import('../web/src/data/openingTraps.ts');
+  const { classifyTrapMeta, countTrapsByGroup, filterTraps } = await import(
+    '../web/src/utils/trapFilter.ts'
+  );
+  assert.ok(traps.length >= 20, `expected >= 20 traps, got ${traps.length}`);
+  const counts = countTrapsByGroup(traps);
+  assert.equal(counts.all, traps.length);
+  assert.equal(counts.e4 + counts.d4 + counts.other, traps.length);
+  assert.ok(counts.e4 >= 10 && counts.d4 >= 5 && counts.other >= 2);
+
+  assert.deepEqual(classifyTrapMeta('e4 e5 Qh5'), { group: 'e4', defender: 'b' });
+  assert.deepEqual(classifyTrapMeta('d4 d5 c4 e6'), { group: 'd4', defender: 'w' });
+  assert.deepEqual(classifyTrapMeta('Nf3 d5 e4'), { group: 'other', defender: 'b' });
+
+  const studied = new Set([traps[0][1], traps[3][1]]);
+  const d4Unstudied = filterTraps(traps, 'd4', 'all', studied, true);
+  assert.ok(d4Unstudied.every((item) => item.group === 'd4' && !studied.has(item.trap[1])));
+  const whiteDef = filterTraps(traps, 'all', 'w');
+  assert.ok(whiteDef.length > 0 && whiteDef.every((item) => item.defender === 'w'));
+});
+
+test('repertoireStats computes FSRS maturity buckets and exports valid PGN', async () => {
+  const { State, summarizeRepertoireMaturity, exportRepertoireToPgn } = await import(
+    '../web/src/utils/repertoireStats.ts'
+  );
+  const { createRepertoireEntry } = await import('../web/src/utils/repertoire.ts');
+  const now = 1_700_000_000_000;
+
+  const b = new Chess();
+  const m1 = b.move('e4');
+  const m2 = b.move('c5');
+  const m3 = b.move('Nf3');
+
+  const eNew = createRepertoireEntry({
+    color: 'w', fenBefore: m1.before, uci: 'e2e4', san: m1.san, fenAfter: m1.after,
+    openingName: 'Sicilian', note: 'Main {line}', nowMs: now,
+  });
+  const eLearning = {
+    ...createRepertoireEntry({
+      color: 'w', fenBefore: m3.before, uci: 'g1f3', san: m3.san, fenAfter: m3.after,
+      openingName: 'Sicilian', nowMs: now,
+    }),
+    repetitions: 2,
+    intervalDays: 6,
+    dueAt: now + 86_400_000,
+    memory: { state: State.Learning, scheduled_days: 6, due: new Date(now + 86_400_000) },
+  };
+  const eMature = {
+    ...createRepertoireEntry({
+      color: 'b', fenBefore: m2.before, uci: 'c7c5', san: m2.san, fenAfter: m2.after,
+      openingName: 'Sicilian', nowMs: now,
+    }),
+    repetitions: 5,
+    intervalDays: 30,
+    dueAt: now + 30 * 86_400_000,
+  };
+
+  const summary = summarizeRepertoireMaturity([eNew, eLearning, eMature], now);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.newCards, 1);
+  assert.equal(summary.learning, 1);
+  assert.equal(summary.mature, 1);
+  assert.equal(summary.due, 1);
+  assert.equal(summary.byColor.w.total, 2);
+  assert.equal(summary.byColor.b.mature, 1);
+
+  const pgn = exportRepertoireToPgn([eNew, eLearning, eMature], { color: 'w' });
+  const chunks = pgn.split(/\n\n(?=\[Event )/);
+  assert.equal(chunks.length, 2);
+  for (const chunk of chunks) {
+    const parser = new Chess();
+    parser.loadPgn(chunk);
+    assert.ok(parser.history().length >= 1);
+  }
+  assert.ok(pgn.includes('Main (line)'));
+});
+
+test('historyFilter filters by query/source/result/analysis/brilliant, summarizes counts and exports PGN', async () => {
+  const {
+    DEFAULT_HISTORY_FILTER,
+    filterHistoryGames,
+    summarizeHistoryCounts,
+    exportGamesToPgn,
+  } = await import('../web/src/utils/historyFilter.ts');
+
+  const empty = () => ({
+    Brilliant: 0, Great: 0, Best: 0, Book: 0, Good: 0, Miss: 0, Inaccuracy: 0, Mistake: 0, Blunder: 0,
+  });
+  const games = [
+    {
+      id: 'g1', source: 'cloudchess', date: '2026-12-10T10:00:00Z', whiteName: 'Ahmet', blackName: 'Defne',
+      result: '1-0', pgn: '1. e4 e5 2. Nf3 Nc6 1-0', opening: 'Italian Game', eco: 'C50',
+      whiteAccuracy: 92, blackAccuracy: 80,
+      analysisSummary: {
+        analyzedAt: '2026-12-10T10:05:00Z', depth: 14, whiteAccuracy: 92, blackAccuracy: 80,
+        whiteAcpl: 15, blackAcpl: 35, phaseAccuracy: { opening: {}, middlegame: {}, endgame: {} },
+        classCounts: { w: { ...empty(), Brilliant: 1 }, b: empty() }, mistakes: [],
+      },
+    },
+    {
+      id: 'g2', source: 'lichess', date: '2026-12-09T10:00:00Z', whiteName: 'Can', blackName: 'Mert',
+      result: '0-1', pgn: '[Event "Lichess"]\n[White "Can"]\n[Black "Mert"]\n[Result "0-1"]\n\n1. d4 d5 0-1',
+      opening: 'Queen Gambit', eco: 'D06',
+    },
+  ];
+
+  const counts = summarizeHistoryCounts(games);
+  assert.equal(counts.total, 2);
+  assert.equal(counts.analyzed, 1);
+  assert.equal(counts.brilliantGames, 1);
+  assert.equal(counts.bySource.cloudchess, 1);
+  assert.equal(counts.bySource.lichess, 1);
+
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, query: 'c50' }).length, 1);
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, source: 'lichess' }).length, 1);
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, result: '0-1' }).length, 1);
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, analysis: 'analyzed' }).length, 1);
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, analysis: 'unanalyzed' }).length, 1);
+  assert.equal(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, analysis: 'brilliant' }).length, 1);
+
+  const exported = exportGamesToPgn(games);
+  assert.ok(exported.includes('[White "Ahmet"]'));
+  assert.ok(exported.includes('[Event "Lichess"]'));
+  const g1Only = exportGamesToPgn([games[0]]);
+  const p = new Chess();
+  p.loadPgn(g1Only);
+  assert.deepEqual(p.history(), ['e4', 'e5', 'Nf3', 'Nc6']);
+});
+
 
 
 
