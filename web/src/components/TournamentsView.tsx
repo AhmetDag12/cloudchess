@@ -4,10 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
-  Clock,
   Copy,
   Eye,
-  Flame,
   Lock,
   Play,
   Plus,
@@ -15,7 +13,6 @@ import {
   Settings,
   Swords,
   Trash2,
-  Trophy,
   Users,
   X,
   XCircle,
@@ -31,6 +28,17 @@ import { useI18n } from '../i18n';
 import { soundEngine } from '../audio/sounds';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
+import {
+  collectRounds,
+  filterByRound,
+  filterTournamentList,
+  shouldAlertPairing,
+} from '../utils/tournamentRounds';
+import { TOURNAMENT_TIME_PRESETS, formatCountdown, statusMeta } from './tournaments/helpers';
+import { TournamentCreateModal } from './tournaments/TournamentCreateModal';
+import { TournamentListCard } from './tournaments/TournamentListCard';
+import { TournamentRulesCard } from './tournaments/TournamentRulesCard';
+import { TournamentStandingsCard } from './tournaments/TournamentStandingsCard';
 
 interface TournamentsViewProps {
   profile: UserProfile | null;
@@ -74,38 +82,6 @@ interface TournamentsViewProps {
   onOpenAccount: () => void;
   onBack: () => void;
   onOpenSettings: () => void;
-}
-
-const TOURNAMENT_TIME_PRESETS: Array<{ key: string; label: string; tc: TimeControl }> = [
-  { key: '1+0', label: '1 + 0 Bullet', tc: { initialMs: 60_000, incrementMs: 0 } },
-  { key: '3+0', label: '3 + 0 Blitz', tc: { initialMs: 180_000, incrementMs: 0 } },
-  { key: '3+2', label: '3 + 2 Blitz', tc: { initialMs: 180_000, incrementMs: 2_000 } },
-  { key: '5+0', label: '5 + 0 Blitz', tc: { initialMs: 300_000, incrementMs: 0 } },
-  { key: '5+3', label: '5 + 3 Blitz', tc: { initialMs: 300_000, incrementMs: 3_000 } },
-  { key: '10+0', label: '10 + 0 Rapid', tc: { initialMs: 600_000, incrementMs: 0 } },
-  { key: '10+5', label: '10 + 5 Rapid', tc: { initialMs: 600_000, incrementMs: 5_000 } },
-];
-
-function formatCountdown(targetMs: number, nowMs: number): string {
-  const diff = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
-  const h = Math.floor(diff / 3600);
-  const m = Math.floor((diff % 3600) / 60);
-  const s = diff % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function statusMeta(status: TournamentSummary['status']): { label: string; cls: string } {
-  if (status === 'running') {
-    return { label: uiText("Canlı", "Live"), cls: 'bg-ana/15 border-ana/40 text-ana' };
-  }
-  if (status === 'upcoming') {
-    return { label: uiText("Başlıyor", "Starting"), cls: 'bg-safran/15 border-safran/40 text-safran' };
-  }
-  if (status === 'cancelled') {
-    return { label: uiText("İptal Edildi", "Canceled"), cls: 'bg-tehlike/15 border-tehlike/40 text-tehlike' };
-  }
-  return { label: uiText("Tamamlandı", "Complete"), cls: 'bg-yuzey-2 border-cizgi text-metin-soluk' };
 }
 
 export function TournamentsView({
@@ -239,9 +215,9 @@ export function TournamentsView({
       setRoundFilter('all');
       return;
     }
-    if (detail?.status === 'running' && curRoom && curRoom !== prevRoomCodeRef.current) {
+    if (shouldAlertPairing(prevRoomCodeRef.current, curRoom, detail?.status)) {
       soundEngine.play('notify');
-      setPairingAlertRoom(curRoom);
+      setPairingAlertRoom(curRoom ?? null);
     } else if (!curRoom) {
       setPairingAlertRoom(null);
     }
@@ -250,26 +226,17 @@ export function TournamentsView({
 
   const availableRounds = useMemo(() => {
     if (!detail || detail.format !== 'swiss') return [];
-    const rounds = new Set<number>();
-    for (const g of detail.activeGames) {
-      if (typeof g.round === 'number') rounds.add(g.round);
-    }
-    for (const g of detail.recentGames) {
-      if (typeof g.round === 'number') rounds.add(g.round);
-    }
-    return [...rounds].sort((a, b) => a - b);
+    return collectRounds(detail.activeGames, detail.recentGames);
   }, [detail]);
 
   const visibleActiveGames = useMemo(() => {
     if (!detail) return [];
-    if (detail.format !== 'swiss' || roundFilter === 'all') return detail.activeGames;
-    return detail.activeGames.filter((g) => g.round === roundFilter);
+    return filterByRound(detail.activeGames, detail.format, roundFilter);
   }, [detail, roundFilter]);
 
   const visibleRecentGames = useMemo(() => {
     if (!detail) return [];
-    if (detail.format !== 'swiss' || roundFilter === 'all') return detail.recentGames;
-    return detail.recentGames.filter((g) => g.round === roundFilter);
+    return filterByRound(detail.recentGames, detail.format, roundFilter);
   }, [detail, roundFilter]);
 
   // Turnuva detayındayken canlı otomatik yenileme (5 sn)
@@ -285,13 +252,10 @@ export function TournamentsView({
     return () => clearInterval(id);
   }, [selectedId, detail?.status, loadDetail, loadingDetail, busyAction]);
 
-  const filteredList = useMemo(() => {
-    return tournaments.filter((t) =>
-      filter === 'active'
-        ? t.status === 'upcoming' || t.status === 'running'
-        : t.status === 'finished' || t.status === 'cancelled'
-    );
-  }, [tournaments, filter]);
+  const filteredList = useMemo(
+    () => filterTournamentList(tournaments, filter),
+    [tournaments, filter]
+  );
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -706,83 +670,12 @@ export function TournamentsView({
 
               <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-4 items-start">
                 {/* Canlı Sıralama */}
-                <div className="kart overflow-hidden">
-                  <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
-                    <span className="flex items-center gap-1.5">
-                      <Trophy className="w-3.5 h-3.5 text-safran" />
-                      {uiText("Puan Durumu (", "Standings (")}{detail.playerCount}/{detail.maxPlayers})
-                    </span>
-                    <span className="text-[11px] font-normal text-metin-soluk">
-                      {detail.format === 'swiss' ? uiText("İsviçre (Buchholz)", "Swiss (Buchholz)") : uiText("Arena Puanlama", "Arena scoring")}
-                    </span>
-                  </div>
-                  {detail.players.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-metin-soluk">
-                      {uiText("Henüz katılımcı yok.", "No participants yet.")}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-cizgi/60">
-                      {detail.players.map((p, idx) => (
-                        <div
-                          key={p.userId}
-                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
-                            p.withdrawn ? 'opacity-50' : ''
-                          } ${profile?.userId === p.userId ? 'bg-ana/10' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer(p.userId)}
-                            className="flex items-center gap-2 min-w-0 text-left hover:underline"
-                          >
-                            <span className="font-mono font-bold text-metin-soluk w-5 tabular">
-                              {idx + 1}.
-                            </span>
-                            <TitleBadge title={p.title} size="xs" />
-                            <span className="font-semibold text-metin truncate">{p.handle}</span>
-                            <span className="font-mono text-[11px] text-metin-soluk">
-                              ({p.rating})
-                            </span>
-                            {p.streak >= 2 && (
-                              <span
-                                className="inline-flex items-center text-safran"
-                                title={(isEnglish() ? `Streak ${p.streak} — next win earns 4 points` : `Seri: ${p.streak} — Sonraki galibiyet 4 puan`)}
-                              >
-                                <Flame className="w-3.5 h-3.5 fill-current" />
-                              </span>
-                            )}
-                          </button>
-
-                          <div className="flex items-center gap-2.5 shrink-0 font-mono tabular">
-                            <span className="text-[11px] text-metin-soluk">
-                              {p.wins}/{p.draws}/{p.losses}
-                            </span>
-                            {detail.format === 'swiss' && (
-                              <span
-                                className="text-[10px] px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk"
-                                title={uiText("Buchholz Eşitlik Bozma", "Buchholz tiebreak")}
-                              >
-                                BH {(p.buchholz ?? 0).toFixed(1)}
-                              </span>
-                            )}
-                            <span className="px-2 py-0.5 rounded bg-zemin border border-cizgi font-extrabold text-ana">
-                              {p.score}
-                            </span>
-                            {p.activeRoomCode && (
-                              <button
-                                type="button"
-                                onClick={() => onEnterRoom(p.activeRoomCode!, true)}
-                                className="p-1 rounded bg-[var(--bilgi-yuzey)] text-bilgi hover:opacity-80"
-                                title={uiText("Maçı canlı izle", "Watch live")}
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <TournamentStandingsCard
+                  detail={detail}
+                  myUserId={profile?.userId}
+                  onSelectPlayer={onSelectPlayer}
+                  onEnterRoom={onEnterRoom}
+                />
 
                 {/* Eşleşmeler & Arena Kuralları */}
                 <div className="space-y-3">
@@ -879,34 +772,11 @@ export function TournamentsView({
                     )}
                   </div>
 
-                  {detail.format === 'swiss' ? (
-                    <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-metin">
-                          {uiText("İsviçre (Swiss) Kuralları", "Swiss scoring rules")}
-                        </span>
-                        <span className="font-mono text-[11px] font-semibold text-safran">
-                          {uiText(
-                            `Tur ${detail.currentRound ?? 0} / ${detail.totalRounds ?? 5}`,
-                            `Round ${detail.currentRound ?? 0} / ${detail.totalRounds ?? 5}`
-                          )}
-                        </span>
-                      </div>
-                      <div>{uiText("• Galibiyet:", "• Win:")} <span className="font-mono font-bold text-ana">{uiText("+1 puan", "+1 point")}</span></div>
-                      <div>{uiText("• Beraberlik:", "• Draw:")} <span className="font-mono font-bold text-metin">{uiText("+0.5 puan", "+0.5 points")}</span></div>
-                      <div>{uiText("• Mağlubiyet: 0 puan", "• Loss: 0 points")}</div>
-                      <div>{uiText("• Bay (tek sayıda oyuncu): +1 puan", "• Bye (odd player count): +1 point")}</div>
-                      <div>{uiText("• Eşitlik bozma: Buchholz puanı", "• Tie-break: Buchholz score")}</div>
-                    </div>
-                  ) : (
-                    <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
-                      <div className="font-bold text-metin">{uiText("Arena Puanlama Kuralları", "Arena scoring rules")}</div>
-                      <div>{uiText("• Galibiyet:", "• Win")} <span className="font-mono font-bold text-ana">{uiText("+2 puan", "+2 points")}</span></div>
-                      <div>{uiText("• 2+ Üst Üste Galibiyet Serisi:", "• Winning streak of 2 or more")} <span className="font-mono font-bold text-safran">{uiText("+4 puan", "+4 points")}</span></div>
-                      <div>{uiText("• Beraberlik:", "• Draw")} <span className="font-mono font-bold text-metin">{uiText("+1 puan", "+1 point")}</span> {uiText("(seriyi bozar)", "(breaks streak)")}</div>
-                      <div>{uiText("• Mağlubiyet: 0 puan", "• Loss — 0 points")}</div>
-                    </div>
-                  )}
+                  <TournamentRulesCard
+                    format={detail.format}
+                    currentRound={detail.currentRound}
+                    totalRounds={detail.totalRounds}
+                  />
                 </div>
               </div>
             </div>
@@ -973,286 +843,52 @@ export function TournamentsView({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredList.map((t) => {
-                  const meta = statusMeta(t.status);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setSelectedId(t.id)}
-                      className="kart p-4 text-left space-y-3 hover:border-ana/50 transition-colors"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${meta.cls}`}
-                            >
-                              {meta.label}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi font-mono text-[10px] font-bold">
-                              {t.timeKey}
-                            </span>
-                            {t.format === 'swiss' && (
-                              <span className="px-2 py-0.5 rounded-full bg-safran/15 border border-safran/35 text-safran text-[10px] font-bold">
-                                Swiss {t.currentRound ?? 0}/{t.totalRounds ?? 5}
-                              </span>
-                            )}
-                            {t.isPrivate && <Lock className="w-3 h-3 text-safran" />}
-                          </div>
-                          <h3 className="font-bold text-sm text-metin truncate">{t.name}</h3>
-                        </div>
-                        <span className="text-[11px] font-mono text-metin-soluk shrink-0">
-                          {t.durationMinutes} {uiText("dk", "min")}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-metin-soluk pt-2 border-t border-cizgi/60">
-                        <span className="inline-flex items-center gap-1 font-mono tabular">
-                          <Users className="w-3.5 h-3.5 text-ana" /> {t.playerCount}/{t.maxPlayers}
-                        </span>
-                        {t.status === 'upcoming' || t.status === 'running' ? (
-                          <span className="inline-flex items-center gap-1 font-mono text-ana font-semibold tabular">
-                            <Clock className="w-3.5 h-3.5" />
-                            {t.status === 'upcoming'
-                              ? (isEnglish() ? `Starts in ${formatCountdown(t.startsAt, nowMs)}` : `Başlar: ${formatCountdown(t.startsAt, nowMs)}`)
-                              : (isEnglish() ? `Time left ${formatCountdown(t.endsAt, nowMs)}` : `Kalan: ${formatCountdown(t.endsAt, nowMs)}`)}
-                          </span>
-                        ) : t.winnerHandle ? (
-                          <span className="font-semibold text-safran truncate">
-                            🏆 {t.winnerHandle}
-                          </span>
-                        ) : (
-                          <span>{uiText("İncele", "Review")}</span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                {filteredList.map((t) => (
+                  <TournamentListCard
+                    key={t.id}
+                    tournament={t}
+                    nowMs={nowMs}
+                    onSelect={setSelectedId}
+                  />
+                ))}
               </div>
             )}
           </div>
         )}
       </main>
 
-      {/* Turnuva Oluşturma Modalı */}
       {createOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={uiText("Yeni Turnuva Oluştur", "New tournament")}
-          onClick={() => setCreateOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleCreateSubmit}
-            className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-ana" /> {uiText("Turnuva Oluştur", "Create tournament")}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="p-1 rounded-lg text-metin-soluk hover:text-metin"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {clubId && (
-              <div className="px-3 py-2 rounded-xl bg-ana/10 border border-ana/35 text-xs text-ana font-medium flex items-center justify-between">
-                <span>{uiText("Seçili kulüp için kulüp turnuvası açılıyor.", "Creating a tournament for the selected club.")}</span>
-                <button
-                  type="button"
-                  onClick={() => setClubId(undefined)}
-                  className="underline text-[11px]"
-                >
-                  {uiText("Kaldır", "Remove")}
-                </button>
-              </div>
-            )}
-
-            {createError && (
-              <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike">
-                {createError}
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-metin">{uiText("Turnuva Adı *", "Tournament name *")}</label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                maxLength={60}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder={uiText("Örn: Akşam 3+2 Arena", "e.g. Evening 3+2 Arena")}
-                className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-metin">{uiText("Açıklama (İsteğe bağlı)", "Description (optional)")}</label>
-              <input
-                type="text"
-                maxLength={200}
-                value={descInput}
-                onChange={(e) => setDescInput(e.target.value)}
-                placeholder={uiText("Kısa turnuva notu...", "Short description…")}
-                className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">{tr('tournaments.format')}</label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFormat('arena')}
-                    className={`py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                      format === 'arena'
-                        ? 'bg-ana text-ana-ustu border-ana'
-                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                    }`}
-                  >
-                    Arena
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormat('swiss')}
-                    className={`py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                      format === 'swiss'
-                        ? 'bg-safran text-safran-ustu border-safran'
-                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                    }`}
-                  >
-                    {tr('tournaments.swiss')}
-                  </button>
-                </div>
-              </div>
-
-              {format === 'swiss' ? (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-metin">{tr('tournaments.rounds')}</label>
-                  <select
-                    value={totalRounds}
-                    onChange={(e) => setTotalRounds(Number(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                  >
-                    {[3, 4, 5, 7].map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-metin">{uiText("Turnuva Süresi", "Duration")}</label>
-                  <select
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                  >
-                    {[15, 30, 45, 60, 90].map((d) => (
-                      <option key={d} value={d}>
-                        {d} {uiText("dakika", "minutes")}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">{uiText("Tempo", "Time control")}</label>
-                <select
-                  value={timePresetKey}
-                  onChange={(e) => setTimePresetKey(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                >
-                  {TOURNAMENT_TIME_PRESETS.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-metin">{uiText("Başlangıç", "Start time")}</label>
-                <select
-                  value={startDelayMinutes}
-                  onChange={(e) => setStartDelayMinutes(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                >
-                  <option value={0}>{uiText("Hemen Başlat (0 dk)", "Start now")}</option>
-                  <option value={2}>{uiText("2 dakika sonra", "In 2 minutes")}</option>
-                  <option value={5}>{uiText("5 dakika sonra", "In 5 minutes")}</option>
-                  <option value={15}>{uiText("15 dakika sonra", "In 15 minutes")}</option>
-                  <option value={30}>{uiText("30 dakika sonra", "In 30 minutes")}</option>
-                  <option value={60}>{uiText("60 dakika sonra", "In 60 minutes")}</option>
-                </select>
-              </div>
-
-              <div className="space-y-1 col-span-2">
-                <label className="text-xs font-semibold text-metin">{uiText("Maks. Oyuncu", "Player limit")}</label>
-                <select
-                  value={maxPlayers}
-                  onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                >
-                  {[8, 16, 32, 64].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {uiText("oyuncu", "players")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-              <label className="flex items-center gap-2 text-xs font-semibold text-metin cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={rated}
-                  onChange={(e) => setRated(e.target.checked)}
-                  className="accent-[var(--ana)] w-4 h-4"
-                />
-                {uiText("Puanlı Turnuva (ELO Etkili)", "Rated tournament (affects rating)")}
-              </label>
-
-              <input
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder={uiText("Şifre (isteğe bağlı)", "Password (optional)")}
-                className="w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold text-metin"
-              >
-                {uiText("Vazgeç", "Cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={busyAction}
-                className="btn-tok btn-tok-ana text-xs py-2 px-4 disabled:opacity-50"
-              >
-                {busyAction ? uiText("Oluşturuluyor...", "Creating…") : uiText("Oluştur ve Katıl", "Create and join")}
-              </button>
-            </div>
-          </form>
-        </div>
+        <TournamentCreateModal
+          clubId={clubId}
+          onClearClubId={() => setClubId(undefined)}
+          createError={createError}
+          busyAction={busyAction}
+          nameInput={nameInput}
+          onNameChange={setNameInput}
+          descInput={descInput}
+          onDescChange={setDescInput}
+          format={format}
+          onFormatChange={setFormat}
+          totalRounds={totalRounds}
+          onTotalRoundsChange={setTotalRounds}
+          durationMinutes={durationMinutes}
+          onDurationMinutesChange={setDurationMinutes}
+          timePresetKey={timePresetKey}
+          onTimePresetKeyChange={setTimePresetKey}
+          startDelayMinutes={startDelayMinutes}
+          onStartDelayMinutesChange={setStartDelayMinutes}
+          maxPlayers={maxPlayers}
+          onMaxPlayersChange={setMaxPlayers}
+          rated={rated}
+          onRatedChange={setRated}
+          passwordInput={passwordInput}
+          onPasswordChange={setPasswordInput}
+          formatLabel={tr('tournaments.format')}
+          swissLabel={tr('tournaments.swiss')}
+          roundsLabel={tr('tournaments.rounds')}
+          onSubmit={handleCreateSubmit}
+          onClose={() => setCreateOpen(false)}
+        />
       )}
     </div>
   );

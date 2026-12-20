@@ -8,17 +8,11 @@ import {
   Check,
   Clock,
   ExternalLink,
-  Flag,
-  Handshake,
-  KeyRound,
   LogOut,
-  MessageSquare,
   RefreshCw,
   Send,
   Settings,
   ShieldCheck,
-  Swords,
-  Undo2,
   X,
 } from 'lucide-react';
 import type {
@@ -35,9 +29,7 @@ import {
   disconnectLichessSession,
   LICHESS_HOST,
   LICHESS_CLEARED,
-  LICHESS_PERSONAL_TOKEN_URL,
   loadLichessSession,
-  startLichessOAuth,
   type LichessSession,
 } from '../lichess/auth';
 import {
@@ -97,6 +89,8 @@ import {
 import { LichessChallengesSection } from './lichess/LichessChallengesSection';
 import { LichessLobbyPanels } from './lichess/LichessLobbyPanels';
 import { LichessRecentGamesCard } from './lichess/LichessRecentGamesCard';
+import { LichessActiveGameSidebar } from './lichess/LichessActiveGameSidebar';
+import { LichessConnectScreen } from './lichess/LichessConnectScreen';
 
 export interface LichessPlayViewProps {
   settings: UserSettings;
@@ -1204,132 +1198,17 @@ export function LichessPlayView({
   // ---------------------------------------------------------------------------
   if (!session) {
     return (
-      <div className="min-h-full bg-zemin text-metin flex flex-col">
-        <header className="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-              aria-label={t('bot.backToLobby')}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-2 min-w-0">
-              <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
-              <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
-            aria-label={t('nav.settings')}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </header>
-
-        <main className="max-w-2xl w-full mx-auto px-3 sm:px-5 py-6 space-y-4">
-          {errorMsg && (
-            <div
-              role="alert"
-              className="px-3.5 py-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2"
-            >
-              <span>{errorMsg}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMsg(null)}
-                className="p-0.5 hover:opacity-75"
-                aria-label={lang === 'en' ? 'Close' : 'Kapat'}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <section className="kart p-5 sm:p-6 space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safran/15 border border-safran/40 text-safran text-[11px] font-semibold">
-                <StudioMenuIcon name="lichess" className="w-3.5 h-3.5 shrink-0" />
-                Lichess Board API
-              </div>
-              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-metin">
-                {t('lichess.connectIntroTitle')}
-              </h2>
-              <p className="text-xs sm:text-sm text-metin-soluk leading-relaxed">
-                {t('lichess.connectIntroDesc')}
-              </p>
-            </div>
-
-            <ul className="space-y-2 text-xs text-metin-soluk">
-              <li className="flex items-start gap-2">
-                <Swords className="w-4 h-4 text-ana shrink-0 mt-0.5" />
-                <span>{t('lichess.featPool')}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <KeyRound className="w-4 h-4 text-ana shrink-0 mt-0.5" />
-                <span>{t('lichess.featDirect')}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-safran shrink-0 mt-0.5" />
-                <span>{t('lichess.featFairPlay')}</span>
-              </li>
-            </ul>
-
-            <button
-              type="button"
-              onClick={() => startLichessOAuth().catch(() => setErrorMsg(lang === 'en'
-                ? 'Enable tab storage and try again.' : 'Sekme depolamasına izin verip tekrar dene.'))}
-              className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm"
-            >
-              <StudioMenuIcon name="lichess" active className="w-4 h-4 shrink-0" />
-              {t('lichess.connectOAuth')}
-            </button>
-
-            <details className="pt-2 border-t border-cizgi">
-              <summary className="text-xs font-semibold text-metin-soluk hover:text-metin cursor-pointer select-none inline-flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5" />
-                {t('lichess.tokenSummary')}
-              </summary>
-              <form onSubmit={handlePatSubmit} className="mt-3 space-y-2.5">
-                <p className="text-[11px] text-metin-soluk leading-snug">
-                  {t('lichess.tokenHint')}{' '}
-                  <a
-                    href={LICHESS_PERSONAL_TOKEN_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-ana hover:underline inline-flex items-center gap-1 font-medium"
-                  >
-                    {t('lichess.tokenCreateLink')}
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="password"
-                    value={patInput}
-                    onChange={(e) => setPatInput(e.target.value)}
-                    aria-label={t('lichess.tokenSummary')}
-                    placeholder={t('lichess.tokenPlaceholder')}
-                    autoComplete="off"
-                    className="flex-1 h-9 px-3 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
-                  />
-                  <button
-                    type="submit"
-                    disabled={patLoading || !patInput.trim()}
-                    className="btn-tok btn-ikincil h-9 px-4 text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    {t('lichess.tokenConnect')}
-                  </button>
-                </div>
-              </form>
-            </details>
-          </section>
-        </main>
-      </div>
+      <LichessConnectScreen
+        errorMsg={errorMsg}
+        onDismissError={() => setErrorMsg(null)}
+        onSetError={setErrorMsg}
+        patInput={patInput}
+        onPatInputChange={setPatInput}
+        patLoading={patLoading}
+        onPatSubmit={handlePatSubmit}
+        onBack={onBack}
+        onOpenSettings={onOpenSettings}
+      />
     );
   }
 
@@ -1659,268 +1538,59 @@ export function LichessPlayView({
             }
           />
 
-          <aside className="space-y-3 min-w-0">
-            {/* Result banner & post-game analysis CTA */}
-            {isOver && (
-              <div className="kart p-3.5 space-y-2.5 border-ana/50">
-                <div className="text-sm font-extrabold text-metin">{statusInfo.headline}</div>
-                {claimStatus && (
-                  <div
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
-                      claimStatus.state === 'applied'
-                        ? claimStatus.ratingDelta >= 0
-                          ? 'bg-ana/10 border-ana/35 text-ana'
-                          : 'bg-tehlike/10 border-tehlike/35 text-tehlike'
-                        : claimStatus.state === 'error'
-                          ? 'bg-tehlike/10 border-tehlike/35 text-tehlike'
-                          : 'bg-zemin border-cizgi text-metin-soluk'
-                    }`}
-                  >
-                    {claimStatus.state === 'pending' && (
-                      <span className="font-medium animate-pulse">{t('lichess.eloUpdating')}</span>
-                    )}
-                    {claimStatus.state === 'applied' && (
-                      <>
-                        <span className="font-semibold text-metin">{t('lichess.eloUpdated')}</span>
-                        <span className="font-mono font-bold tabular">
-                          {claimStatus.ratingBefore} → {claimStatus.ratingAfter} (
-                          {claimStatus.ratingDelta >= 0
-                            ? `+${claimStatus.ratingDelta}`
-                            : claimStatus.ratingDelta}
-                          )
-                        </span>
-                      </>
-                    )}
-                    {claimStatus.state === 'skipped' && (
-                      <span className="leading-snug">{claimStatus.reason}</span>
-                    )}
-                    {claimStatus.state === 'error' && (
-                      <span className="leading-snug">{claimStatus.message}</span>
-                    )}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 gap-2">
-                  {!unsupportedVariant && (
-                    <button
-                      type="button"
-                      onClick={handleAnalyzeFinishedActiveGame}
-                      className="btn-tok btn-tok-ana w-full inline-flex items-center justify-center gap-1.5 text-xs"
-                    >
-                      <StudioMenuIcon name="analysis" active className="w-4 h-4 shrink-0" />
-                      {t('lichess.analyzeStockfish')}
-                    </button>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <a
-                      href={`${LICHESS_HOST}/${gameFull.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      {t('lichess.openOnLichess')}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={handleBackToLichessLobby}
-                      className="btn-tok btn-ikincil inline-flex items-center justify-center gap-1 text-xs"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      {t('lichess.backToLichessLobby')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Opponent gone notification & Claim Victory */}
-            {!isOver && goneRemainingSec !== null && (
-              <div className="kart p-3 border-safran/60 bg-safran/10 space-y-2">
-                <div className="text-xs font-semibold text-safran">
-                  {t('lichess.opponentGone')}{' '}
-                  {goneRemainingSec > 0 ? `(${goneRemainingSec}s)` : ''}
-                </div>
-                <button
-                  type="button"
-                  disabled={goneRemainingSec > 0}
-                  onClick={() => runGameAction(() => claimLichessVictory(session.accessToken, gameFull.id))}
-                  className="btn-tok btn-tok-ana w-full text-xs disabled:opacity-50"
-                >
-                  {t('lichess.claimVictory')}
-                </button>
-              </div>
-            )}
-
-            {/* Incoming Draw or Takeback offers */}
-            {!isOver && oppDrawOffered && (
-              <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-safran">{t('lichess.drawAccept')}?</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => runGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, true))}
-                    className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => runGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, false))}
-                    className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!isOver && oppTakebackOffered && (
-              <div className="kart p-3 border-safran/60 bg-safran/10 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-safran">{t('lichess.takebackAccept')}?</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, true))
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-xs font-bold"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, false))
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-xs font-bold"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <MoveList
-              moves={replay.sanMoves}
-              activePly={activePly}
-              pgn={finishedReview?.pgn || ''}
-              startTurn={replay.startTurn}
-              allowPgnExport={isOver}
-              onSelectPly={(ply) => setViewPly(ply >= totalPlies ? null : ply)}
-            />
-
-            {!isOver && isViewingLive && (
-              <KeyboardMoveInput
-                fen={replay.currentFen}
-                disabled={unsupportedVariant || !isMyTurnLive || Boolean(pendingOptimistic)}
-                inputRef={moveInputRef}
-                onPlayMove={handleKeyboardMove}
-              />
-            )}
-
-            {/* Game action controls */}
-            {!isOver && (
-              <div className="grid grid-cols-2 gap-2">
-                {canAbort ? (
-                  <button
-                    type="button"
-                    onClick={() => runGameAction(() => abortLichessGame(session.accessToken, gameFull.id))}
-                    className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    {t('lichess.abort')}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runGameAction(() =>
-                          respondLichessDraw(session.accessToken, gameFull.id, !myDrawOffered)
-                        )
-                      }
-                      className={`btn-tok inline-flex items-center justify-center gap-1.5 text-xs ${
-                        myDrawOffered
-                          ? 'bg-safran/25 border border-safran/60 text-metin font-semibold'
-                          : 'btn-ikincil'
-                      }`}
-                    >
-                      <Handshake className="w-3.5 h-3.5" />
-                      {myDrawOffered ? t('lichess.drawCancel') : t('lichess.drawOffer')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (settings.confirmResign && !resignConfirm) {
-                          setResignConfirm(true);
-                          window.setTimeout(() => setResignConfirm(false), 3500);
-                        } else {
-                          runGameAction(() => resignLichessGame(session.accessToken, gameFull.id));
-                          setResignConfirm(false);
-                        }
-                      }}
-                      className={`btn-tok ${
-                        resignConfirm ? 'btn-tehlike' : 'btn-ikincil'
-                      } inline-flex items-center justify-center gap-1.5 text-xs`}
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                      {resignConfirm ? t('lichess.resignConfirm') : t('lichess.resign')}
-                    </button>
-                    {canTakeback && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, true))
-                        }
-                        className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
-                      >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        {t('lichess.takeback')}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Player chat */}
-            <div className="kart overflow-hidden flex flex-col">
-              <div className="px-3 py-2 border-b border-cizgi flex items-center gap-1.5 text-xs font-semibold text-metin">
-                <MessageSquare className="w-3.5 h-3.5 text-ana" />
-                {t('lichess.chatTitle')}
-              </div>
-              <div ref={chatListRef} className="h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
-                {chatLines.length === 0 ? (
-                  <p className="text-metin-soluk text-[11px]">{t('lichess.chatEmpty')}</p>
-                ) : (
-                  chatLines.map((c, idx) => (
-                    <div key={idx} className="leading-snug break-words">
-                      <span className="font-bold text-ana">{c.username}: </span>
-                      <span className="text-metin">{c.text}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-              <form onSubmit={sendChat} className="p-2 border-t border-cizgi flex gap-1.5">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={t('lichess.chatPlaceholder')}
-                  maxLength={140}
-                  className="flex-1 h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
-                />
-                <button
-                  type="submit"
-                  disabled={sendingChat || !chatInput.trim()}
-                  className="h-8 px-2.5 rounded-lg bg-ana text-ana-ustu text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
-                  aria-label={t('lichess.chatSend')}
-                >
-                  <Send className="w-3.5 h-3.5" />
-                </button>
-              </form>
-            </div>
-          </aside>
+          <LichessActiveGameSidebar
+            gameId={gameFull.id}
+            isOver={isOver}
+            statusHeadline={statusInfo.headline}
+            claimStatus={claimStatus}
+            unsupportedVariant={unsupportedVariant}
+            onAnalyzeFinished={handleAnalyzeFinishedActiveGame}
+            onBackToLobby={handleBackToLichessLobby}
+            goneRemainingSec={goneRemainingSec}
+            onClaimVictory={() =>
+              runGameAction(() => claimLichessVictory(session.accessToken, gameFull.id))
+            }
+            oppDrawOffered={oppDrawOffered}
+            onRespondDraw={(accept) =>
+              runGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, accept))
+            }
+            oppTakebackOffered={oppTakebackOffered}
+            onRespondTakeback={(accept) =>
+              runGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, accept))
+            }
+            sanMoves={replay.sanMoves}
+            activePly={activePly}
+            pgn={finishedReview?.pgn || ''}
+            startTurn={replay.startTurn}
+            totalPlies={totalPlies}
+            onSelectPly={(ply) => setViewPly(ply < 0 || ply >= totalPlies ? null : ply)}
+            isViewingLive={isViewingLive}
+            currentFen={replay.currentFen}
+            isMyTurnLive={isMyTurnLive}
+            hasPendingOptimistic={Boolean(pendingOptimistic)}
+            moveInputRef={moveInputRef}
+            onKeyboardMove={handleKeyboardMove}
+            canAbort={canAbort}
+            onAbort={() => runGameAction(() => abortLichessGame(session.accessToken, gameFull.id))}
+            myDrawOffered={myDrawOffered}
+            resignConfirm={resignConfirm}
+            onResignClick={() => {
+              if (settings.confirmResign && !resignConfirm) {
+                setResignConfirm(true);
+                window.setTimeout(() => setResignConfirm(false), 3500);
+              } else {
+                runGameAction(() => resignLichessGame(session.accessToken, gameFull.id));
+                setResignConfirm(false);
+              }
+            }}
+            canTakeback={canTakeback}
+            chatListRef={chatListRef}
+            chatLines={chatLines}
+            chatInput={chatInput}
+            onChatInputChange={setChatInput}
+            onSendChat={sendChat}
+            sendingChat={sendingChat}
+          />
         </main>
       </div>
     );
