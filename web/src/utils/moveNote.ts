@@ -1,3 +1,4 @@
+import { strategyNote } from './strategyNote.ts';
 import { Chess, type PieceSymbol } from 'chess.js';
 import { openingNotes } from '../data/openingNotes.ts';
 
@@ -60,7 +61,7 @@ export function moveNote(before:string, san:string, after:string, en:boolean) {
     if (a?.type==='q' && piece!=='q') return text(
       `${to} karesindeki ${name(piece)} rakip vezire saldırıyor. Vezirin ${a.square} karesinden çekilmek dışında hangi seçenekleri var?`,
       `The ${name(piece)} on ${to} attacks the queen on ${a.square}. Can the opponent respond without moving the queen?`);
-    if (piece==='p' && !defenders.some(p=>p?.type==='p' &&
+    if (piece==='p' && !a && !defenders.some(p=>p?.type==='p' &&
       Math.abs(p.square.charCodeAt(0)-to.charCodeAt(0))<=1 &&
       (color==='w'?p.square[1]>to[1]:p.square[1]<to[1]))) {
       const goal=to[0]+(color==='w'?'8':'1');
@@ -71,6 +72,6 @@ export function moveNote(before:string, san:string, after:string, en:boolean) {
       return text(`Kale açık ${to[0]} hattına geçti. Bu hatta iki tarafın da piyonu yok. Kalenin rakip kampa girebileceği kareleri ara.`,
         `The rook moved onto the open ${to[0]}-file. Neither side has a pawn on it. Look for entry squares in the opponent’s camp.`);
     }
-    return null;
+    return strategyNote(board,move,king,en,name);
   } catch { return null; }
 }

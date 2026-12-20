@@ -2950,7 +2950,7 @@ import {openingNotes} from '../web/src/data/openingNotes.ts';
 import {moveNote} from '../web/src/utils/moveNote.ts';
 
 test('every authored opening note matches the legal position, move and language',()=>{
-  assert.ok(Object.keys(openingNotes).length>=38);
+  assert.ok(Object.keys(openingNotes).length>=70);
   for(const [key,[line,tr,en]] of Object.entries(openingNotes)){
     const game=new Chess();
     let last;
@@ -2971,7 +2971,8 @@ test('transposed openings match, unrelated Bc4 moves and stale boards do not',()
     return moveNote(m.before,m.san,m.after,true);
   }
   assert.match(lastNote('Nf3 Nc6 e4 e5 Bc4'),/f7/);
-  assert.equal(lastNote('e4 c5 Bc4'),null);
+  assert.match(lastNote('e4 c5 Bc4'),/control of d5/);
+  assert.doesNotMatch(lastNote('e4 c5 Bc4'),/f7/);
   assert.equal(lastNote('a3'),null);
   assert.equal(moveNote(new Chess().fen(),'e4',new Chess().fen(),true),null);
   assert.equal(moveNote('invalid','e4','invalid',true),null);
@@ -2988,7 +2989,7 @@ test('board facts explain forks, checks, special moves, open files and passed pa
     ['7k/8/8/8/8/8/8/R3K3 w - - 0 1','a1c1',/open c-file/,/açık c/],
     ['7k/8/8/8/8/2P5/8/K7 w - - 0 1','c3c4',/Passed pawn.*c8/,/Geçer piyon/],
     ['7k/8/8/8/8/2p5/8/K7 b - - 0 1','c3c2',/Passed pawn.*c1/,/Geçer piyon/],
-    ['7k/8/1p6/8/8/2P5/8/K7 w - - 0 1','c3c4',null,null],
+    ['7k/8/1p6/8/8/2P5/8/K7 w - - 0 1','c3c4',/controls d5/,/d5 karesini/],
     ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1','g6g7',/Checkmate/,/Mat/],
     ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1','g6f7',/Stalemate/,/Pat/]
   ];
@@ -3151,4 +3152,62 @@ test('offlineCache inspects caches safely, estimates sizes, clears selectively, 
   assert.equal(formatBytes(1536, 'tr'), '1,5 KB');
   assert.equal(formatBytes(1536, 'en'), '1.5 KB');
   assert.equal(formatBytes(22_550_022, 'en'), '21.5 MB');
+});
+
+test('strategic notes identify the right supporting pieces, pins and pawn structure',()=>{
+  for(const [fen,uci,tr,en] of [
+    ['4k3/3n4/8/8/2B5/8/8/4K3 w - - 0 1','c4b5',/Açmaz.*b5.*d7.*e8/,/Pin.*d7/],
+    ['4k3/3n4/2p5/8/2B5/8/8/4K3 w - - 0 1','c4b5',null,null],
+    ['6k1/8/8/8/3P4/5N2/8/6K1 w - - 0 1','f3e5',/karakol.*d4.*e5/,/Outpost.*d4/],
+    ['6k1/5p2/8/8/3P4/5N2/8/6K1 w - - 0 1','f3e5',null,null],
+    ['6k1/8/8/3p4/8/2N5/8/6K1 b - - 0 1','d5d4',/c3/,/knight on c3/],
+    ['6k1/8/4p3/3p4/2P5/8/3P4/6K1 w - - 0 1','c4d5',/Aynı hatta.*d5.*d2/,/doubled/],
+    ['6k1/8/4p3/3p4/2P5/8/8/6K1 w - - 0 1','c4d5',/izole/,/isolated/],
+    ['6k1/8/8/3p4/8/2P1P3/8/6K1 w - - 0 1','c3c4',/temas.*d5/,/tension/],
+    ['6k1/8/8/2p5/8/2PP4/8/6K1 w - - 0 1','c3c4',/c4 ve c5/,/block each other/],
+    ['6k1/7p/8/8/8/8/8/4KB2 w - - 0 1','f1g2',/Fianşetto/,/Fianchetto/],
+    ['6k1/1p6/8/8/8/8/8/R5K1 w - - 0 1','a1b1',/Yarı açık.*b7/,/Half-open/],
+    ['6k1/1p6/8/8/8/8/8/R5K1 w - - 0 1','a1a7',/ikinci sırasına/,/second rank/],
+    ['6k1/8/4p3/3p4/8/2N5/8/6K1 w - - 0 1','c3d5',/exd5/,/exd5/],
+  ]){
+    const m=new Chess(fen).move(uci);
+    for(const expected of [tr,en]){
+      const result=moveNote(fen,m.san,m.after,expected===en);
+      if(expected) assert.match(result,expected,uci);
+      else assert.doesNotMatch(result||'',/Pin\.|Outpost|Açmaz|karakol/);
+    }
+  }
+});
+
+test('coach examples use legal replies, preserve sample frequencies and never loop',async()=>{
+  const {replies,decisions}=await import('../web/src/data/coachReplies.ts');
+  const {coachLine}=await import('../web/src/utils/coachLine.ts');
+  const {traps}=await import('../web/src/data/openingTraps.ts');
+  const {readFileSync}=await import('node:fs');
+  const {positions}=JSON.parse(readFileSync('web/public/practical-v1.json','utf8'));
+  assert.equal(Object.keys(decisions).length,traps.length);
+  for(const [fen,i] of Object.entries(decisions)){
+    const b=new Chess();
+    let last;
+    for(const san of traps[i][2].split(' ')) last=b.move(san);
+    assert.equal(b.fen().split(' ',4).join(' '),fen);
+    assert.ok(moveNote(last.before,last.san,last.after,true));
+    for(const branch of traps[i].slice(3,5)){
+      assert.equal(coachLine(b.fen(),'',branch).map(m=>m.san).join(' '),branch);
+    }
+  }
+  assert.ok(Object.keys(replies).length>=900);
+  for(const [fen,[total,...options]] of Object.entries(replies)){
+    const frequencies=Object.values(positions[fen]).map(x=>x.reduce((s,v,i)=>s+(i%2?v:0),0)).sort((a,b)=>b-a);
+    assert.equal(total,frequencies.reduce((x,y)=>x+y,0));
+    assert.ok(total>=500);
+    for(const [i,[san,n]] of options.entries()){
+      const path=coachLine(fen+' 0 1',san);
+      assert.equal(path[0].san,san);
+      assert.equal(n,frequencies[i]);
+      assert.equal(n,positions[fen][path[0].lan].reduce((s,v,j)=>s+(j%2?v:0),0));
+      assert.ok(path.length<=6);
+      assert.equal(new Set(path.map(m=>m.before.split(' ',4).join(' '))).size,path.length);
+    }
+  }
 });

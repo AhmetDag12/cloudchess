@@ -1,0 +1,116 @@
+import type {Chess, Move, PieceSymbol, Square} from 'chess.js';
+
+const center:Square[]=['d4','e4','d5','e5'];
+const step=(square:Square,x:number,y:number):Square|undefined=>{
+  const file=square.charCodeAt(0)+x,rank=Number(square[1])+y;
+  if (file>=97 && file<=104 && rank>=1 && rank<=8) return (String.fromCharCode(file)+rank) as Square;
+};
+
+// The first occupied square must shield the king from the newly placed slider.
+function pinTarget(board:Chess,m:Move,king:Square) {
+  const x=king.charCodeAt(0)-m.to.charCodeAt(0),y=Number(king[1])-Number(m.to[1]);
+  if (!(Math.abs(x)===Math.abs(y)?'bq':!x||!y?'rq':'').includes(m.piece)) return;
+  let shield:Square|undefined;
+  for(let i=1;i<Math.max(Math.abs(x),Math.abs(y));i++){
+    const s=step(m.to,i*Math.sign(x),i*Math.sign(y))!;
+    const p=board.get(s);
+    if(!p) continue;
+    if(shield || p.color===m.color) return;
+    shield=s;
+  }
+  return shield;
+}
+
+export function strategyNote(board:Chess,m:Move,king:Square,en:boolean,name:(p:PieceSymbol)=>string) {
+  const {piece,color,to,from,captured}=m;
+  const say=(tr:string,eng:string)=>en?eng:tr;
+  const pieces=board.board().flat();
+  const own=pieces.filter(p=>p!==null && p.color===color);
+  const pawns=own.filter(p=>p?.type==='p');
+  const enemy=board.turn();
+  const advance=color==='w'?1:-1;
+  const home=color==='w'?'1':'8';
+  const forward=color==='w'?Number(to[1]):9-Number(to[1]);
+  const targets=(square:Square)=>board.attackers(square,color).includes(to);
+  const pin=pinTarget(board,m,king);
+  if(pin) return say(
+    `Açmaz. ${to} karesindeki ${name(piece)}, ${pin} ile ${king} karelerini aynı hatta tutuyor. ${pin} üzerindeki taş bu hattı terk ederse kendi şahını açıkta bırakır.`,
+    `Pin. The ${name(piece)} on ${to} lines up ${pin} with the king on ${king}. The piece on ${pin} cannot leave that line without exposing its king.`);
+  const attacked=pieces.filter(p=>p!==null && p.color===enemy && targets(p.square));
+  const minor=attacked.find(p=>p?.type==='b'||p?.type==='n');
+  const rook=attacked.find(p=>p?.type==='r');
+  if(rook && 'pnb'.includes(piece)) return say(
+    `${to} karesindeki ${name(piece)} kaleye saldırdı. Kaleyi ${rook.square} karesinden kaçırmadan önce saldıran taşı almanın mümkün olup olmadığına bak.`,
+    `The ${name(piece)} on ${to} attacks the rook on ${rook.square}. Before retreating, check whether the attacker can be taken.`);
+  if (minor && piece==='p') return say(
+    `Piyon sürüşü ${minor.square} karesindeki taşı hedef aldı. Rakip bu taşı kurtarırken ${to} piyonuna karşı bir tehdit yaratabilir mi?`,
+    `The pawn push attacks the ${name(minor.type)} on ${minor.square}. Can it move with a counterthreat against the pawn on ${to}?`);
+  if (piece==='p') {
+    const doubled=pawns.find(p=>p && p.square!==to && p.square[0]===to[0]);
+    const isolated=!pawns.some(p=>p && Math.abs(p.square.charCodeAt(0)-to.charCodeAt(0))===1);
+    if (doubled && captured) return say(
+      `Aynı hatta iki piyon var. ${to} ve ${doubled.square} birbirini koruyamaz. ${from[0]} hattındaki piyonun ayrılması kaleye alan açtı mı?`,
+      `The pawns on ${to} and ${doubled.square} are doubled and cannot protect each other. Did leaving the ${from[0]}-file give a rook more space?`);
+    if (isolated && (captured || center.includes(to))) return say(
+      `${to} piyonu izole. Komşu hatlarda onu savunabilecek dost piyon kalmadı. İlerleyerek değişim zorlayabilir mi, yoksa taş desteğine mi ihtiyaç duyuyor?`,
+      `The pawn on ${to} is isolated. No friendly pawn on a neighboring file can defend it. Can it advance to force a trade or will it need piece support?`);
+    const lever=attacked.find(p=>p?.type==='p');
+    if(lever) return say(
+      `Piyonlar temas etti. ${to} piyonu ${lever.square} piyonuna saldırıyor. Değişim olursa hangi hattın açılacağını ve hangi taşın geri alacağını hesapla.`,
+      `Pawn tension. The pawn on ${to} attacks the pawn on ${lever.square}. If they trade, which file opens and which piece recaptures?`);
+    const block=step(to,0,advance);
+    if(block && board.get(block)?.type==='p' && board.get(block)?.color===enemy) return say(
+      `${to} ve ${block} piyonları birbirini durduruyor. Bu kilidi açmak için yandaki bir piyonla rakip zincire saldırabileceğin bir kare ara.`,
+      `The pawns on ${to} and ${block} block each other. Look for a neighboring pawn that could challenge the opposing chain.`);
+    const link=pawns.find(p=>p && targets(p.square));
+    if(link) return say(
+      `${to} piyonu ${link.square} piyonunu destekliyor. Rakip öndeki piyonu alırsa arkadaki piyonla geri almanın merkezi nasıl değiştireceğine bak.`,
+      `The pawn on ${to} supports the pawn on ${link.square}. If the front pawn falls, consider how a pawn recapture would reshape the center.`);
+    const central=center.filter(targets);
+    if(central.length) return say(
+      `${to} piyonu merkezde ${central.join(' ve ')} ${central.length===1?'karesini':'karelerini'} kontrol ediyor. Bu sürüş rakibin merkez planını nasıl etkiler?`,
+      `The pawn on ${to} controls ${central.join(' and ')} in the center. How does this change the opponent’s plans in the center?`);
+    const bishop=board.get(((to[0]==='g'?'f':'c')+home) as Square);
+    if(!captured && ['g','b'].includes(to[0]) && forward===3 && bishop?.type==='b' && bishop.color===color) return say(
+      `Piyon ${to} karesine ilerleyerek fil için ${from} karesini boşalttı. Fil buradan uzun çapraz boyunca merkeze bakabilir.`,
+      `The pawn stepped to ${to}, clearing ${from} for a bishop. From there the bishop can face the center along the long diagonal.`);
+  }
+  if (piece==='n' && forward>=5) {
+    const support=pawns.find(p=>p && board.attackers(to,color).includes(p.square));
+    const canChallenge=pieces.some(p=>p && p.type==='p' && p.color===enemy &&
+      Math.abs(p.square.charCodeAt(0)-to.charCodeAt(0))===1 && (Number(p.square[1])-Number(to[1]))*advance>0);
+    if(support && !canChallenge) return say(
+      `İleri karakol. ${support.square} piyonu ${to} atını destekliyor. Komşu hatlarda bu atı sürerek kovabilecek bir rakip piyonu yok. Rakip hangi taşla değişim yapabilir?`,
+      `Outpost. The pawn on ${support.square} supports the knight on ${to}. No enemy pawn on either adjacent file can advance to chase it away. Which piece could trade it off?`);
+  }
+  if (piece==='b' && forward===2 && ['b','g'].includes(to[0]) && from[1]===home) {
+    const far=(to[0]==='g'?'a':'h')+(color==='w'?'8':'1');
+    return say(`Fianşetto. Fil ${to} karesinden ${far} yönündeki uzun çapraza yerleşti. Bu çaprazı kapatan ilk taşı bul ve o taş yerinden ayrılırsa ne değişeceğine bak.`,
+      `Fianchetto. The bishop on ${to} faces ${far} along the long diagonal. Find the first blocker and consider what changes if it moves.`);
+  }
+  if(piece==='r' && forward===7 && from[1]!==to[1]) return say(
+    `Kale ${to} karesinden rakibin ikinci sırasına girdi. Yatayda ulaşabileceği piyonları ve rakip şahın çıkış karelerini kontrol et.`,
+    `The rook on ${to} has reached the opponent’s second rank. Look along the rank for pawn targets and escape squares for the enemy king.`);
+  if(piece==='r' && !pawns.some(p=>p?.square[0]===to[0])) {
+    const target=attacked.find(p=>p?.type==='p' && p.square[0]===to[0]);
+    if(target) return say(
+      `Yarı açık hat. ${to} kalesi kendi piyonu tarafından engellenmeden ${target.square} piyonuna baskı yapıyor. Bu hedefe ikinci bir taş yöneltebilir misin?`,
+      `Half-open file. The rook on ${to} bears down on the pawn on ${target.square} with no friendly pawn in the way. Can a second piece join the attack?`);
+  }
+  if (captured) {
+    const reply=board.moves({verbose:true}).find(r=>r.to===to && r.isCapture());
+    if(reply) return say(
+      `${to} karesindeki ${name(captured)} alındı. Rakip ${reply.san} ile geri alabilir. Değişimden sonra ${from} karesinin boşalması hangi taşa alan açar?`,
+      `The ${name(captured)} on ${to} was captured. One legal recapture is ${reply.san}. Which piece might benefit from the vacancy on ${from}?`);
+  }
+  if (minor && (piece==='b'||piece==='n')) return say(
+    `${to} karesindeki ${name(piece)}, ${minor.square} karesindeki taşı hedef aldı. Değişim gerçekleşirse o taşın savunduğu kareleri kim koruyacak?`,
+    `The ${name(piece)} on ${to} attacks the ${name(minor.type)} on ${minor.square}. If they trade, who will guard the squares that piece defended?`);
+  if (piece==='n'||piece==='b') {
+    const central=center.filter(targets);
+    if(central.length) return say(
+      `${to} karesindeki ${name(piece)} merkeze etki ediyor. ${central.join(' ve ')} üzerindeki baskı hangi piyon sürüşünü destekleyebilir?`,
+      `The ${name(piece)} on ${to} influences the center. Which pawn push could its control of ${central.join(' and ')} support?`);
+  }
+  return null;
+}

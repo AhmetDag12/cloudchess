@@ -190,4 +190,164 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
     "Beyaz e3 sürmeden önce c1 filini piyon zincirinin dışına çıkarıyor. Fil f4’ten e5’i kontrol ediyor.",
     "White brings the c1 bishop outside the pawn chain before playing e3. From f4 it controls e5."
   ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - d1h5": [
+    "e4 e5 Bc4 Nc6 Qh5",
+    "Vezir ve fil f7’de buluşuyor. Siyah vezire saldırmadan önce f7’deki mat tehdidini çözmeli.",
+    "The queen and bishop converge on f7. Black must address the mate threat before chasing the queen."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - g7g6": [
+    "e4 e5 Bc4 Nc6 Qh5 g6",
+    "g6 piyonu h5 ile f7 arasına girdi ve vezire saldırdı. Qf3 ile tehdit yenilenirse f6 karesini nasıl kapatabileceğine bak.",
+    "The g6 pawn blocks the h5–f7 diagonal and attacks the queen. If Qf3 renews the threat, look for a way to block the f-file on f6."
+  ],
+  "r1bqkb1r/ppp2ppp/2n2n2/3pp1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - e4d5": [
+    "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5",
+    "e4 piyonu d5’e geçerek c6 atına saldırdı. Siyah, piyonu hemen geri almakla c4 filine tempo kazanarak saldırmak arasında seçim yapıyor.",
+    "The pawn from e4 now attacks the c6 knight. Black can recapture immediately or gain time by attacking the c4 bishop."
+  ],
+  "r1b1k2r/ppppqppp/2n5/4P3/1bP2Bn1/P4N2/1P1NPPPP/R2QKB1R b KQkq - g4e5": [
+    "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 a3 Ngxe5",
+    "e5 atı d3’e sıçrarsa e hattı açılır. e7’deki vezir o anda e2 piyonunu şaha karşı açmaza alacağı için piyon atı alamaz.",
+    "A jump from e5 to d3 clears the e-file. The queen on e7 then pins the e2 pawn to the king, so the pawn cannot take the knight."
+  ],
+  "rnbqkb1r/ppp2ppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR b KQkq - b8d7": [
+    "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7",
+    "d7 atı f6’daki atı destekliyor. g5 filinin f6 atını vezire bağlaması, d5’te taş kazanılacağını garanti etmiyor.",
+    "The d7 knight supports f6. The bishop on g5 pins the f6 knight to the queen, but that does not guarantee a gain on d5."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - c6d4": [
+    "e4 e5 Nf3 Nc6 Bc4 Nd4",
+    "At f3’teki ata ve c2’ye saldırıyor. c2’de şah çekerek kaleyi de hedefleyebilir. Beyaz e5’i almadan önce bu tehdidi hesaplamalı.",
+    "The knight attacks f3 and threatens a checking fork on c2 against the king and rook. White should calculate the danger before taking e5."
+  ],
+  "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - f3d4": [
+    "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4",
+    "Beyaz c2’ye bakan atı ortadan kaldırdı. Siyah exd4 oynarsa siyahın e piyonu bu hattan ayrılır ve beyaz kısa rok yapabilir.",
+    "White removes the knight threatening c2. After exd4, Black’s e-pawn leaves the file and White can castle kingside."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - f7f6": [
+    "e4 e5 Nf3 f6",
+    "Piyon e5’i koruyor ama şahın önündeki f7 karesini boşaltıyor. Nxe5 fxe5 sonrasında Qh5+ ile açılan çaprazı incele.",
+    "The pawn defends e5 but vacates f7 in front of the king. After Nxe5 fxe5, look at the open diagonal used by Qh5+."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - f2f4": [
+    "e4 e5 f4",
+    "Şah Gambiti’nde beyaz e5 piyonunu merkezden uzaklaştırmak için f piyonunu sunuyor. f2 boşaldığı için h4’ten gelebilecek şahları hesapla.",
+    "In the King’s Gambit, White offers the f-pawn to draw the e5 pawn away from the center. With f2 empty, watch for checks from h4."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4PP2/8/PPPP2PP/RNBQKBNR b KQkq - e5f4": [
+    "e4 e5 f4 exf4",
+    "Siyah piyonu kabul etti. Beyaz Nf3 ile hem h4 karesini denetleyebilir hem de kısa rok için bir taş geliştirebilir.",
+    "Black accepts the pawn. White can play Nf3 to cover h4 while developing a piece for kingside castling."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - b1c3": [
+    "e4 e5 Nc3",
+    "Viyana Açılışı’nda at e4’ü koruyor. g1 atı henüz f3’e çıkmadığı için f piyonunun iki kare ilerleme yolu açık.",
+    "In the Vienna, the knight defends e4. With the g1 knight still at home, the f-pawn can still advance two squares."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - f1c4": [
+    "e4 e5 Bc4",
+    "Fil f7’yi hedef alıyor. Beyaz g1 atının yerini henüz belirlemediği için f4 sürüşünü de seçebilir.",
+    "The bishop targets f7. White has kept the g1 knight at home, leaving the option of an early f4 push."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - d7d6": [
+    "e4 e5 Nf3 d6",
+    "Philidor Savunması’nda d6, e5 piyonunu destekliyor. Bedeli f8 filinin c5’e giden çaprazının kapanması.",
+    "In the Philidor, d6 supports e5 but blocks the f8 bishop’s route to c5."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - b1c3": [
+    "e4 e5 Nf3 Nc6 Nc3",
+    "İki beyaz at da merkezle ilgileniyor. c3 atı e4’ü savunurken f3 atı e5’e baskı yapıyor.",
+    "Both white knights influence the center. The c3 knight defends e4 while the f3 knight puts pressure on e5."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - g8f6": [
+    "e4 e5 Nf3 Nc6 Bb5 Nf6",
+    "Berlin Savunması’nda siyah e4’e karşı saldırıyor. Beyaz rok yaparsa e4’ü hemen korumak yerine kaleyi e1’e getirmeye hazırlanır.",
+    "In the Berlin, Black counterattacks e4. Castling would prepare to bring the rook to e1 instead of defending the pawn immediately."
+  ],
+  "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - b5a4": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4",
+    "Fil a4’ten c6 atına baskıyı sürdürüyor. Siyah b5 sürerek bir tempo daha kazanabilir ama vezir kanadında yeni piyon hedefleri oluşur.",
+    "The bishop maintains pressure on c6 from a4. Black can gain another tempo with b5 at the cost of advancing the queenside pawns."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - b2b4": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 b4",
+    "Evans Gambiti’nde b piyonu file saldırıyor. Fil b4’te alırsa beyaz c3 ile ona yeniden saldırıp d4 sürüşüne hazırlanabilir.",
+    "In the Evans Gambit the b-pawn attacks the bishop. If it takes on b4, White can chase it again with c3 while preparing d4."
+  ],
+  "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - d8d5": [
+    "e4 d5 exd5 Qxd5",
+    "Vezir piyonu geri aldı ama d5’te bir hedef oldu. Nc3 ile beyaz hem taş geliştirir hem de vezire saldırır.",
+    "The queen recovers the pawn but becomes a target on d5. Nc3 develops a piece with an attack on the queen."
+  ],
+  "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - g8f6": [
+    "e4 Nf6",
+    "Alehin Savunması’nda at e4’e saldırıyor. Beyaz e5 ile atı kovabilir. İlerleyen piyonları daha sonra hangi taşların koruyacağını da düşün.",
+    "In Alekhine’s Defense the knight attacks e4. White can chase it with e5, but consider which pieces will support the advanced pawns later."
+  ],
+  "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - d7d6": [
+    "e4 d6",
+    "Siyah e5’i denetliyor ve f6 atına karşı e5 sürüşüne hazırlanıyor. Beyaz d4 ile iki merkez piyonunu yan yana getirebilir.",
+    "Black controls e5 in preparation for developing a knight to f6. White can put two pawns side by side in the center with d4."
+  ],
+  "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - g7g6": [
+    "e4 g6",
+    "Siyah g7’ye fil çıkmayı hazırlıyor. Beyaz d4 ile yer kazanırsa bu piyon uzun çaprazda filin hedefi olabilir.",
+    "Black prepares to develop the bishop to g7. If White gains space with d4, that pawn may become a target on the long diagonal."
+  ],
+  "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - c2c3": [
+    "e4 c5 c3",
+    "Alapin varyantında c3 piyonu d4’ü destekliyor. Beyaz d4 cxd4 sonrasında c piyonuyla geri alıp iki merkez piyonu tutmak istiyor.",
+    "In the Alapin, c3 supports d4. After d4 cxd4 White plans to recapture with the c-pawn and keep two central pawns."
+  ],
+  "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - b1c3": [
+    "e4 c5 Nc3",
+    "Kapalı Sicilya’ya giden bu hamle e4’ü korur. Beyaz d4 ile merkezi hemen açmak yerine g3 ve Bg2 düzenini kurabilir.",
+    "The knight guards e4. White can head for a Closed Sicilian with g3 and Bg2 rather than immediately opening the center with d4."
+  ],
+  "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - b8c6": [
+    "e4 c5 Nf3 Nc6",
+    "c6 atı d4’ü kontrol eden c5 piyonuna yardım ediyor. d4 cxd4 Nxd4 sonrasında siyah d4 atını değiştirebilir.",
+    "The c6 knight joins the c5 pawn in controlling d4. After d4 cxd4 Nxd4, Black has the option of trading knights on d4."
+  ],
+  "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - e7e6": [
+    "e4 c5 Nf3 e6",
+    "e6 ile siyah d5’i denetliyor. Beyaz d4 ile merkezi açarsa siyahın d5 sürüşünü hangi koşullarda yapabileceğine dikkat et.",
+    "Black takes control of d5 with e6. If White opens the center with d4, watch for the right moment for Black to break with d5."
+  ],
+  "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq - g7g6": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6",
+    "Ejder varyantında siyah filini g7’ye hazırlıyor. f6 atı hareket ettiğinde fil d4 atına ve c3 atına uzanan çapraza bakacak.",
+    "In the Dragon, Black prepares Bg7. Once the f6 knight moves, the bishop will face the diagonal running through both white knights on d4 and c3."
+  ],
+  "rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - e7e6": [
+    "d4 Nf6 c4 e6",
+    "Siyah d5’i destekliyor ve f8 filinin önünü açıyor. Nc3 sonrasında Bb4 ile atı şaha karşı açmaza almak mümkün.",
+    "Black supports d5 and frees the f8 bishop. After Nc3, Bb4 can pin the knight to the king."
+  ],
+  "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - d7d5": [
+    "d4 Nf6 c4 g6 Nc3 d5",
+    "Grünfeld Savunması’nda siyah d5 ile c4’e saldırıyor. cxd5 Nxd5 e4 sonrasında beyaz alan kazanır ama merkezini korumak zorunda kalır.",
+    "In the Grünfeld, d5 challenges c4. After cxd5 Nxd5 e4 White gains space but must be ready to defend the center."
+  ],
+  "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - d5c4": [
+    "d4 d5 c4 dxc4",
+    "Siyah c4 piyonunu aldı. Beyaz e3 sürerse f1 filinin c4’e giden yolu açılır ve piyonun geri alınması kolaylaşır.",
+    "Black takes on c4. White can open a path from f1 to c4 with e3 to help recover the pawn."
+  ],
+  "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - f7f5": [
+    "d4 f5",
+    "Hollanda Savunması’nda f5 piyonu e4’ü kontrol ediyor. f7 karesinin boşalması siyah şahın çevresindeki çaprazları nasıl etkiliyor?",
+    "In the Dutch, the f5 pawn controls e4. How does vacating f7 affect the diagonals near the black king?"
+  ],
+  "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - e7e5": [
+    "c4 e5",
+    "Ters Sicilya’da siyah e5 ile d4 karesini kontrol ediyor. Beyaz Nc3 ile d5’e ikinci bir taşla baskı yapabilir.",
+    "In the Reversed Sicilian, Black controls d4 with e5. White can add a second attacker to d5 with Nc3."
+  ],
+  "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - c7c5": [
+    "c4 c5",
+    "Simetrik İngiliz Açılışı’nda c piyonları karşılıklı d4 ve d5’i denetliyor. Simetriyi ilk hangi merkez sürüşü bozacak?",
+    "In the Symmetrical English the c-pawns control d4 and d5. Which central pawn break will be the first to disturb the symmetry?"
+  ],
 };
