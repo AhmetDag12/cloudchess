@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   ChartNoAxesCombined,
   FlipHorizontal2,
   KeyRound,
@@ -52,6 +53,8 @@ import {
   createRepertoireEntry,
   importPgnIntoRepertoire,
 } from '../utils/repertoire';
+import { downloadTextFile } from '../utils/annotatedPgn';
+import { exportRepertoireToPgn, summarizeRepertoireMaturity } from '../utils/repertoireStats';
 import { useOpeningReview } from '../hooks/useOpeningReview';
 import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
@@ -447,6 +450,11 @@ export function OpeningsRepertoireView({
     () => repertoire.filter((r) => r.color === repColorFilter),
     [repertoire, repColorFilter]
   );
+  const maturity = useMemo(
+    () => summarizeRepertoireMaturity(repertoire, nowMs),
+    [repertoire, nowMs]
+  );
+  const activeMaturity = maturity.byColor[repColorFilter];
 
   const turnColor: 'w' | 'b' = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
 
@@ -1038,10 +1046,112 @@ export function OpeningsRepertoireView({
                     {t('lobby.black')}
                   </button>
                 </div>
-                <span className="font-mono text-[11px] text-metin-soluk">
-                  {filteredRepertoire.length} {t('openings.cardsCount')}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] text-metin-soluk">
+                    {filteredRepertoire.length} {t('openings.cardsCount')}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={filteredRepertoire.length === 0}
+                    onClick={() => {
+                      const out = exportRepertoireToPgn(filteredRepertoire, { color: repColorFilter });
+                      if (!out) return;
+                      downloadTextFile(
+                        `cloudchess-repertoire-${repColorFilter === 'w' ? 'white' : 'black'}.pgn`,
+                        out
+                      );
+                      setRepNotice(
+                        en
+                          ? `Exported ${filteredRepertoire.length} card(s) to PGN.`
+                          : `${filteredRepertoire.length} kart PGN olarak indirildi.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/60 text-[11px] font-semibold text-metin disabled:opacity-40"
+                    title={en ? 'Download PGN' : 'PGN İndir'}
+                  >
+                    <Download className="w-3 h-3 text-ana" />
+                    <span>{en ? 'PGN' : 'PGN İndir'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={filteredRepertoire.length === 0}
+                    onClick={async () => {
+                      const out = exportRepertoireToPgn(filteredRepertoire, { color: repColorFilter });
+                      if (!out) return;
+                      const ok = await copyToClipboard(out);
+                      setRepNotice(
+                        ok
+                          ? en
+                            ? 'Repertoire PGN copied.'
+                            : 'Repertuvar PGN kopyalandı.'
+                          : en
+                            ? 'Could not copy PGN.'
+                            : 'PGN kopyalanamadı.'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zemin border border-cizgi hover:border-safran/60 text-[11px] font-semibold text-metin disabled:opacity-40"
+                    title={en ? 'Copy PGN' : 'PGN Kopyala'}
+                    aria-label={en ? 'Copy repertoire PGN' : 'Repertuvar PGN kopyala'}
+                  >
+                    <Copy className="w-3 h-3 text-safran" />
+                  </button>
+                </div>
               </div>
+
+              {activeMaturity.total > 0 && (
+                <div className="rounded-xl bg-zemin border border-cizgi p-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <span className="font-semibold text-metin">
+                      {en ? 'FSRS maturity' : 'FSRS olgunluk dağılımı'}
+                    </span>
+                    <span className="font-mono text-metin-soluk">
+                      {activeMaturity.due} {en ? 'due' : 'bekliyor'}
+                    </span>
+                  </div>
+                  <div
+                    className="flex h-2 w-full overflow-hidden rounded-full bg-yuzey-2"
+                    role="img"
+                    aria-label={
+                      en
+                        ? `Mature ${activeMaturity.mature}, learning ${activeMaturity.learning}, new ${activeMaturity.newCards}`
+                        : `Olgun ${activeMaturity.mature}, öğreniliyor ${activeMaturity.learning}, yeni ${activeMaturity.newCards}`
+                    }
+                  >
+                    {activeMaturity.mature > 0 && (
+                      <div
+                        className="bg-ana h-full"
+                        style={{ width: `${(activeMaturity.mature / activeMaturity.total) * 100}%` }}
+                      />
+                    )}
+                    {activeMaturity.learning > 0 && (
+                      <div
+                        className="bg-safran h-full"
+                        style={{ width: `${(activeMaturity.learning / activeMaturity.total) * 100}%` }}
+                      />
+                    )}
+                    {activeMaturity.newCards > 0 && (
+                      <div
+                        className="bg-cizgi h-full"
+                        style={{ width: `${(activeMaturity.newCards / activeMaturity.total) * 100}%` }}
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 text-[10px] font-mono text-metin-soluk">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-cizgi shrink-0" />
+                      {en ? 'New' : 'Yeni'} {activeMaturity.newCards}
+                    </span>
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-safran shrink-0" />
+                      {en ? 'Learning' : 'Öğrenilen'} {activeMaturity.learning}
+                    </span>
+                    <span className="inline-flex items-center justify-end gap-1">
+                      <span className="w-2 h-2 rounded-full bg-ana shrink-0" />
+                      {en ? 'Mature' : 'Olgun'} {activeMaturity.mature}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {filteredRepertoire.length > 0 ? (
                 <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
