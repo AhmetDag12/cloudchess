@@ -3155,7 +3155,13 @@ test('offlineCache inspects caches safely, estimates sizes, clears selectively, 
 });
 
 test('strategic notes identify the right supporting pieces, pins and pawn structure',()=>{
+  const pinned=new Chess("4k3/8/4p3/8/8/2N5/8/4R1K1 w - - 0 1").move("c3d5");
+  assert.doesNotMatch(moveNote(pinned.before,pinned.san,pinned.after,true) ?? "",/exd5/);
   for(const [fen,uci,tr,en] of [
+    ['6k1/8/4p3/8/8/2N5/8/6K1 w - - 0 1','c3d5',/korumasız.*exd5/,/undefended.*exd5/],
+    ['6k1/8/8/3p4/4B3/8/8/1N4K1 w - - 0 1','b1c3',/koruyor/,/now guards/],
+    ['8/8/4k3/8/8/4K3/2P5/8 w - - 0 1','e3e4',/opozisyon.*e5/,/opposition.*e5/],
+    ['6k1/8/4p3/3p4/4P3/2N5/8/6K1 w - - 0 1','c3d5',/exd5/,/exd5/],
     ['4k3/3n4/8/8/2B5/8/8/4K3 w - - 0 1','c4b5',/Açmaz.*b5.*d7.*e8/,/Pin.*d7/],
     ['4k3/3n4/2p5/8/2B5/8/8/4K3 w - - 0 1','c4b5',null,null],
     ['6k1/8/8/8/3P4/5N2/8/6K1 w - - 0 1','f3e5',/karakol.*d4.*e5/,/Outpost.*d4/],
@@ -3168,7 +3174,7 @@ test('strategic notes identify the right supporting pieces, pins and pawn struct
     ['6k1/7p/8/8/8/8/8/4KB2 w - - 0 1','f1g2',/Fianşetto/,/Fianchetto/],
     ['6k1/1p6/8/8/8/8/8/R5K1 w - - 0 1','a1b1',/Yarı açık.*b7/,/Half-open/],
     ['6k1/1p6/8/8/8/8/8/R5K1 w - - 0 1','a1a7',/ikinci sırasına/,/second rank/],
-    ['6k1/8/4p3/3p4/8/2N5/8/6K1 w - - 0 1','c3d5',/exd5/,/exd5/],
+    ['6k1/8/4p3/3p4/8/2N5/8/6K1 w - - 0 1','c3d5',/korumasız.*exd5/,/undefended.*exd5/],
   ]){
     const m=new Chess(fen).move(uci);
     for(const expected of [tr,en]){

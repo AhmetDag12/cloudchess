@@ -77,7 +77,7 @@ Yeni analizlerde hatalar için en fazla beş yarım hamle kaydedilir. Kişisel a
 ## Hamleye bağlı açıklamalar
 
 Açılış kaşifi, analiz, Maia devam tahtası ve kişisel antrenman çözümü aynı MoveNote bileşenini kullanır. web/src/data/openingNotes.ts içindeki anahtar hamleden önceki ilk dört FEN alanı ve UCI hamlesidir. Yeni bir satırda başlangıçtan itibaren SAN dizisini ve iki dilde açıklamayı da kaydet. npm test tüm dizileri oynatarak anahtarı denetler.
-web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere bakar. FEN ve hamle uyuşmazsa açıklama gösterilmez. Kontrol için analizde 1. e4 e5 2. Nf3 Nc6 3. Bc4 ile 1. e4 c5 2. Bc4 konumlarını karşılaştır. İlkinde f7 açıklaması, ikincisinde genel rehber görünmeli.
+web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere bakar. FEN ve hamle uyuşmazsa açıklama gösterilmez. Kontrol için analizde 1. e4 e5 2. Nf3 Nc6 3. Bc4 ile 1. e4 c5 2. Bc4 konumlarını karşılaştır. İlkinde f7 açıklaması, ikincisinde d5 üzerindeki baskı görünmeli.
 
 ## Mobil yatay, tablet, çevrimdışı önbellek ve erişilebilirlik (Odak 4)
 
@@ -86,3 +86,10 @@ web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere b
 - `SiteBanner` çevrimdışı olduğunda (`offline`/`online` olayları) sakin bir durum şeridi gösterir. `SettingsModal` içinde tembel açılan **Çevrimdışı Önbellek & Depolama** paneli (`web/src/utils/offlineCache.ts`) indirilen Maia-3, Elo ağacı, Stockfish, bulmaca/ECO ve görsel önbelleklerini tek tek veya toplu olarak temizler.
 - `AboutLicensesModal` içeriği `THIRD_PARTY_LICENSES.md` ile eşitlendi (`Maia-3` AGPL-3.0, `maia3-js` MIT, `cemoss17` ONNX, `ts-fsrs` MIT, `python-chess & Syzygy`). `SettingsModal` anahtarları `role="switch"` + `aria-checked` + `aria-label` taşır; modal kapatma düğmeleri etiketlidir.
 - Otomatik doğrulama için `scripts/check-responsive-offline.py` eklendi.
+
+## Konumsal açıklamalar ve örnek devamlar
+
+- `web/src/utils/strategyNote.ts` piyon yapısını, açmazı, korumasız taşı, ileri karakolu ve opozisyonu inceler. Taş alma uyarıları için yasal yanıt ve hemen geri alma kontrol edilir. Motifler hamleye motor puanı vermez.
+- `node scripts/measure-move-notes.mjs` açılış kataloğundaki aynı konum ve hamleyi bir defa sayar. 3.865 dizideki 8.192 farklı eşleşmeden 6.736 tanesinde iki dilde metin var. 66 eşleşme doğrudan yazılmış, 6.670 tanesi kurallardan üretilmiş. Kütüphanedeki 70 özel metnin tamamı birim testinde ayrıca oynatılır. Bu ölçüm metin varlığını doğrular, satranç yorumunun kalitesini ölçmez.
+- Pratik maç örneklemi veya tuzaklar değiştiğinde `node scripts/build-coach-replies.mjs` komutunu çalıştır. 500+ maçlık 989 konum (başlangıç dahil) için en az 15 örnekli ilk iki yanıt saklanır. Filtrelerden bağımsız toplam kullanılır. Her devam adımında o konumun en sık yanıtı alınır, toplam en çok 6 yarım hamle gösterilir. Bu sıklıklar motor sıralaması değildir. Tuzak örnekleri ayrı yazılmış iki dalı kullanır.
+- Analizde 1. e4 e5 2. Bc4 Nc6 3. Qh5 sonrasında Nf6 ve g6 dallarını aç. Ana tahta yerinde kalmalı. Mini tahtada birinci dal mat, ikinci dal savunma göstermeli.

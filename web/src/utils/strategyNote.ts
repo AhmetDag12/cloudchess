@@ -1,4 +1,4 @@
-import type {Chess, Move, PieceSymbol, Square} from 'chess.js';
+import {Chess, type Move, type PieceSymbol, type Square} from 'chess.js';
 
 const center:Square[]=['d4','e4','d5','e5'];
 const step=(square:Square,x:number,y:number):Square|undefined=>{
@@ -32,6 +32,27 @@ export function strategyNote(board:Chess,m:Move,king:Square,en:boolean,name:(p:P
   const home=color==='w'?'1':'8';
   const forward=color==='w'?Number(to[1]):9-Number(to[1]);
   const targets=(square:Square)=>board.attackers(square,color).includes(to);
+  // Geometric attacks alone can include pinned attackers. Verify the actual reply.
+  if ('nbqr'.includes(piece) && board.isAttacked(to,enemy) && !board.isAttacked(to,color)) {
+    for (const square of board.attackers(to,enemy)) {
+      const reply=board.moves({square,verbose:true}).find(r=>r.to===to);
+      if (!reply) continue;
+      const next=new Chess(reply.after);
+      if(next.moves({verbose:true}).some(r=>r.to===to)) continue;
+      return say(
+        `${to} karesindeki ${name(piece)} korumasız. Rakip ${reply.san} oynarsa aynı karede hemen geri alamazsın. Bu bir fedaysa karşılığında hangi zorlayıcı hamlen var?`,
+        `The ${name(piece)} on ${to} is undefended. After ${reply.san} there is no immediate recapture on that square. If this is a sacrifice, what forcing move do you have in return?`);
+    }
+  }
+  if(piece==='k' && pieces.every(p=>!p || p.type==='k'||p.type==='p')) {
+    const dx=king.charCodeAt(0)-to.charCodeAt(0), dy=Number(king[1])-Number(to[1]);
+    if((!dx && Math.abs(dy)===2)||(!dy && Math.abs(dx)===2)) {
+      const gap=step(to,dx/2,dy/2)!;
+      if(!board.get(gap)) return say(
+        `Yakın opozisyon. ${to} ve ${king} şahlarının arasında yalnızca ${gap} var. Sıra rakipte. Piyon sürerek bekleyebilir mi, yoksa şahıyla yol vermek zorunda mı?`,
+        `Direct opposition. Only ${gap} separates the kings on ${to} and ${king}. Can the opponent wait with a pawn move or must the king give way?`);
+    }
+  }
   const pin=pinTarget(board,m,king);
   if(pin) return say(
     `Açmaz. ${to} karesindeki ${name(piece)}, ${pin} ile ${king} karelerini aynı hatta tutuyor. ${pin} üzerindeki taş bu hattı terk ederse kendi şahını açıkta bırakır.`,
@@ -102,6 +123,17 @@ export function strategyNote(board:Chess,m:Move,king:Square,en:boolean,name:(p:P
     if(reply) return say(
       `${to} karesindeki ${name(captured)} alındı. Rakip ${reply.san} ile geri alabilir. Değişimden sonra ${from} karesinin boşalması hangi taşa alan açar?`,
       `The ${name(captured)} on ${to} was captured. One legal recapture is ${reply.san}. Which piece might benefit from the vacancy on ${from}?`);
+  }
+  if (piece!=='k' && !captured) {
+    const protectedPiece=own.find(p=>p && 'qrbn'.includes(p.type) && targets(p.square) &&
+      board.isAttacked(p.square,enemy) && board.attackers(p.square,color).length===1);
+    if(protectedPiece) {
+      const prior=new Chess(m.before);
+      const square=protectedPiece.square;
+      if(!prior.isAttacked(square,color) && prior.isAttacked(square,enemy)) return say(
+        `${square} karesindeki ${name(protectedPiece.type)} saldırı altındaydı. ${to} karesine gelen ${name(piece)} artık onu koruyor. Bu savunucuyu başka bir görev için kullanmadan önce ${square} karesini tekrar kontrol et.`,
+        `The ${name(protectedPiece.type)} on ${square} was under attack. The ${name(piece)} on ${to} now guards it. Check ${square} again before moving that defender away.`);
+    }
   }
   if (minor && (piece==='b'||piece==='n')) return say(
     `${to} karesindeki ${name(piece)}, ${minor.square} karesindeki taşı hedef aldı. Değişim gerçekleşirse o taşın savunduğu kareleri kim koruyacak?`,
