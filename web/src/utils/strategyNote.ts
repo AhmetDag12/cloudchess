@@ -185,5 +185,51 @@ export function strategyNote(board:Chess,m:Move,king:Square,en:boolean,name:(p:P
   if (captured) return say(
     `${to} karesindeki ${name(captured)} alındı. Şu an ${to} üzerinde hemen geri alma yok; değişim sonrası yeni tehditleri ve açık hatları kontrol et.`,
     `The ${name(captured)} on ${to} was captured with no immediate recapture on ${to}. Check the resulting threats and newly opened lines.`);
+  if (piece==='k' && from[1]===home && from[0]==='e' && Math.abs(to.charCodeAt(0)-from.charCodeAt(0))<=1) {
+    const castleRights=m.before.split(' ')[2] ?? '';
+    const hadRights=color==='w' ? /[KQ]/.test(castleRights) : /[kq]/.test(castleRights);
+    if (hadRights) return say(
+      `Şah ${from} başlangıç karesinden ${to} karesine çıktı ve rok hakkı kayboldu. Şahın etrafındaki piyon kalkanını ve açık hatları kontrol et.`,
+      `The king left ${from} for ${to}, giving up castling rights. Check the pawn shield and open lines around the king.`);
+    return say(
+      `Şah ${from} karesinden ${to} karesine kaydı. Etrafındaki piyon kalkanını ve açık hatları kontrol et.`,
+      `The king stepped from ${from} to ${to}. Check the pawn shield and open lines around the king.`);
+  }
+  if (piece==='k' && pieces.some(p=>p?.type==='q' && p.color===enemy)) return say(
+    `Rakip vezir tahtadayken şah ${from} karesinden ${to} karesine geçti. ${to} çevresindeki açık hatları, çaprazları ve piyon örtüsünü kontrol et.`,
+    `With the enemy queen on the board, the king moved from ${from} to ${to}. Check the open files, diagonals, and pawn cover around ${to}.`);
+  if (piece==='r' && !pawns.some(p=>p?.square[0]===to[0])) {
+    const hasEnemyPawn=pieces.some(p=>p?.type==='p' && p.color===enemy && p.square[0]===to[0]);
+    if (!hasEnemyPawn) return say(
+      `Kale ${to} karesiyle piyon bulunmayan açık ${to[0]} hattına geçti. Bu hattan rakip kampa sızma ve destek karelerini kontrol et.`,
+      `The rook moved to ${to} on the open ${to[0]}-file with no pawns in the way. Look for entry squares toward the opponent’s camp.`);
+    return say(
+      `Kale ${to} karesiyle kendi piyonunun olmadığı yarı açık ${to[0]} hattına yerleşti. İleride rakip piyon üzerinde baskı oluşturabilir.`,
+      `The rook moved to ${to} on the half-open ${to[0]}-file with no friendly pawn blocking it. Watch for future pressure along the file.`);
+  }
+  if (piece==='r' && from[1]===home && to[1]===home && from[0]!==to[0]) return say(
+    `Kale ${home}. sırada ${to[0]} hattına geçti; bu hattın ileride açılmasına veya merkez desteğine hazırlık.`,
+    `The rook shifted along the ${home}-rank to the ${to[0]}-file, preparing for the file to open or adding support behind it.`);
+  if (piece==='n' && (to[0]==='a'||to[0]==='h')) return say(
+    `Kenardaki at (${to}) merkezdekinden daha az kare kontrol eder. Hangi taktik hedef veya geri dönüş karesi için buraya gittiğini kontrol et.`,
+    `A knight on the rim (${to}) controls fewer squares than in the center. Check which target or rerouting square justifies the trip.`);
+  if (piece==='n' && center.includes(to)) return say(
+    `At ${to} merkez karesine yerleşti. Rakip piyon veya taşların onu tempoyla kovup kovamayacağına bak.`,
+    `The knight jumped to the central square ${to}. Check whether an enemy pawn or piece can drive it away with tempo.`);
+  if (piece==='q' && to[1]===home) return say(
+    `Vezir ${from} karesinden ${to} karesine ${home}. sıraya döndü. ${from} karesinin boşalmasıyla açılan hat veya çaprazı kontrol et.`,
+    `The queen redeployed from ${from} to ${to} on the ${home}-rank. Check which file or diagonal opens with ${from} vacated.`);
+  if (piece==='q') return say(
+    `Vezir ${from} karesinden ${to} karesine geçti. ${to} üzerinden ulaştığı hatları ve küçük taşların tempo saldırısı riskini kontrol et.`,
+    `The queen moved from ${from} to ${to}. Check the lines it reaches from ${to} and whether minor pieces can harass it with tempo.`);
+  if (piece==='b' && to[1]===home) return say(
+    `Fil ${from} karesinden ${to} karesine geri çekilerek yeniden konuşlandı. ${from} karesinde açılan çaprazı ve yeni görevini kontrol et.`,
+    `The bishop retreated from ${from} to ${to} to redeploy. Check the diagonal cleared on ${from} and its new role.`);
+  if (piece==='p' && !captured && ['b','g'].includes(to[0]) && forward===3) {
+    const hole=((to[0]==='g'?'f':'c')+(color==='w'?'3':'6'));
+    return say(
+      `Piyon ${to} karesine ilerledi. Bu sürüş ${to} çaprazını değiştirirken ${hole} çevresindeki karelerin kontrolünü zayıflatıp zayıflatmadığına bak.`,
+      `The pawn advanced to ${to}. Check whether stepping to ${to} loosens control around ${hole} while adjusting the flank pawn chain.`);
+  }
   return null;
 }

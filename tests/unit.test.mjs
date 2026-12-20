@@ -3398,3 +3398,39 @@ test('reconnectDelay applies bounded exponential backoff', () => {
   assert.equal(reconnectDelay(10), 8000);
 });
 
+test('strategyNote Wave 3 fallback motifs cover real opening lines in TR and EN', () => {
+  const replayCases = [
+    ['e4 e5 Ke2', /rok hakkı kayboldu/, /giving up castling rights/],
+    ['d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 g6 Nc3 Bxa6 Nf3 d6 e4 Bxf1 Kxf1 Bg7 g3 O-O Kg2', /Rakip vezir tahtadayken şah/, /enemy queen on the board/],
+    ['e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O Rc8', /yarı açık c hattına/, /half-open c-file/],
+    ['e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Rg1', /1\. sırada g hattına/, /1-rank to the g-file/],
+    ['g3 e5 Nf3 e4 Nh4', /Kenardaki at \(h4\)/, /knight on the rim \(h4\)/],
+    ['d4 Nf6 Nf3 Ne4', /At e4 merkez karesine/, /central square e4/],
+    ['d4 f5 c4 Nf6 g3 e6 Bg2 Be7 Nf3 O-O O-O d6 Nc3 Qe8', /8\. sıraya döndü/, /8-rank/],
+    ['c4 e5 Nc3 Nf6 Nf3 Nc6 e3 Bb4 Qc2 O-O Nd5 Re8 Qf5', /Vezir c2 karesinden f5 karesine/, /queen moved from c2 to f5/],
+    ['d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nbd7 Re1 c6 Bf1', /geri çekilerek yeniden konuşlandı/, /retreated from e2 to f1/],
+    ['d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 g6 Nc3 Bxa6 e4 Bxf1 Kxf1 d6 g3', /f3 çevresindeki/, /around f3/],
+  ];
+  for (const [line, trRe, enRe] of replayCases) {
+    const g = new Chess();
+    let last;
+    for (const san of line.split(' ')) last = g.move(san);
+    assert.ok(last, line);
+    const tr = moveNote(last.before, last.san, last.after, false);
+    const en = moveNote(last.before, last.san, last.after, true);
+    assert.ok(tr && en, `missing note for: ${line}`);
+    assert.match(tr, trRe, `TR mismatch for: ${line} -> ${tr}`);
+    assert.match(en, enRe, `EN mismatch for: ${line} -> ${en}`);
+  }
+
+  // Open file rook move (no pawns on c-file for either side)
+  const openBoard = new Chess('r4rk1/pp2pppp/8/8/8/8/PP2PPPP/R4RK1 w - - 0 1');
+  const openMove = openBoard.move({ from: 'a1', to: 'c1' });
+  assert.ok(openMove);
+  assert.match(moveNote(openMove.before, openMove.san, openMove.after, false) || '', /açık c hattına/);
+  assert.match(moveNote(openMove.before, openMove.san, openMove.after, true) || '', /open c-file/);
+});
+
+
+
+
