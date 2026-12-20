@@ -873,6 +873,7 @@ export function AnalysisSandboxView({
                   finalFen={replay.fens[replay.fens.length - 1]}
                   onSelectPly={setSelectedPly}
                   onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                  onPlayFromFen={onPlayBotFromFen}
                 />
               ) : (
                 <MoveList
@@ -901,6 +902,7 @@ export function AnalysisSandboxView({
                 whiteName={whiteName}
                 blackName={blackName}
                 result={review.result}
+                analysis={analysis}
                 repertoireNotice={repertoireNotice}
                 onSetRepertoireNotice={setRepertoireNotice}
                 onHistoryUpdated={onHistoryUpdated}

@@ -23,6 +23,7 @@ interface PostGameAnalysisSectionProps {
   onSelectPly: (ply: number) => void;
   onStartMistakeTrainer?: () => void;
   onOpenFullAnalysis?: () => void;
+  onPlayFromFen?: (fen: string) => void;
 }
 
 export function PostGameAnalysisSection({
@@ -38,6 +39,7 @@ export function PostGameAnalysisSection({
   onSelectPly,
   onStartMistakeTrainer,
   onOpenFullAnalysis,
+  onPlayFromFen,
 }: PostGameAnalysisSectionProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'moves' | 'report'>('moves');
@@ -149,6 +151,7 @@ export function PostGameAnalysisSection({
           selectedPly={selectedPly}
           onJumpToPly={onSelectPly}
           onStartMistakeTrainer={onStartMistakeTrainer}
+          onPlayFromFen={onPlayFromFen}
         />
       )}
     </div>

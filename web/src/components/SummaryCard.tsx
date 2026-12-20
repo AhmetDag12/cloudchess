@@ -2,17 +2,20 @@ import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
-import { BookOpen, ChevronLeft, ChevronRight, ImageDown, Plus, Sparkles } from 'lucide-react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Download, ImageDown, Plus, Sparkles } from 'lucide-react';
 import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { getAllRepertoire, putRepertoireEntry } from '../storage/idb';
+import { buildAnnotatedPgn, downloadTextFile } from '../utils/annotatedPgn';
+import { copyToClipboard } from '../utils/chessHelpers';
 import {
   createRepertoireEntry,
   findPrepDeviation,
   type PrepDeviation,
 } from '../utils/repertoire';
 import { downloadShareCardPng } from '../utils/shareCard';
+import { StudioMenuIcon } from './MenuIcons';
 import { MOVE_CLASS_META, MoveBadge } from './MoveBadge';
 
 interface Props {
@@ -27,6 +30,7 @@ interface Props {
   selectedPly?: number;
   onJumpToPly: (ply: number) => void;
   onStartMistakeTrainer?: () => void;
+  onPlayFromFen?: (fen: string) => void;
 }
 
 function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
@@ -61,9 +65,11 @@ export function SummaryCard({
   selectedPly,
   onJumpToPly,
   onStartMistakeTrainer,
+  onPlayFromFen,
 }: Props) {
   const { t, lang } = useI18n();
   const [exportingCard, setExportingCard] = useState(false);
+  const [copiedPgn, setCopiedPgn] = useState(false);
   const [prepDeviation, setPrepDeviation] = useState<PrepDeviation | null>(null);
   const [addedDeviation, setAddedDeviation] = useState(false);
 
@@ -142,6 +148,41 @@ export function SummaryCard({
     } else {
       const prev = [...keyMoments].reverse().find((m) => m.ply < cur) ?? keyMoments[keyMoments.length - 1];
       onJumpToPly(prev.ply);
+    }
+  };
+
+  const annotatedPgnText = useMemo(() => {
+    if (analysis.moves.length === 0) return '';
+    return buildAnnotatedPgn({
+      analysis,
+      whiteName,
+      blackName,
+      result,
+      opening: opening ? { eco: opening.eco, name: opening.name } : undefined,
+      lang: lang === 'en' ? 'en' : 'tr',
+    });
+  }, [analysis, whiteName, blackName, result, opening, lang]);
+
+  const practiceFen = useMemo(() => {
+    const selectedMove = selectedPly ? analysis.moves.find((m) => m.ply === selectedPly) : undefined;
+    return selectedMove?.fenBefore ?? analysis.biggestBlunder?.fenBefore ?? finalFen;
+  }, [selectedPly, analysis.moves, analysis.biggestBlunder, finalFen]);
+
+  const handleDownloadAnnotatedPgn = () => {
+    if (!annotatedPgnText) return;
+    const slug = `${whiteName}-${blackName}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'game';
+    downloadTextFile(`cloudchess-${slug}-annotated.pgn`, annotatedPgnText);
+  };
+
+  const handleCopyAnnotatedPgn = async () => {
+    if (!annotatedPgnText) return;
+    const ok = await copyToClipboard(annotatedPgnText);
+    if (ok) {
+      setCopiedPgn(true);
+      window.setTimeout(() => setCopiedPgn(false), 1800);
     }
   };
 
@@ -386,6 +427,46 @@ export function SummaryCard({
           <ImageDown className="w-3.5 h-3.5 text-ana" />
           {t('summary.downloadCard')}
         </button>
+        {annotatedPgnText && (
+          <>
+            <button
+              type="button"
+              onClick={handleDownloadAnnotatedPgn}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-xs font-medium transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-ana" />
+              {lang === 'en' ? 'Annotated PGN' : 'Açıklamalı PGN'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyAnnotatedPgn}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran/60 text-metin text-xs font-medium transition-colors"
+            >
+              {copiedPgn ? (
+                <Check className="w-3.5 h-3.5 text-ana" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-safran" />
+              )}
+              {copiedPgn
+                ? lang === 'en'
+                  ? 'Copied'
+                  : 'Kopyalandı'
+                : lang === 'en'
+                  ? 'Copy PGN'
+                  : 'PGN kopyala'}
+            </button>
+          </>
+        )}
+        {onPlayFromFen && practiceFen && (
+          <button
+            type="button"
+            onClick={() => onPlayFromFen(practiceFen)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-xs font-semibold transition-colors"
+          >
+            <StudioMenuIcon name="bot" className="w-3.5 h-3.5 shrink-0" />
+            {lang === 'en' ? 'Practice vs Maia' : 'Bu konumdan botla oyna'}
+          </button>
+        )}
         {onStartMistakeTrainer && trainableMistakes > 0 && (
           <button
             onClick={onStartMistakeTrainer}

@@ -1,8 +1,10 @@
 import type { Key } from '@lichess-org/chessground/types';
-import { BookOpen, Copy, ImageDown, Swords } from 'lucide-react';
+import { BookOpen, Copy, Download, ImageDown, Swords } from 'lucide-react';
+import type { GameAnalysis } from '../../engine/analyzer';
 import { getWorkerApiUrl } from '../../hooks/useChessRoom';
 import type { OpeningInfo } from '../../hooks/useOpening';
 import { putRepertoireEntries } from '../../storage/idb';
+import { buildAnnotatedPgn, downloadTextFile } from '../../utils/annotatedPgn';
 import { copyToClipboard } from '../../utils/chessHelpers';
 import { importPgnIntoRepertoire } from '../../utils/repertoire';
 import { downloadShareCardPng } from '../../utils/shareCard';
@@ -22,6 +24,7 @@ interface SandboxToolsCardProps {
   whiteName: string;
   blackName: string;
   result?: string;
+  analysis?: GameAnalysis | null;
   repertoireNotice: { added: number; side: 'w' | 'b' } | 'error' | null;
   onSetRepertoireNotice: (notice: { added: number; side: 'w' | 'b' } | 'error' | null) => void;
   onHistoryUpdated?: () => void;
@@ -43,6 +46,7 @@ export function SandboxToolsCard({
   whiteName,
   blackName,
   result,
+  analysis,
   repertoireNotice,
   onSetRepertoireNotice,
   onHistoryUpdated,
@@ -168,6 +172,32 @@ export function SandboxToolsCard({
             {en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}
           </span>
         </button>
+        {analysis && analysis.moves.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const out = buildAnnotatedPgn({
+                analysis,
+                whiteName,
+                blackName,
+                result,
+                opening: opening ? { eco: opening.eco, name: opening.name } : undefined,
+                lang: en ? 'en' : 'tr',
+              });
+              const safeSlug = `${whiteName}-${blackName}`
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '') || 'analysis';
+              downloadTextFile(`cloudchess-${safeSlug}.pgn`, out);
+            }}
+            className="col-span-2 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/60 text-[11px] font-medium text-metin transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-ana shrink-0" />
+            <span className="min-w-0 break-words leading-snug">
+              {en ? 'Annotated PGN (.pgn)' : 'Açıklamalı PGN (.pgn)'}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );
