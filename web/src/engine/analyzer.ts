@@ -1,4 +1,4 @@
-import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
+import { Chess } from 'chess.js';
 import { loadOpeningsDict, normFen } from '../hooks/useOpening';
 import { cloudAnalysisEnabled, fetchLichessCloudEval } from '../utils/cloudEval';
 import {
@@ -18,8 +18,10 @@ import {
   type MoveExplanation,
 } from './mistakeExplainer';
 import { StockfishClient, type EngineEval, type PvLine } from './stockfish';
+import { evaluateMoveSacrifice, materialAlongPV, materialBalance } from './sacrifice';
 
 export { explainMistake, type MistakeMotif, type MoveExplanation };
+export { evaluateMoveSacrifice, seeScore } from './sacrifice';
 
 export type MoveClass =
   | 'Brilliant'
@@ -54,24 +56,6 @@ const CLASSIFIER_TO_MOVE_CLASS: Record<ClassifierMoveClass, MoveClass> = {
   Hatalı: 'Inaccuracy',
   Hata: 'Mistake',
   'Büyük Hata': 'Blunder',
-};
-
-const PIECE_VAL: Record<PieceSymbol, number> = {
-  p: 1,
-  n: 3,
-  b: 3,
-  r: 5,
-  q: 9,
-  k: 0,
-};
-
-const SEE_ATTACKER_VAL: Record<PieceSymbol, number> = {
-  p: 1,
-  n: 3,
-  b: 3,
-  r: 5,
-  q: 9,
-  k: 100,
 };
 
 const START_NORM_FEN = normFen(new Chess().fen());
@@ -201,155 +185,6 @@ function uciLineToSan(fen: string, pvUci: string[]): string[] {
     }
   }
   return out;
-}
-
-function materialBalance(chess: Chess, color: 'w' | 'b'): number {
-  let sum = 0;
-  for (const row of chess.board()) {
-    for (const sq of row) {
-      if (!sq) continue;
-      sum += sq.color === color ? PIECE_VAL[sq.type] : -PIECE_VAL[sq.type];
-    }
-  }
-  return sum;
-}
-
-/**
- * Verilen konumda sırası gelen tarafın `target` karesindeki yasal taş değişimlerinden (SEE)
- * elde edeceği en az materyal kazancını (>= 0) hesaplar.
- */
-function seeScore(chess: Chess, target: Square, depth = 0): number {
-  if (depth >= 12) return 0;
-  const captures = chess
-    .moves({ verbose: true })
-    .filter((m) => m.to === target && Boolean(m.captured) && !m.flags.includes('e'));
-  if (captures.length === 0) return 0;
-
-  captures.sort((a, b) => {
-    const valDiff = SEE_ATTACKER_VAL[a.piece] - SEE_ATTACKER_VAL[b.piece];
-    if (valDiff !== 0) return valDiff;
-    const promoA = a.promotion ? PIECE_VAL[a.promotion] : 0;
-    const promoB = b.promotion ? PIECE_VAL[b.promotion] : 0;
-    return promoB - promoA;
-  });
-
-  const best = captures[0];
-  const capturedPiece = best.captured;
-  if (!capturedPiece) return 0;
-
-  const gain =
-    PIECE_VAL[capturedPiece] + (best.promotion ? PIECE_VAL[best.promotion] - PIECE_VAL.p : 0);
-  chess.move(best);
-  const reply = seeScore(chess, target, depth + 1);
-  chess.undo();
-  return Math.max(0, gain - reply);
-}
-
-/**
- * Oynanan taş hamleden önce zaten düşmüş / sıkışmış mıydı kontrol eder.
- * Taş kaldığı yerde materyal kaybediyorsa ve güvenli bir kaçış/alış hamlesi yoksa true döner.
- */
-function wasPieceTrapped(
-  fenBefore: string,
-  chessBefore: Chess,
-  fromSq: Square,
-  pieceType: PieceSymbol,
-  legalMovesBefore: Move[]
-): boolean {
-  if (PIECE_VAL[pieceType] < 3) return false;
-  const opp = chessBefore.turn() === 'w' ? 'b' : 'w';
-  if (!chessBefore.isAttacked(fromSq, opp)) return false;
-
-  try {
-    const parts = fenBefore.split(' ');
-    parts[1] = opp;
-    parts[3] = '-';
-    const flipped = new Chess(parts.join(' '));
-    if (seeScore(flipped, fromSq) <= 0) return false;
-  } catch {
-    return false;
-  }
-
-  for (const m of legalMovesBefore) {
-    if (m.from !== fromSq) continue;
-    const capVal = m.captured ? PIECE_VAL[m.captured] : 0;
-    chessBefore.move(m);
-    const loss = seeScore(chessBefore, m.to);
-    chessBefore.undo();
-    if (capVal - loss >= 0) return false;
-  }
-  return true;
-}
-
-/**
- * PV'de rakip hemen hedef karedeki taşı alıp, ardından hamleyi yapan taraf geri alma ile
- * en az başlangıç materyaline ulaşıyorsa gerçek feda değildir (basit takas/ara hamle).
- */
-function isImmediateRecaptureAlongPV(
-  fenAfter: string,
-  targetSq: Square,
-  color: 'w' | 'b',
-  matBefore: number,
-  pvUci: string[]
-): boolean {
-  if (pvUci.length < 2) return false;
-  try {
-    const probe = new Chess(fenAfter);
-    const uci1 = pvUci[0];
-    if (uci1.length < 4) return false;
-    const m1 = probe.move({
-      from: uci1.slice(0, 2),
-      to: uci1.slice(2, 4),
-      ...(uci1[4] ? { promotion: uci1[4] } : {}),
-    });
-    if (!m1 || m1.to !== targetSq || !m1.captured) return false;
-
-    const uci2 = pvUci[1];
-    if (uci2.length < 4) return false;
-    const m2 = probe.move({
-      from: uci2.slice(0, 2),
-      to: uci2.slice(2, 4),
-      ...(uci2[4] ? { promotion: uci2[4] } : {}),
-    });
-    if (!m2 || !m2.captured) return false;
-
-    return materialBalance(probe, color) >= matBefore;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * PV hattını ilerletip (quiescence son-kare SEE düzeltmesiyle) materyal dengesini ölçer.
- */
-function materialAlongPV(
-  fen: string,
-  pvUci: string[],
-  color: 'w' | 'b',
-  maxPlies = 6
-): number {
-  const probe = new Chess(fen);
-  let lastMove: Move | null = null;
-  const limit = Math.min(pvUci.length, maxPlies);
-  for (let i = 0; i < limit; i++) {
-    const uci = pvUci[i];
-    if (!uci || uci.length < 4) break;
-    try {
-      lastMove = probe.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        ...(uci[4] ? { promotion: uci[4] } : {}),
-      });
-    } catch {
-      break;
-    }
-  }
-  const mat = materialBalance(probe, color);
-  if (lastMove?.captured) {
-    const pendingSee = seeScore(probe, lastMove.to);
-    return probe.turn() === color ? mat + pendingSee : mat - pendingSee;
-  }
-  return mat;
 }
 
 function countNonKingPieces(fen: string): number {
@@ -621,20 +456,15 @@ export async function analyzePgn(
           : 0;
       const isTrivialRecapture = recaptureCount === 1;
 
-      const seeLossOnTarget = seeScore(new Chess(fenAfter), h.to);
-      const capturedVal = h.captured ? PIECE_VAL[h.captured] : 0;
-      const seeDiff = capturedVal - seeLossOnTarget;
-      const capturedFreePiece = Boolean(h.captured) && capturedVal >= 3 && seeDiff >= 2;
-
-      const wasTrapped =
-        seeDiff <= -2
-          ? wasPieceTrapped(fenBefore, new Chess(fenBefore), h.from, h.piece, legalMovesBefore)
-          : false;
-      const immediateRecapture =
-        seeDiff <= -2 && !wasTrapped
-          ? isImmediateRecaptureAlongPV(fenAfter, h.to, h.color, matBefore, after.pvUci)
-          : false;
-      const isGenuineSacrifice = seeDiff <= -2 && !wasTrapped && !immediateRecapture;
+      const { seeLossOnTarget, capturedFreePiece, wasTrapped, isGenuineSacrifice } =
+        evaluateMoveSacrifice({
+          fenBefore,
+          fenAfter,
+          move: h,
+          afterPvUci: after.pvUci,
+          legalMovesBefore,
+          matBefore,
+        });
 
       const matBest1PV = materialAlongPV(fenBefore, before.pvUci, h.color);
       const matPlayedPV = materialAlongPV(fenAfter, after.pvUci, h.color);

@@ -805,6 +805,7 @@ import {
   normalizeEval,
   toRawEval,
 } from '../web/src/engine/moveClassifier.ts';
+import { evaluateMoveSacrifice } from '../web/src/engine/sacrifice.ts';
 
 function baseMoveContext(overrides = {}) {
   return {
@@ -983,6 +984,258 @@ test('classifyMove handles mate horizon, missed mates/wins, losing mate accelera
       })
     ),
     'En İyi'
+  );
+});
+
+test('classifyMove awards Parlak for valid sacrifices, near-top sacs, Opera-style mate sacs, and underpromotions while rejecting bluffs/overkill', () => {
+  // Real sacrifice as top move even when gap to best2 is small
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { cp: 120 },
+        best2: { cp: 95 },
+        played: { cp: 120 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Near-top alternative sacrifice (deltaEP <= 0.025)
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        isGenuineSacrifice: true,
+        best1: { cp: 180 },
+        best2: { cp: 120 },
+        played: { cp: 165 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Opera Game style mate sacrifice where best2 is +380 cp (previously blocked by alreadyWinningCp: 350)
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { mate: 2 },
+        best2: { cp: 380 },
+        played: { mate: 1 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Counter-sacrifice while in check is allowed to be Parlak
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        wasInCheck: true,
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { cp: 200 },
+        best2: { cp: -100 },
+        played: { cp: 200 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Negative: another move already forces mate -> show-off sacrifice is not Parlak
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { mate: 2 },
+        best2: { mate: 3 },
+        played: { mate: 2 },
+      })
+    ),
+    'En İyi'
+  );
+
+  // Negative: already crushing (+700 cp alternative) -> not Parlak
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { cp: 750 },
+        best2: { cp: 700 },
+        played: { cp: 750 },
+      })
+    ),
+    'En İyi'
+  );
+
+  // Negative: bad/bluff sacrifice
+  assert.notEqual(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: false,
+        isGenuineSacrifice: true,
+        best1: { cp: 150 },
+        best2: { cp: 100 },
+        played: { cp: -80 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Negative: desperate sacrifice in a losing position (epAfter < 0.42)
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isTopMove: true,
+        isGenuineSacrifice: true,
+        best1: { cp: -250 },
+        best2: { cp: -400 },
+        played: { cp: -250 },
+      })
+    ),
+    'En İyi'
+  );
+
+  // Tactical underpromotion (e.g. =N fork / stalemate avoidance) with clear gap
+  assert.equal(
+    classifyMove(
+      baseMoveContext({
+        isPromotion: true,
+        isQueenPromotion: false,
+        isTopMove: true,
+        best1: { cp: 250 },
+        best2: { cp: 0 },
+        played: { cp: 250 },
+      })
+    ),
+    'Parlak'
+  );
+
+  // Ordinary queen promotion is NOT Parlak
+  assert.notEqual(
+    classifyMove(
+      baseMoveContext({
+        isPromotion: true,
+        isQueenPromotion: true,
+        isTopMove: true,
+        best1: { cp: 250 },
+        best2: { cp: 0 },
+        played: { cp: 250 },
+      })
+    ),
+    'Parlak'
+  );
+});
+
+test('evaluateMoveSacrifice detects Greek Gift, Opera queen sac, exchange sac, pure indirect queen sac, and filters traps/equal trades', () => {
+  // 1. Greek Gift (Bxh7+)
+  const gg = new Chess();
+  for (const s of ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Nf6', 'e5', 'Nfd7', 'Nf3', 'c5', 'Bd3', 'Nc6', 'O-O', 'Be7', 'Re1', 'O-O', 'dxc5', 'Nxc5']) {
+    gg.move(s);
+  }
+  const ggMove = gg.move('Bxh7+');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: ggMove.before,
+      fenAfter: ggMove.after,
+      move: ggMove,
+      afterPvUci: ['g8h7', 'f3g5', 'h7g8', 'd1h5'],
+    }).isGenuineSacrifice,
+    true
+  );
+
+  // 2. Opera Game (16.Qb8+! Nxb8 17.Rd8#)
+  const op = new Chess('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16');
+  const opMove = op.move('Qb8+');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: opMove.before,
+      fenAfter: opMove.after,
+      move: opMove,
+      afterPvUci: ['d7b8', 'd1d8'],
+    }).isGenuineSacrifice,
+    true
+  );
+
+  // 3. Pure indirect sacrifice (Nxe5 leaves Qd1 hanging to Bh5 with no defense on e5)
+  const ind = new Chess('rn1qkbnr/ppp2ppp/8/4p2b/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5');
+  const indMove = ind.move('Nxe5');
+  const indRes = evaluateMoveSacrifice({
+    fenBefore: indMove.before,
+    fenAfter: indMove.after,
+    move: indMove,
+    afterPvUci: ['h5d1', 'c4f7', 'e8e7'],
+  });
+  assert.equal(indRes.directSacrifice, false);
+  assert.equal(indRes.indirectSacrifice, true);
+  assert.equal(indRes.isGenuineSacrifice, true);
+  assert.equal(indRes.sacrificedSquare, 'd1');
+
+  // 4. Exchange sacrifice (Rxc3 defended by b2 pawn)
+  const ex = new Chess('2r3k1/pp3ppp/8/8/8/2N5/PP3PPP/5RK1 b - - 0 1');
+  const exMove = ex.move('Rxc3');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: exMove.before,
+      fenAfter: exMove.after,
+      move: exMove,
+      afterPvUci: ['b2c3'],
+    }).isGenuineSacrifice,
+    true
+  );
+
+  // Negative 1: equal trade exd5
+  const eq = new Chess('r1bqkbnr/ppp2ppp/2n5/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3');
+  const eqMove = eq.move('exd5');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: eqMove.before,
+      fenAfter: eqMove.after,
+      move: eqMove,
+      afterPvUci: ['d8d5'],
+    }).isGenuineSacrifice,
+    false
+  );
+
+  // Negative 2: trapped knight taking pawn on b6
+  const tr = new Chess('N6r/2p5/1p1k4/8/8/8/8/4K3 w - - 0 1');
+  const trMove = tr.move({ from: 'a8', to: 'b6' });
+  const trRes = evaluateMoveSacrifice({
+    fenBefore: trMove.before,
+    fenAfter: trMove.after,
+    move: trMove,
+    afterPvUci: ['c7b6'],
+  });
+  assert.equal(trRes.wasTrapped, true);
+  assert.equal(trRes.isGenuineSacrifice, false);
+
+  // Negative 3: free piece capture and normal development
+  const fr = new Chess('4k3/8/8/4n3/8/8/8/4R2K w - - 0 1');
+  const frMove = fr.move('Rxe5+');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: frMove.before,
+      fenAfter: frMove.after,
+      move: frMove,
+      afterPvUci: ['e8d7'],
+    }).isGenuineSacrifice,
+    false
+  );
+  const dev = new Chess();
+  const devMove = dev.move('Nf3');
+  assert.equal(
+    evaluateMoveSacrifice({
+      fenBefore: devMove.before,
+      fenAfter: devMove.after,
+      move: devMove,
+      afterPvUci: ['g8f6'],
+    }).isGenuineSacrifice,
+    false
   );
 });
 

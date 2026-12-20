@@ -29,7 +29,12 @@ export const THRESHOLDS = {
   ep: { k: 0.00368208, cpClamp: 1000 },
   alreadyWinningCp: 350, // EP ≈ 0.785
   theory: { maxPly: 20, maxDeltaEP: 0.08 },
-  brilliant: { minEpAfter: 0.45, minGap: 0.04 },
+  brilliant: {
+    minEpAfter: 0.42,
+    maxDeltaEP: 0.025,
+    maxAltEp: 0.90,
+    underpromoMinGap: 0.06,
+  },
   great: { minEpAfter: 0.40, minGap: 0.12 },
   allowedMate: { blunderMinEp: 0.25, mistakeMinEp: 0.10 },
   mate: {
@@ -142,7 +147,7 @@ export interface MoveContext {
   // Tahta / SEE / Quiescence PV yardımcılarından gelenler:
   isTrivialRecapture: boolean;  // move.to === prevMove.to && prevMove.captured && recaptureCount === 1
   capturedFreePiece: boolean;
-  isGenuineSacrifice: boolean;  // capturedVal - seeLossOnTarget <= -2 && !wasTrapped && !immediateRecapture
+  isGenuineSacrifice: boolean;  // Doğrudan hedef kare fedası veya dolaylı bırakılan taş fedası (sacrifice.ts)
   losesMaterialAlongPV: boolean;// matPlayedPV <= Math.min(matBeforePrevMove, matBest1PV) - 2
 }
 
@@ -172,28 +177,42 @@ export function classifyMove(c: MoveContext): MoveClass {
   const nowGettingMated = playedMate !== undefined && playedMate < 0;
   const allowsForcedMate = !wasGettingMated && nowGettingMated;
 
-  // 4. Özel Hamle Kapısı (Parlak & Harika)
-  const passesSpecialGate =
+  // 4. Özel Hamle Kapısı
+  //    Parlak (!!): Gerçek feda (doğrudan veya dolaylı) ya da üstün alt terfi.
+  //    Başka iyi bir sakin devam yolu olsa bile çalışan feda Parlak sayılır;
+  //    ancak zaten her hamlenin kazandığı ezici konumlar veya alternatif zorunlu matlar elenir.
+  const altAlreadyMating = c.best2?.mate !== undefined && c.best2.mate > 0;
+  const altAlreadyCrushing = c.best2 !== undefined && evalToEP(c.best2) >= T.brilliant.maxAltEp;
+  const noAltButCrushing =
+    c.best2 === undefined && !hasForcedMate && ep1 >= T.brilliant.maxAltEp;
+  const brilliantQualityOk =
+    (c.isTopMove || deltaEP <= T.brilliant.maxDeltaEP) &&
+    epAfter >= T.brilliant.minEpAfter &&
+    !nowGettingMated &&
+    !altAlreadyMating &&
+    !altAlreadyCrushing &&
+    !noAltButCrushing;
+
+  // 5. Parlak (!!)
+  const isBrilliantSacrifice = c.isGenuineSacrifice && !c.isPromotion;
+  const isBrilliantUnderpromo =
+    c.isPromotion &&
+    !c.isQueenPromotion &&
+    c.best2 !== undefined &&
+    gap >= T.brilliant.underpromoMinGap;
+  if (brilliantQualityOk && (isBrilliantSacrifice || isBrilliantUnderpromo)) {
+    return 'Parlak';
+  }
+
+  // 6. Harika (!) — Tek iyi hamle / savunma kurtarışları (gap >= 0.12, epAfter >= 0.40)
+  const passesGreatGate =
     c.isTopMove &&
     !c.wasInCheck &&
     !c.isQueenPromotion &&
     c.best2 !== undefined &&
     !isAlreadyWinning(c.best2);
-
-  // 5. Parlak (!!)
   if (
-    passesSpecialGate &&
-    !c.isPromotion &&
-    c.isGenuineSacrifice &&
-    epAfter >= T.brilliant.minEpAfter &&
-    gap >= T.brilliant.minGap
-  ) {
-    return 'Parlak';
-  }
-
-  // 6. Harika (!) — Savunma kurtarışları için epAfter >= 0.40
-  if (
-    passesSpecialGate &&
+    passesGreatGate &&
     !hadForcedMate &&
     !c.isTrivialRecapture &&
     !c.capturedFreePiece &&

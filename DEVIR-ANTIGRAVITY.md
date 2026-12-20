@@ -112,3 +112,10 @@ web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere b
   - `LichessPlayView.tsx` (`2187 → 1857`): `web/src/components/lichess/{LichessActiveGameSidebar.tsx,LichessConnectScreen.tsx}`
 - `scripts/measure-move-notes.mjs` aracına `--list-none` ve `--list-partial` bayrakları eklendi.
 - `web/src/utils/strategyNote.ts` sonuna (yalnızca önceden `null` dönen durumlarda devreye giren) tahtadan doğrulanabilen yeni motifler eklendi: rok hakkını bırakan şah çıkışı, rakip vezir tahtadayken şah hamlesi, açık/yarı açık hatta kale, arka sırada kale kaydırma, kenar/merkez at, vezir geri çekme/yeniden konumlama, fil geri çekme ve sakin `g`/`b` piyon sürüşü. Kalan 18 eşleşme özel açılış manevraları (`Nb8`, `Nf1`, `Nf8`, `Rh3`, `Ra3` vb.) olarak bırakıldı.
+
+## Parlak hamle sınıflandırması ve dolaylı feda tespiti
+
+- SEE ve feda tespiti sıfır-DOM bağımlılıklı `web/src/engine/sacrifice.ts` modülüne çıkarıldı (`analyzer.ts` satır sayısı `805 → 634`).
+- `evaluateMoveSacrifice` artık yalnızca hedef karedeki (`h.to`) doğrudan fedayı değil, küçük/büyük taşla dengesiz piyon kalkanı kırma (`seeLossOnTarget >= 3 && seeDiff <= -1`) ve başka karedeki kendi değerli taşını (`N/B/R/Q`) bilerek bırakma **dolaylı fedalarını** (ör. Légall matında `d1` vezirinin açıkta bırakılması) da yakalar. `isImmediateRecaptureAlongPV` 2. hamlede doğrudan mat varsa bunu basit takas olarak elemez.
+- `web/src/engine/moveClassifier.ts` içinde **Parlak (`!!`)** kapısı **Harika (`!`)** kapısından ayrıldı: `deltaEP <= 0.025` içindeki gerçek fedalar, `gap` şartı olmadan, şah çekilirken yapılan karşı fedalar ve `best2 < 0.90` EP (alternatif zorunlu mat yok) olan bitirici fedalar (ör. Opera oyunu tarzı vezir fedasıyla mat) ile `gap >= 0.06` olan taktik alt terfiler (`=N`/`=R`/`=B`) `Parlak` sayılır. Blöf fedalar, kayıp konumdaki umutsuz fedalar (`epAfter < 0.42`) ve zaten ezici konumdaki şov fedaları reddedilir.
+- Doğrulama: `117/117` birim testi (Yunan Hediyesi, Opera `Qb8+`, saf dolaylı `Nxe5`, kalite fedası `Rxc3`, sıkışmış taş/eşit takas negatifleri ve `classifyMove` senaryoları dahil) + `13/13` E2E geçti.
