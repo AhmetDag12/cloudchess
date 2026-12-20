@@ -90,7 +90,7 @@ web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere b
 ## Konumsal açıklamalar ve örnek devamlar
 
 - `web/src/utils/strategyNote.ts` piyon yapısını, açmazı, korumasız taşı, ileri karakolu ve opozisyonu inceler. Taş alma uyarıları için yasal yanıt ve hemen geri alma kontrol edilir. Motifler hamleye motor puanı vermez.
-- `node scripts/measure-move-notes.mjs` açılış kataloğundaki aynı konum ve hamleyi bir defa sayar. 3.865 dizideki 8.192 farklı eşleşmeden **8.039 (%98,1)** tanesinde iki dilde metin var (`partial: 3865/3865`, `full: 3646/3865`). 66 eşleşme doğrudan yazılmış, 7.973 tanesi kurallardan üretilmiş (`none: 153`). Kütüphanedeki 70 özel metnin tamamı birim testinde ayrıca oynatılır. Bu ölçüm metin varlığını doğrular, satranç yorumunun kalitesini ölçmez.
+- `node scripts/measure-move-notes.mjs` açılış kataloğundaki aynı konum ve hamleyi bir defa sayar. 3.865 dizideki 8.192 farklı eşleşmeden **8.174 (%99,8)** tanesinde iki dilde metin var (`partial: 3865/3865`, `full: 3836/3865`). 66 eşleşme doğrudan yazılmış, 8.108 tanesi kurallardan üretilmiş (`none: 18`). Kalan eksik eşleşmeleri görmek için `--list-none` / `--list-partial` bayrakları kullanılabilir. Kütüphanedeki 70 özel metnin tamamı birim testinde ayrıca oynatılır. Bu ölçüm metin varlığını doğrular, satranç yorumunun kalitesini ölçmez.
 - Pratik maç örneklemi veya tuzaklar değiştiğinde `node scripts/build-coach-replies.mjs` komutunu çalıştır. 500+ maçlık 989 konum (başlangıç dahil) için en az 15 örnekli ilk iki yanıt saklanır. `coachReplies` verisi `web/src/utils/coachRepliesLoader.ts` üzerinden tembel yüklenir (`coachReplies-*.js` ayrı parça) ve `CoachContinuation` içinde **Ana tahtada incele** ile **Repertuara kaydet** aksiyonları sunar.
 - Analizde 1. e4 e5 2. Bc4 Nc6 3. Qh5 sonrasında Nf6 ve g6 dallarını aç. Ana tahta yerinde kalmalı; **Ana tahtada incele** düğmesi seçili dalı ana tahtaya aktarır. Mini tahtada birinci dal mat, ikinci dal savunma göstermeli.
 
@@ -100,3 +100,15 @@ web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere b
 - `useChessRoom.ts` ve `RoomView.tsx`: yeniden bağlanma durumu + `online` dinleyicisi + **Şimdi dene** bannerı, kuyruklanmış premove iptal etiketi (`Escape` / tıklama) ve bitmiş oyunda `MoveNote` eklendi.
 - `TournamentsView.tsx`: Swiss kuralları kartı (`+1`/`+0.5`/`0`/`+1 bay`, Buchholz), tur rozetleri ve tur filtresi, yeni tur `myActiveRoomCode` eşleşme uyarısı (`soundEngine.play('notify')`) eklendi.
 - `ClubsView.tsx`: çevrimiçi üye sayısı, çevrimiçi-öncelikli sıralama, kulüp turnuva durum rozetleri (`Canlı`/`Yaklaşan`/`Bitti`/`İptal`) ve üyelere hızlı turnuva açma boş durumu eklendi.
+
+## Dalga 3 test edilebilirlik, modülerleştirme ve MoveNote kapsamı
+
+- Saf yardımcılar çıkarıldı ve birim testleriyle kapsandı (`115/115` birim + `13/13` E2E):
+  - `web/src/utils/tournamentRounds.ts` (`collectRounds`, `filterByRound`, `filterTournamentList`, `shouldAlertPairing`)
+  - `web/src/utils/clubSort.ts` (`sortClubMembers`, `countOnlineMembers`, `clubTournamentStatusKey`)
+  - `web/src/hooks/useChessRoom.ts` içinde dışa aktarılan `reconnectDelay(attempt)`
+- Büyük bileşenler davranış değişikliği olmadan bölündü:
+  - `TournamentsView.tsx` (`1259 → 895`): `web/src/components/tournaments/{helpers.ts,TournamentRulesCard.tsx,TournamentListCard.tsx,TournamentCreateModal.tsx,TournamentStandingsCard.tsx}`
+  - `LichessPlayView.tsx` (`2187 → 1857`): `web/src/components/lichess/{LichessActiveGameSidebar.tsx,LichessConnectScreen.tsx}`
+- `scripts/measure-move-notes.mjs` aracına `--list-none` ve `--list-partial` bayrakları eklendi.
+- `web/src/utils/strategyNote.ts` sonuna (yalnızca önceden `null` dönen durumlarda devreye giren) tahtadan doğrulanabilen yeni motifler eklendi: rok hakkını bırakan şah çıkışı, rakip vezir tahtadayken şah hamlesi, açık/yarı açık hatta kale, arka sırada kale kaydırma, kenar/merkez at, vezir geri çekme/yeniden konumlama, fil geri çekme ve sakin `g`/`b` piyon sürüşü. Kalan 18 eşleşme özel açılış manevraları (`Nb8`, `Nf1`, `Nf8`, `Rh3`, `Ra3` vb.) olarak bırakıldı.
