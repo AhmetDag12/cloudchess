@@ -70,6 +70,7 @@ import { PromotionModal } from './PromotionModal';
 
 interface OpeningsRepertoireViewProps {
   libraryVersion: number;
+  initialTab?: 'explorer' | 'repertoire' | 'review';
   onOpenImport: () => void;
   settings: UserSettings;
   onBack: () => void;
@@ -84,6 +85,7 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export function OpeningsRepertoireView({
   libraryVersion,
+  initialTab,
   onOpenImport,
   settings,
   onBack,
@@ -92,7 +94,7 @@ export function OpeningsRepertoireView({
   onAnalyze,
 }: OpeningsRepertoireViewProps) {
   const { t, lang } = useI18n();
-  const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review'>('explorer');
+  const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review'>(initialTab ?? 'explorer');
   const [flipped, setFlipped] = useState(false);
 
   // Tahta pozisyon gecmisi (Kasif / Repertuvarim modlari icin)

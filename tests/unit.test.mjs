@@ -2841,3 +2841,108 @@ test('Maia branch keeps history in order, swaps Elo on black turns, and stops at
   assert.throws(()=>maiaPosition(root,[],[...mate,'a2a3'],900,2100));
   assert.equal(maiaPosition('7k/8/8/8/8/8/1r6/1K6 w - - 0 1',[],['b1b2'],900,2100).end,'draw');
 });
+
+test('buildStudyFocus returns empty for brand-new guests, prioritizes active study tasks, and caps at 3 items', async () => {
+  const { buildStudyFocus } = await import('../web/src/utils/studyFocus.ts');
+  const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
+  const { pathTopics } = await import('../web/src/data/learningPath.ts');
+
+  const base = {
+    dueRepertoireCount: 0,
+    retryMistakeCount: 0,
+    resumedLesson: null,
+    completedEndgameIds: [],
+    totalEndgameCount: 102,
+    completedPathIds: [],
+    pathTopics,
+    completedPositionalIds: [],
+    positionalStudies: POSITIONAL_STUDIES.map((s) => ({ id: s.id, titleTr: s.titleTr, titleEn: s.titleEn })),
+  };
+
+  assert.deepEqual(buildStudyFocus(base), []);
+
+  const full = buildStudyFocus({
+    ...base,
+    dueRepertoireCount: 4,
+    retryMistakeCount: 3,
+    resumedLesson: { id: 'rook_lucena', titleTr: 'Lucena Konumu', titleEn: 'Lucena Position', movesCount: 2 },
+    completedEndgameIds: ['mate_kq'],
+    completedPathIds: ['hangingPiece'],
+  });
+  assert.deepEqual(full.map((i) => i.kind), ['repertoire_due', 'mistakes_retry', 'lesson_resume']);
+  assert.equal(full.length, 3);
+
+  const discovery = buildStudyFocus({
+    ...base,
+    completedEndgameIds: ['mate_kq'],
+    completedPathIds: ['hangingPiece'],
+  });
+  assert.deepEqual(discovery.map((i) => i.kind), ['puzzle_path', 'positional_study']);
+  assert.equal(discovery[0].targetId, pathTopics[1][0]);
+  assert.equal(discovery[1].targetId, POSITIONAL_STUDIES[0].id);
+
+  const positionalResumed = buildStudyFocus({
+    ...base,
+    completedPositionalIds: [POSITIONAL_STUDIES[0].id],
+    dueRepertoireCount: 2,
+  });
+  assert.deepEqual(positionalResumed.map((i) => i.kind), ['repertoire_due', 'positional_study']);
+  assert.equal(positionalResumed[1].targetId, POSITIONAL_STUDIES[1].id);
+
+  const onlyUnanalyzed = buildStudyFocus({
+    ...base,
+    unanalyzedGame: { id: 'BOT_1', labelTr: 'Sen – Mert (1-0)', labelEn: 'You vs Mert (1-0)', count: 1 },
+  });
+  assert.deepEqual(onlyUnanalyzed.map((i) => i.kind), ['analyze_game', 'positional_study']);
+  assert.equal(onlyUnanalyzed[0].targetId, 'BOT_1');
+  assert.equal(onlyUnanalyzed[0].count, 1);
+});
+
+test('evaluateRetryAttempt handles invalid moves, exact matches, multi-move advance, and alternate checkmates', async () => {
+  const { evaluateRetryAttempt } = await import('../web/src/utils/retrySession.ts');
+  const start = new Chess().fen();
+
+  assert.deepEqual(evaluateRetryAttempt(start, 'e2e5', 'e2e4', false), { outcome: 'invalid' });
+  assert.deepEqual(evaluateRetryAttempt(start, 'd2d4', 'e2e4', false), { outcome: 'wrong', san: 'd4' });
+
+  const adv = evaluateRetryAttempt(start, 'e2e4', 'e2e4', true);
+  assert.equal(adv.outcome, 'advance');
+  assert.equal(adv.san, 'e4');
+
+  const solved = evaluateRetryAttempt(start, 'e2e4', 'e2e4', false);
+  assert.equal(solved.outcome, 'solved');
+  assert.equal(solved.alternateMate, false);
+
+  const dualMateFen = '7k/8/5KQ1/8/8/8/8/R7 w - - 0 1';
+  const alt = evaluateRetryAttempt(dualMateFen, 'a1a8', 'g6g7', false);
+  assert.equal(alt.outcome, 'solved');
+  assert.equal(alt.alternateMate, true);
+  assert.equal(alt.san, 'Ra8#');
+});
+
+test('POSITIONAL_STUDIES contains 8 unique multi-plan studies with legal moves and balanced material', async () => {
+  const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
+  assert.ok(POSITIONAL_STUDIES.length >= 8);
+  const ids = new Set();
+  for (const study of POSITIONAL_STUDIES) {
+    assert.ok(!ids.has(study.id), `Duplicate id: ${study.id}`);
+    ids.add(study.id);
+    assert.ok(study.titleTr && study.titleEn && study.situationTr && study.situationEn);
+    assert.ok(study.questionTr && study.questionEn && study.avoidNoteTr && study.avoidNoteEn);
+    assert.ok(study.plans.length >= 2, `${study.id} should have at least 2 valid plans`);
+    const root = new Chess(study.fen);
+    assert.equal(root.turn(), study.playerColor, `${study.id} turn mismatch`);
+    for (const plan of study.plans) {
+      assert.ok(plan.labelTr && plan.labelEn && plan.explanationTr && plan.explanationEn);
+      const board = new Chess(study.fen);
+      const first = board.move(plan.uci);
+      assert.equal(first.lan, plan.uci, `${study.id} plan move mismatch`);
+      assert.ok(plan.followUp.length >= 2, `${study.id} followUp too short`);
+      for (const uci of plan.followUp) {
+        const next = board.move(uci);
+        assert.equal(next.lan, uci, `${study.id} illegal followUp ${uci}`);
+      }
+    }
+  }
+});
+

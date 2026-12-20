@@ -19,9 +19,10 @@ interface Props {
   jump: (ply: number) => void;
   preview: string;
   onPreview: (uci: string) => void;
+  onExploreLine?: (ucis: string[]) => void;
 }
 
-export function MaiaAnalysis({ flipped, fen, fens, ply, played, preview, onPreview, engine, review, jump }: Props) {
+export function MaiaAnalysis({ flipped, fen, fens, ply, played, preview, onPreview, onExploreLine, engine, review, jump }: Props) {
   const en = useI18n().lang === 'en';
   const [open, setOpen] = useState(false);
   const [white,setWhite] = useState(1500);
@@ -165,7 +166,8 @@ export function MaiaAnalysis({ flipped, fen, fens, ply, played, preview, onPrevi
             {compare ? (en?'Close replies':'Yanıtları kapat') : (en?'Compare replies':'Yanıtları karşılaştır')}
           </button>
           {compare && <MaiaReplies key={[fen,ply,white,blackElo,...history].join('|')} fen={fen} history={history}
-            white={white} black={blackElo} candidates={candidates} engine={engine} flipped={flipped}/>}
+            white={white} black={blackElo} candidates={candidates} engine={engine} flipped={flipped}
+            onExploreLine={onExploreLine} />}
         </>}
       </div>}
     </section>

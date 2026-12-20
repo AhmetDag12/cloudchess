@@ -65,3 +65,12 @@ Yayın kontrolleri için `node scripts/check-production.mjs`, `python scripts/ch
 İlerleme tarayıcıda hesap ve evre bazında saklanır. Kart sırası, konumlar veya hedef hamleler değişince tur sıfırlanır. Yenileme ve analizden geri dönüşte aynı kartı kontrol et.
 
 Yeni analizlerde hatalar için en fazla beş yarım hamle kaydedilir. Kişisel antrenman ilk hamle ile eşleşen yasal devamları oynatır. Eski kayıtlarda devam yoksa maçı tekrar analiz et.
+
+## Birleşik çalışma akışı ve konumsal dersler
+
+- Ana lobideki `StudyFocusStrip` (`web/src/utils/studyFocus.ts`) yalnızca yerel aktivitesi olan kullanıcılara en fazla üç öneri gösterir: zamanı gelen açılış FSRS kartları, tekrarlanan kişisel hatalar, yarım kalan oyunsonu dersi, çalışma yolundaki sıradaki konu ve konumsal plan dersleri. Yeni misafirde boş kalır.
+- Bitmiş oda (`RoomView`) ve bot (`BotGameView`) oyunlarından doğrudan `AnalysisSandboxView` stüdyosuna (Maia + Stockfish) geçiş eklendi. `InsightsView` evre kartından ilgili açılış/oyunsonu/konumsal çalışma ekranına doğrudan gidilebilir.
+- `MaiaReplies` içinde seçilen insansı devam yolu tek tıkla ana analiz tahtasına aktarılabilir (`Ana tahtada incele`).
+- `RetryPositions` içinde ses geri bildirimi, 420 ms rakip yanıt gecikmesi, geçersiz hamle koruması ve alternatif mat kabulü (`evaluateRetryAttempt`) eklendi.
+- `/lessons` ekranına 8 çok-planlı konumsal çalışma dersi (`web/src/data/positionalStudies.ts`, `PositionalStudyPanel.tsx`) eklendi. Her ders en az iki geçerli stratejik plan içerir ve ilerleme `cloudchess_positional_progress_v1` altında tutulur.
+

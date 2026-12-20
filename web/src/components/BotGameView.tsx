@@ -42,6 +42,7 @@ import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
+import type { ReviewContext } from './AnalysisSandboxView';
 import { PromotionModal } from './PromotionModal';
 import { TitleBadge } from './TitleBadge';
 
@@ -61,6 +62,7 @@ interface BotGameViewProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onToggleZen: () => void;
+  onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
 
 export function BotGameView({
@@ -71,6 +73,7 @@ export function BotGameView({
   onBack,
   onOpenSettings,
   onToggleZen,
+  onOpenFullAnalysis,
 }: BotGameViewProps) {
   const { t, lang } = useI18n();
   const botMeta = getBotProfile(config.botId);
@@ -853,6 +856,27 @@ export function BotGameView({
                     <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
                   </button>
                 </div>
+                {onOpenFullAnalysis && pgn && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenFullAnalysis({
+                        id: savedIdRef.current ?? undefined,
+                        pgn,
+                        initialFen: config.initialFen,
+                        result,
+                        userColor: config.playerColor,
+                        whiteName,
+                        blackName,
+                        openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
+                        autoAnalyze: !analysis,
+                      })
+                    }
+                    className="w-full min-h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
+                  >
+                    {lang === 'en' ? 'Open in Analysis Studio (Maia + Stockfish)' : 'Maia + Stockfish Stüdyosunda incele'}
+                  </button>
+                )}
               </div>
             )}
 
@@ -869,6 +893,22 @@ export function BotGameView({
                 finalFen={replay.fens[replay.fens.length - 1]}
                 onSelectPly={(ply) => setViewPly(ply)}
                 onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                onOpenFullAnalysis={
+                  onOpenFullAnalysis && pgn
+                    ? () =>
+                        onOpenFullAnalysis({
+                          id: savedIdRef.current ?? undefined,
+                          pgn,
+                          initialFen: config.initialFen,
+                          result,
+                          userColor: config.playerColor,
+                          whiteName,
+                          blackName,
+                          openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
+                          autoAnalyze: false,
+                        })
+                    : undefined
+                }
               />
             ) : zen ? null : (
               <MoveList

@@ -133,12 +133,17 @@ type ActiveScreen =
   | { kind: 'lobby' }
   | { kind: 'room'; session: SessionConfig }
   | { kind: 'bot'; config: BotConfig }
-  | { kind: 'analysis'; ctx?: ReviewContext; fromLesson?: boolean; fromInsights?: boolean }
+  | {
+      kind: 'analysis';
+      ctx?: ReviewContext;
+      fromLesson?: { tab: 'endgame' | 'positional'; positionalId?: string };
+      fromInsights?: { openRetry?: boolean };
+    }
   | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string }
   | { kind: 'coordinates' }
-  | { kind: 'insights' }
-  | { kind: 'openings' }
-  | { kind: 'lessons' }
+  | { kind: 'insights'; openRetry?: boolean }
+  | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' }
+  | { kind: 'lessons'; initialTab?: 'endgame' | 'positional'; positionalId?: string }
   | { kind: 'tv' }
   | { kind: 'lichess' }
   | { kind: 'leaderboard' }
@@ -766,6 +771,14 @@ export default function App() {
             onOpenInsights={() => handleShellNavigate('insights')}
             onOpenOpenings={() => setScreen({ kind: 'openings' })}
             onOpenLessons={() => setScreen({ kind: 'lessons' })}
+            libraryVersion={libraryVersion}
+            onOpenRepertoireReview={() => setScreen({ kind: 'openings', initialTab: 'review' })}
+            onOpenMistakesRetry={() => setScreen({ kind: 'insights', openRetry: true })}
+            onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', ctx })}
+            onOpenPositionalStudies={(id) =>
+              setScreen({ kind: 'lessons', initialTab: 'positional', positionalId: id })
+            }
+            onOpenPuzzleTopic={(theme) => setScreen({ kind: 'puzzles', mode: 'training', theme })}
             onJoinQueue={social.joinQueue}
             onLeaveQueue={social.leaveQueue}
             onRefreshOpenRooms={social.refreshOpenRooms}
@@ -802,6 +815,7 @@ export default function App() {
               onAdminModerateUser={
                 social.profile?.role === 'admin' ? social.adminModerateUser : undefined
               }
+              onOpenFullAnalysis={(ctx) => setScreen({ kind: 'analysis', ctx })}
             />
           )}
 
@@ -814,6 +828,7 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onToggleZen={toggleZenMode}
+              onOpenFullAnalysis={(ctx) => setScreen({ kind: 'analysis', ctx })}
             />
           )}
 
@@ -824,7 +839,19 @@ export default function App() {
               profile={social.profile}
               authToken={social.authToken}
               settings={settings}
-              onBack={() => setScreen(screen.fromLesson ? { kind: 'lessons' } : screen.fromInsights ? { kind: 'insights' } : { kind: 'lobby' })}
+              onBack={() =>
+                setScreen(
+                  screen.fromLesson
+                    ? {
+                        kind: 'lessons',
+                        initialTab: screen.fromLesson.tab,
+                        positionalId: screen.fromLesson.positionalId,
+                      }
+                    : screen.fromInsights
+                      ? { kind: 'insights', openRetry: screen.fromInsights.openRetry }
+                      : { kind: 'lobby' }
+                )
+              }
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenImport={() => setImportOpen(true)}
               onHistoryUpdated={() => {
@@ -868,18 +895,25 @@ export default function App() {
             <InsightsView
               profile={social.profile}
               libraryVersion={libraryVersion}
+              initialRetryOpen={screen.openRetry}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenImport={() => setImportOpen(true)}
-              onAnalyzeGame={(ctx) => setScreen({ kind: 'analysis', fromInsights: true, ctx })}
+              onAnalyzeGame={(ctx, fromRetry) =>
+                setScreen({ kind: 'analysis', fromInsights: { openRetry: fromRetry }, ctx })
+              }
               onStartThemedPuzzles={(theme) =>
                 setScreen({ kind: 'puzzles', mode: 'training', theme })
               }
+              onOpenOpenings={() => setScreen({ kind: 'openings', initialTab: 'repertoire' })}
+              onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
             />
           )}
 
           {screen.kind === 'openings' && (
             <OpeningsRepertoireView
+              key={screen.initialTab ?? 'explorer'}
+              initialTab={screen.initialTab}
               libraryVersion={libraryVersion}
               onOpenImport={() => setImportOpen(true)}
               onAnalyze={pgn => setScreen({ kind: 'analysis', ctx: { pgn } })}
@@ -892,8 +926,12 @@ export default function App() {
 
           {screen.kind === 'lessons' && (
             <EndgameTrainerView
-              onAnalyze={(initialFen, pgn, userColor) => setScreen({
-                kind: 'analysis', fromLesson: true, ctx: { initialFen, pgn, userColor },
+              initialTab={screen.initialTab}
+              initialPositionalId={screen.positionalId}
+              onAnalyze={(initialFen, pgn, userColor, source) => setScreen({
+                kind: 'analysis',
+                fromLesson: source ?? { tab: 'endgame' },
+                ctx: { initialFen, pgn, userColor },
               })}
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}

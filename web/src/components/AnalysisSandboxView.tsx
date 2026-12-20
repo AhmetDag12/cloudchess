@@ -31,9 +31,10 @@ import { cloudAnalysisEnabled, setCloudAnalysisEnabled, fetchLichessCloudEval, f
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
-import { updateStoredGameAnalysis } from '../storage/idb';
+import { putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
 import type { UserSettings } from '../storage/settings';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
+import { importPgnIntoRepertoire } from '../utils/repertoire';
 import {
   buildAnalysisArrows,
   buildReplayPositions,
@@ -129,6 +130,7 @@ export function AnalysisSandboxView({
   const [forceLocal, setForceLocal] = useState(false);
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
+  const [repertoireNotice, setRepertoireNotice] = useState<{ added: number; side: 'w' | 'b' } | 'error' | null>(null);
 
   const abortAnalysisRef = useRef<AbortController | null>(null);
   const liveSfRef = useRef<StockfishClient | null>(null);
@@ -252,6 +254,7 @@ export function AnalysisSandboxView({
   useEffect(() => {
     setForceLocal(false);
     setLiveEval(undefined);
+    setRepertoireNotice(null);
   }, [currentFen]);
 
   // Analiz yoksa mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV değerlendirmesi çalıştır
@@ -395,6 +398,38 @@ export function AnalysisSandboxView({
         c.setHeader('FEN', initialFen);
       }
       replacePosition({ pgn: c.pgn(), initialFen }, c.history().length);
+    } catch {
+      setResetSig((n) => n + 1);
+    }
+  };
+
+  const applySandboxLine = (ucis: string[]) => {
+    if (!ucis.length) return;
+    try {
+      const c = initialFen ? new Chess(initialFen) : new Chess();
+      if (pgn) {
+        const src = new Chess();
+        src.loadPgn(pgn);
+        const hist = src.history({ verbose: true }).slice(0, clampedPly);
+        for (const h of hist) c.move(h);
+      }
+      let lastPlayed: ReturnType<Chess['move']> | null = null;
+      for (const u of ucis) {
+        if (u.length < 4) break;
+        lastPlayed = c.move({
+          from: u.slice(0, 2),
+          to: u.slice(2, 4),
+          ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+        });
+      }
+      if (!lastPlayed) return;
+      soundEngine.playForMove(lastPlayed, c.isCheck());
+      if (initialFen) {
+        c.setHeader('SetUp', '1');
+        c.setHeader('FEN', initialFen);
+      }
+      replacePosition({ pgn: c.pgn(), initialFen }, c.history().length);
+      document.querySelector('.board-stage')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch {
       setResetSig((n) => n + 1);
     }
@@ -725,7 +760,8 @@ export function AnalysisSandboxView({
                 <MaiaAnalysis flipped={flipped} review={analysis?.moves[clampedPly]} fen={currentFen} fens={replay.fens} ply={clampedPly}
                   engine={analysis ? analysis.moves[clampedPly]?.bestMoveUci : liveEval?.bestMove}
                   jump={setSelectedPly}
-                  played={replay.moves[clampedPly]} preview={maiaPreview} onPreview={setMaiaPreview} />
+                  played={replay.moves[clampedPly]} preview={maiaPreview} onPreview={setMaiaPreview}
+                  onExploreLine={applySandboxLine} />
               )}
 
               {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
@@ -996,6 +1032,59 @@ export function AnalysisSandboxView({
                 <div className="text-[11px] font-semibold text-metin-soluk">
                   {t('analysis.boardTools')}
                 </div>
+                {!initialFen && clampedPly > 0 && pgn && (
+                  <div className="rounded-xl bg-zemin border border-cizgi p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-metin inline-flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
+                        {en
+                          ? `Save opening line (${Math.min(clampedPly, 20)} plies)`
+                          : `Açılış hattını repertuvara ekle (${Math.min(clampedPly, 20)} yarım hamle)`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      {(['w', 'b'] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const entries = importPgnIntoRepertoire(
+                                pgn,
+                                side,
+                                Math.min(clampedPly, 20),
+                                opening ? `${opening.eco} ${opening.name}` : review.openingLabel
+                              );
+                              const added = await putRepertoireEntries(entries);
+                              setRepertoireNotice({ added, side });
+                              onHistoryUpdated?.();
+                            } catch {
+                              setRepertoireNotice('error');
+                            }
+                          }}
+                          className="min-h-9 px-2 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/60 font-semibold text-metin transition-colors"
+                        >
+                          {side === 'w'
+                            ? en ? 'Save for White' : 'Beyaz repertuvarına'
+                            : en ? 'Save for Black' : 'Siyah repertuvarına'}
+                        </button>
+                      ))}
+                    </div>
+                    {repertoireNotice && (
+                      <p role="status" className="text-[11px] text-ana font-medium">
+                        {repertoireNotice === 'error'
+                          ? en ? 'Could not save to repertoire.' : 'Repertuvara kaydedilemedi.'
+                          : repertoireNotice.added > 0
+                            ? en
+                              ? `Added ${repertoireNotice.added} new card(s) to your ${repertoireNotice.side === 'w' ? 'White' : 'Black'} FSRS repertoire.`
+                              : `${repertoireNotice.side === 'w' ? 'Beyaz' : 'Siyah'} FSRS repertuvarına ${repertoireNotice.added} yeni kart eklendi.`
+                            : en
+                              ? 'All moves in this line are already in your repertoire.'
+                              : 'Bu hattaki hamleler repertuvarında zaten kayıtlı.'}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
+import { soundEngine } from '../audio/sounds';
 import type { StoredGameRecord } from '../storage/idb';
 import { retryPositions } from '../utils/retryPositions';
-import { deckId, retryRound, updateRound } from '../utils/retrySession';
+import { deckId, evaluateRetryAttempt, retryRound, updateRound } from '../utils/retrySession';
 import { Board } from './Board';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { useI18n } from '../i18n';
@@ -11,6 +12,7 @@ import { useI18n } from '../i18n';
 interface Props {
   games: Map<string,StoredGameRecord>;
   owner: string;
+  initialActive?: boolean;
   motif:(key:string)=>string;
   train:(theme:string)=>void;
   analyze:(fen:string, color:'w'|'b')=>void;
@@ -26,19 +28,34 @@ function write(key:string,value:string) {
   try { localStorage.setItem(key,value); } catch { /* Session still works without storage. */ }
 }
 
-export function RetryPositions({games,owner,...actions}: Props) {
+export function RetryPositions({games,owner,initialActive = false,...actions}: Props) {
   const en = useI18n().lang === 'en';
   const storage = 'cc_retry_v1.' + owner + '.';
   const [phase,setPhase] = useState(()=>{
     const saved = read(storage+'phase') || '';
     return phases.includes(saved) ? saved : '';
   });
-  const [active,setActive] = useState(false);
-  const cards = useMemo(()=>active ? retryPositions([...games.values()],phase) : [],[games,phase,active]);
+  const [active,setActive] = useState(Boolean(initialActive));
+  useEffect(() => {
+    if (initialActive) setActive(true);
+  }, [initialActive]);
+  const allCards = useMemo(() => retryPositions([...games.values()], ''), [games]);
+  const cards = useMemo(
+    () => (!active ? [] : phase ? retryPositions([...games.values()], phase) : allCards),
+    [games, phase, active, allCards]
+  );
   return <section className="kart p-3.5 space-y-3 text-sm">
     <button className="w-full text-left flex justify-between gap-2 font-bold text-ana min-h-10 items-center" aria-expanded={active}
       onClick={()=>setActive(!active)}>
-      {en?'Replay your mistakes':'Hatalarını yeniden oyna'}<span>{active?'−':'+'}</span>
+      <span className="flex items-center gap-2 min-w-0">
+        <span>{en?'Replay your mistakes':'Hatalarını yeniden oyna'}</span>
+        {allCards.length > 0 && (
+          <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-ana/15 text-ana">
+            {allCards.length} {en ? (allCards.length === 1 ? 'position' : 'positions') : 'konum'}
+          </span>
+        )}
+      </span>
+      <span>{active?'−':'+'}</span>
     </button>
     {active && <>
       <p className="text-xs text-metin-soluk">{en?'Follow the Stockfish line for up to three moves. Repeated mistakes come first.':'Stockfish’in kaydettiği yolu üç hamleye kadar oyna. Önce tekrarlanan hatalar gelir.'}</p>
@@ -64,9 +81,24 @@ function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'
   const [promotion,setPromotion] = useState('');
   const [reset,setReset] = useState(0);
   const [hint,setHint] = useState(false);
+  const [replying,setReplying] = useState<{ fen:string; from:Key; to:Key; san:string } | null>(null);
+  const [solvedAlt,setSolvedAlt] = useState<{ fen:string; from:Key; to:Key; san:string } | null>(null);
+  const replyTimerRef = useRef<number | null>(null);
+
+  const clearReplyTimer = () => {
+    if (replyTimerRef.current !== null) {
+      window.clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+  };
+
   useEffect(()=>write(storage,JSON.stringify(state)),[storage,state]);
+  useEffect(()=>()=>clearReplyTimer(),[]);
 
   function go(action:'next'|'repeat'|'restart') {
+    clearReplyTimer();
+    setReplying(null);
+    setSolvedAlt(null);
     setState(prev=>action==='restart' ? retryRound(cards) : updateRound(prev,action));
     setHint(false);
     setAnswer('');
@@ -92,23 +124,70 @@ function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'
 
   const ply = state.step*2;
   const target = card.line[ply];
-  const last = card.line[solved ? ply : ply-1];
-  const fen = solved ? target.after : target.before;
+  const last = solved && solvedAlt ? solvedAlt : replying ? replying : card.line[solved ? ply : ply-1];
+  const fen = solved && solvedAlt ? solvedAlt.fen : replying ? replying.fen : solved ? target.after : target.before;
 
   function attempt(uci:string) {
-    if (solved) return;
-    const board = new Chess(fen);
-    if (uci.length === 4 && board.get(uci.slice(0,2) as Square)?.type === 'p' && /[18]$/.test(uci)) {
-      setPromotion(uci);
-    } else {
-      const move = board.move(uci);
-      const correct = move.lan===target.lan;
-      setAnswer(correct ? '' : move.san);
-      if (correct) setHint(false);
-      setState(prev=>updateRound(prev,!correct?'help':card.line[ply+2]?'advance':'solve'));
-      setPromotion('');
+    if (solved || replying) return;
+    try {
+      const board = new Chess(fen);
+      if (uci.length === 4 && board.get(uci.slice(0,2) as Square)?.type === 'p' && /[18]$/.test(uci)) {
+        setPromotion(uci);
+        setReset(r=>r+1);
+        return;
+      }
+    } catch {
+      setReset(r=>r+1);
+      return;
     }
-    setReset(r=>r+1);
+
+    const res = evaluateRetryAttempt(fen, uci, target.lan, Boolean(card.line[ply+2]));
+    setPromotion('');
+    if (res.outcome === 'invalid') {
+      setReset(r=>r+1);
+      return;
+    }
+    if (res.outcome === 'wrong') {
+      soundEngine.play('wrong');
+      setAnswer(res.san);
+      setState(prev=>updateRound(prev,'help'));
+      setReset(r=>r+1);
+      return;
+    }
+
+    setAnswer('');
+    setHint(false);
+
+    if (res.outcome === 'solved') {
+      soundEngine.play('solved');
+      if (res.alternateMate) {
+        setSolvedAlt({ fen:res.fenAfter, from:res.from as Key, to:res.to as Key, san:res.san });
+      }
+      setState(prev=>updateRound(prev,'solve'));
+      setReset(r=>r+1);
+      return;
+    }
+
+    // res.outcome === 'advance': show the player's move first, then play opponent's reply after 420ms.
+    const userBoard = new Chess(fen);
+    const playedMove = userBoard.move(uci);
+    soundEngine.playForMove(playedMove, userBoard.isCheck());
+    setReplying({ fen:res.fenAfter, from:res.from as Key, to:res.to as Key, san:res.san });
+    clearReplyTimer();
+    const oppReply = card.line[ply+1];
+    replyTimerRef.current = window.setTimeout(() => {
+      replyTimerRef.current = null;
+      if (oppReply) {
+        try {
+          const replyBoard = new Chess(oppReply.before);
+          const oppMove = replyBoard.move(oppReply.lan);
+          soundEngine.playForMove(oppMove, replyBoard.isCheck());
+        } catch { /* Ignore sound failure if replay metadata differs. */ }
+      }
+      setReplying(null);
+      setState(prev=>updateRound(prev,'advance'));
+      setReset(r=>r+1);
+    }, 420);
   }
 
   const side = card.color==='w'?'white':'black';
@@ -117,28 +196,38 @@ function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'
     <div className="flex items-center gap-3">
       <strong>{index+1} / {queue.length}</strong>
       <progress className="flex-1 min-w-0 h-2 accent-ana" aria-label={en?'Round progress':'Tur ilerlemesi'} max={queue.length} value={index+Number(solved)}/>
-      <span>{solved ? (en?'Solved':'Çözüldü') : card.color==='w'?(en?'White to move':'Beyaz oynar'):(en?'Black to move':'Siyah oynar')}</span>
+      <span>{solved ? (en?'Solved':'Çözüldü') : replying ? (en?'Opponent replying…':'Rakip yanıtlıyor…') : card.color==='w'?(en?'White to move':'Beyaz oynar'):(en?'Black to move':'Siyah oynar')}</span>
     </div>
     {card.line.length>1 && <div className="flex items-center flex-wrap gap-2 text-xs" role="status">
       <strong className="text-ana">{en?'Your move':'Hamlen'} {state.step+1} / {Math.ceil(card.line.length/2)}</strong>
-      {card.line.slice(0,ply+Number(solved)).map((m,i)=><span key={i} className={i%2?'text-metin-soluk':'font-bold'}>{m.san}</span>)}
+      {card.line.slice(0,ply+Number(solved || Boolean(replying))).map((m,i)=><span key={i} className={i%2?'text-metin-soluk':'font-bold'}>{m.san}</span>)}
     </div>}
     <div className="grid sm:grid-cols-2 gap-4 items-start">
       <div className="max-w-sm w-full mx-auto aspect-square">
         <Board fill fen={fen} lastMove={last?[last.from,last.to]:undefined} orientation={side} resetSignal={reset}
-          movableColor={solved||promotion?undefined:side}
-          onMove={(from,to)=>attempt(from+to)} arrows={hint && !solved?[arrow]:[]}/>
+          movableColor={solved||promotion||replying?undefined:side}
+          onMove={(from,to)=>attempt(from+to)} arrows={hint && !solved && !replying?[arrow]:[]}/>
       </div>
       <div className="space-y-3 min-w-0">
         <p>{motif(card.motif || 'positional')} · {card.count} {en?(card.count===1?'game':'games'):'maç'}</p>
         {promotion && <div className="flex flex-wrap gap-1">{['q','r','b','n'].map((p,i)=><button className={btn} key={p} onClick={()=>attempt(promotion+p)}>{(en?'QRBN':'VKFA')[i]}</button>)}
           <button className={btn} onClick={()=>setPromotion('')}>{en?'Cancel':'İptal'}</button></div>}
-        <div role="status" className="font-semibold text-ana">{solved ? (en?'Correct!':'Doğru!') : answer ? answer+(en?' · Try the engine’s choice.':' · Motorun önerisini bulmayı dene.') : null}</div>
+        <div role="status" className="font-semibold text-ana">
+          {solved
+            ? (solvedAlt
+                ? (en ? `Alternate checkmate! (${solvedAlt.san})` : `Alternatif mat! (${solvedAlt.san})`)
+                : (en ? 'Correct!' : 'Doğru!'))
+            : replying
+              ? `${replying.san} · ${en ? 'Opponent replying…' : 'Rakip yanıtlıyor…'}`
+              : answer
+                ? answer + (en ? ' · Try the engine’s choice.' : ' · Motorun önerisini bulmayı dene.')
+                : null}
+        </div>
         {solved && <p className="text-xs">{assisted?(en?'Solved with help or a retry':'İpucu veya tekrar ile çözüldü'):(en?'First try':'İlk denemede')}</p>}
         {(solved||hint) && <p>{ply===0 && <>{en?'Played':'Oynadığın'} {card.playedSan} · </>}Stockfish {target.san}</p>}
-        {!solved && !promotion && <KeyboardMoveInput key={index+"-"+ply} fen={fen} onPlayMove={(from,to,piece)=>attempt(from+to+(piece||''))}/>}
+        {!solved && !promotion && !replying && <KeyboardMoveInput key={index+"-"+ply} fen={fen} onPlayMove={(from,to,piece)=>attempt(from+to+(piece||''))}/>}
         <div className="flex flex-wrap gap-2 text-xs">
-          {!solved && !promotion && <button className={btn} onClick={()=>{setHint(!hint);setState(prev=>updateRound(prev,'help'));}}>
+          {!solved && !promotion && !replying && <button className={btn} onClick={()=>{setHint(!hint);setState(prev=>updateRound(prev,'help'));}}>
             {hint?(en?'Hide hint':'İpucunu gizle'):(en?'Hint':'İpucu')}</button>}
           <button className={solved?primary:btn} onClick={()=>go('next')}>
             {!solved?(en?'Skip':'Geç'):index+1===queue.length?(en?'See results':'Sonuçları gör'):(en?'Next':'Sıradaki')} →</button>

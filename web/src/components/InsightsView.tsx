@@ -30,11 +30,14 @@ import type { ReviewContext } from './AnalysisSandboxView';
 interface InsightsViewProps {
   profile: UserProfile | null;
   libraryVersion?: number;
+  initialRetryOpen?: boolean;
   onBack: () => void;
   onOpenSettings: () => void;
   onOpenImport: () => void;
-  onAnalyzeGame: (ctx: ReviewContext) => void;
+  onAnalyzeGame: (ctx: ReviewContext, fromRetry?: boolean) => void;
   onStartThemedPuzzles: (theme: string) => void;
+  onOpenOpenings?: () => void;
+  onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
 }
 
 const MOTIF_LABELS_EN: Record<string, string> = {
@@ -70,11 +73,14 @@ const MOTIF_LABELS_TR: Record<string, string> = {
 export function InsightsView({
   profile,
   libraryVersion = 0,
+  initialRetryOpen = false,
   onBack,
   onOpenSettings,
   onOpenImport,
   onAnalyzeGame,
   onStartThemedPuzzles,
+  onOpenOpenings,
+  onOpenLessons,
 }: InsightsViewProps) {
   const { t, lang } = useI18n();
   const [games, setGames] = useState<StoredGameRecord[]>([]);
@@ -213,8 +219,8 @@ export function InsightsView({
           </div>
         ) : (
           <>
-            {insights.analyzedGames > 0 && <RetryPositions key={profile?.userId ?? 'guest'} owner={profile?.userId ?? 'guest'}
-              analyze={(initialFen,userColor)=>onAnalyzeGame({pgn:'',initialFen,userColor})} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
+            {insights.analyzedGames > 0 && <RetryPositions key={profile?.userId ?? 'guest'} owner={profile?.userId ?? 'guest'} initialActive={initialRetryOpen}
+              analyze={(initialFen,userColor)=>onAnalyzeGame({pgn:'',initialFen,userColor}, true)} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
             {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
               <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="text-metin">
@@ -370,10 +376,32 @@ export function InsightsView({
                     );
                   })}
                 </div>
-                {insights.weakestPhase && <button className="w-full min-h-10 bg-ana/10 rounded-xl p-2 text-ana font-semibold text-xs"
-                  onClick={()=>onStartThemedPuzzles(insights.weakestPhase!)}>
-                  {lang==='en'?'Practice this phase':'Bu evreyi çalış'} · {phaseLabel(insights.weakestPhase)} →
-                </button>}
+                {insights.weakestPhase && (
+                  <div className="space-y-1.5">
+                    <button className="w-full min-h-10 bg-ana/10 rounded-xl p-2 text-ana font-semibold text-xs"
+                      onClick={()=>onStartThemedPuzzles(insights.weakestPhase!)}>
+                      {lang==='en'?'Practice this phase':'Bu evreyi çalış'} · {phaseLabel(insights.weakestPhase)} →
+                    </button>
+                    {insights.weakestPhase === 'opening' && onOpenOpenings && (
+                      <button type="button" className="w-full min-h-10 bg-zemin border border-cizgi hover:border-ana/50 rounded-xl p-2 text-metin font-semibold text-xs transition-colors"
+                        onClick={onOpenOpenings}>
+                        {lang==='en'?'Open opening repertoire':'Açılış repertuvarına git'} →
+                      </button>
+                    )}
+                    {insights.weakestPhase === 'endgame' && onOpenLessons && (
+                      <button type="button" className="w-full min-h-10 bg-zemin border border-cizgi hover:border-ana/50 rounded-xl p-2 text-metin font-semibold text-xs transition-colors"
+                        onClick={()=>onOpenLessons('endgame')}>
+                        {lang==='en'?'Open endgame lessons':'Oyunsonu derslerine git'} →
+                      </button>
+                    )}
+                    {insights.weakestPhase === 'middlegame' && onOpenLessons && (
+                      <button type="button" className="w-full min-h-10 bg-zemin border border-cizgi hover:border-ana/50 rounded-xl p-2 text-metin font-semibold text-xs transition-colors"
+                        onClick={()=>onOpenLessons('positional')}>
+                        {lang==='en'?'Study positional plans':'Konumsal plan derslerini çalış'} →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

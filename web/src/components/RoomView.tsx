@@ -59,6 +59,7 @@ import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
+import type { ReviewContext } from './AnalysisSandboxView';
 import { PromotionModal } from './PromotionModal';
 import { ReportModal } from './ReportModal';
 import { ShareInviteActions } from './ShareInviteActions';
@@ -100,6 +101,7 @@ interface RoomViewProps {
     durationMinutes?: number;
     reason?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
 
 export function RoomView({
@@ -120,6 +122,7 @@ export function RoomView({
   onBlockUser,
   onSubmitReport,
   onAdminModerateUser,
+  onOpenFullAnalysis,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
   const { state, role, connected, error, fatalError, pingMs, send } = useChessRoom(
@@ -1299,6 +1302,29 @@ export function RoomView({
                   )}
                 </div>
 
+                {onOpenFullAnalysis && state.pgn && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenFullAnalysis({
+                        id: state.gameId,
+                        isCloudGame: true,
+                        pgn: state.pgn,
+                        initialFen: state.initialFen,
+                        result: state.result,
+                        userColor: role === 'w' || role === 'b' ? role : null,
+                        whiteName: state.players.w?.handle || state.players.w?.name,
+                        blackName: state.players.b?.handle || state.players.b?.name,
+                        openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
+                        autoAnalyze: !analysis,
+                      })
+                    }
+                    className="w-full min-h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
+                  >
+                    {lang === 'en' ? 'Open in Analysis Studio (Maia + Stockfish)' : 'Maia + Stockfish Stüdyosunda incele'}
+                  </button>
+                )}
+
                 {analysisError && <p className="text-xs text-tehlike">{analysisError}</p>}
               </div>
             )}
@@ -1400,6 +1426,23 @@ export function RoomView({
                     finalFen={replay.fens[replay.fens.length - 1]}
                     onSelectPly={(ply) => setViewPly(ply)}
                     onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                    onOpenFullAnalysis={
+                      onOpenFullAnalysis && state.pgn
+                        ? () =>
+                            onOpenFullAnalysis({
+                              id: state.gameId,
+                              isCloudGame: true,
+                              pgn: state.pgn,
+                              initialFen: state.initialFen,
+                              result: state.result,
+                              userColor: role === 'w' || role === 'b' ? role : null,
+                              whiteName: state.players.w?.handle || state.players.w?.name,
+                              blackName: state.players.b?.handle || state.players.b?.name,
+                              openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
+                              autoAnalyze: false,
+                            })
+                        : undefined
+                    }
                   />
                 )}
               </>

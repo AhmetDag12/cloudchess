@@ -22,6 +22,7 @@ interface PostGameAnalysisSectionProps {
   finalFen?: string;
   onSelectPly: (ply: number) => void;
   onStartMistakeTrainer?: () => void;
+  onOpenFullAnalysis?: () => void;
 }
 
 export function PostGameAnalysisSection({
@@ -36,6 +37,7 @@ export function PostGameAnalysisSection({
   finalFen,
   onSelectPly,
   onStartMistakeTrainer,
+  onOpenFullAnalysis,
 }: PostGameAnalysisSectionProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'moves' | 'report'>('moves');
@@ -44,7 +46,7 @@ export function PostGameAnalysisSection({
 
   return (
     <div className="space-y-2.5">
-      {lang === "tr" && trainableMistakes > 0 && <Coach moves={analysis.moves} side={userColor} jump={onSelectPly} />}
+      {trainableMistakes > 0 && <Coach moves={analysis.moves} side={userColor} jump={onSelectPly} />}
       {/* Sabit kısa doğruluk özeti */}
       <div className="kart px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -65,15 +67,28 @@ export function PostGameAnalysisSection({
           </div>
         </div>
 
-        {onStartMistakeTrainer && trainableMistakes > 0 && (
-          <button
-            type="button"
-            onClick={onStartMistakeTrainer}
-            className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>{trainingLabel(userColor, lang)} ({trainableMistakes})</span>
-          </button>
+        {(onStartMistakeTrainer && trainableMistakes > 0 || onOpenFullAnalysis) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onStartMistakeTrainer && trainableMistakes > 0 && (
+              <button
+                type="button"
+                onClick={onStartMistakeTrainer}
+                className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{trainingLabel(userColor, lang)} ({trainableMistakes})</span>
+              </button>
+            )}
+            {onOpenFullAnalysis && (
+              <button
+                type="button"
+                onClick={onOpenFullAnalysis}
+                className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold text-[11px] transition-colors shrink-0 touch-manipulation"
+              >
+                <span>{lang === 'en' ? 'Open in Analysis Studio (Maia)' : 'Maia ve tahtada detaylı incele'}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 

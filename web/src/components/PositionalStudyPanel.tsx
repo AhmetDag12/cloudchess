@@ -1,0 +1,474 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Chess } from 'chess.js';
+import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Compass,
+  Lightbulb,
+  RotateCcw,
+} from 'lucide-react';
+import type { PromotionPiece } from '../../../shared/protocol';
+import { soundEngine } from '../audio/sounds';
+import {
+  POSITIONAL_STUDIES,
+  type PositionalPlan,
+  type PositionalStudy,
+} from '../data/positionalStudies';
+import { useI18n } from '../i18n';
+import type { UserSettings } from '../storage/settings';
+import {
+  loadPositionalProgress,
+  markPositionalStudyCompleted,
+} from '../storage/training';
+import { isLegalPromotion } from '../utils/chessHelpers';
+import { Board } from './Board';
+import { BoardStage } from './BoardStage';
+import { PromotionModal } from './PromotionModal';
+
+interface PositionalStudyPanelProps {
+  settings: UserSettings;
+  initialStudyId?: string;
+  onAnalyze: (fen: string, pgn: string, color: 'w' | 'b', studyId: string) => void;
+  onProgressChange?: (completedCount: number) => void;
+}
+
+interface PlanSequence {
+  fens: string[];
+  sans: string[];
+  lastMoves: Array<[Key, Key] | undefined>;
+  pgn: string;
+}
+
+function buildPlanSequence(fen: string, plan: PositionalPlan): PlanSequence {
+  const board = new Chess(fen);
+  const fens = [board.fen()];
+  const sans: string[] = [];
+  const lastMoves: Array<[Key, Key] | undefined> = [undefined];
+  for (const uci of [plan.uci, ...plan.followUp]) {
+    try {
+      const m = board.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        ...(uci[4] ? { promotion: uci[4] as PromotionPiece } : {}),
+      });
+      fens.push(m.after);
+      sans.push(m.san);
+      lastMoves.push([m.from as Key, m.to as Key]);
+    } catch {
+      break;
+    }
+  }
+  return { fens, sans, lastMoves, pgn: board.pgn() };
+}
+
+export function PositionalStudyPanel({
+  settings,
+  initialStudyId,
+  onAnalyze,
+  onProgressChange,
+}: PositionalStudyPanelProps) {
+  const { lang } = useI18n();
+  const en = lang === 'en';
+  const [progress, setProgress] = useState(loadPositionalProgress);
+  const [studyId, setStudyId] = useState(() =>
+    POSITIONAL_STUDIES.some((s) => s.id === initialStudyId)
+      ? initialStudyId!
+      : POSITIONAL_STUDIES[0].id
+  );
+  const [selectedPlanIdx, setSelectedPlanIdx] = useState<number | null>(null);
+  const [stepPly, setStepPly] = useState(0);
+  const [showHint, setShowHint] = useState(false);
+  const [wrongMove, setWrongMove] = useState<{ san: string; pgn: string } | null>(null);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+
+  const study: PositionalStudy = useMemo(
+    () => POSITIONAL_STUDIES.find((s) => s.id === studyId) ?? POSITIONAL_STUDIES[0],
+    [studyId]
+  );
+
+  const activePlan = selectedPlanIdx !== null ? study.plans[selectedPlanIdx] : null;
+  const planSequence = useMemo(
+    () => (activePlan ? buildPlanSequence(study.fen, activePlan) : null),
+    [study.fen, activePlan]
+  );
+
+  const maxPly = planSequence ? planSequence.fens.length - 1 : 0;
+  const clampedPly = Math.min(stepPly, maxPly);
+  const currentFen = planSequence ? planSequence.fens[clampedPly] : study.fen;
+  const currentLastMove = planSequence ? planSequence.lastMoves[clampedPly] : undefined;
+  const orientation = study.playerColor === 'w' ? 'white' : 'black';
+
+  useEffect(() => {
+    if (!planSequence) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') setStepPly((p) => Math.max(0, p - 1));
+      if (e.key === 'ArrowRight') setStepPly((p) => Math.min(maxPly, p + 1));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [planSequence, maxPly]);
+
+  const selectStudy = (target: PositionalStudy) => {
+    setStudyId(target.id);
+    setSelectedPlanIdx(null);
+    setStepPly(0);
+    setShowHint(false);
+    setWrongMove(null);
+    setPendingPromo(null);
+    setResetSig((n) => n + 1);
+  };
+
+  const revealPlan = (idx: number, markComplete = false) => {
+    setSelectedPlanIdx(idx);
+    setStepPly(1);
+    setWrongMove(null);
+    setShowHint(false);
+    setPendingPromo(null);
+    if (markComplete) {
+      soundEngine.play('solved');
+      const next = markPositionalStudyCompleted(study.id);
+      setProgress(next);
+      onProgressChange?.(
+        POSITIONAL_STUDIES.filter((s) => next.completedIds.includes(s.id)).length
+      );
+    }
+  };
+
+  const commitMove = (from: string, to: string, promo?: PromotionPiece) => {
+    if (selectedPlanIdx !== null) return;
+    try {
+      const board = new Chess(study.fen);
+      const played = board.move({ from, to, ...(promo ? { promotion: promo } : {}) });
+      const matchIdx = study.plans.findIndex((p) => p.uci === played.lan);
+      if (matchIdx >= 0) {
+        revealPlan(matchIdx, true);
+      } else {
+        soundEngine.play('wrong');
+        setWrongMove({ san: played.san, pgn: board.pgn() });
+        setResetSig((n) => n + 1);
+      }
+    } catch {
+      setResetSig((n) => n + 1);
+    }
+  };
+
+  const handleBoardMove = (from: string, to: string) => {
+    if (selectedPlanIdx !== null) return;
+    if (isLegalPromotion(study.fen, from, to)) {
+      setPendingPromo({ from, to });
+      return;
+    }
+    commitMove(from, to);
+  };
+
+  const arrows: DrawShape[] = useMemo(() => {
+    if (!showHint || selectedPlanIdx !== null) return [];
+    const brushes = ['green', 'yellow'] as const;
+    return study.plans.map((p, idx) => ({
+      orig: p.uci.slice(0, 2) as Key,
+      dest: p.uci.slice(2, 4) as Key,
+      brush: brushes[idx % brushes.length],
+    }));
+  }, [showHint, selectedPlanIdx, study.plans]);
+
+  const completedCount = POSITIONAL_STUDIES.filter((s) =>
+    progress.completedIds.includes(s.id)
+  ).length;
+
+  const nextStudy = useMemo(() => {
+    const start = POSITIONAL_STUDIES.findIndex((s) => s.id === study.id) + 1;
+    const ordered = [...POSITIONAL_STUDIES.slice(start), ...POSITIONAL_STUDIES.slice(0, start)];
+    return ordered.find((s) => !progress.completedIds.includes(s.id)) ?? ordered[0];
+  }, [study.id, progress.completedIds]);
+
+  const handleAnalyze = () => {
+    const pgn = planSequence ? planSequence.pgn : '';
+    onAnalyze(study.fen, pgn, study.playerColor, study.id);
+  };
+
+  return (
+    <main className="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+      <div className="min-w-0 space-y-2 lg:sticky lg:top-20">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-safran flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {en ? study.themeEn : study.themeTr} ·{' '}
+                {study.playerColor === 'w'
+                  ? en ? 'White to move' : 'Beyaz oynar'
+                  : en ? 'Black to move' : 'Siyah oynar'}
+              </span>
+            </div>
+            <h2 className="font-extrabold text-base sm:text-xl tracking-tight">
+              {en ? study.titleEn : study.titleTr}
+            </h2>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-xs font-bold text-ana tabular shrink-0">
+            {completedCount}/{POSITIONAL_STUDIES.length}
+          </span>
+        </div>
+
+        <BoardStage
+          compact
+          board={
+            <Board
+              fill
+              fen={currentFen}
+              orientation={orientation}
+              theme={settings.boardTheme}
+              lastMove={currentLastMove}
+              movableColor={selectedPlanIdx === null ? orientation : undefined}
+              arrows={arrows}
+              resetSignal={resetSig}
+              onMove={handleBoardMove}
+            />
+          }
+          overlay={
+            pendingPromo ? (
+              <PromotionModal
+                color={study.playerColor}
+                onSelect={(piece) => {
+                  const p = pendingPromo;
+                  setPendingPromo(null);
+                  commitMove(p.from, p.to, piece);
+                }}
+                onCancel={() => {
+                  setPendingPromo(null);
+                  setResetSig((n) => n + 1);
+                }}
+              />
+            ) : undefined
+          }
+        />
+
+        {planSequence ? (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              disabled={clampedPly <= 0}
+              onClick={() => setStepPly((p) => Math.max(0, p - 1))}
+              className="flex-1 min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> {en ? 'Previous' : 'Önceki'}
+            </button>
+            <button
+              type="button"
+              disabled={clampedPly >= maxPly}
+              onClick={() => setStepPly((p) => Math.min(maxPly, p + 1))}
+              className="flex-1 min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              {en ? 'Next' : 'Sonraki'} <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPlanIdx(null);
+                setStepPly(0);
+                setResetSig((n) => n + 1);
+              }}
+              className="min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {en ? 'Try again' : 'Baştan dene'}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setShowHint((h) => !h)}
+              className="flex-1 min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <Lightbulb className="w-3.5 h-3.5 text-safran" />
+              {showHint
+                ? en ? 'Hide candidate arrows' : 'Aday oklarını gizle'
+                : en ? 'Hint: show candidate squares' : 'İpucu: aday kareleri göster'}
+            </button>
+            <button
+              type="button"
+              onClick={() => revealPlan(0, false)}
+              className="min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              {en ? 'Compare plans' : 'Planları karşılaştır'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3 min-w-0">
+        <div className="kart p-4 space-y-3 text-sm border-t-2 border-t-safran/60">
+          <div className="space-y-1.5">
+            <strong className="text-base block">
+              {en ? 'Position assessment' : 'Konum değerlendirmesi'}
+            </strong>
+            <p className="text-metin-soluk leading-relaxed">
+              {en ? study.situationEn : study.situationTr}
+            </p>
+            <p className="text-metin font-semibold leading-relaxed">
+              {en ? study.questionEn : study.questionTr}
+            </p>
+          </div>
+
+          {wrongMove && selectedPlanIdx === null && (
+            <div className="p-3 rounded-xl bg-safran/15 border border-safran/50 text-xs space-y-2 leading-relaxed">
+              <div>
+                <strong className="text-safran block">
+                  {wrongMove.san} · {en ? 'Outside the two main plans' : 'İki ana planın dışında'}
+                </strong>
+                <p className="text-metin mt-1">{en ? study.avoidNoteEn : study.avoidNoteTr}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onAnalyze(study.fen, wrongMove.pgn, study.playerColor, study.id)}
+                className="min-h-9 px-3 rounded-lg bg-yuzey border border-safran/50 hover:border-ana text-metin font-semibold transition-colors"
+              >
+                {en ? `Test ${wrongMove.san} with Stockfish & Maia` : `${wrongMove.san} fikrini Stockfish ve Maia ile test et`} →
+              </button>
+            </div>
+          )}
+
+          {selectedPlanIdx !== null && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-ana">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {en
+                    ? 'Compare both sound strategic plans'
+                    : 'İki geçerli stratejik planı karşılaştır'}
+                </span>
+                {planSequence && (
+                  <span className="font-mono text-metin-soluk">
+                    {clampedPly}/{maxPly}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {study.plans.map((plan, idx) => {
+                  const isActive = idx === selectedPlanIdx;
+                  return (
+                    <button
+                      key={plan.uci}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => revealPlan(idx, false)}
+                      className={`p-3 rounded-xl border text-left space-y-1.5 text-xs transition-colors ${
+                        isActive
+                          ? 'bg-ana/15 border-ana text-metin'
+                          : 'bg-zemin border-cizgi hover:border-ana/40 text-metin'
+                      }`}
+                    >
+                      <strong className={`block text-sm ${isActive ? 'text-ana' : 'text-metin'}`}>
+                        {idx + 1}. {en ? plan.labelEn : plan.labelTr}
+                      </strong>
+                      <p className="text-metin-soluk leading-relaxed">
+                        {en ? plan.explanationEn : plan.explanationTr}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {planSequence && (
+                <div className="flex flex-wrap gap-1 rounded-xl bg-zemin px-3 py-2 text-xs font-mono">
+                  {planSequence.sans.map((san, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setStepPly(idx + 1)}
+                      className={`px-1.5 py-0.5 rounded ${
+                        clampedPly === idx + 1 ? 'bg-ana/20 text-ana font-bold' : 'text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {san}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => selectStudy(nextStudy)}
+                className="w-full min-h-11 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-bold text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>
+                  {en ? 'Next positional study' : 'Sonraki konumsal ders'} ·{' '}
+                  {en ? nextStudy.titleEn : nextStudy.titleTr}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleAnalyze}
+            className="w-full rounded-xl border border-cizgi bg-zemin hover:border-ana/50 text-sm min-h-11 font-bold text-ana transition-colors"
+          >
+            {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
+          </button>
+        </div>
+
+        <div className="kart p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-bold text-sm">
+              {en ? 'Positional plan studies' : 'Konumsal plan dersleri'}
+            </h2>
+            <span className="text-xs font-mono text-metin-soluk">
+              {completedCount}/{POSITIONAL_STUDIES.length}
+            </span>
+          </div>
+          <progress
+            aria-label={en ? 'Positional study progress' : 'Konumsal çalışma ilerlemesi'}
+            className="w-full h-1.5 rounded-full overflow-hidden accent-ana"
+            value={completedCount}
+            max={POSITIONAL_STUDIES.length}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {POSITIONAL_STUDIES.map((item, idx) => {
+              const isDone = progress.completedIds.includes(item.id);
+              const active = item.id === study.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'step' : undefined}
+                  onClick={() => selectStudy(item)}
+                  className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
+                    active
+                      ? 'bg-ana/15 border-ana text-metin'
+                      : 'bg-zemin border-cizgi hover:border-ana/50 text-metin'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-bold">
+                      {idx + 1}. {en ? item.titleEn : item.titleTr}
+                    </div>
+                    <div className="text-[10px] text-metin-soluk">
+                      {en ? item.themeEn : item.themeTr} ·{' '}
+                      {item.playerColor === 'w'
+                        ? en ? 'White' : 'Beyaz'
+                        : en ? 'Black' : 'Siyah'}
+                    </div>
+                  </div>
+                  {isDone && <CheckCircle2 className="w-4 h-4 text-ana shrink-0 mt-0.5" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

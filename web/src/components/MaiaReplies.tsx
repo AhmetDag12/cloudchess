@@ -10,11 +10,12 @@ type Position = ReturnType<typeof maiaPosition>;
 type Props = {
   fen:string; history:string[]; white:number; black:number;
   candidates:Rows; engine?:string; flipped:boolean;
+  onExploreLine?: (ucis: string[]) => void;
 };
 const button = 'min-h-10 px-3 rounded-lg bg-yuzey-2 font-semibold';
 const limit = 8;
 
-export function MaiaReplies({fen,history,white,black,candidates,engine,flipped}:Props) {
+export function MaiaReplies({fen,history,white,black,candidates,engine,flipped,onExploreLine}:Props) {
   const en = useI18n().lang==='en';
   const [line,setLine] = useState<string[]>([]);
   const [cache,setCache] = useState<Map<string, Rows | null>>(()=>new Map());
@@ -63,6 +64,12 @@ export function MaiaReplies({fen,history,white,black,candidates,engine,flipped}:
       <div className="flex flex-wrap gap-1">
         <button type="button" className={button} onClick={()=>setLine(line.slice(0,-1))}>← {en?'Undo':'Geri al'}</button>
         <button type="button" className={button} onClick={()=>setLine([])}>{en?'Back to comparison':'Karşılaştırmaya dön'}</button>
+        {onExploreLine && (
+          <button type="button" className="min-h-10 px-3 rounded-lg bg-ana text-ana-ustu font-bold"
+            onClick={()=>onExploreLine(line)}>
+            {en?'Open on main board':'Ana tahtada incele'}
+          </button>
+        )}
       </div>
     </>}
     <div className={line.length ? '' : 'grid grid-cols-2 gap-2'}>

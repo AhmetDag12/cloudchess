@@ -291,4 +291,38 @@ export function markEndgameLessonCompleted(lessonId: string): EndgameProgress {
   return next;
 }
 
+export interface PositionalProgress {
+  completedIds: string[];
+}
 
+const POSITIONAL_KEY = 'cloudchess_positional_progress_v1';
+
+export function loadPositionalProgress(): PositionalProgress {
+  try {
+    if (typeof localStorage === 'undefined') return { completedIds: [] };
+    const raw = localStorage.getItem(POSITIONAL_KEY);
+    if (!raw) return { completedIds: [] };
+    const parsed = JSON.parse(raw) as Partial<PositionalProgress>;
+    return {
+      completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
+    };
+  } catch {
+    return { completedIds: [] };
+  }
+}
+
+export function markPositionalStudyCompleted(studyId: string): PositionalProgress {
+  const cur = loadPositionalProgress();
+  const completedIds = cur.completedIds.includes(studyId)
+    ? cur.completedIds
+    : [...cur.completedIds, studyId];
+  const next: PositionalProgress = { completedIds };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(POSITIONAL_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore
+  }
+  return next;
+}

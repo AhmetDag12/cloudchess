@@ -246,6 +246,21 @@ export async function getAllStoredGames(limit = 500): Promise<StoredGameRecord[]
   }
 }
 
+export async function hasStoredGamesOrRepertoire(): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return false;
+  try {
+    const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE], 'readonly');
+    const [gamesCount, repCount] = await Promise.all([
+      reqToPromise(tx.objectStore(STORE_GAMES).count()),
+      reqToPromise(tx.objectStore(STORE_REPERTOIRE).count()),
+    ]);
+    return gamesCount > 0 || repCount > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function getStoredGame(id: string): Promise<StoredGameRecord | null> {
   const db = await openDb();
   if (!db) return null;

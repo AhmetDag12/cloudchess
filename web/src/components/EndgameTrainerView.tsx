@@ -3,7 +3,7 @@ import { endgameRoots } from '../data/endgameRoots';
 import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { lessonGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -29,17 +29,33 @@ import {
 import { StockfishClient } from '../engine/stockfish';
 import { useI18n } from '../i18n';
 import type { UserSettings } from '../storage/settings';
-import { loadEndgameProgress, markEndgameLessonCompleted } from '../storage/training';
+import {
+  loadEndgameProgress,
+  loadPositionalProgress,
+  markEndgameLessonCompleted,
+} from '../storage/training';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { POSITIONAL_STUDIES } from '../data/positionalStudies';
 import { PromotionModal } from './PromotionModal';
+
+const PositionalStudyPanel = lazy(() =>
+  import('./PositionalStudyPanel').then((m) => ({ default: m.PositionalStudyPanel }))
+);
 
 interface EndgameTrainerViewProps {
   settings: UserSettings;
+  initialTab?: 'endgame' | 'positional';
+  initialPositionalId?: string;
   onBack: () => void;
   onOpenSettings: () => void;
-  onAnalyze: (fen: string, pgn: string, color: 'w' | 'b') => void;
+  onAnalyze: (
+    fen: string,
+    pgn: string,
+    color: 'w' | 'b',
+    source?: { tab: 'endgame' | 'positional'; positionalId?: string }
+  ) => void;
   onLessonCompleted?: () => void;
 }
 
@@ -54,12 +70,21 @@ function countBoardPieces(fen: string): number {
 
 export function EndgameTrainerView({
   settings,
+  initialTab = 'endgame',
+  initialPositionalId,
   onBack,
   onOpenSettings,
   onAnalyze,
   onLessonCompleted,
 }: EndgameTrainerViewProps) {
   const { t, lang } = useI18n();
+  const [studyTab, setStudyTab] = useState<'endgame' | 'positional'>(initialTab);
+  const [positionalCompleted, setPositionalCompleted] = useState(
+    () => POSITIONAL_STUDIES.filter((s) => loadPositionalProgress().completedIds.includes(s.id)).length
+  );
+  useEffect(() => {
+    if (initialTab) setStudyTab(initialTab);
+  }, [initialTab]);
   const [categoryFilter, setCategoryFilter] = useState<'all' | EndgameCategory>('all');
   const en = lang === 'en';
   const [resume] = useState(loadLesson);
@@ -473,7 +498,9 @@ export function EndgameTrainerView({
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
-            {completedCount}/{ENDGAME_LESSONS.length}
+            {studyTab === 'positional'
+              ? `${positionalCompleted}/${POSITIONAL_STUDIES.length}`
+              : `${completedCount}/${ENDGAME_LESSONS.length}`}
           </span>
           <button
             type="button"
@@ -486,6 +513,47 @@ export function EndgameTrainerView({
         </div>
       </header>
 
+      <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+          <button
+            type="button"
+            aria-pressed={studyTab === 'endgame'}
+            onClick={() => setStudyTab('endgame')}
+            className={`min-h-10 px-2 rounded-lg transition-colors ${
+              studyTab === 'endgame'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
+            }`}
+          >
+            {en ? `Endgames & technique (${ENDGAME_LESSONS.length})` : `Oyunsonu ve teknik (${ENDGAME_LESSONS.length})`}
+          </button>
+          <button
+            type="button"
+            aria-pressed={studyTab === 'positional'}
+            onClick={() => setStudyTab('positional')}
+            className={`min-h-10 px-2 rounded-lg transition-colors ${
+              studyTab === 'positional'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
+            }`}
+          >
+            {en ? `Positional plans (${POSITIONAL_STUDIES.length})` : `Konumsal planlar (${POSITIONAL_STUDIES.length})`}
+          </button>
+        </div>
+      </div>
+
+      {studyTab === 'positional' ? (
+        <Suspense fallback={<div className="max-w-6xl mx-auto p-6 text-center text-xs text-metin-soluk">{en ? 'Loading…' : 'Yükleniyor…'}</div>}>
+          <PositionalStudyPanel
+            settings={settings}
+            initialStudyId={initialPositionalId}
+            onProgressChange={setPositionalCompleted}
+            onAnalyze={(fen, pgn, col, studyId) =>
+              onAnalyze(fen, pgn, col, { tab: 'positional', positionalId: studyId })
+            }
+          />
+        </Suspense>
+      ) : (
       <main className="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         <div ref={boardRef} className="min-w-0 space-y-2 scroll-mt-20 lg:sticky lg:top-20">
           <div className="flex items-center justify-between gap-3">
@@ -761,6 +829,7 @@ export function EndgameTrainerView({
           </div>
         </div>
       </main>
+      )}
     </div>
   );
 }

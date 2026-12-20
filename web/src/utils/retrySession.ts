@@ -1,3 +1,5 @@
+import { Chess } from 'chess.js';
+
 type Result = 'first' | 'assisted' | 'skipped';
 type Card = { fenBefore: string; bestMoveUci: string; line?: {lan:string}[] };
 export interface RetrySession {
@@ -56,3 +58,54 @@ export function updateRound(state: RetrySession, action:'advance'|'help'|'solve'
   if (action === 'advance') return {...state,step:state.step+1};
   return action === 'solve' ? {...state,solved:true} : {...state,assisted:true};
 }
+
+export type RetryAttemptOutcome =
+  | { outcome: 'invalid' }
+  | { outcome: 'wrong'; san: string }
+  | { outcome: 'advance'; san: string; fenAfter: string; from: string; to: string }
+  | {
+      outcome: 'solved';
+      san: string;
+      fenAfter: string;
+      from: string;
+      to: string;
+      alternateMate: boolean;
+    };
+
+export function evaluateRetryAttempt(
+  fen: string,
+  uci: string,
+  targetLan: string,
+  hasNextUserMove: boolean
+): RetryAttemptOutcome {
+  try {
+    const board = new Chess(fen);
+    const move = board.move(uci);
+    if (!move) return { outcome: 'invalid' };
+    const exact = move.lan === targetLan;
+    const altMate = !exact && board.isCheckmate();
+    if (exact || altMate) {
+      if (altMate || !hasNextUserMove) {
+        return {
+          outcome: 'solved',
+          san: move.san,
+          fenAfter: move.after,
+          from: move.from,
+          to: move.to,
+          alternateMate: altMate,
+        };
+      }
+      return {
+        outcome: 'advance',
+        san: move.san,
+        fenAfter: move.after,
+        from: move.from,
+        to: move.to,
+      };
+    }
+    return { outcome: 'wrong', san: move.san };
+  } catch {
+    return { outcome: 'invalid' };
+  }
+}
+
