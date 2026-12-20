@@ -14,8 +14,8 @@ export interface PracticalBook {
   positions: Record<string,Record<string,number[]>>;
 }
 let pending: Promise<PracticalBook> | undefined;
-export function loadPracticalBook() {
-  return pending ??= fetch('/practical-v1.json').then(async response => {
+export function loadPracticalBook(url = '/practical-v1.json') {
+  return pending ??= fetch(url).then(async response => {
     if (!response.ok) throw new Error('Missing opening sample');
     const data: PracticalBook = await response.json();
     if (!data.positions || !data.dates) throw new Error('Invalid opening sample');
@@ -149,8 +149,8 @@ export function exportTreePgn(prefix: string[], paths: BranchStep[][]) {
 
 export type Archive = Record<string, [number, [string, number][]]>;
 let archive: Promise<Archive> | undefined;
-export function loadArchive() {
-  return archive ??= fetch('/opening-evals-v1.json').then(async response => {
+export function loadArchive(url = '/opening-evals-v1.json') {
+  return archive ??= fetch(url).then(async response => {
     if (!response.ok) throw Error();
     return await response.json() as Archive;
   }).catch(() => {

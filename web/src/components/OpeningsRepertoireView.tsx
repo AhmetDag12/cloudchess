@@ -58,7 +58,8 @@ import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog'
 import { familyOf, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
 import { Coverage, PracticalTree, RatingFilters } from './PracticalTree';
-import { loadPracticalBook, sampleMoves, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
+import type { BookFilters, BranchStep } from '../utils/practicalBook';
+import { queryPracticalSample } from '../utils/practicalBookClient';
 import { GamePractice } from './GamePractice';
 import type { PracticePosition } from '../utils/gamePractice';
 import { LineWorkout } from './LineWorkout';
@@ -121,13 +122,26 @@ export function OpeningsRepertoireView({
   );
   const [treeSide, setTreeSide] = useState<'w'|'b'>();
   const [treeDepth, setTreeDepth] = useState(6);
-  const [book, setBook] = useState<PracticalBook>();
+  const [sampleData, setSampleData] = useState<{
+    fen: string;
+    rating: number;
+    speed: string;
+    dates: Record<string, number>;
+    moves: ExplorerMoveItem[];
+  } | null>(null);
   const [filters, setFilters] = useState<BookFilters>({rating:0,speed:''});
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const catalog = useMemo(() => openingIndex(ecoDict), [ecoDict]);
   const rankedMoves = useMemo(() => {
     // Derive moves synchronously so coverage never applies the previous position's moves.
-    if (explorerSource === 'sample') return book ? sampleMoves(book,currentFen,filters) : [];
+    if (explorerSource === 'sample') {
+      return sampleData &&
+        sampleData.fen === currentFen &&
+        sampleData.rating === filters.rating &&
+        sampleData.speed === filters.speed
+        ? sampleData.moves
+        : [];
+    }
     if (explorerSource !== 'offline_eco') return explorerMoves;
     const counts = continuations(catalog, steps.map(m => m.san));
     const moves = explorerMoves.map(move => ({...move, lineCount: counts.get(move.san) ?? 0}));
@@ -141,7 +155,7 @@ export function OpeningsRepertoireView({
       }
     }
     return moves.sort((a,b) => b.lineCount - a.lineCount);
-  },[steps, currentFen, catalog, explorerMoves, explorerSource, book, filters]);
+  },[steps, currentFen, catalog, explorerMoves, explorerSource, sampleData, filters]);
   const [explorerOpening, setExplorerOpening] = useState<OpeningInfo | null>(null);
   const [explorerAuthRequired, setExplorerAuthRequired] = useState(false);
   const [explorerLoading, setExplorerLoading] = useState(false);
@@ -186,9 +200,9 @@ export function OpeningsRepertoireView({
     setExplorerAuthRequired(false);
 
     if (explorerSource === 'sample') {
-      loadPracticalBook().then(data => {
+      queryPracticalSample(currentFen, filters, controller.signal).then(({ dates, moves }) => {
         if (controller.signal.aborted) return;
-        setBook(data);
+        setSampleData({ fen: currentFen, rating: filters.rating, speed: filters.speed, dates, moves });
       }).catch(() => {
         if (!controller.signal.aborted) setLoadError('sample');
       }).finally(() => {
@@ -785,17 +799,17 @@ export function OpeningsRepertoireView({
 
               {(explorerSource === 'sample' || explorerSource === 'lichess') &&
                 <RatingFilters value={filters} change={setFilters} live={explorerSource === 'lichess'}/>}
-              {explorerSource === 'sample' && book && !loadError && <>
+              {explorerSource === 'sample' && sampleData && !loadError && <>
                 <p className="text-[11px] text-metin-soluk">
                   <a href="https://database.lichess.org/" target="_blank" rel="noopener noreferrer" className="underline">Lichess CC0</a>
                   {' · '}{en ? '1 Jan & 1 Sep 2025 sample · first 16 plies' : '1 Ocak ve 1 Eylül 2025 örneklemi · ilk 16 yarım hamle'}
-                  {' · '}{Object.values(book.dates).reduce((a,b) => a+b,0).toLocaleString(en?'en-US':'tr-TR')} {en ? 'games' : 'maç'}
+                  {' · '}{Object.values(sampleData.dates).reduce((a,b) => a+b,0).toLocaleString(en?'en-US':'tr-TR')} {en ? 'games' : 'maç'}
                 </p>
                 {!explorerLoading && rankedMoves.length > 0 && <>
                   <strong className="block text-xs">{en ? 'Games in this position' : 'Bu konumdaki maçlar'} · {rankedMoves.reduce((n,m) => n+m.total,0).toLocaleString(en?'en-US':'tr-TR')}</strong>
                   <Coverage fen={currentFen} moves={rankedMoves} prepared={prepared}
                     play={m => playExplorerMove(m.uci.slice(0,2),m.uci.slice(2,4),m.uci[4] as PromotionPiece | undefined)} />
-                  <PracticalTree prefix={steps.map(s => s.san)} key={currentFen+filters.rating+filters.speed} fen={currentFen} book={book}
+                  <PracticalTree prefix={steps.map(s => s.san)} key={currentFen+filters.rating+filters.speed} fen={currentFen}
                     side={treeSide ?? turnColor} setSide={setTreeSide} depth={treeDepth} setDepth={setTreeDepth}
                     train={targets => {
                       const queue = reviewQueue(repertoire.filter(r => targets.has(r.normFenBefore)),Date.now());

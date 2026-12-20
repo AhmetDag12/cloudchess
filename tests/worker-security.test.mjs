@@ -1799,3 +1799,183 @@ test('Password registration issues one private code and replaces it only after r
   assert.notEqual(next.recoveryCode, recoveryCode);
   assert.equal((await post('recovery',values)).status,401);
 });
+
+test('13. Registered password accounts: friendship, live rated room match, accuracy update, and Swiss tournament pairing', async () => {
+  const register = async (prefix, ip) => {
+    const loginName = prefix + crypto.randomUUID().slice(0, 6);
+    const password = crypto.randomUUID();
+    const res = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loginName, password, supportsRecovery: true }),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+
+  const alice = await register('AliceE', '192.0.2.31');
+  const bob = await register('BobE', '192.0.2.32');
+  const aliceAuth = {
+    Authorization: `Bearer ${alice.authToken}`,
+    'CF-Connecting-IP': '192.0.2.31',
+  };
+  const bobAuth = {
+    Authorization: `Bearer ${bob.authToken}`,
+    'CF-Connecting-IP': '192.0.2.32',
+  };
+
+  // Initial /api/auth/me check
+  const aliceMe0 = await apiFetch('/api/auth/me', { headers: aliceAuth }).then((r) => r.json());
+  const bobMe0 = await apiFetch('/api/auth/me', { headers: bobAuth }).then((r) => r.json());
+  assert.equal(aliceMe0.profile.rating.rating, 1500);
+  assert.equal(bobMe0.profile.rating.rating, 1500);
+
+  // Friendship flow: Alice -> Bob, Bob accepts
+  const reqFriend = await apiFetch('/api/friends/request', {
+    method: 'POST',
+    headers: { ...aliceAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: bob.profile.handle }),
+  });
+  assert.equal(reqFriend.status, 200);
+  const respFriend = await apiFetch('/api/friends/respond', {
+    method: 'POST',
+    headers: { ...bobAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fromUserId: alice.profile.userId, accept: true }),
+  });
+  assert.equal(respFriend.status, 200);
+  const aliceFriends = await apiFetch('/api/friends', { headers: aliceAuth }).then((r) => r.json());
+  assert.ok(aliceFriends.friends.some((f) => f.userId === bob.profile.userId));
+
+  // Create live rated room
+  const createRoom = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: { ...aliceAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      colorPref: 'w',
+      timeControl: { initialMs: 300_000, incrementMs: 3_000 },
+      rated: true,
+      isPublic: false,
+    }),
+  });
+  assert.equal(createRoom.status, 200);
+  const { roomCode } = await createRoom.json();
+
+  const [tickA, tickB] = await Promise.all([
+    apiFetch('/api/auth/ws-ticket', { method: 'POST', headers: aliceAuth }).then((r) => r.json()),
+    apiFetch('/api/auth/ws-ticket', { method: 'POST', headers: bobAuth }).then((r) => r.json()),
+  ]);
+  const wsA = await connectWs(`/ws/${roomCode}`);
+  const wsB = await connectWs(`/ws/${roomCode}`);
+  try {
+    wsA.ws.send(JSON.stringify({ type: 'auth', ticket: tickA.ticket, spectate: false }));
+    wsB.ws.send(JSON.stringify({ type: 'auth', ticket: tickB.ticket, spectate: false }));
+    const [welA, welB] = await Promise.all([
+      wsA.waitFor((m) => m.type === 'welcome'),
+      wsB.waitFor((m) => m.type === 'welcome'),
+    ]);
+    await Promise.all([
+      welA.state.status === 'playing'
+        ? Promise.resolve()
+        : wsA.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+      welB.state.status === 'playing'
+        ? Promise.resolve()
+        : wsB.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+    ]);
+
+    const whiteWs = welA.role === 'w' ? wsA : wsB;
+    const blackWs = welA.role === 'b' ? wsA : wsB;
+    const moves = [
+      [whiteWs, 'e2', 'e4'],
+      [blackWs, 'e7', 'e5'],
+      [whiteWs, 'f1', 'c4'],
+      [blackWs, 'b8', 'c6'],
+      [whiteWs, 'd1', 'h5'],
+      [blackWs, 'g8', 'f6'],
+    ];
+    for (let i = 0; i < moves.length; i++) {
+      const [mover, from, to] = moves[i];
+      const other = mover === whiteWs ? blackWs : whiteWs;
+      mover.ws.send(JSON.stringify({ type: 'move', from, to }));
+      await other.waitFor((m) => m.type === 'state' && m.state.ply === i + 1);
+    }
+    whiteWs.ws.send(JSON.stringify({ type: 'move', from: 'h5', to: 'f7' }));
+    const finished = await blackWs.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'finished'
+    );
+    assert.equal(finished.state.result, '1-0');
+    assert.equal(finished.state.termination, 'checkmate');
+  } finally {
+    wsA.ws.close();
+    wsB.ws.close();
+  }
+
+  // Verify ratings, wins/losses, and game history updated
+  let aliceProfileData = null;
+  for (let i = 0; i < 15; i++) {
+    const res = await apiFetch(`/api/users/${encodeURIComponent(alice.profile.userId)}/games`, {
+      headers: aliceAuth,
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    if (body.games?.length >= 1) {
+      aliceProfileData = body;
+      break;
+    }
+    await sleep(100);
+  }
+  assert.ok(aliceProfileData?.games?.length >= 1, 'Expected finished game in Alice history');
+  const bobMe1 = await apiFetch('/api/auth/me', { headers: bobAuth }).then((r) => r.json());
+  const aliceMe1 = await apiFetch('/api/auth/me', { headers: aliceAuth }).then((r) => r.json());
+  assert.ok(aliceMe1.profile.rating.rating > 1500, 'Expected Alice rating > 1500');
+  assert.ok(bobMe1.profile.rating.rating < 1500, 'Expected Bob rating < 1500');
+  assert.ok(aliceMe1.profile.stats.wins >= 1);
+  assert.ok(bobMe1.profile.stats.losses >= 1);
+
+  // Post-game accuracy update
+  const gameId = aliceProfileData.games[0].id;
+  const accRes = await apiFetch(`/api/games/${encodeURIComponent(gameId)}/accuracy`, {
+    method: 'POST',
+    headers: { ...aliceAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ whiteAccuracy: 98.4, blackAccuracy: 42.1, opening: "C20 King's Pawn Game" }),
+  });
+  assert.equal(accRes.status, 200);
+  const aliceProfileAfterAcc = await apiFetch(`/api/users/${encodeURIComponent(alice.profile.userId)}/games`, {
+    headers: aliceAuth,
+  }).then((r) => r.json());
+  assert.equal(aliceProfileAfterAcc.games.find((g) => g.id === gameId)?.whiteAccuracy, 98.4);
+
+  // Registered Swiss tournament creation, join, start, and pairing verification
+  const createSwiss = await apiFetch('/api/tournaments', {
+    method: 'POST',
+    headers: { ...aliceAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'E2E Swiss Cup',
+      format: 'swiss',
+      totalRounds: 2,
+      maxPlayers: 8,
+      durationMinutes: 30,
+      startDelayMinutes: 10,
+      timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      rated: true,
+    }),
+  });
+  assert.equal(createSwiss.status, 200);
+  const swissId = (await createSwiss.json()).tournament.id;
+  const joinSwiss = await apiFetch(`/api/tournaments/${swissId}/join`, {
+    method: 'POST',
+    headers: { ...bobAuth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(joinSwiss.status, 200);
+  const startSwiss = await apiFetch(`/api/tournaments/${swissId}/start`, {
+    method: 'POST',
+    headers: aliceAuth,
+  });
+  assert.equal(startSwiss.status, 200);
+  const swissDetail = await apiFetch(`/api/tournaments/${swissId}`).then((r) => r.json());
+  assert.equal(swissDetail.tournament.status, 'running');
+  assert.equal(swissDetail.tournament.players.length, 2);
+  assert.ok(swissDetail.tournament.activeGames.length >= 1);
+  assert.ok(swissDetail.tournament.activeGames[0].roomCode);
+});
+

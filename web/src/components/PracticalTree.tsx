@@ -7,7 +7,8 @@ import { normFen } from '../utils/pgnParser';
 import type { EngineEval } from '../engine/stockfish';
 import { percent } from '../i18n/language';
 import { useI18n } from '../i18n';
-import { archivedEval, loadArchive, sampleMoves, practicalChoice, type Archive, buildBranches, exportTreePgn, replyCoverage, speeds, type BookFilters, type BranchStep, type PracticalBook } from '../utils/practicalBook';
+import { exportTreePgn, replyCoverage, speeds, type BookFilters, type BranchStep } from '../utils/practicalBook';
+import { buildPracticalBranches, queryPracticalSummary } from '../utils/practicalBookClient';
 
 export function RatingFilters({ value, change, live }: {
   value: BookFilters; change: (filters: BookFilters) => void; live: boolean;
@@ -64,31 +65,35 @@ export function Coverage({ fen, moves, prepared, play }: {
 // Scores depend on position, not on the selected sample or side.
 const evaluations = new Map<string,EngineEval>();
 
-export function PracticalTree({ book, fen, filters, play, save, prefix, train, side, setSide, depth, setDepth }: {
+export function PracticalTree({ fen, filters, play, save, prefix, train, side, setSide, depth, setDepth }: {
   side: 'w'|'b';
   setSide: (side:'w'|'b') => void;
   depth: number;
   setDepth: (depth:number) => void;
   train: (positions: Set<string>) => void;
   prefix: string[];
-  book: PracticalBook; fen: string; filters: BookFilters;
+  fen: string; filters: BookFilters;
   play: (path: BranchStep[]) => void;
   save: (paths: BranchStep[][], side: 'w'|'b') => Promise<number>;
 }) {
   const {lang,t} = useI18n();
   const en = lang === 'en';
-  const [data,setData] = useState<Archive>();
+  const [summary,setSummary] = useState<{
+    moves: ExplorerMoveItem[];
+    evaluation?: EngineEval;
+    choice?: ExplorerMoveItem;
+  }>({ moves: [] });
   useEffect(()=>{
-    let alive = true;
-    void loadArchive().then(rows=>{if (alive) setData(rows);});
-    return ()=>{alive=false;};
-  },[]);
-  const evaluation = data && archivedEval(data,fen);
+    const abort = new AbortController();
+    void queryPracticalSummary(fen, filters, abort.signal)
+      .then(res => { if (!abort.signal.aborted) setSummary(res); })
+      .catch(() => {});
+    return () => { abort.abort(); };
+  },[fen, filters.rating, filters.speed]);
+  const { moves: candidates, evaluation, choice } = summary;
   const turn = fen.split(' ')[1] as 'w'|'b';
-  const candidates = useMemo(()=>sampleMoves(book,fen,filters),[book,fen,filters]);
-  const choice = evaluation && practicalChoice(candidates,turn,evaluation);
   const [progress,setProgress] = useState<number|null>(null);
-  const [result,setResult] = useState<Awaited<ReturnType<typeof buildBranches>>>();
+  const [result,setResult] = useState<Awaited<ReturnType<typeof buildPracticalBranches>>>();
   const [error,setError] = useState(false);
   const [saved,setSaved] = useState<number|null>(null);
   const [saving,setSaving] = useState(false);
@@ -109,10 +114,10 @@ export function PracticalTree({ book, fen, filters, play, save, prefix, train, s
     const signal = abort.signal;
     const deadline = window.setTimeout(()=>{ setError(true); abort.abort(); },60000);
     try {
-      const tree = await buildBranches(book,fen,filters,side,depth,
+      const tree = await buildPracticalBranches(fen,filters,side,depth,
         async pos => {
           const key = normFen(pos);
-          const cached = (data && archivedEval(data,pos)) || evaluations.get(key);
+          const cached = evaluations.get(key);
           if (cached) return cached;
           const ev = await engine.evaluateFenMultiPv(pos,{depth:10,multiPv:3,signal});
           if (!signal.aborted && ev.depth >= 10) {

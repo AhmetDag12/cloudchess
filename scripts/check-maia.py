@@ -45,8 +45,18 @@ def check(browser, lang):
     assert page.evaluate("document.documentElement.scrollWidth") == 320
     panel.locator("select").first.select_option("1200")
     expect(replies).to_have_count(0)
+    expect(rows.first).to_be_visible(timeout=45000)
+    expect(panel).to_contain_text("1200")
+    panel.get_by_text("Compare replies" if en else "Yanıtları karşılaştır").click()
+    picks = panel.locator("[data-maia-replies] [data-reply]")
+    picks.nth(5).wait_for()
+    picks.first.click()
+    open_btn = panel.get_by_role("button", name="Open on main board" if en else "Ana tahtada incele")
+    expect(open_btn).to_be_visible()
+    open_btn.click()
+    expect(panel.locator("[data-maia-replies]")).to_have_count(0)
     assert models == [200] and not errors, (models, errors)
-    print("Maia comparison and continuation OK", lang)
+    print("Maia comparison, Elo update, continuation and main-board handoff OK", lang)
     page.close()
 
 
