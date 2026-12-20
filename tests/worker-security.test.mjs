@@ -1868,11 +1868,13 @@ test('13. Registered password accounts: friendship, live rated room match, accur
   const wsB = await connectWs(`/ws/${roomCode}`);
   try {
     wsA.ws.send(JSON.stringify({ type: 'auth', ticket: tickA.ticket, spectate: false }));
+    // The first authenticated socket gets the preferred color. Establish the
+    // seats before verifying the winner's rating and accuracy by account.
+    const welA = await wsA.waitFor((m) => m.type === 'welcome');
+    assert.equal(welA.role, 'w');
     wsB.ws.send(JSON.stringify({ type: 'auth', ticket: tickB.ticket, spectate: false }));
-    const [welA, welB] = await Promise.all([
-      wsA.waitFor((m) => m.type === 'welcome'),
-      wsB.waitFor((m) => m.type === 'welcome'),
-    ]);
+    const welB = await wsB.waitFor((m) => m.type === 'welcome');
+    assert.equal(welB.role, 'b');
     await Promise.all([
       welA.state.status === 'playing'
         ? Promise.resolve()
