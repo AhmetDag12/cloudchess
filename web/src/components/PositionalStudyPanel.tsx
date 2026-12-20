@@ -14,9 +14,15 @@ import type { PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import {
   POSITIONAL_STUDIES,
+  type PositionalDifficulty,
   type PositionalPlan,
   type PositionalStudy,
 } from '../data/positionalStudies';
+import {
+  countPositionalByCategory,
+  filterPositionalStudies,
+  type PositionalCategoryFilter,
+} from '../utils/positionalFilter';
 import { useI18n } from '../i18n';
 import type { UserSettings } from '../storage/settings';
 import {
@@ -84,11 +90,43 @@ export function PositionalStudyPanel({
   const [wrongMove, setWrongMove] = useState<{ san: string; pgn: string } | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
+  const [categoryFilter, setCategoryFilter] = useState<PositionalCategoryFilter>('all');
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
 
   const study: PositionalStudy = useMemo(
     () => POSITIONAL_STUDIES.find((s) => s.id === studyId) ?? POSITIONAL_STUDIES[0],
     [studyId]
   );
+
+  const categoryCounts = useMemo(() => countPositionalByCategory(POSITIONAL_STUDIES), []);
+  const visibleStudies = useMemo(
+    () =>
+      filterPositionalStudies(POSITIONAL_STUDIES, {
+        category: categoryFilter,
+        onlyIncomplete,
+        completedIds: progress.completedIds,
+      }),
+    [categoryFilter, onlyIncomplete, progress.completedIds]
+  );
+
+  const difficultyMeta = (d: PositionalDifficulty) => {
+    if (d === 'core') {
+      return {
+        label: en ? 'Core' : 'Temel',
+        cls: 'bg-ana/10 text-ana border-ana/30',
+      };
+    }
+    if (d === 'intermediate') {
+      return {
+        label: en ? 'Intermediate' : 'Orta',
+        cls: 'bg-safran/15 text-safran border-safran/35',
+      };
+    }
+    return {
+      label: en ? 'Advanced' : 'İleri',
+      cls: 'bg-yuzey-2 text-metin border-cizgi',
+    };
+  };
 
   const activePlan = selectedPlanIdx !== null ? study.plans[selectedPlanIdx] : null;
   const planSequence = useMemo(
@@ -435,38 +473,93 @@ export function PositionalStudyPanel({
             value={completedCount}
             max={POSITIONAL_STUDIES.length}
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            {POSITIONAL_STUDIES.map((item, idx) => {
-              const isDone = progress.completedIds.includes(item.id);
-              const active = item.id === study.id;
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {(
+              [
+                ['all', en ? 'All' : 'Tümü'],
+                ['structure', en ? 'Structure' : 'Piyon Yapısı'],
+                ['pieces', en ? 'Pieces' : 'Taş Etkinliği'],
+                ['attack', en ? 'Attack' : 'Hücum'],
+                ['endgame', en ? 'Endgame' : 'Oyunsonu'],
+              ] as Array<[PositionalCategoryFilter, string]>
+            ).map(([cat, label]) => {
+              const active = categoryFilter === cat;
               return (
                 <button
-                  key={item.id}
+                  key={cat}
                   type="button"
-                  aria-current={active ? 'step' : undefined}
-                  onClick={() => selectStudy(item)}
-                  className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
+                  aria-pressed={active}
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
                     active
-                      ? 'bg-ana/15 border-ana text-metin'
-                      : 'bg-zemin border-cizgi hover:border-ana/50 text-metin'
+                      ? 'bg-ana text-ana-ustu border-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin hover:border-ana/40'
                   }`}
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="font-bold">
-                      {idx + 1}. {en ? item.titleEn : item.titleTr}
-                    </div>
-                    <div className="text-[10px] text-metin-soluk">
-                      {en ? item.themeEn : item.themeTr} ·{' '}
-                      {item.playerColor === 'w'
-                        ? en ? 'White' : 'Beyaz'
-                        : en ? 'Black' : 'Siyah'}
-                    </div>
-                  </div>
-                  {isDone && <CheckCircle2 className="w-4 h-4 text-ana shrink-0 mt-0.5" />}
+                  {label} ({categoryCounts[cat]})
                 </button>
               );
             })}
+            <button
+              type="button"
+              aria-pressed={onlyIncomplete}
+              onClick={() => setOnlyIncomplete((v) => !v)}
+              className={`ml-auto px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+                onlyIncomplete
+                  ? 'bg-safran text-safran-ustu border-safran'
+                  : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+              }`}
+            >
+              {en ? 'Incomplete only' : 'Kalanlar'}
+            </button>
           </div>
+          {visibleStudies.length === 0 ? (
+            <p className="text-xs text-metin-soluk py-3 text-center">
+              {en
+                ? 'All studies in this category are completed.'
+                : 'Bu kategorideki tüm dersler tamamlandı.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              {visibleStudies.map((item) => {
+                const idx = POSITIONAL_STUDIES.indexOf(item);
+                const isDone = progress.completedIds.includes(item.id);
+                const active = item.id === study.id;
+                const diff = difficultyMeta(item.difficulty);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? 'step' : undefined}
+                    onClick={() => selectStudy(item)}
+                    className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
+                      active
+                        ? 'bg-ana/15 border-ana text-metin'
+                        : 'bg-zemin border-cizgi hover:border-ana/50 text-metin'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-bold">
+                        {idx + 1}. {en ? item.titleEn : item.titleTr}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-metin-soluk">
+                        <span className={`px-1.5 py-0.5 rounded border font-semibold ${diff.cls}`}>
+                          {diff.label}
+                        </span>
+                        <span>
+                          {en ? item.themeEn : item.themeTr} ·{' '}
+                          {item.playerColor === 'w'
+                            ? en ? 'White' : 'Beyaz'
+                            : en ? 'Black' : 'Siyah'}
+                        </span>
+                      </div>
+                    </div>
+                    {isDone && <CheckCircle2 className="w-4 h-4 text-ana shrink-0 mt-0.5" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </main>

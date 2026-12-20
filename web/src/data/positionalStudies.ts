@@ -8,8 +8,14 @@ export interface PositionalPlan {
   followUp: string[];
 }
 
+import type { PositionalCategory } from '../utils/positionalFilter';
+
+export type PositionalDifficulty = 'core' | 'intermediate' | 'advanced';
+
 export interface PositionalStudy {
   id: string;
+  category: PositionalCategory;
+  difficulty: PositionalDifficulty;
   themeTr: string;
   themeEn: string;
   titleTr: string;
@@ -28,6 +34,8 @@ export interface PositionalStudy {
 export const POSITIONAL_STUDIES: PositionalStudy[] = [
   {
     id: 'pos_ruy_center',
+    category: 'structure',
+    difficulty: 'core',
     themeTr: 'Merkezi gerilim',
     themeEn: 'Central tension',
     titleTr: 'İspanyol Açılışında Merkez Gerilimi',
@@ -71,6 +79,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_minority_attack',
+    category: 'structure',
+    difficulty: 'intermediate',
     themeTr: 'Azınlık saldırısı',
     themeEn: 'Minority attack',
     titleTr: 'Carlsbad Yapısında İki Büyük Plan',
@@ -114,6 +124,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_prophylaxis_english',
+    category: 'pieces',
+    difficulty: 'core',
     themeTr: 'Alan ve gelişim',
     themeEn: 'Space vs development',
     titleTr: 'İngiliz Açılışında Vezir Kanadı veya Merkez',
@@ -157,6 +169,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_worst_piece_london',
+    category: 'pieces',
+    difficulty: 'core',
     themeTr: 'Taş etkinliği',
     themeEn: 'Piece activity',
     titleTr: 'London Sisteminde Karakol mu, Gelişim mi?',
@@ -200,6 +214,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_bad_bishop_french',
+    category: 'attack',
+    difficulty: 'intermediate',
     themeTr: 'Gelişim ve güvenlik',
     themeEn: 'King safety vs counterplay',
     titleTr: 'Fransız İlerleme Yapısında Öncelik',
@@ -243,6 +259,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_iqp_plan',
+    category: 'structure',
+    difficulty: 'intermediate',
     themeTr: 'İzole piyon',
     themeEn: 'Isolated queen pawn',
     titleTr: 'İzole d-Piyonu ile Aktif Oyun',
@@ -286,6 +304,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_caro_central',
+    category: 'structure',
+    difficulty: 'core',
     themeTr: 'Merkez kontrolü',
     themeEn: 'Central control',
     titleTr: 'Caro-Kann İlerleme: Tutmak mı, Değişmek mi?',
@@ -329,6 +349,8 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
   },
   {
     id: 'pos_kid_space',
+    category: 'attack',
+    difficulty: 'intermediate',
     themeTr: 'Kanat planı',
     themeEn: 'Flank strategy',
     titleTr: 'Şah Hint Savunmasında İki Saldırı Rotası',
@@ -367,6 +389,546 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
         explanationEn:
           'The direct Bayonet-style push aiming to open the c-file before Black’s kingside storm lands.',
         followUp: ['a7a5', 'b4a5', 'f6d7', 'c1a3'],
+      },
+    ],
+  },
+  {
+    id: 'pos_weak_color_complex',
+    category: 'structure',
+    difficulty: 'intermediate',
+    themeTr: 'Renk kompleksi',
+    themeEn: 'Color complex',
+    titleTr: 'Dragon Yapısında Koyu Karelere Baskı',
+    titleEn: 'Dark-Square Pressure in the Dragon',
+    playerColor: 'w',
+    fen: 'r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/R3KB1R w KQ - 3 9',
+    situationTr:
+      'Sicilya Dragon yapısında beyaz f3 ve Be3/Qd2 dizilişiyle h6 kırışına hazırlanıyor. Siyahın g7 fili şah kanadının en kritik savunucusu.',
+    situationEn:
+      'In this Sicilian Dragon structure, White is lining up Be3 and Qd2 behind f3. Black’s dark-squared bishop on g7 is the keystone of the kingside shield.',
+    questionTr:
+      'Önce c4 ile merkezi mi sıkıştırırsın (Bc4), yoksa doğrudan ters kanat rokuna mı geçersin (O-O-O)?',
+    questionEn:
+      'Will you clamp the center with Bc4 first or commit to opposite-side castling with O-O-O?',
+    avoidNoteTr:
+      'Dragon’da yavaş kanat hamleleri siyahın ...d5 veya ...Rc8 karşı oyununu zamanında yetiştirmesine fırsat verir.',
+    avoidNoteEn:
+      'Slow moves against the Dragon hand Black a free hand for ...d5 or ...Rc8 counterplay.',
+    plans: [
+      {
+        uci: 'f1c4',
+        labelTr: 'Bc4 ile d5 karesini kontrol et ve gelişimi tamamla',
+        labelEn: 'Bc4 to clamp d5 and finish development',
+        explanationTr:
+          'Hem ...d5 kırışını frenler hem de f7’ye baskı kurarak siyahı ...Bd7 ve ...Rc8 kurulumuna zorlar.',
+        explanationEn:
+          'Controls the d5 break and eyes f7 while keeping options open between O-O-O and rapid h4-h5 expansion.',
+        followUp: ['c8d7', 'e1c1', 'a8c8', 'c4b3'],
+      },
+      {
+        uci: 'e1c1',
+        labelTr: 'O-O-O ile kaleyi d-hattına indir',
+        labelEn: 'O-O-O to activate the rook on the d-file',
+        explanationTr:
+          'Doğrudan d-hattı baskısını başlatır ve f1 filinin yerini esnek tutar. ...d5 kırışı taktik hesap gerektirir.',
+        explanationEn:
+          'Immediately contests the d-file and leaves the f1 bishop flexible; ...d5 must be met accurately.',
+        followUp: ['d6d5', 'e4d5', 'f6d5', 'd4c6'],
+      },
+    ],
+  },
+  {
+    id: 'pos_closed_center_flank',
+    category: 'attack',
+    difficulty: 'intermediate',
+    themeTr: 'Kapalı merkez',
+    themeEn: 'Closed center',
+    titleTr: 'Fransız İlerleme: Aktif Fil mi, Sağlamlık mı?',
+    titleEn: 'French Advance: Active Bishop or Solidity?',
+    playerColor: 'w',
+    fen: 'r1b1kbnr/pp3ppp/1qn1p3/2ppP3/3P4/2P2N2/PP3PPP/RNBQKB1R w KQkq - 3 6',
+    situationTr:
+      'Fransız İlerleme varyantında siyah ...Qb6 ile d4 ve b2 karelerine baskıyı artırdı. Beyazın d4 merkezini korurken f1 filini nasıl konumlandıracağı önemli.',
+    situationEn:
+      'In the French Advance, Black’s queen on b6 increases pressure on d4 and b2. White must decide how to develop the light-squared bishop.',
+    questionTr:
+      'Şah kanadına yönelen aktif Bd3 mü, yoksa b2 ve d4’ü daha sakin destekleyen Be2 mi?',
+    questionEn:
+      'Play the active Bd3 eyeing the kingside or the solid Be2 keeping pressure off b2?',
+    avoidNoteTr:
+      'b2 ve d4 üzerindeki çifte baskıyı görmeden yapılan erken vezir hamleleri piyon kaybına yol açabilir.',
+    avoidNoteEn:
+      'Ignoring the combined pressure on d4 and b2 invites immediate tactical losses.',
+    plans: [
+      {
+        uci: 'f1d3',
+        labelTr: 'Bd3 ile şah kanadına aktif gelişim',
+        labelEn: 'Bd3 for active kingside pressure',
+        explanationTr:
+          'Fil en aktif çaprazda durur; beyaz rok sonrası f5/h7 yönünde baskı hedefler ancak d4 taktiklerini izlemek gerekir.',
+        explanationEn:
+          'Places the bishop on its most aggressive diagonal aiming toward h7, while watching tactical hits on d4.',
+        followUp: ['c5d4', 'c3d4', 'c8d7', 'e1g1'],
+      },
+      {
+        uci: 'f1e2',
+        labelTr: 'Be2 ile güvenli gelişim ve merkez dengesi',
+        labelEn: 'Be2 for calm development and safety',
+        explanationTr:
+          'd4 üzerinde açmaz veya sürpriz taktik riskini azaltır; kısa rok sonrası sakin bir yapısal üstünlük arar.',
+        explanationEn:
+          'Reduces tactical complications against d4 and prepares O-O with a solid structural edge.',
+        followUp: ['c5d4', 'c3d4', 'g8h6', 'c1h6'],
+      },
+    ],
+  },
+  {
+    id: 'pos_opposite_bishops_attack',
+    category: 'attack',
+    difficulty: 'advanced',
+    themeTr: 'Ters renkli filler',
+    themeEn: 'Opposite bishops',
+    titleTr: 'Ters Renkli Fillerde İnisiyatif Seçimi',
+    titleEn: 'Initiative With Opposite-Colored Bishops',
+    playerColor: 'w',
+    fen: 'r2q1rk1/pp2ppbp/6p1/3p4/3P4/3B4/PPP1QPPP/R3R1K1 w - - 0 15',
+    situationTr:
+      'Tahtada açık renkli beyaz fil (d3) ile koyu renkli siyah fil (g7) var. Ters renkli filler beraberlik eğilimi yaratsa da orta oyunda inisiyatif çok değerlidir.',
+    situationEn:
+      'White has a light-squared bishop on d3 against Black’s dark-squared bishop on g7. With queens and rooks still on, initiative outweighs symmetry.',
+    questionTr:
+      'd4’ü sağlam tutup vezirle şah kanadına mı yönelirsin (c3), yoksa hemen e7 piyonunu alıp sadeleşir misin (Qxe7)?',
+    questionEn:
+      'Reinforce d4 and keep queens on with c3, or grab the e7 pawn immediately with Qxe7?',
+    avoidNoteTr:
+      'Ters renkli fillerle saldırı şansı varken gereksiz pasif savunma oyunu tek taraflı beraberliğe kilitler.',
+    avoidNoteEn:
+      'Passive play in opposite-colored bishop positions throws away your attacking chances.',
+    plans: [
+      {
+        uci: 'c2c3',
+        labelTr: 'c3 ile d4’ü koru ve saldırıyı sürdür',
+        labelEn: 'c3 to secure d4 and keep attacking',
+        explanationTr:
+          'g7 filinin d4 baskısını keser, vezirleri tahtada tutar ve Qg4/h4 ile şah kanadı baskısına kapı açar.',
+        explanationEn:
+          'Blunts the g7 bishop against d4, preserves queens for kingside pressure, and frees e2/g4 plans.',
+        followUp: ['e7e6', 'e2g4', 'd8d6', 'h2h4', 'a8e8'],
+      },
+      {
+        uci: 'e2e7',
+        labelTr: 'Qxe7 ile e7 piyonunu alıp e-hattına in',
+        labelEn: 'Qxe7 to seize the e-file',
+        explanationTr:
+          'Kaleyi e7’ye aktif indirir; siyah d4 piyonunu alsa da beyaz c3 sonrasında 7. sıra baskısıyla dengeli aktif konum bulur.',
+        explanationEn:
+          'Drives a rook onto the 7th rank; even after ...Bxd4 White keeps lively active counterplay.',
+        followUp: ['d8e7', 'e1e7', 'g7d4', 'c2c3', 'd4f6'],
+      },
+    ],
+  },
+  {
+    id: 'pos_rook_seventh_rank',
+    category: 'pieces',
+    difficulty: 'core',
+    themeTr: 'Kale etkinliği',
+    themeEn: 'Rook activity',
+    titleTr: 'Açık c-Hattı ve 7. Sıra İşgali',
+    titleEn: 'Open c-File and the 7th Rank',
+    playerColor: 'w',
+    fen: 'r4rk1/pp3ppp/4p3/3p4/3P4/4P3/PP3PPP/2R1R1K1 w - - 0 20',
+    situationTr:
+      'Sadeleşmiş bir kale oyunsonu. Beyaz açık c-hattını kontrol ediyor; siyahın kaleleri henüz pasif durumda.',
+    situationEn:
+      'A simplified rook endgame where White controls the sole open c-file while Black’s rooks remain passive.',
+    questionTr:
+      'Doğrudan 7. sıraya mı sızarsın (Rc7), yoksa önce şahını merkeze mi yürütürsün (Kf1)?',
+    questionEn:
+      'Invade the 7th rank immediately with Rc7 or activate your king first with Kf1?',
+    avoidNoteTr:
+      'Açık hattı rakibe bırakıp kaleleri pasif tutmak oyunsonundaki en büyük avantajı kaybettirir.',
+    avoidNoteEn:
+      'Surrendering the open file allows Black to equalize effortlessly with ...Rac8.',
+    plans: [
+      {
+        uci: 'c1c7',
+        labelTr: 'Rc7 ile 7. sıraya anında baskı kur',
+        labelEn: 'Rc7 to seize the 7th rank immediately',
+        explanationTr:
+          'b7 ve f7 piyonlarını baskı altında tutar, siyah kaleyi savunmaya bağlar ve diğer kaleyi c1’e getirme şansı verir.',
+        explanationEn:
+          'Pressures b7 and f7 right away, ties down Black’s rook, and prepares doubling along the c-file.',
+        followUp: ['a8b8', 'e1c1', 'g7g6', 'g2g3'],
+      },
+      {
+        uci: 'g1f1',
+        labelTr: 'Kf1 ile şahı oyunsonuna sok',
+        labelEn: 'Kf1 to centralize the king first',
+        explanationTr:
+          'Daha sakin bir plan: şahı e2/d2 hattına çıkarırken ...Rac8 takasına hazırlıklı kalır.',
+        explanationEn:
+          'A calm positional approach bringing the king toward the center while meeting ...Rac8 constructively.',
+        followUp: ['a8c8', 'f1e2', 'g7g6', 'e2d2'],
+      },
+    ],
+  },
+  {
+    id: 'pos_passed_pawn_blockade',
+    category: 'structure',
+    difficulty: 'intermediate',
+    themeTr: 'İzole piyon',
+    themeEn: 'Isolated pawn',
+    titleTr: 'Panov Yapısında Merkez Baskısı ve Koordinasyon',
+    titleEn: 'Central Pressure in the Panov Structure',
+    playerColor: 'w',
+    fen: 'r1bq1rk1/pp2bppp/2n1p3/3n4/3P4/2NB1N2/PP1B1PPP/R2Q1RK1 w - - 6 11',
+    situationTr:
+      'Klasik izole vezir piyonu (IQP) konumu. Siyah d5 atıyla blokaj kurmuş; beyazın ise taş etkinliği ve açık e/c hatlarıyla dinamik şansları var.',
+    situationEn:
+      'A textbook isolated queen pawn (IQP) battle. Black blockades on d5 with a knight, while White relies on dynamic piece activity.',
+    questionTr:
+      'Beyaz e-hattına kale mi indirir (Re1), yoksa veziri e2’ye geliştirip kaleleri mi bağlar (Qe2)?',
+    questionEn:
+      'Place a rook on the e-file (Re1) or unite the rooks actively with Qe2?',
+    avoidNoteTr:
+      'İzole piyonu olan taraf hiçbir tazminat almadan ağır taşları ve hafif taşları değiştirirse oyunsonunda zayıf kalır.',
+    avoidNoteEn:
+      'Trading down pieces without compensation leaves the isolated d4 pawn vulnerable in the endgame.',
+    plans: [
+      {
+        uci: 'f1e1',
+        labelTr: 'Re1 ile e-hattını tut ve taşları merkezileştir',
+        labelEn: 'Re1 to occupy the e-file',
+        explanationTr:
+          'Merkezi kontrolü artırır, Be4 ve Qe2/Rad1 fikirlerini destekler; siyahın e6 karesi üzerinde baskı hazırlar.',
+        explanationEn:
+          'Claims the e-file and sets up active piece coordination with Be4 and Qe2.',
+        followUp: ['e7f6', 'd3e4', 'd5c3', 'b2c3'],
+      },
+      {
+        uci: 'd1e2',
+        labelTr: 'Qe2 ile kaleleri bağla ve Qe4 tehdidine hazırlan',
+        labelEn: 'Qe2 to connect rooks and eye e4',
+        explanationTr:
+          'Kaleleri tek hamlede bağlar ve h7/e4 yönünde dinamik baskı oluşturur; izole piyonun hücum enerjisini kullanır.',
+        explanationEn:
+          'Connects both rooks and prepares central queen activity with Qe4 against the kingside.',
+        followUp: ['d5f6', 'c3e4', 'c6d4', 'f3d4'],
+      },
+    ],
+  },
+  {
+    id: 'pos_outpost_creation',
+    category: 'pieces',
+    difficulty: 'core',
+    themeTr: 'İleri karakol',
+    themeEn: 'Outpost square',
+    titleTr: 'Najdorf Yapısında d5 Karesi İçin İki Yol',
+    titleEn: 'Fighting for d5 in the Najdorf',
+    playerColor: 'w',
+    fen: 'rn1q1rk1/1p2bppp/p2pbn2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 6 10',
+    situationTr:
+      'Klasik Sicilya Najdorf/Boleslavsky yapısı. Siyahın e5 ve d6 piyonları d5 karesinde kalıcı bir zayıflık bırakmış durumda.',
+    situationEn:
+      'A classic Sicilian Najdorf structure where ...e5 and ...d6 leave behind a lasting outpost on d5.',
+    questionTr:
+      'Atı hemen d5 karesine mi feda/yerleştirirsin (Nd5), yoksa önce a4 ve kalelerle konumu mu güçlendirirsin (Qd2)?',
+    questionEn:
+      'Jump into d5 immediately with Nd5 or build up coordination calmly with Qd2?',
+    avoidNoteTr:
+      'd5 üzerindeki kontrolü kaybetmek siyahın ...d5 sürüşüyle tüm merkez sorunlarını çözmesine yol açar.',
+    avoidNoteEn:
+      'Losing control of d5 allows Black to equalize immediately with the ...d5 break.',
+    plans: [
+      {
+        uci: 'c3d5',
+        labelTr: 'Nd5 ile d5 karakolunu hemen ele geçir',
+        labelEn: 'Nd5 to seize the outpost immediately',
+        explanationTr:
+          'Siyah alırsa exd5 ile c6 karesi zayıflar ve beyazın c4/vezir kanadı alanı büyür.',
+        explanationEn:
+          'After ...Bxd5 exd5 White gains lasting space and keeps pressure along the e-file and c4.',
+        followUp: ['e6d5', 'e4d5', 'b8d7', 'c2c4'],
+      },
+      {
+        uci: 'd1d2',
+        labelTr: 'Qd2 ile kaleleri bağla ve baskıyı biriktir',
+        labelEn: 'Qd2 to connect rooks and build pressure',
+        explanationTr:
+          'd5 kozunu elinde tutar, Rfd1 ve a4 fikirleriyle siyahın gelişimini kısıtlar.',
+        explanationEn:
+          'Keeps the Nd5 option in reserve while preparing Rfd1 and queenside clamping with a4.',
+        followUp: ['b8d7', 'a2a4', 'a8c8', 'f1d1'],
+      },
+    ],
+  },
+  {
+    id: 'pos_endgame_king_activity',
+    category: 'endgame',
+    difficulty: 'core',
+    themeTr: 'Şah aktivitesi',
+    themeEn: 'King activity',
+    titleTr: 'Piyon Oyunsonunda Şahın Yolu',
+    titleEn: 'Activating the King in a Pawn Endgame',
+    playerColor: 'w',
+    fen: '4k3/pp3ppp/4p3/3p4/3P4/4P3/PP3PPP/4K3 w - - 0 30',
+    situationTr:
+      'Simetrik piyon oyunsonu. Taş kalmadığında en güçlü parça şahtır ve merkeze ilk ulaşan şah inisiyatifi alır.',
+    situationEn:
+      'A symmetrical pawn endgame. With no pieces left, the king becomes a fighting piece and must sprint toward the center.',
+    questionTr:
+      'Şahı vezir kanadına doğru d2’ye mi (Kd2), yoksa merkezi esnek tutarak e2’ye mi (Ke2) yürütürsün?',
+    questionEn:
+      'Head toward the queenside with Kd2 or keep central flexibility with Ke2?',
+    avoidNoteTr:
+      'Şahı birinci sırada bırakıp gereksiz kenar piyonu sürüşleri yapmak rakip şahın sızmasına neden olur.',
+    avoidNoteEn:
+      'Leaving the king on the back rank invites the opposing king to invade the center.',
+    plans: [
+      {
+        uci: 'e1d2',
+        labelTr: 'Kd2 ile vezir kanadına erken yönel',
+        labelEn: 'Kd2 to march toward the queenside',
+        explanationTr:
+          'c3 ve b4 rotasıyla siyahın vezir kanadı piyonlarını baskı altında tutar ve merkezi kontrol eder.',
+        explanationEn:
+          'Targets the queenside via c3-b4 while still preventing Black’s king from crossing the center.',
+        followUp: ['e8d7', 'd2c3', 'd7c6', 'c3b4', 'b7b6'],
+      },
+      {
+        uci: 'e1e2',
+        labelTr: 'Ke2 ile esnek merkez rotası',
+        labelEn: 'Ke2 for central flexibility',
+        explanationTr:
+          'Hem şah kanadını hem c3/d3 karelerini gözler; rakip şahın hamlesine göre kanat seçimi bırakır.',
+        explanationEn:
+          'Keeps options open for both flanks while activating toward d3 and c3.',
+        followUp: ['e8d7', 'e2d3', 'd7c6', 'd3c3', 'a7a5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_good_knight_bad_bishop',
+    category: 'endgame',
+    difficulty: 'intermediate',
+    themeTr: 'İyi at kötü fil',
+    themeEn: 'Good knight vs bad bishop',
+    titleTr: 'Bloke Piyonlar ve İyi At – Kötü Fil',
+    titleEn: 'Exploiting a Good Knight Against a Bad Bishop',
+    playerColor: 'w',
+    fen: '2b3k1/pp4pp/4p3/2ppPp2/3P1P2/2P1N3/PP4PP/6K1 w - - 0 24',
+    situationTr:
+      'Siyahın açık renkli fili (c8) kendi d5/e6/f5 piyonlarıyla aynı renkte sıkışmış. Beyazın atı ise zayıf koyu karelere sızmak için çok elverişli.',
+    situationEn:
+      'Black’s bishop on c8 is hemmed in by pawns on e6 and f5. White’s knight is ready to target the weak squares.',
+    questionTr:
+      'c5 piyonunu alıp yapıyı açmak mı (dxc5), yoksa önce şahı oyunsonuna sokmak mı (Kf2)?',
+    questionEn:
+      'Capture on c5 to seize a passed pawn/square (dxc5) or centralize the king first (Kf2)?',
+    avoidNoteTr:
+      'Atı pasif karelerde tutmak veya rakip filin serbest çaprazlara çıkmasına izin vermek üstünlüğü eritir.',
+    avoidNoteEn:
+      'Letting Black activate the bishop or failing to reroute the knight gives away the positional trump.',
+    plans: [
+      {
+        uci: 'd4c5',
+        labelTr: 'dxc5 ile d4 karakolunu boşalt',
+        labelEn: 'dxc5 to open the d4 outpost',
+        explanationTr:
+          'Atı Nc2-d4 üzerinden mükemmel bir merkez karesine yerleştirir; c5 piyonu da alan kazandırır.',
+        explanationEn:
+          'Clears d4 for the knight maneuver Nc2-d4 while creating a queenside space advantage.',
+        followUp: ['g8f7', 'e3c2', 'c8d7', 'c2d4', 'f7e7'],
+      },
+      {
+        uci: 'g1f2',
+        labelTr: 'Kf2 ile şahı merkezi devreye al',
+        labelEn: 'Kf2 to activate the king first',
+        explanationTr:
+          'Yapıyı erken çözmeden şahı e2-d3 karesine yürütür ve siyahın karşı oyun planını sınırlar.',
+        explanationEn:
+          'Centralizes the king smoothly via e2-d3 before committing the central pawn structure.',
+        followUp: ['g8f7', 'f2e2', 'c8d7', 'e2d3', 'd7b5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_bishop_pair_open',
+    category: 'pieces',
+    difficulty: 'intermediate',
+    themeTr: 'Merkezi açma',
+    themeEn: 'Opening the center',
+    titleTr: 'İspanyol Değişim: Siyah Şaha Karşı Merkez',
+    titleEn: 'Central Play Against the Berlin/Exchange Setup',
+    playerColor: 'w',
+    fen: 'r1bqk1nr/1pp3pp/p1pb1p2/8/3QP3/5N2/PPP2PPP/RNB2RK1 w kq - 0 8',
+    situationTr:
+      'Vezirler ve kaleler tahtada, siyahın şahı hâlâ e8’de ve duble c-piyonları var. Beyaz rokunu tamamlamış durumda.',
+    situationEn:
+      'White has castled and controls the open d-file while Black’s king remains on e8 with doubled c-pawns.',
+    questionTr:
+      'Kaleyi e-hattına indirip e4-e5 kırışına mı hazırlanırsın (Re1), yoksa gelişimi mi tamamlarsın (Be3)?',
+    questionEn:
+      'Prepare the e5 break with Re1 or finish development harmoniously with Be3?',
+    avoidNoteTr:
+      'Vezirleri erken takas edip siyahın şah güvenliği sorununu çözmek inisiyatifi azaltır.',
+    avoidNoteEn:
+      'Prematurely releasing the tension lets Black castle smoothly and exploit the bishop pair.',
+    plans: [
+      {
+        uci: 'f1e1',
+        labelTr: 'Re1 ile e4-e5 kırışına hazırlan',
+        labelEn: 'Re1 to prepare the e5 break',
+        explanationTr:
+          'e-hattından merkezde baskı kurar; ...Ne7 sonrası e5 sürüşü siyah şahı rahatsız eder.',
+        explanationEn:
+          'Aligns the rook against the uncastled king and prepares an energetic e5 central thrust.',
+        followUp: ['g8e7', 'e4e5', 'f6e5', 'f3e5'],
+      },
+      {
+        uci: 'c1e3',
+        labelTr: 'Be3 ile gelişimi ve Nbd2-c4 rotasını kur',
+        labelEn: 'Be3 to develop and eye c4',
+        explanationTr:
+          'En pasif hafif taşı geliştirir ve kaleleri bağlarken atın d2-c4 üzerinden d6 filini hedeflemesini hazırlar.',
+        explanationEn:
+          'Completes minor-piece development cleanly and prepares Nbd2-c4 against the d6 bishop.',
+        followUp: ['g8e7', 'b1d2', 'e8g8', 'd2c4'],
+      },
+    ],
+  },
+  {
+    id: 'pos_exchange_sac_compensation',
+    category: 'attack',
+    difficulty: 'advanced',
+    themeTr: 'Alan ve manevra',
+    themeEn: 'Space and maneuvering',
+    titleTr: 'Modern Benoni Yapısında Plan Seçimi',
+    titleEn: 'Planning in the Modern Benoni',
+    playerColor: 'w',
+    fen: 'rnbqr1k1/pp3pbp/3p1np1/2pP4/4P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 6 10',
+    situationTr:
+      'Modern Benoni yapısı. Beyazın d5-e4 merkezi alan avantajı verir; siyah ise ...Re8 ile e4 piyonuna baskı kurarak ...b5/a6 karşı oyununu hazırlar.',
+    situationEn:
+      'A sharp Modern Benoni middlegame. White owns central space with d5-e4 while Black targets e4 with ...Re8 and prepares queenside expansion.',
+    questionTr:
+      'Atı d2’ye çekip e4’ü destekleyerek c4-f4 planını mı (Nd2), yoksa e4’ü vezirle koruyup a4 ile ...b5’i mi frenlersin (Qc2)?',
+    questionEn:
+      'Reroute the knight with Nd2 to fortify e4 and aim for c4, or defend with Qc2 and prepare a4?',
+    avoidNoteTr:
+      'e4 piyonunu desteksiz bırakmak siyahın ...Nxe4 taktiğiyle merkezi çökertmesine yol açar.',
+    avoidNoteEn:
+      'Leaving e4 vulnerable invites immediate ...Nxe4 tactics and frees Black’s g7 bishop.',
+    plans: [
+      {
+        uci: 'f3d2',
+        labelTr: 'Nd2 ile e4’ü koru ve c4 karesini hedefle',
+        labelEn: 'Nd2 to reinforce e4 and target c4',
+        explanationTr:
+          'At e4’ü güvenle savunurken Nc4 üzerinden d6 piyonuna baskı kurma planını başlatır.',
+        explanationEn:
+          'Overprotects e4 and reroutes the knight to c4 to pressure d6 and contest ...b5.',
+        followUp: ['b8d7', 'a2a4', 'd7e5', 'h2h3'],
+      },
+      {
+        uci: 'd1c2',
+        labelTr: 'Qc2 ile esnek savunma ve a4 profilaksisi',
+        labelEn: 'Qc2 for flexible defense and a4',
+        explanationTr:
+          'f3 atını merkezde aktif tutar, e4’ü vezirle korur ve hemen a4 ile vezir kanadı kontrolüne geçer.',
+        explanationEn:
+          'Keeps the f3 knight active, guards e4 with the queen, and clears d1 for rook play.',
+        followUp: ['a7a6', 'a2a4', 'c8g4', 'c1f4'],
+      },
+    ],
+  },
+  {
+    id: 'pos_prophylactic_king_safety',
+    category: 'structure',
+    difficulty: 'advanced',
+    themeTr: 'Profilaksi',
+    themeEn: 'Prophylaxis',
+    titleTr: 'Vezir Gambiti: Gelişim mi, Önlem mi?',
+    titleEn: 'QGD/Slav: Development or Prophylaxis?',
+    playerColor: 'w',
+    fen: 'r1bq1rk1/pp1nbppp/2p1pn2/2Pp4/3P1B2/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8',
+    situationTr:
+      'Beyaz c5 sürüşüyle vezir kanadında alan kazandı. Siyah ...b6 ile c5 piyonunu parçalamaya ve ...Nh5 ile f4 filini kovalamaya hazırlanıyor.',
+    situationEn:
+      'White has gained queenside space with c5. Black prepares ...b6 to undermine the chain and ...Nh5 to harass the dark-squared bishop.',
+    questionTr:
+      'Gelişimi hemen tamamlamak mı (Bd3), yoksa f4 filine kaçış karesi açan önleyici h3 mü?',
+    questionEn:
+      'Develop swiftly with Bd3 or play prophylactic h3 to give the f4 bishop a retreat?',
+    avoidNoteTr:
+      'c5 zincirini ve f4 filini plansız bırakmak siyahın ...e5 veya ...Nh5 ile kolay eşitlik almasını sağlar.',
+    avoidNoteEn:
+      'Ignoring ...Nh5 and ...b6 lets Black trade off the strong f4 bishop and undermine c5.',
+    plans: [
+      {
+        uci: 'f1d3',
+        labelTr: 'Bd3 ile rok hazırlığı ve e4 kontrolü',
+        labelEn: 'Bd3 to prepare castling and control e4',
+        explanationTr:
+          'Gelişimde öne geçer ve e4 karesini güçlendirerek ...b6 karşısında b4 ile esnek savunma sağlar.',
+        explanationEn:
+          'Speeds up castling and controls e4 while keeping b4 ready against ...b6.',
+        followUp: ['b7b6', 'b2b4', 'a7a5', 'a2a3'],
+      },
+      {
+        uci: 'h2h3',
+        labelTr: 'h3 ile f4 fili için h2 kaçış karesini aç',
+        labelEn: 'h3 to secure the h2 retreat for Bf4',
+        explanationTr:
+          'Klasik profilaksi: ...Nh5 gelirse fil h2’ye çekilip güçlü çaprazını korur.',
+        explanationEn:
+          'Textbook prophylaxis: preserves the bishop pair/strong dark-squared bishop against ...Nh5.',
+        followUp: ['b7b6', 'b2b4', 'a7a5', 'a2a3'],
+      },
+    ],
+  },
+  {
+    id: 'pos_rook_endgame_activity',
+    category: 'endgame',
+    difficulty: 'advanced',
+    themeTr: 'Aktif savunma',
+    themeEn: 'Active rook defense',
+    titleTr: 'Kale Oyunsonunda Pasiflikten Kaçınma',
+    titleEn: 'Staying Active in a Rook Endgame',
+    playerColor: 'b',
+    fen: 'r5k1/pp3ppp/4p3/3p4/3P4/4P3/PP3PPP/R5K1 b - - 0 28',
+    situationTr:
+      'Eşit materyalli kale oyunsonunda sıra siyahta. Beyazın bir sonraki hamlede Rc1 ile c-hattını ele geçirme tehdidi var.',
+    situationEn:
+      'An equal rook endgame with Black to move. White threatens to grab the only open file immediately with Rc1.',
+    questionTr:
+      'c-hattını hemen kapmak mı (...Rc8), yoksa şahı merkeze yürütmek mi (...Kf8)?',
+    questionEn:
+      'Seize the open c-file right away (...Rc8) or centralize your king first (...Kf8)?',
+    avoidNoteTr:
+      'Kale oyunsonlarında pasif kalıp rakip kalenin 7. sıraya inmesine izin vermek en sık yapılan oyunsonu hatasıdır.',
+    avoidNoteEn:
+      'Allowing the opponent’s rook uncontested control of the open file and 7th rank turns equal endgames miserable.',
+    plans: [
+      {
+        uci: 'a8c8',
+        labelTr: '...Rc8 ile açık hattı ilk sen ele geçir',
+        labelEn: '...Rc8 to seize the open file first',
+        explanationTr:
+          'Rc2 tehdidiyle beyazın şahını ve kalesini savunmaya iter; aktif kale her zaman piyon oyunundan önce gelir.',
+        explanationEn:
+          'Claims the c-file first and threatens ...Rc2, keeping White’s pieces tied down.',
+        followUp: ['g1f1', 'c8c2', 'b2b4', 'g8f8', 'a2a4'],
+      },
+      {
+        uci: 'g8f8',
+        labelTr: '...Kf8 ile şahı merkeze yaklaştır',
+        labelEn: '...Kf8 to activate the king first',
+        explanationTr:
+          'Şahı hızla e7/f6 üzerinden devreye alır; ancak beyaz Rc1-c7 ile inisiyatif alırsa aktif karşı oyun gerekir.',
+        explanationEn:
+          'Brings the king rapidly toward the center, though Black must stay vigilant after Rc1-c7.',
+        followUp: ['a1c1', 'f8e7', 'c1c7', 'e7f6', 'g1f1'],
       },
     ],
   },
