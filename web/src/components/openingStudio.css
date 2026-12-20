@@ -105,3 +105,13 @@
   .studio-board:has(.move-strip) .move-strip {max-height:64px}
   .studio-board:has(.move-strip) {top:76px}
 }
+@media (orientation: landscape) and (max-height: 560px) {
+  .opening-studio header { padding: 6px 12px; min-height: 46px; }
+  .studio-layout {
+    grid-template-columns: minmax(210px, clamp(210px, calc(100dvh - 116px), 340px)) minmax(0, 1fr);
+    max-width: 100%;
+    padding: 8px 12px 24px;
+    gap: 12px;
+  }
+  .studio-layout .board-stage { --stage-board: 100%; width: 100%; }
+}

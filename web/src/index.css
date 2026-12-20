@@ -427,6 +427,35 @@ body {
   }
 }
 
+/* Yatay telefon / kısa ekranlar: tahta ve kontroller dikey olarak taşmaz */
+@media (orientation: landscape) and (max-height: 560px) {
+  .board-stage {
+    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(100dvh - 112px)), 420px);
+  }
+  .board-stage-eval {
+    --stage-board: clamp(200px, min(calc(100vw - 152px), calc(100dvh - 120px)), 412px);
+  }
+  .board-stage-compact,
+  .board-stage-compact.board-stage-eval {
+    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(100dvh - 96px)), 430px);
+  }
+  .board-stage-controls {
+    --stage-board: clamp(190px, min(calc(100vw - 120px), calc(100dvh - 144px)), 400px);
+  }
+  .board-stage-controls.board-stage-eval {
+    --stage-board: clamp(190px, min(calc(100vw - 152px), calc(100dvh - 152px)), 392px);
+  }
+  .zen-layout .board-stage,
+  .zen-layout .board-stage-eval {
+    --stage-board: clamp(210px, min(calc(100vw - 48px), calc(100dvh - 76px)), 440px);
+  }
+}
+
+@media (max-width: 767px) and (orientation: landscape) and (max-height: 500px) {
+  .mobile-bottom-bar { height: 44px; }
+  .mobile-bottom-bar span:not(.mobile-badge) { display: none; }
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;

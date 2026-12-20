@@ -2946,7 +2946,6 @@ test('POSITIONAL_STUDIES contains 8 unique multi-plan studies with legal moves a
   }
 });
 
-
 import {openingNotes} from '../web/src/data/openingNotes.ts';
 import {moveNote} from '../web/src/utils/moveNote.ts';
 
@@ -3001,4 +3000,155 @@ test('board facts explain forks, checks, special moves, open files and passed pa
       else assert.equal(note,null);
     }
   }
+});
+
+test('buildPracticalBranches expands moves via practicalBookClient fallback and honors archived evals', async () => {
+  const { buildPracticalBranches } = await import('../web/src/utils/practicalBookClient.ts');
+  const start = new Chess();
+  const afterE4 = new Chess();
+  afterE4.move('e4');
+  const afterE5 = new Chess(afterE4.fen());
+  afterE5.move('e5');
+
+  const norm = (fen) => fen.split(' ').slice(0, 4).join(' ');
+  const bucket = 3 * 12 + 1 * 3; // 1600 rating band, blitz
+  const syntheticBook = {
+    dates: { '2025.01.01': 100 },
+    positions: {
+      [norm(start.fen())]: { e2e4: [bucket, 60, bucket + 2, 40] },
+      [norm(afterE4.fen())]: { e7e5: [bucket, 50, bucket + 2, 50] },
+      [norm(afterE5.fen())]: { g1f3: [bucket, 30, bucket + 2, 10] },
+    },
+  };
+  const syntheticArchive = {
+    [norm(start.fen())]: [14, [['e2e4', 30], ['d2d4', 25], ['c2c4', 20]]],
+    [norm(afterE5.fen())]: [14, [['g1f3', 35], ['f1c4', 20], ['b1c3', 15]]],
+  };
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes('practical-v1.json')) {
+      return new Response(JSON.stringify(syntheticBook), { status: 200 });
+    }
+    if (s.includes('opening-evals-v1.json')) {
+      return new Response(JSON.stringify(syntheticArchive), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${s}`);
+  };
+
+  try {
+    let localCalls = 0;
+    const result = await buildPracticalBranches(
+      start.fen(),
+      { rating: 0, speed: '' },
+      'w',
+      3,
+      async () => {
+        localCalls++;
+        throw new Error('Should not invoke local Stockfish when archive covers position');
+      },
+      new AbortController().signal,
+      () => {}
+    );
+    assert.equal(localCalls, 0);
+    assert.equal(result.limited, false);
+    assert.equal(result.paths.length, 1);
+    assert.deepEqual(
+      result.paths[0].map((s) => s.san),
+      ['e4', 'e5', 'Nf3']
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('offlineCache inspects caches safely, estimates sizes, clears selectively, and formats bytes', async () => {
+  const {
+    inspectOfflineCaches,
+    clearOfflineCacheGroup,
+    clearAllOfflineCaches,
+    formatBytes,
+  } = await import('../web/src/utils/offlineCache.ts');
+
+  // Graceful fallback when CacheStorage is unavailable
+  const unsupported = await inspectOfflineCaches(undefined, undefined);
+  assert.equal(unsupported.supported, false);
+  assert.equal(unsupported.totalCachedBytes, 0);
+  assert.deepEqual(await clearOfflineCacheGroup('maia', undefined), { cleared: [] });
+  assert.deepEqual(await clearAllOfflineCaches(undefined), { cleared: [] });
+
+  // In-memory CacheStorage mock with Content-Length and missing-header entries
+  const store = new Map([
+    [
+      'chess-maia-ort-v2',
+      new Map([
+        ['https://example.test/models/maia3_5m.onnx', new Headers()], // fallback 22,550,022
+        ['https://example.test/ort/ort-wasm.wasm', new Headers({ 'content-length': '1000' })],
+      ]),
+    ],
+    [
+      'chess-practical-v2',
+      new Map([
+        ['https://example.test/practical-v1.json', new Headers({ 'content-length': '9800000' })],
+      ]),
+    ],
+    [
+      'unrelated-user-cache',
+      new Map([['https://example.test/keep.txt', new Headers({ 'content-length': '12' })]]),
+    ],
+  ]);
+
+  const mockCaches = {
+    keys: async () => [...store.keys()],
+    open: async (name) => {
+      const bucket = store.get(name);
+      return {
+        keys: async () => [...bucket.keys()].map((url) => ({ url })),
+        match: async (url) => {
+          const headers = bucket.get(url);
+          return headers ? { headers } : undefined;
+        },
+      };
+    },
+    delete: async (name) => store.delete(name),
+  };
+
+  const summary = await inspectOfflineCaches(mockCaches, async () => ({
+    usage: 32_351_022,
+    quota: 500_000_000,
+  }));
+  assert.equal(summary.supported, true);
+  assert.equal(summary.browserUsageBytes, 32_351_022);
+  assert.equal(summary.browserQuotaBytes, 500_000_000);
+  const maiaGroup = summary.groups.find((g) => g.id === 'maia');
+  const practicalGroup = summary.groups.find((g) => g.id === 'practical');
+  const stockfishGroup = summary.groups.find((g) => g.id === 'stockfish');
+  assert.equal(maiaGroup.cached, true);
+  assert.equal(maiaGroup.entryCount, 2);
+  assert.equal(maiaGroup.estimatedBytes, 22_551_022);
+  assert.equal(practicalGroup.cached, true);
+  assert.equal(practicalGroup.estimatedBytes, 9_800_000);
+  assert.equal(stockfishGroup.cached, false);
+  assert.equal(summary.totalCachedBytes, 32_351_022);
+
+  // Selective clear removes only Maia cache
+  assert.deepEqual(await clearOfflineCacheGroup('maia', mockCaches), {
+    cleared: ['chess-maia-ort-v2'],
+  });
+  assert.equal(store.has('chess-maia-ort-v2'), false);
+  assert.equal(store.has('chess-practical-v2'), true);
+  assert.equal(store.has('unrelated-user-cache'), true);
+
+  // Clear all removes remaining managed caches without touching unrelated ones
+  assert.deepEqual(await clearAllOfflineCaches(mockCaches), {
+    cleared: ['chess-practical-v2'],
+  });
+  assert.equal(store.has('chess-practical-v2'), false);
+  assert.equal(store.has('unrelated-user-cache'), true);
+
+  assert.equal(formatBytes(0, 'tr'), '0 B');
+  assert.equal(formatBytes(1536, 'tr'), '1,5 KB');
+  assert.equal(formatBytes(1536, 'en'), '1.5 KB');
+  assert.equal(formatBytes(22_550_022, 'en'), '21.5 MB');
 });

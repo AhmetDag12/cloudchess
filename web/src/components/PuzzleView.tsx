@@ -42,6 +42,7 @@ import {
 } from '../utils/lichessApi';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
 
@@ -366,13 +367,22 @@ export function PuzzleView({
   const dailyDoneToday = stats.dailySolvedDate === todayIsoDate();
   const isInteractive = status === 'playing' || status === 'wrong';
 
+  const moveInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (mode === 'storm') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if ((e.key === 'h' || e.key === 'H') && isInteractive) {
         requestHint();
+      } else if ((e.key === 'k' || e.key === 'K') && isInteractive) {
+        e.preventDefault();
+        moveInputRef.current?.focus();
       } else if ((e.key === 'Enter' || e.key === ' ') && (status === 'solved' || status === 'revealed')) {
         e.preventDefault();
         handleNext();
@@ -630,6 +640,17 @@ export function PuzzleView({
               </button>
             </div>
           ) : null}
+
+          {isInteractive && (
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+              <KeyboardMoveInput
+                key={`${puzzle?.id ?? 'p'}-${fen}`}
+                fen={fen}
+                inputRef={moveInputRef}
+                onPlayMove={(from, to, promotion) => commitMove(from, to, promotion)}
+              />
+            </div>
+          )}
 
           {/* Aksiyon butonları */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">

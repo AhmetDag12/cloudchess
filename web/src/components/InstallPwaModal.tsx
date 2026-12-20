@@ -36,7 +36,12 @@ export function InstallPwaModal({
             <StudioMenuIcon name="install" className="w-[18px] h-[18px] text-ana" />
             {uiText("Ana Ekrana Ekle", "Add to Home Screen")}
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
+          <button
+            type="button"
+            aria-label={uiText('Kapat', 'Close')}
+            onClick={onClose}
+            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

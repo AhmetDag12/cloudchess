@@ -35,3 +35,14 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 - Aynı ilk 10 yarım hamleye sahip iki farklı PGN'yi yükleyin. Tekrar içe aktarınca kopya oluşmadığını ve eski kaydın analiz puanının korunduğunu doğrulayın.
 - Büyük bir PGN aktarımını iptal edip tekrar başlatın. IndexedDB kapalıyken kaydın hata gösterdiğini ve metnin kaldığını kontrol edin.
 - Beyazla e4 oynayıp terk edin. Geçmiş ve PGN sonucu 0-1 olmalı. Siyahla ilk bot hamlesinden önce yeniden başlatın. Bot oynadıktan sonra terk edildiğinde sonuç 1-0 olmalı.
+
+## Açılış paketi (Web Worker) ve giriş paketi bölme
+
+- `practical-v1.json` (~9,8 MB) ve `opening-evals-v1.json` (~1,5 MB) artık ayrı bir Web Worker (`web/src/utils/practicalBook.worker.ts`) içinde indirilir, ayrıştırılır ve filtrelenir; ana iş parçacığına yalnızca o konumun hamle/değerlendirme özeti gönderilir (`practicalBookClient.ts`). Worker desteği veya yükleme başarısız olursa otomatik olarak ana iş parçacığı yedeği devreye girer.
+- `StudyFocusStrip`, `OpenRoomsSection`, `BotPlaySection` ve `PositionalStudyPanel` `React.lazy` ile ayrıldı. Yeni misafirler `hasStoredGamesOrRepertoire()` (`IDBObjectStore.count()`) boş döndüğünde çalışma şeridini indirmez.
+- Ana giriş paketi (`index-*.js`) **359,66 kB → 241,84 kB** ham (**109,88 kB → 69,40 kB** gzip, −%37) seviyesine indi ve Vite chunk uyarısı sıfırlandı.
+
+## Çevrimdışı önbellek yönetimi ve yatay ekran uyumu
+
+- `web/src/utils/offlineCache.ts` büyük ONNX/WASM dosyalarını belleğe `Blob` olarak almadan `Content-Length` başlığı ve boyut tahminleriyle denetler; yalnızca `SettingsModal` içindeki önbellek bölümü açıldığında çalışır.
+- `scripts/check-responsive-offline.py` 6 ekran boyutunda (`320×680`–`1280×720`) yatay taşma ve kısa yatay ekranlarda (`667×375`, `844×390`) tahta yüksekliği sınırını, klavye hamle girişini, erişilebilir `role="switch"` anahtarlarını ve çevrimdışı durum şeridini başsız Chromium'da doğrular.

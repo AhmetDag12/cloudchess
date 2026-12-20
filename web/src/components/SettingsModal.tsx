@@ -7,13 +7,16 @@ import {
   EyeOff,
   Focus,
   Globe,
+  HardDrive,
   Keyboard,
   Monitor,
   Moon,
+  RefreshCw,
   Scale,
   Settings,
   ShieldCheck,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -36,6 +39,14 @@ import {
   getNotificationPref,
   isNotificationSupported,
 } from '../utils/notifications';
+import {
+  clearAllOfflineCaches,
+  clearOfflineCacheGroup,
+  formatBytes,
+  inspectOfflineCaches,
+  type OfflineCacheGroupId,
+  type OfflineCacheSummary,
+} from '../utils/offlineCache';
 
 interface SettingsModalProps {
   open: boolean;
@@ -82,10 +93,12 @@ function PiecePreview({ set }: { set: PieceSet }) {
 
 function Switch({
   checked,
+  label,
   onClick,
   accent = 'gold',
 }: {
   checked: boolean;
+  label: string;
   onClick: () => void;
   accent?: 'gold' | 'green';
 }) {
@@ -93,8 +106,11 @@ function Switch({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
       onClick={onClick}
-      className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+      className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 focus-visible:outline-2 focus-visible:outline-safran focus-visible:outline-offset-2 ${
         checked ? onColor : 'bg-cizgi'
       }`}
     >
@@ -125,8 +141,55 @@ export function SettingsModal({
   const [volume, setVolume] = useState<number>(() => Math.round(soundEngine.getVolume() * 100));
   const [notifEnabled, setNotifEnabled] = useState<boolean>(() => getNotificationPref());
   const [notifStatusMsg, setNotifStatusMsg] = useState<string | null>(null);
+  const [cacheOpen, setCacheOpen] = useState(false);
+  const [cacheSummary, setCacheSummary] = useState<OfflineCacheSummary | null>(null);
+  const [cacheBusy, setCacheBusy] = useState<string | null>(null);
+  const [cacheMessage, setCacheMessage] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const refreshCaches = async () => {
+    setCacheBusy('refresh');
+    setCacheMessage(null);
+    try {
+      const summary = await inspectOfflineCaches();
+      setCacheSummary(summary);
+    } finally {
+      setCacheBusy(null);
+    }
+  };
+
+  const handleClearCacheGroup = async (groupId: OfflineCacheGroupId) => {
+    setCacheBusy(groupId);
+    setCacheMessage(null);
+    try {
+      await clearOfflineCacheGroup(groupId);
+      setCacheSummary(await inspectOfflineCaches());
+      setCacheMessage(
+        lang === 'en'
+          ? 'Selected cached files cleared.'
+          : 'Seçilen önbellek dosyaları temizlendi.'
+      );
+    } finally {
+      setCacheBusy(null);
+    }
+  };
+
+  const handleClearAllCaches = async () => {
+    setCacheBusy('all');
+    setCacheMessage(null);
+    try {
+      await clearAllOfflineCaches();
+      setCacheSummary(await inspectOfflineCaches());
+      setCacheMessage(
+        lang === 'en'
+          ? 'All downloaded offline caches cleared.'
+          : 'İndirilen tüm çevrimdışı önbellekler temizlendi.'
+      );
+    } finally {
+      setCacheBusy(null);
+    }
+  };
 
   const handleToggleNotif = async () => {
     setNotifStatusMsg(null);
@@ -275,7 +338,12 @@ export function SettingsModal({
                     </div>
                   </div>
                 </div>
-                <Switch checked={notifEnabled} onClick={() => void handleToggleNotif()} accent="green" />
+                <Switch
+                  checked={notifEnabled}
+                  label={t('settings.notifications')}
+                  onClick={() => void handleToggleNotif()}
+                  accent="green"
+                />
               </div>
               {notifStatusMsg && (
                 <div className="text-[11px] text-ana pl-6">{notifStatusMsg}</div>
@@ -299,7 +367,12 @@ export function SettingsModal({
                   </div>
                 </div>
               </div>
-              <Switch checked={!muted} onClick={onToggleMute} accent="green" />
+              <Switch
+                checked={!muted}
+                label={uiText("Ses Efektleri", "Sound effects")}
+                onClick={onToggleMute}
+                accent="green"
+              />
             </div>
 
             {!muted && (
@@ -423,6 +496,7 @@ export function SettingsModal({
               </div>
               <Switch
                 checked={settings.showCoordinates}
+                label={uiText("Tahta Koordinatları", "Board coordinates")}
                 onClick={() =>
                   onChange({ ...settings, showCoordinates: !settings.showCoordinates })
                 }
@@ -438,6 +512,7 @@ export function SettingsModal({
               </div>
               <Switch
                 checked={settings.showLegalMoves}
+                label={uiText("Yasal Hamle İpuçları", "Legal move hints")}
                 onClick={() =>
                   onChange({ ...settings, showLegalMoves: !settings.showLegalMoves })
                 }
@@ -456,6 +531,7 @@ export function SettingsModal({
               </div>
               <Switch
                 checked={settings.zenMode}
+                label={uiText("Zen Modu (Z)", "Zen mode (Z)")}
                 onClick={() => onChange({ ...settings, zenMode: !settings.zenMode })}
               />
             </div>
@@ -502,6 +578,7 @@ export function SettingsModal({
               </div>
               <Switch
                 checked={settings.autoQueenPremove}
+                label={uiText("Premove Oto-Vezir", "Auto-queen on premoves")}
                 onClick={() =>
                   onChange({ ...settings, autoQueenPremove: !settings.autoQueenPremove })
                 }
@@ -520,6 +597,7 @@ export function SettingsModal({
               </div>
               <Switch
                 checked={settings.confirmResign}
+                label={uiText("Terk Etme Onayı", "Confirm resignation")}
                 onClick={() => onChange({ ...settings, confirmResign: !settings.confirmResign })}
               />
             </div>
@@ -553,6 +631,144 @@ export function SettingsModal({
               ))}
             </div>
           </div>
+
+          {/* Çevrimdışı Önbellek & Depolama */}
+          <details
+            open={cacheOpen}
+            onToggle={(e) => {
+              const isOpen = e.currentTarget.open;
+              setCacheOpen(isOpen);
+              if (isOpen && !cacheSummary && !cacheBusy) {
+                void refreshCaches();
+              }
+            }}
+            className="pt-2 border-t border-cizgi group"
+          >
+            <summary className="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana text-xs font-medium text-metin transition-colors">
+              <span className="inline-flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-ana" />
+                {uiText('Çevrimdışı Önbellek & Depolama', 'Offline cache & storage')}
+              </span>
+              <span className="font-mono text-[10px] text-metin-soluk tabular">
+                {cacheSummary?.supported
+                  ? formatBytes(cacheSummary.totalCachedBytes, lang)
+                  : uiText('Yönet', 'Manage')}
+              </span>
+            </summary>
+
+            <div className="mt-2.5 space-y-2.5 text-xs">
+              {cacheSummary && !cacheSummary.supported ? (
+                <p className="text-[11px] text-metin-soluk px-1">
+                  {uiText(
+                    'Bu tarayıcı bağlamında önbellek yönetimi kullanılamıyor.',
+                    'Cache storage management is unavailable in this browser context.'
+                  )}
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-metin-soluk">
+                    <span>
+                      {cacheSummary?.browserQuotaBytes
+                        ? uiText(
+                            `Tarayıcı kotası: ${formatBytes(cacheSummary.browserUsageBytes ?? 0, 'tr')} / ${formatBytes(cacheSummary.browserQuotaBytes, 'tr')}`,
+                            `Browser quota: ${formatBytes(cacheSummary.browserUsageBytes ?? 0, 'en')} / ${formatBytes(cacheSummary.browserQuotaBytes, 'en')}`
+                          )
+                        : uiText(
+                            'İndirilen çevrimdışı model ve veri paketleri:',
+                            'Downloaded offline models and datasets:'
+                          )}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={Boolean(cacheBusy)}
+                      onClick={() => void refreshCaches()}
+                      aria-label={uiText('Önbelleği yenile', 'Refresh cache list')}
+                      className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 disabled:opacity-40"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${cacheBusy === 'refresh' ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {(cacheSummary?.groups ?? []).map((g) => (
+                      <div
+                        key={g.id}
+                        className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-metin">
+                              {lang === 'en' ? g.labelEn : g.labelTr}
+                            </span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                                g.cached
+                                  ? 'bg-ana/15 text-ana'
+                                  : 'bg-yuzey-2 text-metin-soluk'
+                              }`}
+                            >
+                              {g.cached
+                                ? uiText('Önbellekte', 'Cached')
+                                : uiText('İndirilmedi', 'Not cached')}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-metin-soluk mt-0.5">
+                            {lang === 'en' ? g.descEn : g.descTr}
+                          </div>
+                          {g.cached && (
+                            <div className="text-[10px] font-mono text-metin-soluk mt-0.5 tabular">
+                              {uiText(
+                                `${g.entryCount} dosya · ${formatBytes(g.estimatedBytes, 'tr')}`,
+                                `${g.entryCount} files · ${formatBytes(g.estimatedBytes, 'en')}`
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!g.cached || Boolean(cacheBusy)}
+                          onClick={() => void handleClearCacheGroup(g.id)}
+                          aria-label={uiText(
+                            `${g.labelTr} önbelleğini temizle`,
+                            `Clear ${g.labelEn} cache`
+                          )}
+                          className="p-2 rounded-lg border border-cizgi text-metin-soluk hover:text-tehlike hover:border-tehlike/50 disabled:opacity-35 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-metin-soluk leading-snug">
+                      {uiText(
+                        'Kayıtlı maçların, ilerlemen ve ayarların silinmez.',
+                        'Your saved games, progress, and settings are kept.'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        Boolean(cacheBusy) ||
+                        !cacheSummary?.groups.some((g) => g.cached)
+                      }
+                      onClick={() => void handleClearAllCaches()}
+                      className="px-2.5 py-1.5 rounded-lg border border-tehlike/40 bg-tehlike/10 text-tehlike text-[11px] font-semibold hover:bg-tehlike/20 disabled:opacity-40 shrink-0"
+                    >
+                      {uiText('Tüm önbelleği temizle', 'Clear all cached files')}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {cacheMessage && (
+                <div role="status" className="text-[11px] text-ana px-1">
+                  {cacheMessage}
+                </div>
+              )}
+            </div>
+          </details>
 
           {onOpenLicenses && (
             <div className="pt-2 border-t border-cizgi">

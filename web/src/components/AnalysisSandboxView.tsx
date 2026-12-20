@@ -52,6 +52,7 @@ import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
 import { EvalBar } from './EvalBar';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { StudioMenuIcon } from './MenuIcons';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
@@ -109,6 +110,7 @@ export function AnalysisSandboxView({
   const { pgn, initialFen, userColor } = review;
   const analysisDepthRef = useRef(settings.analysisDepth);
   const sandboxId = useRef<string | null>(null);
+  const moveInputRef = useRef<HTMLInputElement>(null);
   const whiteName = review.whiteName || (en ? 'White' : 'Beyaz');
   const blackName = review.blackName || (en ? 'Black' : 'Siyah');
   const [importText, setImportText] = useState('');
@@ -378,6 +380,10 @@ export function AnalysisSandboxView({
         setSelectedPly(totalPlies);
       }
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+      if (e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        moveInputRef.current?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -714,6 +720,14 @@ export function AnalysisSandboxView({
                   </aside>
                 </MoveNote>
               )}
+              <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+                <KeyboardMoveInput
+                  fen={currentFen}
+                  disabled={Boolean(analyzing)}
+                  inputRef={moveInputRef}
+                  onPlayMove={(from, to, promotion) => applySandboxMove(from, to, promotion)}
+                />
+              </div>
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   {en ? 'Your side' : 'Oynadığın taraf'}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Keyboard, CornerDownLeft } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { PromotionPiece } from '../../../shared/protocol';
@@ -20,6 +20,8 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
   onPlayMove,
 }) => {
   const { lang } = useI18n();
+  const inputId = useId();
+  const errorId = `${inputId}-err`;
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -47,15 +49,19 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
   return (
     <form onSubmit={handleSubmit} className="w-full space-y-1">
       <div className="flex items-center gap-1.5">
-        <label htmlFor="keyboard-move-input" className="sr-only">
+        <label htmlFor={inputId} className="sr-only">
           {lang === 'en' ? 'Enter move in SAN or UCI notation' : 'SAN veya UCI hamle girin'}
         </label>
         <div className="relative flex-1">
           <Keyboard className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={inputRef}
-            id="keyboard-move-input"
+            id={inputId}
             type="text"
+            inputMode="text"
+            enterKeyHint="go"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? errorId : undefined}
             value={value}
             disabled={disabled}
             onChange={(e) => {
@@ -70,13 +76,13 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana disabled:opacity-45"
+            className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana disabled:opacity-45"
           />
         </div>
         <button
           type="submit"
           disabled={disabled || !value.trim()}
-          className="h-8 px-2.5 rounded-lg bg-yuzey-2 hover:bg-cizgi border border-cizgi text-xs font-medium text-metin disabled:opacity-40 inline-flex items-center gap-1 transition-colors"
+          className="h-9 px-3 rounded-lg bg-yuzey-2 hover:bg-cizgi border border-cizgi text-xs font-medium text-metin disabled:opacity-40 inline-flex items-center gap-1 transition-colors shrink-0"
           title={lang === 'en' ? 'Play move (Enter)' : 'Hamleyi oyna (Enter)'}
         >
           <CornerDownLeft className="w-3.5 h-3.5" />
@@ -84,7 +90,7 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
         </button>
       </div>
       {error && (
-        <div role="alert" className="text-[11px] text-tehlike px-1">
+        <div id={errorId} role="alert" className="text-[11px] text-tehlike px-1">
           {error}
         </div>
       )}

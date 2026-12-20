@@ -22,11 +22,32 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     get note() { return uiText("İnteraktif satranç tahtası, sürükle-bırak ve ok çizimi", "Interactive chessboard with drag-and-drop moves and arrows"); },
   },
   {
-    name: 'Maia-3 & maia3-js',
+    name: 'Maia-3',
     author: 'University of Toronto CSSLab',
-    license: 'MIT',
+    license: 'AGPL-3.0',
     url: 'https://github.com/CSSLab/maia3',
-    get note() { return uiText("Tarayıcı içi insan-benzeri kişilikli bot sinir ağı", "In-browser neural network for human-like chess opponents"); },
+    get note() { return uiText("İnsansı satranç modeli referans kodu (UofTCSSLab/Maia3-5M)", "Human-like chess model reference code (UofTCSSLab/Maia3-5M)"); },
+  },
+  {
+    name: 'maia3-js',
+    author: 'Cem Unuvar',
+    license: 'MIT',
+    url: 'https://www.npmjs.com/package/maia3-js',
+    get note() { return uiText("Tarayıcıda Maia-3 girdi/çıktı yardımcı katmanı", "Browser helper wrapper for Maia-3 input/output"); },
+  },
+  {
+    name: 'Maia-3 5M ONNX',
+    author: 'cemoss17 (ONNX conversion)',
+    get license() { return uiText("Model kartında lisans etiketi yok", "No license tag on model card"); },
+    url: 'https://huggingface.co/cemoss17/maia3-onnx',
+    get note() { return uiText("UofTCSSLab/Maia3-5M modelinin ayrı ONNX dönüşümü (SHA-256 doğrulandı)", "Separate ONNX conversion of UofTCSSLab/Maia3-5M (SHA-256 verified)"); },
+  },
+  {
+    name: 'ts-fsrs',
+    author: 'Open Spaced Repetition',
+    license: 'MIT',
+    url: 'https://github.com/open-spaced-repetition/ts-fsrs',
+    get note() { return uiText("Aralıklı tekrar (FSRS) açılış çalışma zamanlayıcısı", "FSRS spaced-repetition scheduler for opening reviews"); },
   },
   {
     name: 'ONNX Runtime Web',
@@ -36,11 +57,18 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     get note() { return uiText("Tarayıcı WebAssembly yapay zeka çıkarım motoru", "In-browser WebAssembly inference engine"); },
   },
   {
-    get name() { return uiText("Lichess Bulmaca & Açılış Veritabanı", "Lichess puzzles and openings"); },
+    get name() { return uiText("Lichess Bulmaca, Açılış & Değerlendirme Arşivi", "Lichess puzzles, openings and eval archive"); },
     author: 'Lichess.org',
     license: 'CC0 1.0',
     url: 'https://database.lichess.org/',
-    get note() { return uiText("12.000 doğrulanmış taktik bulmaca ve ECO açılış ansiklopedisi", "12,000 verified puzzles and the ECO opening encyclopedia"); },
+    get note() { return uiText("12.000 bulmaca, ECO sözlüğü, 573.237 maç örneklemi ve 12.451 değerlendirme", "12,000 puzzles, ECO catalog, 573,237 game sample and 12,451 evaluations"); },
+  },
+  {
+    name: 'python-chess & Syzygy',
+    author: 'Niklas Fiekas / Ronald de Man',
+    license: 'GPL-3.0+ / CC0',
+    url: 'https://github.com/niklasf/python-chess',
+    get note() { return uiText("80 teknik oyunsonu serisinin deterministik WDL doğrulaması", "Deterministic WDL verification for the 80 technique endgame trees"); },
   },
   {
     name: 'chess.js',
@@ -105,6 +133,8 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
             {uiText("Hakkında & Açık Kaynak Lisansları", "About and open source licenses")}
           </div>
           <button
+            type="button"
+            aria-label={uiText('Kapat', 'Close')}
             onClick={onClose}
             className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
           >

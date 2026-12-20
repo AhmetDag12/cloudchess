@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Info, Megaphone, Wrench, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Megaphone, WifiOff, Wrench, X } from 'lucide-react';
 import type { SiteBannerTone, SiteConfig } from '../../../shared/protocol';
 
 export interface AdminBroadcastEventDetail {
@@ -36,6 +36,9 @@ function ToneIcon({ tone }: { tone: SiteBannerTone }) {
 }
 
 export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
+  const [offline, setOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
   const [dismissedText, setDismissedText] = useState<string>(() => {
     try {
       return localStorage.getItem(DISMISS_KEY) || '';
@@ -44,6 +47,17 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
     }
   });
   const [toasts, setToasts] = useState<AdminBroadcastEventDetail[]>([]);
+
+  useEffect(() => {
+    const onOffline = () => setOffline(true);
+    const onOnline = () => setOffline(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
 
   useEffect(() => {
     const onNotice = (e: Event) => {
@@ -74,6 +88,22 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
 
   return (
     <>
+      {offline && (
+        <div
+          role="status"
+          data-offline-banner="true"
+          className="w-full px-4 py-2 border-b bg-safran/15 border-safran/45 text-metin text-xs flex items-center justify-center gap-2 text-center"
+        >
+          <WifiOff className="w-4 h-4 text-safran shrink-0" />
+          <span className="font-medium">
+            {uiText(
+              'Çevrimdışısın — Önbellekteki botlar, oyunsonu/konumsal dersler, bulmacalar ve analiz çalışmaya devam eder.',
+              'You’re offline — Cached bots, endgame/positional lessons, puzzles, and analysis still work.'
+            )}
+          </span>
+        </div>
+      )}
+
       {showMaint && siteConfig && (
         <div
           role="status"

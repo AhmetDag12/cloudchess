@@ -529,7 +529,7 @@ export function AppShell({
           aria-label={uiText("Mobil Gezinme", "Mobile navigation")}
           className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey/95 backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
         >
-          <div className="grid grid-cols-5 h-14">
+          <div className="grid grid-cols-5 h-14 mobile-bottom-bar">
             <button
               type="button"
               onClick={() => onNavigate('play')}
@@ -584,7 +584,7 @@ export function AppShell({
               <StudioMenuIcon name="menu" className="w-[19px] h-[19px]" />
               <span>{t('nav.menu')}</span>
               {pendingRequestsCount > 0 && (
-                <span className="absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">
+                <span className="mobile-badge absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">
                   {pendingRequestsCount}
                 </span>
               )}

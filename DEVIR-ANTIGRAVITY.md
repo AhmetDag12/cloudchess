@@ -74,8 +74,15 @@ Yeni analizlerde hatalar için en fazla beş yarım hamle kaydedilir. Kişisel a
 - `RetryPositions` içinde ses geri bildirimi, 420 ms rakip yanıt gecikmesi, geçersiz hamle koruması ve alternatif mat kabulü (`evaluateRetryAttempt`) eklendi.
 - `/lessons` ekranına 8 çok-planlı konumsal çalışma dersi (`web/src/data/positionalStudies.ts`, `PositionalStudyPanel.tsx`) eklendi. Her ders en az iki geçerli stratejik plan içerir ve ilerleme `cloudchess_positional_progress_v1` altında tutulur.
 
-
 ## Hamleye bağlı açıklamalar
 
 Açılış kaşifi, analiz, Maia devam tahtası ve kişisel antrenman çözümü aynı MoveNote bileşenini kullanır. web/src/data/openingNotes.ts içindeki anahtar hamleden önceki ilk dört FEN alanı ve UCI hamlesidir. Yeni bir satırda başlangıçtan itibaren SAN dizisini ve iki dilde açıklamayı da kaydet. npm test tüm dizileri oynatarak anahtarı denetler.
 web/src/utils/moveNote.ts özel metin yoksa tahtadan doğrulanabilen motiflere bakar. FEN ve hamle uyuşmazsa açıklama gösterilmez. Kontrol için analizde 1. e4 e5 2. Nf3 Nc6 3. Bc4 ile 1. e4 c5 2. Bc4 konumlarını karşılaştır. İlkinde f7 açıklaması, ikincisinde genel rehber görünmeli.
+
+## Mobil yatay, tablet, çevrimdışı önbellek ve erişilebilirlik (Odak 4)
+
+- Yatay telefon / kısa ekranlarda (`orientation: landscape` ve `max-height: 560px`) tahta sahneleri `index.css` ve `openingStudio.css` içinde yüksekliğe göre sınırlandı (`boardH <= innerHeight - 50`); `/openings` iki sütunlu düzene geçer ve mobil alt çubuk 44 px yüksekliğe iner.
+- `KeyboardMoveInput` (`useId`, `inputMode="text"`, `enterKeyHint="go"`, `aria-invalid`, `aria-describedby`, `h-9`) artık `AnalysisSandboxView` ve `PuzzleView` ekranlarında da `K` kısayoluyla odaklanabilir.
+- `SiteBanner` çevrimdışı olduğunda (`offline`/`online` olayları) sakin bir durum şeridi gösterir. `SettingsModal` içinde tembel açılan **Çevrimdışı Önbellek & Depolama** paneli (`web/src/utils/offlineCache.ts`) indirilen Maia-3, Elo ağacı, Stockfish, bulmaca/ECO ve görsel önbelleklerini tek tek veya toplu olarak temizler.
+- `AboutLicensesModal` içeriği `THIRD_PARTY_LICENSES.md` ile eşitlendi (`Maia-3` AGPL-3.0, `maia3-js` MIT, `cemoss17` ONNX, `ts-fsrs` MIT, `python-chess & Syzygy`). `SettingsModal` anahtarları `role="switch"` + `aria-checked` + `aria-label` taşır; modal kapatma düğmeleri etiketlidir.
+- Otomatik doğrulama için `scripts/check-responsive-offline.py` eklendi.

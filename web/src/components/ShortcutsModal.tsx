@@ -1,5 +1,6 @@
 import { Keyboard, X } from 'lucide-react';
 import { useI18n, type I18nKey } from '../i18n';
+import { uiText } from '../i18n/language.ts';
 
 interface ShortcutsModalProps {
   open: boolean;
@@ -38,7 +39,12 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
             <Keyboard className="w-4 h-4 text-ana" />
             {t('shortcuts.title')}
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
+          <button
+            type="button"
+            aria-label={uiText('Kapat', 'Close')}
+            onClick={onClose}
+            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

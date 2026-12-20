@@ -1,0 +1,154 @@
+"""Responsive landscape/tablet, keyboard move input, offline banner, and Settings a11y checks."""
+import os
+import shutil
+from playwright.sync_api import expect, sync_playwright
+
+base = os.getenv("BASE", "http://127.0.0.1:4173").rstrip("/")
+
+VIEWPORTS = [
+    ("mobile-portrait-320", 320, 680),
+    ("mobile-landscape-844x390", 844, 390),
+    ("mobile-landscape-667x375", 667, 375),
+    ("tablet-portrait-768x1024", 768, 1024),
+    ("tablet-landscape-1024x768", 1024, 768),
+    ("desktop-1280x720", 1280, 720),
+]
+
+ROUTES = ["/", "/bot", "/analysis", "/openings", "/lessons", "/puzzles", "/coordinates", "/insights"]
+BOARD_ROUTES = {"/openings", "/lessons", "/puzzles", "/coordinates", "/analysis"}
+
+
+def find_browser():
+    chromium = shutil.which("chromium")
+    if chromium:
+        return {"executable_path": chromium}
+    if os.path.exists("/usr/bin/google-chrome"):
+        return {"executable_path": "/usr/bin/google-chrome"}
+    return {"channel": "chrome"}
+
+
+def main():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**find_browser(), headless=True, args=["--no-sandbox"])
+        errors = []
+
+        # 1. Responsive matrix across 6 viewports & 8 routes
+        for name, w, h in VIEWPORTS:
+            ctx = browser.new_context(viewport={"width": w, "height": h}, service_workers="block")
+            page = ctx.new_page()
+            page.set_default_timeout(12000)
+            page.add_init_script("localStorage.setItem('cloudchess_lang_v1', 'en')")
+            page.on("pageerror", lambda e, vp=name: errors.append(f"[{vp}] {e}"))
+            is_short_landscape = w > h and h <= 500
+            for route in ROUTES:
+                page.goto(f"{base}{route}", wait_until="domcontentloaded")
+                page.wait_for_timeout(350)
+                metrics = page.evaluate("""() => {
+                    const sw = document.documentElement.scrollWidth;
+                    const iw = window.innerWidth;
+                    const ih = window.innerHeight;
+                    const board = document.querySelector('.board-shell');
+                    const br = board ? board.getBoundingClientRect() : null;
+                    return {
+                        overflowX: sw > iw + 1 ? sw - iw : 0,
+                        boardH: br ? Math.round(br.height) : null,
+                        boardW: br ? Math.round(br.width) : null,
+                        ih,
+                    };
+                }""")
+                assert metrics["overflowX"] == 0, f"{name} {route} horizontal overflow: {metrics}"
+                if is_short_landscape and route in BOARD_ROUTES:
+                    assert metrics["boardH"] is not None, f"{name} {route} missing .board-shell"
+                    assert metrics["boardH"] <= metrics["ih"] - 50, (
+                        f"{name} {route} board too tall for landscape viewport: {metrics}"
+                    )
+            print(f"Responsive OK: {name} ({w}x{h})")
+            ctx.close()
+
+        # 2. Keyboard move input on tablet landscape (1024x768) and phone landscape (844x390)
+        for label, w, h in [("tablet-1024x768", 1024, 768), ("landscape-844x390", 844, 390)]:
+            ctx = browser.new_context(viewport={"width": w, "height": h}, service_workers="block")
+            page = ctx.new_page()
+            page.set_default_timeout(12000)
+            page.add_init_script("localStorage.setItem('cloudchess_lang_v1', 'en')")
+            page.on("pageerror", lambda e, vp=label: errors.append(f"[{vp}] {e}"))
+
+            page.goto(f"{base}/analysis", wait_until="domcontentloaded")
+            inp = page.get_by_label("Enter move in SAN or UCI notation")
+            expect(inp).to_be_visible()
+            inp.fill("e4")
+            inp.press("Enter")
+            expect(page.get_by_text("e4", exact=True).first).to_be_visible()
+            inp.fill("invalid99")
+            inp.press("Enter")
+            expect(page.get_by_role("alert")).to_contain_text("Illegal or invalid move")
+
+            page.goto(f"{base}/puzzles", wait_until="domcontentloaded")
+            p_inp = page.get_by_label("Enter move in SAN or UCI notation")
+            expect(p_inp).to_be_visible()
+            p_inp.focus()
+            assert p_inp.evaluate("el => el === document.activeElement"), f"{label} puzzle move input not focusable"
+            print(f"Keyboard move input OK: {label}")
+            ctx.close()
+
+        # 3. Settings accessibility, offline cache panel & licenses parity
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800}, service_workers="block")
+        page = ctx.new_page()
+        page.set_default_timeout(12000)
+        page.add_init_script("localStorage.setItem('cloudchess_lang_v1', 'en')")
+        page.on("pageerror", lambda e: errors.append(f"[settings] {e}"))
+        page.goto(f"{base}/", wait_until="domcontentloaded")
+        page.get_by_role("button", name="Settings").first.click()
+        dialog = page.get_by_role("dialog", name="Settings")
+        expect(dialog).to_be_visible()
+
+        switches = dialog.get_by_role("switch")
+        assert switches.count() >= 6, f"Expected >=6 role=switch controls, got {switches.count()}"
+        for i in range(switches.count()):
+            sw = switches.nth(i)
+            checked = sw.get_attribute("aria-checked")
+            label = (sw.get_attribute("aria-label") or "").strip()
+            assert checked in ("true", "false"), f"Switch {i} missing aria-checked"
+            assert label, f"Switch {i} missing aria-label"
+
+        cache_summary = dialog.locator("summary").filter(has_text="Offline cache & storage")
+        cache_summary.click()
+        expect(dialog.get_by_text("Maia-3 & ONNX", exact=True)).to_be_visible()
+        expect(dialog.get_by_text("Stockfish WASM", exact=True)).to_be_visible()
+        print("Settings a11y & Offline Cache UI OK")
+
+        dialog.get_by_role("button", name="About and open source licenses").click()
+        lic = page.get_by_role("dialog", name="Licenses and credits")
+        expect(lic).to_be_visible()
+        for expected_text in ("ts-fsrs", "AGPL-3.0", "cemoss17", "Syzygy"):
+            expect(lic.get_by_text(expected_text).first).to_be_visible()
+        lic.get_by_role("button", name="Close").click()
+        expect(lic).to_have_count(0)
+        print("Licenses parity & close button a11y OK")
+
+        # 4. Offline banner simulation and offline lesson switching
+        # (Context blocks service workers; warm the lazy PositionalStudyPanel chunk once first —
+        # production builds precache PositionalStudyPanel-*.js in dist/sw.js.)
+        page.goto(f"{base}/lessons", wait_until="domcontentloaded")
+        expect(page.locator("[data-offline-banner='true']")).to_have_count(0)
+        page.get_by_role("button", name="Positional plans").click()
+        expect(page.get_by_text("1/8").or_(page.get_by_text("0/8")).first).to_be_visible()
+        page.get_by_role("button", name="Endgames & technique").click()
+
+        ctx.set_offline(True)
+        page.evaluate("window.dispatchEvent(new Event('offline'))")
+        expect(page.locator("[data-offline-banner='true']")).to_be_visible()
+        page.get_by_role("button", name="Positional plans").click()
+        expect(page.get_by_text("1/8").or_(page.get_by_text("0/8")).first).to_be_visible()
+        ctx.set_offline(False)
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        expect(page.locator("[data-offline-banner='true']")).to_have_count(0)
+        print("Offline status banner & offline positional study switching OK")
+
+        ctx.close()
+        browser.close()
+        assert not errors, f"Page errors detected: {errors}"
+
+
+if __name__ == "__main__":
+    main()
