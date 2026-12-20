@@ -51,3 +51,10 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 
 - `web/src/utils/coachRepliesLoader.ts` ile `coachReplies.ts` ana `MoveNote` paketinden ayrıldı: **`coachReplies-*.js` `90,72 kB` ham (`17,50 kB` gzip)** ayrı tembel parça olarak üretiliyor; `MoveNote-*.js` `49,56 kB` ham (`16,92 kB` gzip), ana giriş **`index-*.js` `243,31 kB` ham (`69,90 kB` gzip)** seviyesinde kaldı.
 - `strategyNote.ts` içine Dalga 2 (8 motif) ve Dalga 3 (yalnızca `null` dönen durumlarda devreye giren şah çıkışı/vezir tahtada şah, açık/yarı açık hatta kale, arka sıra kale kaydırma, kenar/merkez at, vezir yeniden konumlama, fil geri çekme, sakin `g`/`b` piyon sürüşü) motifleri eklendi; benzersiz `MoveNote` kapsamı **`%82,2 → %98,1 → %99,8`** (`8.174 / 8.192`, `partial: 3865/3865`, `full: 3836/3865`, `rule: 8108`, `authored: 66`, `none: 18`) seviyesine yükseldi.
+
+## Dalga 4 paket ve doğrulama metrikleri
+
+- `npm run build:web` (`7,05 s`): `index-B1-OiXAy.js` **243,44 kB** ham (**69,97 kB** gzip), `MoveNote` **49,56 kB**, `coachReplies` **90,72 kB**, `PositionalStudyPanel` **12,08 kB**, `InsightsView` **34,01 kB**, `AnalysisSandboxView` **40,18 kB**.
+- Modülerleşme satır sayıları: `worker/src/index.ts` **1719 → 1045** (`routes/{http,admin,community}.ts`), `web/src/components/AnalysisSandboxView.tsx` **1208 → 931** (`components/analysis/*`).
+- Test kapsamı: **121/121** birim + **13/13** Worker E2E; `check-responsive-offline.py` 6 ekran boyutunda ve `1/20` / `0/20` + `Endgame (3)` filtre kontrolleriyle geçti.
+
