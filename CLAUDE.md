@@ -2,8 +2,8 @@
 
 ## Workspace Overview
 
-- `web/` (`chess-web`): React 18 + Vite 6 + Tailwind CSS v4 (`@tailwindcss/vite`) + `vite-plugin-pwa`.
-- `worker/` (`chess-worker`): Cloudflare Worker + Durable Objects (`LobbyHub.ts`, `ChessRoom.ts`), Glicko-2 rating engine (`glicko2.ts`).
+- `web/` (`chess-web`): React 18 + Vite 6 + Tailwind CSS v4 (`@tailwindcss/vite`) + `vite-plugin-pwa`; lobby subcomponents under `web/src/components/lobby/` (`OpenRoomsSection.tsx`, `BotPlaySection.tsx`, `LobbyExtrasSections.tsx`, `ModeImage.tsx`).
+- `worker/` (`chess-worker`): Cloudflare Worker + Durable Objects (`LobbyHub.ts` delegating to `worker/src/hub/` — `types.ts`, `admin.ts`, `tournaments.ts`, `clubs.ts`, `social.ts`, `lichess.ts`; `ChessRoom.ts`), Glicko-2 rating engine (`glicko2.ts`).
 - `shared/`: Shared TypeScript protocol definitions (`protocol.ts`, Chess960 generator `chess960.ts`).
 - `scripts/`: Asset builders (`setup-pieces.mjs`, `build-puzzles.mjs`, `ensure-web-assets.mjs`) and security/CSP lint (`lint.mjs`).
 
@@ -24,7 +24,7 @@
 - Always prefer semantic tokens (`bg-zemin`, `bg-yuzey`, `bg-yuzey-2`, `border-cizgi`, `text-metin`, `text-metin-soluk`, `text-ana`, `text-safran`, `text-tehlike`) over raw slate/zinc/white classes so both light and dark modes maintain accessible contrast.
 - Fonts (`@fontsource-variable/montserrat`, `@fontsource-variable/figtree`, `@fontsource/martian-mono`, `OFL-1.1`) are bundled locally via `web/src/main.tsx`.
 - Reliability & UX: `ErrorBoundary.tsx` handles `vite:preloadError` stale chunks cleanly; `i18n/index.tsx` supports TR/EN; responsive WebP hero (`queen-hero-{480,800,1200}.webp`) uses Workbox runtime cache; `KeyboardMoveInput.tsx` + `aria-live` enable accessible SAN/UCI input (`K`); `SummaryCard.tsx` offers Key Moments & PNG share cards alongside `/api/share/board.svg`.
-- Game modes & community: Real-time, Correspondence (`1–3 days/move` via DO alarms), Chess960 (`0..959` Scharnagl), Arena & Swiss (`worker/src/swiss.ts` Buchholz tiebreaks) tournaments, Clubs & Teams (`ClubsView.tsx`), Daily Puzzle streaks, Achievements (`achievements.ts`), Maia-3 bots, and Stockfish WASM analysis.
+- Game modes & community: Real-time, Correspondence (`1–3 days/move` via DO alarms), Chess960 (`0..959` Scharnagl), Arena & Swiss (`worker/src/swiss.ts` Buchholz tiebreaks) tournaments, Clubs & Teams (`ClubsView.tsx`), Daily Puzzle streaks, Study Focus queue (`StudyFocusStrip.tsx`), Maia-3 bots & analysis, practical opening explorer/FSRS reviews, 102 endgame/technique drills + 8 positional studies, and Stockfish WASM analysis.
 
 ## Backend Security & Privacy Architecture
 
