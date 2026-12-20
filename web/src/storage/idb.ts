@@ -28,6 +28,17 @@ export interface TimePressureStats {
   normalMistakes: { w: number; b: number };
 }
 
+export interface PersistedHighlightRecord {
+  ply: number;
+  color: 'w' | 'b';
+  classification: 'Brilliant' | 'Great';
+  san: string;
+  motif?: string;
+  fenBefore: string;
+  textTr?: string;
+  textEn?: string;
+}
+
 export interface PersistedAnalysisSummary {
   analyzedAt: string;
   depth: number;
@@ -43,6 +54,7 @@ export interface PersistedAnalysisSummary {
   openingEco?: string;
   openingName?: string;
   mistakes: PersistedMistakeRecord[];
+  highlights?: PersistedHighlightRecord[];
   timePressureStats?: TimePressureStats;
 }
 

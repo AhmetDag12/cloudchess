@@ -102,9 +102,19 @@ export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
     },
   };
 
-  // En iyi hamle oynandıysa çift ok üst üste binmesin, tek yeşil ok + tahta rozeti göster
+  const isPositiveMove =
+    selectedMove.classification === 'Brilliant' || selectedMove.classification === 'Great';
+  const targetBrush = isPositiveMove ? 'blue' : 'red';
+  const targetCircles: DrawShape[] = [];
+  for (const sq of (selectedMove.explanation?.targetSquares ?? []).slice(0, 2)) {
+    if (sq !== playedDest) {
+      targetCircles.push({ orig: sq as Key, brush: targetBrush });
+    }
+  }
+
+  // En iyi hamle oynandıysa çift ok üst üste binmesin, tek yeşil ok + hedef vurgusu + tahta rozeti göster
   if (bestOrig && bestDest && playedOrig === bestOrig && playedDest === bestDest) {
-    return [{ orig: playedOrig, dest: playedDest, brush: 'green' }, badgeShape];
+    return [{ orig: playedOrig, dest: playedDest, brush: 'green' }, ...targetCircles, badgeShape];
   }
 
   const shapes: DrawShape[] = [
@@ -133,13 +143,7 @@ export function buildAnalysisArrows(selectedMove?: AnalyzedMove): DrawShape[] {
     }
   }
 
-  for (const sq of (selectedMove.explanation?.targetSquares ?? []).slice(0, 2)) {
-    if (sq !== playedDest) {
-      shapes.push({ orig: sq as Key, brush: 'red' });
-    }
-  }
-
-  shapes.push(badgeShape);
+  shapes.push(...targetCircles, badgeShape);
   return shapes;
 }
 

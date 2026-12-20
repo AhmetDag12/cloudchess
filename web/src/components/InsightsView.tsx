@@ -24,8 +24,10 @@ import {
   regenerateWeeklyPlan,
   type WeeklyPuzzlePlan,
 } from '../utils/insightsEngine';
+import { MOVE_CLASSES } from '../engine/analyzer';
 import { themeLabelTr } from '../utils/lichessApi';
 import type { ReviewContext } from './AnalysisSandboxView';
+import { MoveBadge } from './MoveBadge';
 
 interface InsightsViewProps {
   profile: UserProfile | null;
@@ -446,6 +448,7 @@ export function InsightsView({
                                   whiteName: spot.sampleWhiteName,
                                   blackName: spot.sampleBlackName,
                                   openingLabel: spot.sampleOpening,
+                                  initialPly: spot.samplePly,
                                   autoAnalyze: true,
                                 })
                               }
@@ -517,6 +520,129 @@ export function InsightsView({
                 )}
               </div>
             </div>
+
+            {/* En Parlak & Harika Anlar + Hamle Sınıfları Dağılımı */}
+            {(insights.analyzedGames > 0 || insights.totalClassifiedMoves > 0) && (
+              <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-3">
+                <div className="kart p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
+                      <Sparkles className="w-4 h-4 text-ana" />
+                      <span>
+                        {lang === 'en' ? 'Brilliant & Great moments' : 'Parlak ve Harika anların'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-mono tabular">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ana/10 border border-ana/35 text-ana font-bold">
+                        <MoveBadge classification="Brilliant" size="xs" /> {insights.brilliantCount}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-yuzey-2 border border-cizgi text-metin font-bold">
+                        <MoveBadge classification="Great" size="xs" /> {insights.greatCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {insights.bestMoments.length > 0 ? (
+                    <div className="space-y-2">
+                      {insights.bestMoments.slice(0, 6).map((item) => (
+                        <div
+                          key={`${item.gameId}-${item.ply}`}
+                          className="p-2.5 rounded-xl bg-zemin border border-cizgi flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 font-bold text-metin">
+                              <MoveBadge classification={item.classification} size="xs" />
+                              <span className="font-mono">{item.san}</span>
+                              {item.opening && (
+                                <span className="text-[10px] font-normal text-metin-soluk truncate">
+                                  · {item.opening}
+                                </span>
+                              )}
+                            </div>
+                            {(item.textTr || item.textEn) && (
+                              <p className="text-[11px] text-metin-soluk leading-snug line-clamp-2">
+                                {lang === 'en' ? item.textEn || item.textTr : item.textTr || item.textEn}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAnalyzeGame({
+                                id: item.gameId,
+                                result: gameById.get(item.gameId)?.result,
+                                userColor: gameById.get(item.gameId)?.userColor,
+                                pgn: item.pgn,
+                                initialFen: item.initialFen,
+                                whiteName: item.whiteName,
+                                blackName: item.blackName,
+                                openingLabel: item.opening,
+                                initialPly: item.ply,
+                                autoAnalyze: true,
+                              })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-semibold text-ana shrink-0"
+                          >
+                            {lang === 'en' ? 'Review' : 'Analizde aç'} →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-metin-soluk py-2">
+                      {lang === 'en'
+                        ? 'Re-analyze games to collect Brilliant and Great move explanations here.'
+                        : 'Yeni analizlerde bulduğun Parlak ve Harika hamlelerin açıklamaları burada listelenir.'}
+                    </p>
+                  )}
+                </div>
+
+                {insights.totalClassifiedMoves > 0 && (
+                  <div className="kart p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-metin">
+                        {lang === 'en' ? 'Move classification breakdown' : 'Hamle sınıfları dağılımı'}
+                      </span>
+                      <span className="font-mono text-[10px] text-metin-soluk tabular">
+                        {insights.totalClassifiedMoves} {lang === 'en' ? 'moves' : 'hamle'}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 text-[11px]">
+                      {MOVE_CLASSES.map((cls) => {
+                        const count = insights.classTotals[cls] ?? 0;
+                        const pct = insights.totalClassifiedMoves
+                          ? Math.round((count / insights.totalClassifiedMoves) * 100)
+                          : 0;
+                        return (
+                          <div key={cls} className="grid grid-cols-[120px_1fr_54px] items-center gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <MoveBadge classification={cls} size="xs" showLabel />
+                            </div>
+                            <div className="h-2 rounded-full bg-zemin border border-cizgi overflow-hidden">
+                              <div
+                                className={`h-full ${
+                                  cls === 'Brilliant' || cls === 'Best' || cls === 'Great'
+                                    ? 'bg-ana'
+                                    : cls === 'Blunder' || cls === 'Miss'
+                                      ? 'bg-tehlike'
+                                      : cls === 'Mistake' || cls === 'Inaccuracy'
+                                        ? 'bg-safran'
+                                        : 'bg-metin-soluk/45'
+                                }`}
+                                style={{ width: `${count > 0 ? Math.max(3, pct) : 0}%` }}
+                              />
+                            </div>
+                            <span className="font-mono text-[10px] text-metin-soluk text-right tabular">
+                              {count} ({pct}%)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Acilis Performansi */}
             <div className="kart p-4 space-y-3">

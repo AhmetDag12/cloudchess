@@ -8,18 +8,13 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
   ArrowUpDown,
-  BookOpen,
   Cloud,
   Copy,
-  Cpu,
   Download,
   FileText,
-  ImageDown,
-  Layers,
   Play,
   RotateCcw,
   Settings,
-  Swords,
 } from 'lucide-react';
 import { resolveUserColor } from '../utils/insightsEngine';
 import { reviewNames } from '../utils/reviewNames';
@@ -59,6 +54,10 @@ import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
+import { findNextCriticalPly, getCriticalPlies } from '../utils/criticalMoments';
+import { SandboxEngineLinesCard } from './analysis/SandboxEngineLinesCard';
+import { SandboxExplorerCard } from './analysis/SandboxExplorerCard';
+import { SandboxToolsCard } from './analysis/SandboxToolsCard';
 
 export interface ReviewContext {
   id?: string;
@@ -71,6 +70,7 @@ export interface ReviewContext {
   blackName?: string;
   openingLabel?: string;
   autoAnalyze?: boolean;
+  initialPly?: number;
 }
 
 interface AnalysisSandboxViewProps {
@@ -120,7 +120,9 @@ export function AnalysisSandboxView({
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [selectedPly, setSelectedPly] = useState(0);
+  const [selectedPly, setSelectedPly] = useState(() =>
+    typeof initial?.initialPly === 'number' && initial.initialPly >= 0 ? initial.initialPly : 0
+  );
   const [flipped, setFlipped] = useState(false);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
@@ -146,6 +148,10 @@ export function AnalysisSandboxView({
 
   const selectedAnalyzedMove =
     analysis && clampedPly > 0 ? analysis.moves[clampedPly - 1] : undefined;
+  const criticalPlies = useMemo(
+    () => (analysis ? getCriticalPlies(analysis.moves) : []),
+    [analysis]
+  );
 
   const currentFen = analysis
     ? selectedAnalyzedMove
@@ -215,7 +221,11 @@ export function AnalysisSandboxView({
       );
       if (controller.signal.aborted) return;
       setAnalysis(res);
-      setSelectedPly(res.moves.length);
+      setSelectedPly(
+        typeof review.initialPly === 'number' && review.initialPly >= 0
+          ? Math.min(review.initialPly, res.moves.length)
+          : res.moves.length
+      );
       void persistAnalysis(res, userColor);
       if (cloudEnabled && cloudAnalysisEnabled() && review.id && review.isCloudGame && authToken) {
         fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(review.id)}/accuracy`, {
@@ -245,7 +255,11 @@ export function AnalysisSandboxView({
     if (review.autoAnalyze && pgn) {
       void runFullAnalysis();
     } else {
-      setSelectedPly(replay.moves.length);
+      setSelectedPly(
+        typeof review.initialPly === 'number' && review.initialPly >= 0
+          ? Math.min(review.initialPly, replay.moves.length)
+          : replay.moves.length
+      );
     }
     return () => {
       abortAnalysisRef.current?.abort();
@@ -379,6 +393,14 @@ export function AnalysisSandboxView({
         e.preventDefault();
         setSelectedPly(totalPlies);
       }
+      if (e.key === '[' && analysis) {
+        const prev = findNextCriticalPly(analysis.moves, clampedPly, 'prev');
+        if (prev !== null) setSelectedPly(prev);
+      }
+      if (e.key === ']' && analysis) {
+        const next = findNextCriticalPly(analysis.moves, clampedPly, 'next');
+        if (next !== null) setSelectedPly(next);
+      }
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
       if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
@@ -387,7 +409,7 @@ export function AnalysisSandboxView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [totalPlies, mistakeTrainerOpen]);
+  }, [totalPlies, mistakeTrainerOpen, analysis, clampedPly]);
 
   const applySandboxMove = (from: string, to: string, promotion?: PromotionPiece) => {
     try {
@@ -705,6 +727,7 @@ export function AnalysisSandboxView({
                   activePly={clampedPly}
                   startTurn={replay.startTurn}
                   analyzedMove={selectedAnalyzedMove}
+                  criticalPlies={criticalPlies}
                   onSelectPly={setSelectedPly}
                 />
               }
@@ -811,240 +834,31 @@ export function AnalysisSandboxView({
 
               {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
               {!analysis && !analyzing && (
-                <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin">
-                      <Layers className="w-3.5 h-3.5 text-ana" />
-                      <span>{en ? 'Candidate moves' : 'Aday Hamleler'}</span>
-                      {liveEval && (
-                        <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
-                            liveEval.source === 'cloud'
-                              ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-bilgi'
-                              : 'bg-zemin border-cizgi text-metin-soluk'
-                          }`}
-                        >
-                          {liveEval.source === 'cloud' ? (
-                            <>
-                              <Cloud className="w-3 h-3" /> {en ? 'Cloud D' : 'Bulut D'}{liveEval.depth}
-                            </>
-                          ) : (
-                            <>
-                              <Cpu className="w-3 h-3" /> Stockfish D{liveEval.depth}
-                            </>
-                          )}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                      <button
-                        type="button"
-                        onClick={() => setMultiPvCount((c) => (c === 3 ? 1 : 3))}
-                        className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-ana/50 text-metin font-semibold transition-colors"
-                        title={en ? 'Change number of candidate moves' : 'Aday hamle sayısını değiştir'}
-                      >
-                        {multiPvCount === 3 ? (en ? '3 lines' : '3 Hat') : (en ? '1 line' : '1 Hat')}
-                      </button>
-                      {liveEval?.source === 'cloud' && (
-                        <button
-                          type="button"
-                          onClick={() => setForceLocal(true)}
-                          className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-safran/60 text-metin-soluk hover:text-metin font-semibold transition-colors"
-                          title={en ? 'Recalculate with local Stockfish' : 'Bu konumu yerel Stockfish ile yeniden hesapla'}
-                        >
-                          {en ? 'Local engine' : 'Yerel Motor'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setForceLocal(false);
-                          setLiveEval(undefined);
-                          setCloudAnalysisEnabled(!cloudEnabled);
-                          setCloudEnabled(!cloudEnabled);
-                        }}
-                        className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
-                          cloudEnabled
-                            ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-bilgi'
-                            : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                        }`}
-                        aria-pressed={cloudEnabled}
-                        title={en ? 'Use online services for position, game and batch analysis' : 'Konum, maç ve toplu analizde çevrimiçi servisleri kullan'}
-                      >
-                        {cloudEnabled ? (en ? 'Cloud on' : 'Bulut Açık') : (en ? 'Local only' : 'Sadece Yerel')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {(() => {
-                    const candidateLines =
-                      liveEval?.lines && liveEval.lines.length > 0
-                        ? liveEval.lines.slice(0, multiPvCount)
-                        : liveEval?.pvUci && liveEval.pvUci.length > 0
-                          ? [
-                              {
-                                multipv: 1,
-                                cp: liveEval.cp,
-                                mate: liveEval.mate,
-                                pvUci: liveEval.pvUci,
-                              },
-                            ]
-                          : [];
-
-                    if (candidateLines.length === 0) {
-                      return (
-                        <div className="text-[11px] text-metin-soluk py-1">
-                          {liveEval?.mated
-                            ? (en ? 'Checkmate. No legal moves.' : 'Mat konumu — başka yasal hamle yok.')
-                            : liveEval
-                              ? (en ? 'Position evaluated.' : 'Konum değerlendirildi.')
-                              : (en ? 'Calculating candidate moves...' : 'Aday hamleler hesaplanıyor...')}
-                        </div>
-                      );
-                    }
-
-                    const dotClasses = ['bg-ana', 'bg-bilgi', 'bg-safran'];
-                    return (
-                      <div className="space-y-1">
-                        {candidateLines.map((line, idx) => {
-                          const firstUci = line.pvUci[0];
-                          const sanMoves = uciLineToSan(currentFen, line.pvUci, 7);
-                          const scoreText = formatEvalScore({
-                            cp: line.cp,
-                            mate: line.mate,
-                            mated: liveEval?.mated,
-                          });
-                          const isPositive =
-                            (line.mate !== undefined && line.mate > 0) ||
-                            (line.cp !== undefined && line.cp >= 0);
-                          return (
-                            <button
-                              key={`${line.multipv}-${firstUci || idx}`}
-                              type="button"
-                              disabled={!firstUci || firstUci.length < 4}
-                              onClick={() => {
-                                if (!firstUci || firstUci.length < 4) return;
-                                applySandboxMove(
-                                  firstUci.slice(0, 2),
-                                  firstUci.slice(2, 4),
-                                  firstUci.length > 4
-                                    ? (firstUci[4] as PromotionPiece)
-                                    : undefined
-                                );
-                              }}
-                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-zemin/70 hover:bg-yuzey-2 border border-cizgi/70 hover:border-ana/50 text-left text-[11px] transition-colors disabled:opacity-50"
-                            >
-                              <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                  dotClasses[idx] ?? 'bg-safran'
-                                }`}
-                              />
-                              <span
-                                className={`font-mono font-bold tabular w-12 shrink-0 ${
-                                  isPositive ? 'text-ana' : 'text-safran'
-                                }`}
-                              >
-                                {scoreText}
-                              </span>
-                              <span className="font-mono text-metin min-w-0 break-words flex-1">
-                                {sanMoves.join(' ') || firstUci}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-                </div>
+                <SandboxEngineLinesCard
+                  en={en}
+                  currentFen={currentFen}
+                  liveEval={liveEval}
+                  multiPvCount={multiPvCount}
+                  cloudEnabled={cloudEnabled}
+                  onToggleMultiPv={() => setMultiPvCount((c) => (c === 3 ? 1 : 3))}
+                  onForceLocal={() => setForceLocal(true)}
+                  onToggleCloud={() => {
+                    setForceLocal(false);
+                    setLiveEval(undefined);
+                    setCloudAnalysisEnabled(!cloudEnabled);
+                    setCloudEnabled(!cloudEnabled);
+                  }}
+                  onPlayMove={applySandboxMove}
+                />
               )}
 
               {/* Lichess Syzygy veya Açılış Kaşifi */}
-              {tablebaseText && (
-                <div className="p-3 rounded-xl bg-yuzey border border-ana/40 text-xs text-ana font-medium">
-                  {tablebaseText}
-                </div>
-              )}
-
-              {explorerMoves.length > 0 && (() => {
-                const isOfflineEco = explorerMoves.every((m) => m.source === 'offline_eco');
-                return (
-                  <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-metin-soluk">
-                      <span className="flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-ana" />
-                        {isOfflineEco ? (en ? 'Opening book (ECO)' : 'Açılış Kitabı (ECO)') : (en ? 'Lichess masters explorer' : 'Lichess Usta Açılış Kaşifi')}
-                      </span>
-                      {isOfflineEco && (
-                        <span className="text-[10px] font-mono text-metin-soluk">
-                          {en ? 'Offline ECO' : 'Yerleşik ECO'}
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      {explorerMoves.map((em) => {
-                        const total = em.white + em.draws + em.black;
-                        const wPct = total ? Math.round((em.white / total) * 100) : 0;
-                        const dPct = total ? Math.round((em.draws / total) * 100) : 0;
-                        const bPct = Math.max(0, 100 - wPct - dPct);
-                        return (
-                          <button
-                            key={em.uci}
-                            onClick={() =>
-                              applySandboxMove(
-                                em.uci.slice(0, 2),
-                                em.uci.slice(2, 4),
-                                em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
-                              )
-                            }
-                            className={`w-full grid ${
-                              em.source === 'offline_eco'
-                                ? 'grid-cols-[54px_1fr]'
-                                : 'grid-cols-[54px_54px_1fr]'
-                            } items-center gap-2 px-2 py-1 rounded-lg hover:bg-yuzey-2 text-left text-[11px] transition-colors`}
-                            title={em.openingName}
-                          >
-                            <span className="font-mono font-bold text-metin flex items-center gap-1">
-                              <Play className="w-2.5 h-2.5 text-ana shrink-0" /> {em.san}
-                            </span>
-                            {em.source === 'offline_eco' ? (
-                              <span className="text-metin-soluk text-[10px] truncate">
-                                {em.openingName || (en ? 'ECO continuation' : 'ECO devam hamlesi')}
-                              </span>
-                            ) : (
-                              <>
-                                <span className="font-mono text-metin-soluk text-[10px]">
-                                  {total.toLocaleString(uiText("tr-TR", "en-US"))}
-                                </span>
-                                <div className="h-3 rounded overflow-hidden flex border border-cizgi text-[9px] font-mono font-bold">
-                                  <div
-                                    style={{ width: `${wPct}%` }}
-                                    className="bg-[#eef3ec] text-[#16201a] flex items-center justify-center"
-                                  >
-                                    {wPct >= 18 ? `${wPct}%` : ''}
-                                  </div>
-                                  <div
-                                    style={{ width: `${dPct}%` }}
-                                    className="bg-[#68776e] text-white flex items-center justify-center"
-                                  >
-                                    {dPct >= 18 ? `${dPct}%` : ''}
-                                  </div>
-                                  <div
-                                    style={{ width: `${bPct}%` }}
-                                    className="bg-[#1e2822] text-[#eef3ec] flex items-center justify-center"
-                                  >
-                                    {bPct >= 18 ? `${bPct}%` : ''}
-                                  </div>
-                                </div>
-                              </>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
+              <SandboxExplorerCard
+                en={en}
+                tablebaseText={tablebaseText}
+                explorerMoves={explorerMoves}
+                onPlayMove={applySandboxMove}
+              />
 
               {analysis ? (
                 <PostGameAnalysisSection
@@ -1073,116 +887,26 @@ export function AnalysisSandboxView({
               )}
 
               {/* Konum Araçları */}
-              <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
-                <div className="text-[11px] font-semibold text-metin-soluk">
-                  {t('analysis.boardTools')}
-                </div>
-                {!initialFen && clampedPly > 0 && pgn && (
-                  <div className="rounded-xl bg-zemin border border-cizgi p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-metin inline-flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
-                        {en
-                          ? `Save opening line (${Math.min(clampedPly, 20)} plies)`
-                          : `Açılış hattını repertuvara ekle (${Math.min(clampedPly, 20)} yarım hamle)`}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                      {(['w', 'b'] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const entries = importPgnIntoRepertoire(
-                                pgn,
-                                side,
-                                Math.min(clampedPly, 20),
-                                opening ? `${opening.eco} ${opening.name}` : review.openingLabel
-                              );
-                              const added = await putRepertoireEntries(entries);
-                              setRepertoireNotice({ added, side });
-                              onHistoryUpdated?.();
-                            } catch {
-                              setRepertoireNotice('error');
-                            }
-                          }}
-                          className="min-h-9 px-2 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/60 font-semibold text-metin transition-colors"
-                        >
-                          {side === 'w'
-                            ? en ? 'Save for White' : 'Beyaz repertuvarına'
-                            : en ? 'Save for Black' : 'Siyah repertuvarına'}
-                        </button>
-                      ))}
-                    </div>
-                    {repertoireNotice && (
-                      <p role="status" className="text-[11px] text-ana font-medium">
-                        {repertoireNotice === 'error'
-                          ? en ? 'Could not save to repertoire.' : 'Repertuvara kaydedilemedi.'
-                          : repertoireNotice.added > 0
-                            ? en
-                              ? `Added ${repertoireNotice.added} new card(s) to your ${repertoireNotice.side === 'w' ? 'White' : 'Black'} FSRS repertoire.`
-                              : `${repertoireNotice.side === 'w' ? 'Beyaz' : 'Siyah'} FSRS repertuvarına ${repertoireNotice.added} yeni kart eklendi.`
-                            : en
-                              ? 'All moves in this line are already in your repertoire.'
-                              : 'Bu hattaki hamleler repertuvarında zaten kayıtlı.'}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onCreateRoomFromFen(currentFen)}
-                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-safran/60 text-xs font-medium text-metin transition-colors"
-                  >
-                    <Swords className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="min-w-0 break-words leading-snug">{en ? 'Create room from position' : 'Bu Konumdan Oda Kur'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onPlayBotFromFen(currentFen)}
-                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/60 text-xs font-medium text-metin transition-colors"
-                  >
-                    <StudioMenuIcon name="bot" className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="min-w-0 break-words leading-snug">{en ? 'Play against a bot' : 'Bu Konumu Botla Oyna'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void downloadShareCardPng({
-                        fen: currentFen,
-                        flip: flipped,
-                        lastMove: currentLastMove,
-                        opening: opening ? `${opening.eco} ${opening.name}` : undefined,
-                        whiteName,
-                        blackName,
-                        result: review.result,
-                      })
-                    }
-                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin transition-colors"
-                  >
-                    <ImageDown className="w-3.5 h-3.5 text-ana shrink-0" />
-                    <span className="min-w-0 break-words leading-snug">{en ? 'Position card (PNG)' : 'Konum Kartı (PNG)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const params = new URLSearchParams({
-                        fen: currentFen,
-                        ...(flipped ? { flip: '1' } : {}),
-                      });
-                      void copyToClipboard(
-                        `${getWorkerApiUrl()}/api/share/board.svg?${params.toString()}`
-                      );
-                    }}
-                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-medium text-metin transition-colors"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-safran shrink-0" />
-                    <span className="min-w-0 break-words leading-snug">{en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}</span>
-                  </button>
-                </div>
-              </div>
+              <SandboxToolsCard
+                en={en}
+                title={t('analysis.boardTools')}
+                initialFen={initialFen}
+                clampedPly={clampedPly}
+                pgn={pgn}
+                opening={opening}
+                openingLabel={review.openingLabel}
+                currentFen={currentFen}
+                flipped={flipped}
+                currentLastMove={currentLastMove}
+                whiteName={whiteName}
+                blackName={blackName}
+                result={review.result}
+                repertoireNotice={repertoireNotice}
+                onSetRepertoireNotice={setRepertoireNotice}
+                onHistoryUpdated={onHistoryUpdated}
+                onCreateRoomFromFen={onCreateRoomFromFen}
+                onPlayBotFromFen={onPlayBotFromFen}
+              />
             </div>
           </div>
         )}

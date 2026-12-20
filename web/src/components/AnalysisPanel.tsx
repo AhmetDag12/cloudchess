@@ -8,10 +8,17 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Sparkles,
 } from 'lucide-react';
 import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
 import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
+import {
+  findNextCriticalPly,
+  isCriticalClass,
+  summarizeCriticalCounts,
+  type CriticalFilter,
+} from '../utils/criticalMoments';
 import { scrollChildIntoContainer } from '../utils/scrollContainer';
 import { MoveBadge } from './MoveBadge';
 
@@ -34,10 +41,12 @@ export function AnalysisPanel({
 }: AnalysisPanelProps) {
   const { t, lang } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [moveFilter, setMoveFilter] = useState<'none' | CriticalFilter>('none');
   const listRef = useRef<HTMLDivElement>(null);
   const maxPly = analysis.moves.length;
   const selectedMove = selectedPly > 0 ? analysis.moves[selectedPly - 1] : undefined;
   const blackStartsFirst = analysis.moves[0]?.color === 'b';
+  const critCounts = summarizeCriticalCounts(analysis.moves);
 
   useEffect(() => {
     const container = listRef.current;
@@ -89,6 +98,21 @@ export function AnalysisPanel({
     }
   }
 
+  const visiblePairs =
+    moveFilter === 'none'
+      ? pairs
+      : pairs.filter(
+          (p) =>
+            (p.w && isCriticalClass(p.w.classification, moveFilter)) ||
+            (p.b && isCriticalClass(p.b.classification, moveFilter))
+        );
+
+  const jumpCritical = (dir: 'prev' | 'next') => {
+    const activeFilter: CriticalFilter = moveFilter === 'none' ? 'all' : moveFilter;
+    const target = findNextCriticalPly(analysis.moves, selectedPly, dir, activeFilter);
+    if (target !== null) onSelectPly(target);
+  };
+
   const moveNumberOf = (m: AnalyzedMove) =>
     blackStartsFirst ? Math.floor(m.ply / 2) + 1 : Math.ceil(m.ply / 2);
 
@@ -123,17 +147,29 @@ export function AnalysisPanel({
             </div>
           )}
 
-          {selectedMove.explanation && (
-            <div className="pt-1 border-t border-cizgi/60 text-[11px] text-metin leading-snug space-y-1">
-              <p>{lang === 'en' ? selectedMove.explanation.textEn : selectedMove.explanation.textTr}</p>
-              {selectedMove.explanation.refutationSan && (
-                <span className="inline-block px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 font-mono text-[10px] text-safran">
-                  {lang === 'en' ? 'Refutation' : 'Rakip yanıtı'}:{' '}
-                  {selectedMove.explanation.refutationSan}
-                </span>
-              )}
-            </div>
-          )}
+          {selectedMove.explanation && (() => {
+            const isPositive =
+              selectedMove.classification === 'Brilliant' || selectedMove.classification === 'Great';
+            return (
+              <div className="pt-1 border-t border-cizgi/60 text-[11px] text-metin leading-snug space-y-1">
+                <p>{lang === 'en' ? selectedMove.explanation.textEn : selectedMove.explanation.textTr}</p>
+                {selectedMove.explanation.refutationSan && (
+                  <span
+                    className={`inline-block px-1.5 py-0.5 rounded border font-mono text-[10px] ${
+                      isPositive
+                        ? 'bg-ana/10 border-ana/40 text-ana'
+                        : 'bg-safran/15 border-safran/40 text-safran'
+                    }`}
+                  >
+                    {isPositive
+                      ? lang === 'en' ? 'Continuation' : 'Devam'
+                      : lang === 'en' ? 'Refutation' : 'Rakip yanıtı'}
+                    : {selectedMove.explanation.refutationSan}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -207,37 +243,100 @@ export function AnalysisPanel({
         )}
       </div>
 
-      {/* Hamle tablosu */}
-      <div ref={listRef} className="max-h-60 overflow-y-auto divide-y divide-cizgi text-xs">
-        {pairs.map((pair) => (
-          <div key={pair.moveNum} className="grid grid-cols-[36px_1fr_1fr] items-center">
-            <span className="text-center text-metin-soluk font-mono py-1.5">{pair.moveNum}.</span>
-            {[pair.w, pair.b].map((m, idx) =>
-              m ? (
+      {/* Kritik an filtresi */}
+      {(critCounts.all > 0 || critCounts.mistakes > 0) && (
+        <div className="px-2.5 py-1.5 border-b border-cizgi bg-zemin/50 flex flex-wrap items-center gap-1 text-[10px]">
+          {(
+            [
+              { key: 'none', label: lang === 'en' ? 'All' : 'Tümü', show: true, count: undefined },
+              { key: 'all', label: lang === 'en' ? 'Critical' : 'Kritik', show: critCounts.all > 0, count: critCounts.all },
+              { key: 'brilliant', label: lang === 'en' ? 'Brilliant & Great' : 'Parlak & Harika', show: critCounts.brilliant > 0, count: critCounts.brilliant },
+              { key: 'mistakes', label: lang === 'en' ? 'Mistakes' : 'Hatalar', show: critCounts.mistakes > 0, count: critCounts.mistakes },
+            ] as const
+          )
+            .filter((item) => item.show)
+            .map((item) => {
+              const active = moveFilter === item.key;
+              return (
                 <button
-                  key={m.ply}
+                  key={item.key}
                   type="button"
-                  data-ply={m.ply}
-                  onClick={() => onSelectPly(m.ply)}
-                  className={`flex items-center justify-between px-2.5 py-1.5 text-left transition-colors touch-manipulation ${
-                    selectedPly === m.ply
-                      ? 'bg-safran/25 text-metin font-semibold'
-                      : 'hover:bg-yuzey-2/70 text-metin'
+                  aria-pressed={active}
+                  onClick={() => setMoveFilter(item.key)}
+                  className={`px-2 py-0.5 rounded-md border font-semibold transition-colors ${
+                    active
+                      ? 'bg-ana text-ana-ustu border-ana'
+                      : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
                   }`}
                 >
-                  <span className="font-medium font-mono">{m.san}</span>
-                  {m.classification !== 'Good' && (
-                    <MoveBadge classification={m.classification} size="xs" />
-                  )}
+                  {item.label}
+                  {typeof item.count === 'number' ? ` (${item.count})` : ''}
                 </button>
-              ) : (
-                <span key={idx} className="px-2.5 py-1.5 text-metin-soluk font-mono select-none">
-                  {idx === 0 ? '...' : ''}
-                </span>
-              )
-            )}
+              );
+            })}
+          {critCounts.all > 0 && (
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => jumpCritical('prev')}
+                title={lang === 'en' ? 'Previous critical moment' : 'Önceki kritik an'}
+                aria-label={lang === 'en' ? 'Previous critical moment' : 'Önceki kritik an'}
+                className="p-1 rounded bg-yuzey border border-cizgi hover:border-safran/60 text-metin"
+              >
+                <ChevronLeft className="w-3 h-3 text-safran" />
+              </button>
+              <Sparkles className="w-3 h-3 text-ana" />
+              <button
+                type="button"
+                onClick={() => jumpCritical('next')}
+                title={lang === 'en' ? 'Next critical moment' : 'Sonraki kritik an'}
+                aria-label={lang === 'en' ? 'Next critical moment' : 'Sonraki kritik an'}
+                className="p-1 rounded bg-yuzey border border-cizgi hover:border-safran/60 text-metin"
+              >
+                <ChevronRight className="w-3 h-3 text-safran" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Hamle tablosu */}
+      <div ref={listRef} className="max-h-60 overflow-y-auto divide-y divide-cizgi text-xs">
+        {visiblePairs.length === 0 ? (
+          <div className="p-4 text-center text-[11px] text-metin-soluk">
+            {lang === 'en' ? 'No moves match this filter.' : 'Bu filtreyle eşleşen hamle yok.'}
           </div>
-        ))}
+        ) : (
+          visiblePairs.map((pair) => (
+            <div key={pair.moveNum} className="grid grid-cols-[36px_1fr_1fr] items-center">
+              <span className="text-center text-metin-soluk font-mono py-1.5">{pair.moveNum}.</span>
+              {[pair.w, pair.b].map((m, idx) =>
+                m ? (
+                  <button
+                    key={m.ply}
+                    type="button"
+                    data-ply={m.ply}
+                    onClick={() => onSelectPly(m.ply)}
+                    className={`flex items-center justify-between px-2.5 py-1.5 text-left transition-colors touch-manipulation ${
+                      selectedPly === m.ply
+                        ? 'bg-safran/25 text-metin font-semibold'
+                        : 'hover:bg-yuzey-2/70 text-metin'
+                    }`}
+                  >
+                    <span className="font-medium font-mono">{m.san}</span>
+                    {m.classification !== 'Good' && (
+                      <MoveBadge classification={m.classification} size="xs" />
+                    )}
+                  </button>
+                ) : (
+                  <span key={idx} className="px-2.5 py-1.5 text-metin-soluk font-mono select-none">
+                    {idx === 0 ? '...' : ''}
+                  </span>
+                )
+              )}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

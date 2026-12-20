@@ -4,6 +4,7 @@ import {
   ChevronLast,
   ChevronLeft,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import type { AnalyzedMove } from '../engine/analyzer';
 import { useI18n } from '../i18n';
@@ -14,6 +15,7 @@ interface BoardMoveControlsProps {
   activePly: number;
   startTurn?: 'w' | 'b';
   analyzedMove?: AnalyzedMove;
+  criticalPlies?: number[];
   onSelectPly: (ply: number) => void;
 }
 
@@ -22,10 +24,27 @@ export function BoardMoveControls({
   activePly,
   startTurn = 'w',
   analyzedMove,
+  criticalPlies,
   onSelectPly,
 }: BoardMoveControlsProps) {
   const { t, lang } = useI18n();
   const maxPly = moves.length;
+
+  const jumpCritical = (dir: 'prev' | 'next') => {
+    if (!criticalPlies || criticalPlies.length === 0) return;
+    if (dir === 'next') {
+      const next = criticalPlies.find((p) => p > activePly);
+      onSelectPly(next ?? criticalPlies[0]);
+      return;
+    }
+    for (let i = criticalPlies.length - 1; i >= 0; i--) {
+      if (criticalPlies[i] < activePly) {
+        onSelectPly(criticalPlies[i]);
+        return;
+      }
+    }
+    onSelectPly(criticalPlies[criticalPlies.length - 1]);
+  };
 
   let moveLabel = t('analysis.startPos');
   if (activePly > 0 && moves[activePly - 1]) {
@@ -104,6 +123,34 @@ export function BoardMoveControls({
           <ChevronLast className="w-4 h-4" />
         </button>
       </div>
+
+      {criticalPlies && criticalPlies.length > 0 && (
+        <div className="flex items-center justify-between gap-1.5 px-1 text-[11px]">
+          <button
+            type="button"
+            onClick={() => jumpCritical('prev')}
+            className="flex-1 h-8 px-2 rounded-lg bg-yuzey border border-cizgi hover:border-safran/60 text-metin font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+            title={lang === 'en' ? 'Previous critical moment ([)' : 'Önceki kritik an ([)'}
+            aria-label={lang === 'en' ? 'Previous critical moment' : 'Önceki kritik an'}
+          >
+            <ChevronLeft className="w-3.5 h-3.5 text-safran" />
+            <span>{lang === 'en' ? 'Prev critical' : 'Önceki kritik'}</span>
+          </button>
+          <span className="inline-flex items-center gap-1 px-2 text-[10px] font-mono text-metin-soluk tabular shrink-0">
+            <Sparkles className="w-3 h-3 text-ana" /> {criticalPlies.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => jumpCritical('next')}
+            className="flex-1 h-8 px-2 rounded-lg bg-yuzey border border-cizgi hover:border-safran/60 text-metin font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+            title={lang === 'en' ? 'Next critical moment (])' : 'Sonraki kritik an (])'}
+            aria-label={lang === 'en' ? 'Next critical moment' : 'Sonraki kritik an'}
+          >
+            <span>{lang === 'en' ? 'Next critical' : 'Sonraki kritik'}</span>
+            <ChevronRight className="w-3.5 h-3.5 text-safran" />
+          </button>
+        </div>
+      )}
 
       {analyzedMove && (
         <div className="bg-yuzey border border-cizgi rounded-xl px-2.5 py-1.5 space-y-1 text-[11px]">

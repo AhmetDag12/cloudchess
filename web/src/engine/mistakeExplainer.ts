@@ -1,8 +1,12 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import type { MoveClass } from './analyzer.ts';
-import type { NormalizedEval } from './moveClassifier.ts';
+import { evalToEP, type NormalizedEval } from './moveClassifier.ts';
 
 export type MistakeMotif =
+  | 'brilliantSacrifice'
+  | 'indirectSacrifice'
+  | 'underpromotion'
+  | 'greatMove'
   | 'missedMate'
   | 'backRankMate'
   | 'allowsMate'
@@ -39,6 +43,7 @@ export interface ExplainMistakeInput {
   beforePvUci: string[];
   afterPvUci: string[];
   best1: NormalizedEval;
+  best2?: NormalizedEval;
   played: NormalizedEval;
   classification: MoveClass;
   seeLossOnTarget: number;
@@ -47,6 +52,11 @@ export interface ExplainMistakeInput {
   matBefore: number;
   matBest1PV: number;
   matPlayedPV: number;
+  directSacrifice?: boolean;
+  indirectSacrifice?: boolean;
+  sacrificedSquare?: string;
+  isPromotion?: boolean;
+  isQueenPromotion?: boolean;
 }
 
 const PIECE_VAL: Record<PieceSymbol, number> = {
@@ -283,6 +293,100 @@ function isBackRankMatePosition(chessAtMate: Chess, victimColor: 'w' | 'b'): Squ
 }
 
 export function explainMistake(input: ExplainMistakeInput): MoveExplanation | undefined {
+  const destSq = input.playedUci.length >= 4 ? input.playedUci.slice(2, 4) : '';
+
+  if (input.classification === 'Brilliant') {
+    const continuationUci = input.afterPvUci[0] || undefined;
+    const continuationSan = continuationUci ? uciToSanSafe(input.fenAfter, continuationUci) : '';
+    const mateSuffixTr =
+      input.played.mate !== undefined && input.played.mate > 0
+        ? ` ${input.played.mate} hamlede zorunlu mata gider.`
+        : '';
+    const mateSuffixEn =
+      input.played.mate !== undefined && input.played.mate > 0
+        ? ` It forces mate in ${input.played.mate}.`
+        : '';
+
+    if (input.isPromotion && !input.isQueenPromotion) {
+      const promoPiece = (input.playedUci[4] || 'n') as PieceSymbol;
+      const trName = PIECE_NOM_TR[promoPiece] || 'taş';
+      const enName = PIECE_NOM_EN[promoPiece] || 'piece';
+      return {
+        motif: 'underpromotion',
+        puzzleTheme: 'underPromotion',
+        textTr: `${input.playedSan} taktik alt terfisi! Vezir yerine ${trName} seçmek bu konumdaki üstün çözümdü.${mateSuffixTr}`,
+        textEn: `Tactical underpromotion with ${input.playedSan}! Promoting to a ${enName} instead of a queen is the strongest choice.${mateSuffixEn}`,
+        ...(continuationUci ? { refutationUci: continuationUci } : {}),
+        ...(continuationSan ? { refutationSan: continuationSan } : {}),
+        ...(destSq ? { targetSquares: [destSq] } : {}),
+      };
+    }
+
+    if (input.indirectSacrifice && input.sacrificedSquare) {
+      let pieceType: PieceSymbol | undefined;
+      try {
+        pieceType = new Chess(input.fenAfter).get(input.sacrificedSquare as Square)?.type;
+      } catch {
+        pieceType = undefined;
+      }
+      const trPiece = pieceType ? PIECE_NAME_TR[pieceType] : 'taşını';
+      const enPiece = pieceType ? PIECE_NAME_EN[pieceType] : 'piece';
+      return {
+        motif: 'indirectSacrifice',
+        puzzleTheme: 'sacrifice',
+        textTr: `${input.playedSan} ile ${input.sacrificedSquare} karesindeki ${trPiece} rakibin alışına açık bırakarak güçlü bir karşı saldırı başlattın.${mateSuffixTr}`,
+        textEn: `With ${input.playedSan}, you left your ${enPiece} on ${input.sacrificedSquare} open to capture to launch a decisive counterattack.${mateSuffixEn}`,
+        ...(continuationUci ? { refutationUci: continuationUci } : {}),
+        ...(continuationSan ? { refutationSan: continuationSan } : {}),
+        targetSquares: [input.sacrificedSquare],
+      };
+    }
+
+    let movedPiece: PieceSymbol | undefined;
+    try {
+      movedPiece = destSq ? new Chess(input.fenAfter).get(destSq as Square)?.type : undefined;
+    } catch {
+      movedPiece = undefined;
+    }
+    const trPiece = movedPiece ? PIECE_NAME_TR[movedPiece] : 'taşını';
+    const enPiece = movedPiece ? PIECE_NAME_EN[movedPiece] : 'piece';
+    return {
+      motif: 'brilliantSacrifice',
+      puzzleTheme: 'sacrifice',
+      textTr: destSq
+        ? `${input.playedSan} ile ${destSq} karesinde ${trPiece} bilerek feda ettin.${mateSuffixTr}`
+        : `${input.playedSan} gerçek bir taş fedasıyla güçlü bir inisiyatif kuruyor.${mateSuffixTr}`,
+      textEn: destSq
+        ? `${input.playedSan} boldly sacrifices the ${enPiece} on ${destSq}.${mateSuffixEn}`
+        : `${input.playedSan} finds a strong piece sacrifice.${mateSuffixEn}`,
+      ...(continuationUci ? { refutationUci: continuationUci } : {}),
+      ...(continuationSan ? { refutationSan: continuationSan } : {}),
+      ...(destSq ? { targetSquares: [destSq] } : {}),
+    };
+  }
+
+  if (input.classification === 'Great') {
+    const continuationUci = input.afterPvUci[0] || undefined;
+    const continuationSan = continuationUci ? uciToSanSafe(input.fenAfter, continuationUci) : '';
+    const isSave =
+      input.best2 !== undefined &&
+      evalToEP(input.best2) < 0.35 &&
+      evalToEP(input.played) >= 0.42;
+    return {
+      motif: 'greatMove',
+      puzzleTheme: isSave ? 'defensiveMove' : 'crushing',
+      textTr: isSave
+        ? `${input.playedSan} konumu kurtaran tek güçlü savunma hamlesiydi; alternatifler belirgin kayba gidiyordu.`
+        : `${input.playedSan} diğer seçeneklerden açık ara üstün olan tek kazanç hamlesiydi.`,
+      textEn: isSave
+        ? `${input.playedSan} was the only strong defensive move keeping the position intact; alternatives were losing.`
+        : `${input.playedSan} was the standout move, far stronger than every alternative.`,
+      ...(continuationUci ? { refutationUci: continuationUci } : {}),
+      ...(continuationSan ? { refutationSan: continuationSan } : {}),
+      ...(destSq ? { targetSquares: [destSq] } : {}),
+    };
+  }
+
   if (
     input.classification !== 'Inaccuracy' &&
     input.classification !== 'Mistake' &&

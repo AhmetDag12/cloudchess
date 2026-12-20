@@ -2,6 +2,7 @@ import type { GameAnalysis } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import type {
   PersistedAnalysisSummary,
+  PersistedHighlightRecord,
   PersistedMistakeRecord,
   TimePressureStats,
 } from '../storage/idb';
@@ -31,6 +32,7 @@ export function buildPersistedAnalysisSummary(
 ): PersistedAnalysisSummary {
   const clockSecs = extractPgnClockSeconds(pgn);
   const mistakes: PersistedMistakeRecord[] = [];
+  const rawHighlights: PersistedHighlightRecord[] = [];
 
   const timePressureStats: TimePressureStats = {
     lowClockMoves: { w: 0, b: 0 },
@@ -62,6 +64,20 @@ export function buildPersistedAnalysisSummary(
       }
     }
 
+    if (m.classification === 'Brilliant' || m.classification === 'Great') {
+      const exp = m.explanation;
+      rawHighlights.push({
+        ply: m.ply,
+        color: m.color,
+        classification: m.classification,
+        san: m.san,
+        ...(exp?.motif ? { motif: exp.motif } : {}),
+        fenBefore: m.fenBefore,
+        ...(exp?.textTr ? { textTr: exp.textTr } : {}),
+        ...(exp?.textEn ? { textEn: exp.textEn } : {}),
+      });
+    }
+
     if (isError) {
       const exp = m.explanation;
       mistakes.push({
@@ -82,6 +98,14 @@ export function buildPersistedAnalysisSummary(
       });
     }
   }
+
+  rawHighlights.sort((a, b) => {
+    if (a.classification !== b.classification) {
+      return a.classification === 'Brilliant' ? -1 : 1;
+    }
+    return a.ply - b.ply;
+  });
+  const highlights = rawHighlights.slice(0, 6);
 
   let openingEco = opening?.eco;
   let openingName = opening?.name;
@@ -107,6 +131,7 @@ export function buildPersistedAnalysisSummary(
     ...(openingEco ? { openingEco } : {}),
     ...(openingName ? { openingName } : {}),
     mistakes,
+    ...(highlights.length > 0 ? { highlights } : {}),
     ...(hasClockData ? { timePressureStats } : {}),
   };
 }

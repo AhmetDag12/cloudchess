@@ -3185,13 +3185,17 @@ test('evaluateRetryAttempt handles invalid moves, exact matches, multi-move adva
   assert.equal(alt.san, 'Ra8#');
 });
 
-test('POSITIONAL_STUDIES contains 8 unique multi-plan studies with legal moves and balanced material', async () => {
+test('POSITIONAL_STUDIES contains 20 unique multi-plan studies with legal moves and category/difficulty metadata', async () => {
   const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
-  assert.ok(POSITIONAL_STUDIES.length >= 8);
+  assert.ok(POSITIONAL_STUDIES.length >= 20, `expected >= 20 studies, got ${POSITIONAL_STUDIES.length}`);
   const ids = new Set();
+  const validCategories = new Set(['structure', 'pieces', 'attack', 'endgame']);
+  const validDifficulties = new Set(['core', 'intermediate', 'advanced']);
   for (const study of POSITIONAL_STUDIES) {
     assert.ok(!ids.has(study.id), `Duplicate id: ${study.id}`);
     ids.add(study.id);
+    assert.ok(validCategories.has(study.category), `${study.id} invalid category: ${study.category}`);
+    assert.ok(validDifficulties.has(study.difficulty), `${study.id} invalid difficulty: ${study.difficulty}`);
     assert.ok(study.titleTr && study.titleEn && study.situationTr && study.situationEn);
     assert.ok(study.questionTr && study.questionEn && study.avoidNoteTr && study.avoidNoteEn);
     assert.ok(study.plans.length >= 2, `${study.id} should have at least 2 valid plans`);
@@ -3202,7 +3206,7 @@ test('POSITIONAL_STUDIES contains 8 unique multi-plan studies with legal moves a
       const board = new Chess(study.fen);
       const first = board.move(plan.uci);
       assert.equal(first.lan, plan.uci, `${study.id} plan move mismatch`);
-      assert.ok(plan.followUp.length >= 2, `${study.id} followUp too short`);
+      assert.ok(plan.followUp.length >= 4, `${study.id} followUp too short`);
       for (const uci of plan.followUp) {
         const next = board.move(uci);
         assert.equal(next.lan, uci, `${study.id} illegal followUp ${uci}`);
@@ -3683,6 +3687,280 @@ test('strategyNote Wave 3 fallback motifs cover real opening lines in TR and EN'
   assert.match(moveNote(openMove.before, openMove.san, openMove.after, false) || '', /açık c hattına/);
   assert.match(moveNote(openMove.before, openMove.san, openMove.after, true) || '', /open c-file/);
 });
+
+test('explainMistake explains Brilliant direct/indirect sacrifices, underpromotions, and Great moves in TR and EN', () => {
+  // 1. Direct sacrifice with forced mate (Opera Qb8+)
+  const op = new Chess('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16');
+  const opMove = op.move('Qb8+');
+  const direct = explainMistake({
+    fenBefore: opMove.before,
+    fenAfter: opMove.after,
+    playedUci: opMove.lan,
+    playedSan: opMove.san,
+    color: 'w',
+    bestMoveUci: opMove.lan,
+    bestMoveSan: opMove.san,
+    beforePvUci: [opMove.lan, 'd7b8', 'd1d8'],
+    afterPvUci: ['d7b8', 'd1d8'],
+    best1: { mate: 2 },
+    played: { mate: 1 },
+    classification: 'Brilliant',
+    seeLossOnTarget: 9,
+    wasTrapped: false,
+    losesMaterialAlongPV: false,
+    matBefore: 0,
+    matBest1PV: 0,
+    matPlayedPV: 0,
+    directSacrifice: true,
+    indirectSacrifice: false,
+    sacrificedSquare: 'b8',
+  });
+  assert.ok(direct);
+  assert.equal(direct.motif, 'brilliantSacrifice');
+  assert.match(direct.textTr, /b8.*vezir.*1 hamlede zorunlu mata/i);
+  assert.match(direct.textEn, /sacrifices the queen on b8.*mate in 1/i);
+  assert.deepEqual(direct.targetSquares, ['b8']);
+
+  // 2. Indirect sacrifice (Nxe5 leaving Qd1 hanging to Bh5)
+  const ind = new Chess('rn1qkbnr/ppp2ppp/8/4p2b/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5');
+  const indMove = ind.move('Nxe5');
+  const indirect = explainMistake({
+    fenBefore: indMove.before,
+    fenAfter: indMove.after,
+    playedUci: indMove.lan,
+    playedSan: indMove.san,
+    color: 'w',
+    bestMoveUci: indMove.lan,
+    bestMoveSan: indMove.san,
+    beforePvUci: [indMove.lan, 'h5d1'],
+    afterPvUci: ['h5d1'],
+    best1: { cp: 450 },
+    played: { cp: 450 },
+    classification: 'Brilliant',
+    seeLossOnTarget: 0,
+    wasTrapped: false,
+    losesMaterialAlongPV: false,
+    matBefore: 0,
+    matBest1PV: 0,
+    matPlayedPV: 0,
+    directSacrifice: false,
+    indirectSacrifice: true,
+    sacrificedSquare: 'd1',
+  });
+  assert.ok(indirect);
+  assert.equal(indirect.motif, 'indirectSacrifice');
+  assert.match(indirect.textTr, /d1.*vezir/i);
+  assert.match(indirect.textEn, /queen on d1/i);
+  assert.deepEqual(indirect.targetSquares, ['d1']);
+
+  // 3. Tactical underpromotion (=N)
+  const up = explainMistake({
+    fenBefore: '4k3/3P4/8/8/8/8/8/4K3 w - - 0 1',
+    fenAfter: '4k3/8/8/8/8/8/8/4K3 w - - 0 1',
+    playedUci: 'd7d8n',
+    playedSan: 'd8=N',
+    color: 'w',
+    bestMoveUci: 'd7d8n',
+    bestMoveSan: 'd8=N',
+    beforePvUci: ['d7d8n'],
+    afterPvUci: [],
+    best1: { cp: 300 },
+    played: { cp: 300 },
+    classification: 'Brilliant',
+    seeLossOnTarget: 0,
+    wasTrapped: false,
+    losesMaterialAlongPV: false,
+    matBefore: 0,
+    matBest1PV: 0,
+    matPlayedPV: 0,
+    isPromotion: true,
+    isQueenPromotion: false,
+  });
+  assert.ok(up);
+  assert.equal(up.motif, 'underpromotion');
+  assert.match(up.textTr, /alt terfi.*at/i);
+  assert.match(up.textEn, /underpromotion.*knight/i);
+
+  // 4. Great defensive save vs crushing
+  const save = explainMistake({
+    fenBefore: '4k3/8/8/8/8/8/8/4K3 w - - 0 1',
+    fenAfter: '4k3/8/8/8/8/8/8/4K3 b - - 0 1',
+    playedUci: 'e1f1',
+    playedSan: 'Kf1',
+    color: 'w',
+    bestMoveUci: 'e1f1',
+    bestMoveSan: 'Kf1',
+    beforePvUci: ['e1f1'],
+    afterPvUci: [],
+    best1: { cp: 0 },
+    best2: { cp: -300 },
+    played: { cp: 0 },
+    classification: 'Great',
+    seeLossOnTarget: 0,
+    wasTrapped: false,
+    losesMaterialAlongPV: false,
+    matBefore: 0,
+    matBest1PV: 0,
+    matPlayedPV: 0,
+  });
+  assert.ok(save);
+  assert.equal(save.motif, 'greatMove');
+  assert.equal(save.puzzleTheme, 'defensiveMove');
+  assert.match(save.textTr, /kurtaran tek güçlü savunma/);
+});
+
+test('positionalFilter filters by category and completion state accurately', async () => {
+  const { countPositionalByCategory, filterPositionalStudies } = await import(
+    '../web/src/utils/positionalFilter.ts'
+  );
+  const sample = [
+    { id: 'a', category: 'structure' },
+    { id: 'b', category: 'structure' },
+    { id: 'c', category: 'endgame' },
+    { id: 'd', category: 'attack' },
+  ];
+  assert.deepEqual(countPositionalByCategory(sample), {
+    all: 4,
+    structure: 2,
+    pieces: 0,
+    attack: 1,
+    endgame: 1,
+  });
+  assert.deepEqual(
+    filterPositionalStudies(sample, { category: 'structure', onlyIncomplete: false, completedIds: ['a'] }).map((s) => s.id),
+    ['a', 'b']
+  );
+  assert.deepEqual(
+    filterPositionalStudies(sample, { category: 'structure', onlyIncomplete: true, completedIds: ['a'] }).map((s) => s.id),
+    ['b']
+  );
+  assert.deepEqual(
+    filterPositionalStudies(sample, { category: 'all', onlyIncomplete: true, completedIds: ['a', 'c'] }).map((s) => s.id),
+    ['b', 'd']
+  );
+});
+
+test('worker route HTTP and ChessRoom validation helpers enforce security and format rules', async () => {
+  const { extractAuthToken, getClientIp, isOriginAllowed } = await import(
+    '../worker/src/routes/http.ts'
+  );
+  const { isValidSquare, normalizePromotion, sanitizeChatText } = await import(
+    '../worker/src/room/validation.ts'
+  );
+
+  // Never extract secrets from URL query string
+  const reqWithQuery = new Request('https://cloudchess.online/api/auth/me?token=secret123');
+  assert.equal(extractAuthToken(reqWithQuery), '');
+  const reqWithBearer = new Request('https://cloudchess.online/api/auth/me', {
+    headers: { Authorization: 'Bearer tok_abc' },
+  });
+  assert.equal(extractAuthToken(reqWithBearer), 'tok_abc');
+  assert.equal(
+    getClientIp(new Request('https://cloudchess.online/', { headers: { 'CF-Connecting-IP': '1.2.3.4' } })),
+    '1.2.3.4'
+  );
+  assert.equal(isOriginAllowed('https://cloudchess.online', { ALLOWED_ORIGINS: 'https://cloudchess.online' }), true);
+  assert.equal(isOriginAllowed('https://evil.example', { ALLOWED_ORIGINS: 'https://cloudchess.online' }), false);
+  assert.equal(isOriginAllowed('http://127.0.0.1:5173', {}), true);
+
+  // ChessRoom validation helpers
+  assert.equal(sanitizeChatText('  hi\u0000\u0007there  ', 10), 'hithere');
+  assert.equal(sanitizeChatText('x'.repeat(300), 240).length, 240);
+  assert.equal(sanitizeChatText(123), '');
+  assert.equal(isValidSquare('e4'), true);
+  assert.equal(isValidSquare('i9'), false);
+  assert.equal(isValidSquare('e4e5'), false);
+  assert.equal(normalizePromotion('n'), 'n');
+  assert.equal(normalizePromotion('k'), undefined);
+});
+
+test('criticalMoments and Insights classTotals/bestMoments work across new and legacy summaries', async () => {
+  const { findNextCriticalPly, getCriticalPlies, summarizeCriticalCounts } = await import(
+    '../web/src/utils/criticalMoments.ts'
+  );
+  const moves = [
+    { ply: 1, classification: 'Book' },
+    { ply: 5, classification: 'Brilliant' },
+    { ply: 8, classification: 'Mistake' },
+    { ply: 11, classification: 'Great' },
+    { ply: 14, classification: 'Blunder' },
+  ];
+  assert.deepEqual(getCriticalPlies(moves, 'all'), [5, 11, 14]);
+  assert.deepEqual(getCriticalPlies(moves, 'brilliant'), [5, 11]);
+  assert.deepEqual(getCriticalPlies(moves, 'mistakes'), [8, 14]);
+  assert.equal(findNextCriticalPly(moves, 0, 'next'), 5);
+  assert.equal(findNextCriticalPly(moves, 14, 'next'), 5);
+  assert.equal(findNextCriticalPly(moves, 0, 'prev'), 14);
+  assert.deepEqual(summarizeCriticalCounts(moves), { all: 3, brilliant: 2, mistakes: 2 });
+
+  // Insights aggregation with one new summary (with highlights) and one legacy summary (no highlights)
+  const empty = () => ({ Brilliant: 0, Great: 0, Best: 0, Book: 0, Good: 0, Miss: 0, Inaccuracy: 0, Mistake: 0, Blunder: 0 });
+  const games = [
+    {
+      id: 'g1',
+      date: '2026-12-10T10:00:00Z',
+      source: 'cloudchess',
+      whiteName: 'Ali',
+      blackName: 'Veli',
+      userColor: 'w',
+      result: '1-0',
+      pgn: '1. e4 e5',
+      analysisSummary: {
+        analyzedAt: '2026-12-10T10:00:00Z',
+        depth: 12,
+        whiteAccuracy: 92,
+        blackAccuracy: 80,
+        whiteAcpl: 15,
+        blackAcpl: 35,
+        phaseAccuracy: { opening: { w: 95 }, middlegame: { w: 90 }, endgame: {} },
+        classCounts: {
+          w: { ...empty(), Brilliant: 1, Great: 2, Best: 5 },
+          b: { ...empty(), Blunder: 1 },
+        },
+        mistakes: [],
+        highlights: [
+          { ply: 7, color: 'w', classification: 'Great', san: 'Nd5', fenBefore: 'f1', textTr: 'Harika', textEn: 'Great' },
+          { ply: 15, color: 'w', classification: 'Brilliant', san: 'Bxh7+', fenBefore: 'f2', textTr: 'Parlak', textEn: 'Brilliant' },
+          { ply: 16, color: 'b', classification: 'Brilliant', san: 'Qxc3', fenBefore: 'f3', textTr: 'Rakip', textEn: 'Opp' },
+        ],
+      },
+    },
+    {
+      id: 'g2',
+      date: '2026-12-09T10:00:00Z',
+      source: 'cloudchess',
+      whiteName: 'Ali',
+      blackName: 'Can',
+      userColor: 'w',
+      result: '1-0',
+      pgn: '1. d4 d5',
+      analysisSummary: {
+        analyzedAt: '2026-12-09T10:00:00Z',
+        depth: 12,
+        whiteAccuracy: 84,
+        blackAccuracy: 78,
+        whiteAcpl: 25,
+        blackAcpl: 40,
+        phaseAccuracy: { opening: { w: 84 }, middlegame: {}, endgame: {} },
+        classCounts: {
+          w: { ...empty(), Brilliant: 1, Good: 4 },
+          b: { ...empty() },
+        },
+        mistakes: [],
+      },
+    },
+  ];
+  const report = computePersonalInsights(games, ['Ali']);
+  assert.equal(report.brilliantCount, 2);
+  assert.equal(report.greatCount, 2);
+  assert.equal(report.totalClassifiedMoves, 13);
+  assert.equal(report.classTotals.Best, 5);
+  assert.equal(report.bestMoments.length, 2);
+  assert.equal(report.bestMoments[0].classification, 'Brilliant');
+  assert.equal(report.bestMoments[0].san, 'Bxh7+');
+  assert.equal(report.bestMoments[1].san, 'Nd5');
+});
+
 
 
 

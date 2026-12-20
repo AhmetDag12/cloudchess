@@ -45,6 +45,22 @@ export interface TimePressureInsight {
   multiplier: number | null;
 }
 
+export interface BestMomentHighlight {
+  gameId: string;
+  date: string;
+  ply: number;
+  classification: 'Brilliant' | 'Great';
+  san: string;
+  motif?: string;
+  textTr?: string;
+  textEn?: string;
+  pgn: string;
+  initialFen?: string;
+  whiteName?: string;
+  blackName?: string;
+  opening?: string;
+}
+
 export interface PersonalInsightsReport {
   totalGames: number;
   analyzedGames: number;
@@ -62,6 +78,11 @@ export interface PersonalInsightsReport {
   timePressure: TimePressureInsight;
   openingsWhite: OpeningInsightStat[];
   openingsBlack: OpeningInsightStat[];
+  classTotals: Record<import('../engine/analyzer.ts').MoveClass, number>;
+  totalClassifiedMoves: number;
+  brilliantCount: number;
+  greatCount: number;
+  bestMoments: BestMomentHighlight[];
 }
 
 export interface WeeklyPlanDay {
@@ -200,6 +221,19 @@ export function computePersonalInsights(
   const openingsWhiteMap = new Map<string, OpeningAccBucket>();
   const openingsBlackMap = new Map<string, OpeningAccBucket>();
 
+  const classTotals: Record<import('../engine/analyzer.ts').MoveClass, number> = {
+    Brilliant: 0,
+    Great: 0,
+    Best: 0,
+    Book: 0,
+    Good: 0,
+    Miss: 0,
+    Inaccuracy: 0,
+    Mistake: 0,
+    Blunder: 0,
+  };
+  const bestMomentsRaw: BestMomentHighlight[] = [];
+
   for (const g of chronological) {
     const color = resolveUserColor(g, normalizedNames);
     if (!color) continue;
@@ -227,6 +261,37 @@ export function computePersonalInsights(
     }
 
     if (summary) {
+      const counts = summary.classCounts?.[color];
+      if (counts) {
+        for (const cls of Object.keys(classTotals) as Array<keyof typeof classTotals>) {
+          const val = counts[cls];
+          if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+            classTotals[cls] += val;
+          }
+        }
+      }
+
+      if (Array.isArray(summary.highlights)) {
+        for (const h of summary.highlights) {
+          if (h.color !== color) continue;
+          bestMomentsRaw.push({
+            gameId: g.id,
+            date: g.date,
+            ply: h.ply,
+            classification: h.classification,
+            san: h.san,
+            ...(h.motif ? { motif: h.motif } : {}),
+            ...(h.textTr ? { textTr: h.textTr } : {}),
+            ...(h.textEn ? { textEn: h.textEn } : {}),
+            pgn: g.pgn,
+            initialFen: g.initialFen,
+            whiteName: g.whiteName,
+            blackName: g.blackName,
+            opening: g.opening || summary.openingName,
+          });
+        }
+      }
+
       for (const phase of ['opening', 'middlegame', 'endgame'] as const) {
         const val = summary.phaseAccuracy?.[phase]?.[color];
         if (typeof val === 'number' && Number.isFinite(val)) {
@@ -357,6 +422,16 @@ export function computePersonalInsights(
       }))
       .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
 
+  const totalClassifiedMoves = Object.values(classTotals).reduce((s, n) => s + n, 0);
+  const bestMoments = [...bestMomentsRaw]
+    .sort((a, b) => {
+      if (a.classification !== b.classification) {
+        return a.classification === 'Brilliant' ? -1 : 1;
+      }
+      return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
+    })
+    .slice(0, 8);
+
   return {
     totalGames,
     analyzedGames,
@@ -379,6 +454,11 @@ export function computePersonalInsights(
     },
     openingsWhite: finalizeOpenings(openingsWhiteMap),
     openingsBlack: finalizeOpenings(openingsBlackMap),
+    classTotals,
+    totalClassifiedMoves,
+    brilliantCount: classTotals.Brilliant,
+    greatCount: classTotals.Great,
+    bestMoments,
   };
 }
 

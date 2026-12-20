@@ -456,15 +456,22 @@ export async function analyzePgn(
           : 0;
       const isTrivialRecapture = recaptureCount === 1;
 
-      const { seeLossOnTarget, capturedFreePiece, wasTrapped, isGenuineSacrifice } =
-        evaluateMoveSacrifice({
-          fenBefore,
-          fenAfter,
-          move: h,
-          afterPvUci: after.pvUci,
-          legalMovesBefore,
-          matBefore,
-        });
+      const {
+        seeLossOnTarget,
+        capturedFreePiece,
+        wasTrapped,
+        directSacrifice,
+        indirectSacrifice,
+        sacrificedSquare,
+        isGenuineSacrifice,
+      } = evaluateMoveSacrifice({
+        fenBefore,
+        fenAfter,
+        move: h,
+        afterPvUci: after.pvUci,
+        legalMovesBefore,
+        matBefore,
+      });
 
       const matBest1PV = materialAlongPV(fenBefore, before.pvUci, h.color);
       const matPlayedPV = materialAlongPV(fenAfter, after.pvUci, h.color);
@@ -519,6 +526,7 @@ export async function analyzePgn(
         beforePvUci: before.pvUci,
         afterPvUci: after.pvUci,
         best1,
+        ...(best2 !== undefined ? { best2 } : {}),
         played,
         classification,
         seeLossOnTarget,
@@ -527,6 +535,11 @@ export async function analyzePgn(
         matBefore,
         matBest1PV,
         matPlayedPV,
+        directSacrifice,
+        indirectSacrifice,
+        ...(sacrificedSquare ? { sacrificedSquare } : {}),
+        isPromotion: Boolean(h.promotion),
+        isQueenPromotion: h.promotion === 'q',
       });
 
       moves.push({
