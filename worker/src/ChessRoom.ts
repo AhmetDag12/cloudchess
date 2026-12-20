@@ -22,146 +22,27 @@ import {
   sanitizeText,
   type Env,
 } from './env';
-
-interface SessionMeta {
-  authenticated: boolean;
-  connectedAt: number;
-  token: string;
-  role: Role;
-  name: string;
-  userId?: string;
-  handle?: string;
-  title?: PlayerTitle;
-  userRole?: UserRole;
-}
-
-interface PlayerTokenRecord {
-  token: string;
-  name: string;
-  userId?: string;
-  handle?: string;
-  title?: PlayerTitle;
-  rating?: number;
-  rd?: number;
-  role?: UserRole;
-}
-
-interface StoredRoom {
-  roomCode: string;
-  gameId: string;
-  timeControl: TimeControl;
-  colorPref: ColorPreference;
-  hostColor: Color;
-  isPublic: boolean;
-  hostName: string;
-  hostHandle?: string;
-  hostTitle?: PlayerTitle;
-  hostRating?: number;
-  initialFen?: string;
-  chess960Index?: number;
-  createdAt: number;
-  finishedAt?: number;
-  pgn: string;
-  status: 'waiting' | 'playing' | 'finished';
-  result?: RoomStatePayload['result'];
-  termination?: TerminationReason;
-  ratingDeltas?: { w?: number; b?: number };
-  clocks: { w: number; b: number };
-  turnStartedAt: number;
-  turnStartClockMs: number;
-  playerLagMs: { w: number; b: number };
-  lagQuotaMs: { w: number; b: number };
-  turnAckedPly: number;
-  moveDurationsMs?: { w: number[]; b: number[] };
-  lastMove?: { from: string; to: string };
-  tokens: { w?: PlayerTokenRecord; b?: PlayerTokenRecord };
-  disconnectedAt: { w?: number; b?: number };
-  drawOfferedBy?: Color;
-  drawDeclinedAtPly?: number;
-  takebackOfferedBy?: Color;
-  rematchOfferedBy?: Color;
-  tournamentId?: string;
-  ratedOverride?: boolean;
-  clockOdds?: { w: number; b: number };
-  expectedPlayers?: { w: string; b: string };
-  chat: ChatMessage[];
-}
-
-const GRACE_PERIOD_MS = 30_000;
-const FIRST_MOVE_ABORT_MS = 30_000;
-const MAX_LAG_COMP_MS = 250;
-const ALARM_LAG_BUFFER_MS = 600;
-const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
-const WAITING_TTL_MS = 30 * 60 * 1000;
-const CORRESPONDENCE_WAITING_TTL_MS = 7 * 86_400_000;
-const FINISHED_TTL_MS = 24 * 60 * 60 * 1000;
-const WS_AUTH_TIMEOUT_MS = 5_000;
-const VALID_PROMOTIONS = new Set<PromotionPiece>(['q', 'r', 'b', 'n']);
-
-function cleanHeaderValue(raw: string): string {
-  return raw.replace(/["\r\n\x00-\x1F\x7F]/g, ' ').trim().slice(0, 64) || '?';
-}
-
-function setPgnHeader(chess: Chess, key: string, value: string) {
-  const c = chess as unknown as {
-    setHeader?: (k: string, v: string) => void;
-    header?: (k: string, v: string) => void;
-  };
-  if (typeof c.setHeader === 'function') c.setHeader(key, value);
-  else if (typeof c.header === 'function') c.header(key, value);
-}
-
-function applyPgnHeaders(chess: Chess, room: StoredRoom, resultOverride?: string) {
-  const d = new Date(room.createdAt || Date.now());
-  const dateStr = `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')}`;
-  const tcStr = `${Math.round(room.timeControl.initialMs / 1000)}+${Math.round(room.timeControl.incrementMs / 1000)}`;
-
-  setPgnHeader(chess, 'Event', 'CloudChess Match');
-  setPgnHeader(chess, 'Site', 'CloudChess');
-  setPgnHeader(chess, 'Date', dateStr);
-  setPgnHeader(
-    chess,
-    'White',
-    cleanHeaderValue(room.tokens.w?.handle || room.tokens.w?.name || 'Beyaz')
-  );
-  setPgnHeader(
-    chess,
-    'Black',
-    cleanHeaderValue(room.tokens.b?.handle || room.tokens.b?.name || 'Siyah')
-  );
-  setPgnHeader(chess, 'TimeControl', tcStr);
-  setPgnHeader(chess, 'Result', resultOverride ?? room.result ?? '*');
-  if (room.initialFen) {
-    setPgnHeader(chess, 'SetUp', '1');
-    setPgnHeader(chess, 'FEN', room.initialFen);
-  }
-}
-
-function hasMatingMaterial(chess: Chess, color: Color): boolean {
-  let ownMinors = 0;
-  let ownRooksOrQueensOrPawns = 0;
-  let oppNonKing = 0;
-
-  for (const row of chess.board()) {
-    for (const sq of row) {
-      if (!sq || sq.type === 'k') continue;
-      if (sq.color === color) {
-        if (sq.type === 'p' || sq.type === 'r' || sq.type === 'q') {
-          ownRooksOrQueensOrPawns++;
-        } else {
-          ownMinors++;
-        }
-      } else {
-        oppNonKing++;
-      }
-    }
-  }
-
-  if (ownRooksOrQueensOrPawns > 0) return true;
-  if (ownMinors >= 2) return true;
-  if (ownMinors === 1 && oppNonKing > 0) return true;
-  return false;
-}
+import {
+  ALARM_LAG_BUFFER_MS,
+  CORRESPONDENCE_WAITING_TTL_MS,
+  EMPTY_ROOM_TTL_MS,
+  FINISHED_TTL_MS,
+  FIRST_MOVE_ABORT_MS,
+  GRACE_PERIOD_MS,
+  MAX_LAG_COMP_MS,
+  VALID_PROMOTIONS,
+  WAITING_TTL_MS,
+  WS_AUTH_TIMEOUT_MS,
+  type PlayerTokenRecord,
+  type SessionMeta,
+  type StoredRoom,
+} from './room/types';
+import { applyPgnHeaders, createFreshChess, hasMatingMaterial } from './room/pgn';
+import {
+  computeLagCompensation,
+  computeLiveRemaining,
+  isCorrespondenceRoom as isCorrespondenceRoomHelper,
+} from './room/clocks';
 
 export class ChessRoom extends DurableObject<Env> {
   private room: StoredRoom | null = null;
@@ -188,7 +69,7 @@ export class ChessRoom extends DurableObject<Env> {
   }
 
   private createFreshChess(initialFen?: string): Chess {
-    return initialFen ? new Chess(initialFen) : new Chess();
+    return createFreshChess(initialFen);
   }
 
   private async load(): Promise<StoredRoom | null> {
@@ -321,7 +202,7 @@ export class ChessRoom extends DurableObject<Env> {
   }
 
   private isCorrespondenceRoom(room: StoredRoom): boolean {
-    return Boolean(room.timeControl.daysPerMove && room.timeControl.daysPerMove > 0);
+    return isCorrespondenceRoomHelper(room);
   }
 
   private async pushCorrespondenceSync(remove = false, notifyTurnUser = false): Promise<void> {
@@ -619,21 +500,7 @@ export class ChessRoom extends DurableObject<Env> {
     clockRunning: boolean;
   } {
     const room = this.room!;
-    const ply = this.chess.history().length;
-    const corr = this.isCorrespondenceRoom(room);
-    const clockRunning = room.status === 'playing' && (corr ? ply >= 1 : ply >= 2);
-
-    if (!clockRunning) {
-      const turn = this.chess.turn() as Color;
-      return { remainingMs: room.clocks[turn], serverElapsed: 0, clockRunning: false };
-    }
-
-    const serverElapsed = Math.max(0, now - room.turnStartedAt);
-    return {
-      remainingMs: Math.max(0, room.turnStartClockMs - serverElapsed),
-      serverElapsed,
-      clockRunning: true,
-    };
+    return computeLiveRemaining(room, this.chess.turn() as Color, this.chess.history().length, now);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -1233,12 +1100,15 @@ export class ChessRoom extends DurableObject<Env> {
       let effectiveElapsed = live.serverElapsed;
       let nextQuota = room.lagQuotaMs?.[turn] ?? 300;
       if (live.clockRunning) {
-        const estLag = Math.max(20, Math.min(MAX_LAG_COMP_MS, room.playerLagMs[turn] ?? 80));
-        const maxPerMove = room.turnAckedPly === currentPly ? estLag : Math.min(estLag, 120);
-        const replenished = Math.min(MAX_LAG_COMP_MS * 2, nextQuota + Math.round(estLag * 0.75));
-        const appliedRefund = Math.min(maxPerMove, replenished, live.serverElapsed);
-        nextQuota = Math.max(0, replenished - appliedRefund);
-        effectiveElapsed = Math.max(0, live.serverElapsed - appliedRefund);
+        const comp = computeLagCompensation({
+          playerLagMs: room.playerLagMs[turn],
+          lagQuotaMs: room.lagQuotaMs?.[turn],
+          turnAckedPly: room.turnAckedPly,
+          currentPly,
+          serverElapsed: live.serverElapsed,
+        });
+        effectiveElapsed = comp.effectiveElapsed;
+        nextQuota = comp.nextQuota;
       }
 
       const remainingAfterLag = Math.max(0, room.turnStartClockMs - effectiveElapsed);

@@ -1,6 +1,5 @@
 import { uiText } from '../i18n/language.ts';
 import { TitleBadge } from './TitleBadge';
-import { PLAYER_TITLES } from '../../../shared/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
 import {
@@ -11,12 +10,10 @@ import {
   ExternalLink,
   Flag,
   Handshake,
-  History,
   KeyRound,
   LogOut,
   MessageSquare,
   RefreshCw,
-  Search,
   Send,
   Settings,
   ShieldCheck,
@@ -91,6 +88,15 @@ import { StudioMenuIcon } from './MenuIcons';
 import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PromotionModal } from './PromotionModal';
+import {
+  AI_PRESETS,
+  CHALLENGE_PRESETS,
+  POOL_PRESETS,
+  toKnownTitle,
+} from './lichess/presets';
+import { LichessChallengesSection } from './lichess/LichessChallengesSection';
+import { LichessLobbyPanels } from './lichess/LichessLobbyPanels';
+import { LichessRecentGamesCard } from './lichess/LichessRecentGamesCard';
 
 export interface LichessPlayViewProps {
   settings: UserSettings;
@@ -113,68 +119,6 @@ export interface LichessPlayViewProps {
   onAnalyzeGame: (ctx: ReviewContext) => void;
 }
 
-const KNOWN_TITLES = new Set<string>(PLAYER_TITLES);
-function toKnownTitle(title?: string): PlayerTitle | undefined {
-  return title && KNOWN_TITLES.has(title) ? (title as PlayerTitle) : undefined;
-}
-
-const POOL_PRESETS: Array<{
-  key: string;
-  label: string;
-  labelEn: string;
-  speed: 'Rapid' | 'Klasik' | 'Günlük';
-  speedEn: 'Rapid' | 'Classical' | 'Daily';
-  time?: number;
-  increment?: number;
-  days?: 1 | 2 | 3;
-}> = [
-  { key: '10+0', label: '10 + 0', labelEn: '10 + 0', speed: 'Rapid', speedEn: 'Rapid', time: 10, increment: 0 },
-  { key: '10+5', label: '10 + 5', labelEn: '10 + 5', speed: 'Rapid', speedEn: 'Rapid', time: 10, increment: 5 },
-  { key: '15+10', label: '15 + 10', labelEn: '15 + 10', speed: 'Rapid', speedEn: 'Rapid', time: 15, increment: 10 },
-  { key: '30+0', label: '30 + 0', labelEn: '30 + 0', speed: 'Klasik', speedEn: 'Classical', time: 30, increment: 0 },
-  { key: '30+20', label: '30 + 20', labelEn: '30 + 20', speed: 'Klasik', speedEn: 'Classical', time: 30, increment: 20 },
-  { key: '1d', label: '1 Gün', labelEn: '1 Day', speed: 'Günlük', speedEn: 'Daily', days: 1 },
-  { key: '2d', label: '2 Gün', labelEn: '2 Days', speed: 'Günlük', speedEn: 'Daily', days: 2 },
-  { key: '3d', label: '3 Gün', labelEn: '3 Days', speed: 'Günlük', speedEn: 'Daily', days: 3 },
-];
-
-const CHALLENGE_PRESETS: Array<{
-  key: string;
-  label: string;
-  labelEn: string;
-  clockLimitSec?: number;
-  clockIncrementSec?: number;
-  days?: number;
-}> = [
-  { key: '3+2', label: '3 + 2', labelEn: '3 + 2', clockLimitSec: 180, clockIncrementSec: 2 },
-  { key: '5+0', label: '5 + 0', labelEn: '5 + 0', clockLimitSec: 300, clockIncrementSec: 0 },
-  { key: '5+3', label: '5 + 3', labelEn: '5 + 3', clockLimitSec: 300, clockIncrementSec: 3 },
-  { key: '10+0', label: '10 + 0', labelEn: '10 + 0', clockLimitSec: 600, clockIncrementSec: 0 },
-  { key: '15+10', label: '15 + 10', labelEn: '15 + 10', clockLimitSec: 900, clockIncrementSec: 10 },
-  { key: '1d', get label() { return uiText("1 Gün", "1 day"); }, labelEn: '1 Day', days: 1 },
-];
-
-const AI_PRESETS: Array<{
-  key: string;
-  label: string;
-  clockLimitSec?: number;
-  clockIncrementSec?: number;
-}> = [
-  { key: '3+2', label: '3 + 2', clockLimitSec: 180, clockIncrementSec: 2 },
-  { key: '5+0', label: '5 + 0', clockLimitSec: 300, clockIncrementSec: 0 },
-  { key: '10+0', label: '10 + 0', clockLimitSec: 600, clockIncrementSec: 0 },
-  { key: '15+10', label: '15 + 10', clockLimitSec: 900, clockIncrementSec: 10 },
-  { key: 'unlimited', label: '∞', clockLimitSec: undefined, clockIncrementSec: undefined },
-];
-
-function formatChallengeTime(tc: LichessChallengeInfo['timeControl'], unlimitedLabel: string): string {
-  if (tc.type === 'correspondence' && tc.daysPerTurn) return `${tc.daysPerTurn}g`;
-  if (tc.type === 'clock' && typeof tc.limit === 'number') {
-    const mins = Math.round(tc.limit / 60);
-    return `${mins}+${tc.increment ?? 0}`;
-  }
-  return unlimitedLabel;
-}
 
 export function LichessPlayView({
   settings,
@@ -2177,465 +2121,65 @@ export function LichessPlayView({
           </div>
         </section>
 
-        {/* Ongoing games strip */}
-        {nowPlaying.length > 0 && (
-          <section className="kart p-3.5 space-y-2.5">
-            <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-              <Swords className="w-3.5 h-3.5 text-ana" />
-              {t('lichess.ongoingGames')} ({nowPlaying.length})
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {nowPlaying.map((g) => (
-                <button
-                  key={g.gameId}
-                  type="button"
-                  onClick={() => setActiveGameId(g.gameId)}
-                  className={`p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 text-xs ${
-                    g.isMyTurn
-                      ? 'bg-ana/10 border-ana/50 hover:border-ana'
-                      : 'bg-zemin border-cizgi hover:border-ana/40'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-metin truncate">
-                      vs {g.opponent.username}
-                      {g.opponent.rating ? ` (${g.opponent.rating})` : ''}
-                    </div>
-                    <div className="text-[10px] font-mono text-metin-soluk">
-                      {g.speed} • {g.color === 'white' ? t('lobby.white') : t('lobby.black')}
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                      g.isMyTurn ? 'bg-ana text-ana-ustu' : 'bg-yuzey-2 text-metin-soluk'
-                    }`}
-                  >
-                    {t('lichess.returnGame')}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        <LichessChallengesSection
+          nowPlaying={nowPlaying}
+          incomingChallenges={incomingChallenges}
+          outgoingChallenges={outgoingChallenges}
+          onResumeGame={setActiveGameId}
+          onAcceptChallenge={(challengeId) => {
+            expectingNewGameRef.current = true;
+            acceptLichessChallenge(session.accessToken, challengeId).catch((err) => {
+              expectingNewGameRef.current = false;
+              setErrorMsg(err instanceof Error ? err.message : 'Accept challenge failed');
+            });
+          }}
+          onDeclineChallenge={(challengeId) =>
+            runGameAction(() => declineLichessChallenge(session.accessToken, challengeId))
+          }
+          onCancelChallenge={(challengeId) =>
+            runGameAction(() => cancelLichessChallenge(session.accessToken, challengeId))
+          }
+        />
 
-        {/* Incoming & Outgoing Challenges */}
-        {(incomingChallenges.length > 0 || outgoingChallenges.length > 0) && (
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {incomingChallenges.length > 0 && (
-              <div className="kart p-3.5 space-y-2">
-                <div className="text-xs font-bold text-safran">
-                  {t('lichess.incomingChallenges')} ({incomingChallenges.length})
-                </div>
-                {incomingChallenges.map((c) => (
-                  <div
-                    key={c.id}
-                    className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold text-metin truncate">
-                        {c.challenger.name} {c.challenger.rating ? `(${c.challenger.rating})` : ''}
-                      </div>
-                      <div className="text-[10px] font-mono text-metin-soluk">
-                        {formatChallengeTime(c.timeControl, t('lichess.unlimited'))} •{' '}
-                        {c.rated ? t('lichess.rated') : t('lichess.casual')}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          expectingNewGameRef.current = true;
-                          acceptLichessChallenge(session.accessToken, c.id).catch((err) => {
-                            expectingNewGameRef.current = false;
-                            setErrorMsg(err instanceof Error ? err.message : 'Accept challenge failed');
-                          });
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-bold"
-                      >
-                        {t('lichess.accept')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runGameAction(() => declineLichessChallenge(session.accessToken, c.id))
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold"
-                      >
-                        {t('lichess.decline')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {outgoingChallenges.length > 0 && (
-              <div className="kart p-3.5 space-y-2">
-                <div className="text-xs font-bold text-metin">
-                  {t('lichess.outgoingChallenges')} ({outgoingChallenges.length})
-                </div>
-                {outgoingChallenges.map((c) => (
-                  <div
-                    key={c.id}
-                    className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold text-metin truncate">
-                        → {c.destUser?.name || c.id}
-                      </div>
-                      <div className="text-[10px] font-mono text-metin-soluk">
-                        {formatChallengeTime(c.timeControl, t('lichess.unlimited'))}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runGameAction(() => cancelLichessChallenge(session.accessToken, c.id))
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[11px] font-semibold shrink-0"
-                    >
-                      {t('lichess.cancel')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Main Matchmaking + Challenge + Recent Games Grid */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left 7 columns: Random Seek + Challenge/AI */}
-          <div className="lg:col-span-7 space-y-4">
-            {/* Random Seek Pool */}
-            <div className="kart p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-metin inline-flex items-center gap-1.5">
-                  <Search className="w-4 h-4 text-ana" />
-                  {t('lichess.seekTitle')}
-                </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-yuzey-2 text-metin-soluk">
-                  Rapid • Classical • Daily
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-1.5">
-                {POOL_PRESETS.map((p) => {
-                  const selected = seekPresetKey === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      disabled={seeking}
-                      onClick={() => setSeekPresetKey(p.key)}
-                      className={`py-2 px-1 rounded-xl border text-center transition-colors disabled:opacity-60 ${
-                        selected
-                          ? 'bg-ana/15 border-ana text-metin font-bold'
-                          : 'bg-zemin border-cizgi hover:border-ana/40 text-metin-soluk'
-                      }`}
-                    >
-                      <div className="text-xs font-mono">{lang === 'en' ? p.labelEn : p.label}</div>
-                      <div className="text-[10px] opacity-80">
-                        {lang === 'en' ? p.speedEn : p.speed}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <button
-                  type="button"
-                  disabled={seeking}
-                  onClick={() => setSeekRated((r) => !r)}
-                  className={`h-8 px-2.5 rounded-lg border font-semibold transition-colors ${
-                    seekRated
-                      ? 'bg-ana/15 border-ana text-ana'
-                      : 'bg-zemin border-cizgi text-metin-soluk'
-                  }`}
-                >
-                  {seekRated ? t('lichess.rated') : t('lichess.casual')}
-                </button>
-
-                <select
-                  value={seekColor}
-                  disabled={seeking}
-                  onChange={(e) => setSeekColor(e.target.value as 'random' | 'white' | 'black')}
-                  className="h-8 px-2.5 rounded-lg bg-zemin border border-cizgi text-metin font-medium"
-                >
-                  <option value="random">{t('lobby.random')}</option>
-                  <option value="white">{t('lobby.white')}</option>
-                  <option value="black">{t('lobby.black')}</option>
-                </select>
-              </div>
-
-              <p className="text-[11px] text-metin-soluk leading-snug">{t('lichess.seekRuleNote')}</p>
-
-              <button
-                type="button"
-                disabled={!seeking && !streamConnected}
-                onClick={handleToggleSeek}
-                className={`btn-tok w-full inline-flex items-center justify-center gap-2 text-sm ${
-                  seeking ? 'btn-tehlike' : 'btn-tok-ana'
-                }`}
-              >
-                <Clock className="w-4 h-4" />
-                {seeking ? t('lichess.seekSearching') : t('lichess.seekStart')}
-              </button>
-            </div>
-
-            {/* Direct Challenge & Stockfish AI */}
-            <div className="kart overflow-hidden">
-              <div className="grid grid-cols-2 border-b border-cizgi bg-yuzey-2/60">
-                <button
-                  type="button"
-                  onClick={() => setSideTab('challenge')}
-                  className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    sideTab === 'challenge'
-                      ? 'bg-yuzey text-ana border-b-2 border-ana'
-                      : 'text-metin-soluk hover:text-metin'
-                  }`}
-                >
-                  <Swords className="w-3.5 h-3.5" />
-                  {t('lichess.directTab')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSideTab('ai')}
-                  className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    sideTab === 'ai'
-                      ? 'bg-yuzey text-ana border-b-2 border-ana'
-                      : 'text-metin-soluk hover:text-metin'
-                  }`}
-                >
-                  <StudioMenuIcon name="bot" className="w-3.5 h-3.5 shrink-0" />
-                  {t('lichess.aiTab')}
-                </button>
-              </div>
-
-              {sideTab === 'challenge' ? (
-                <form onSubmit={handleSendChallenge} className="p-4 space-y-3">
-                  <div>
-                    <label
-                      htmlFor="lichess-target-user"
-                      className="block text-[11px] font-semibold text-metin-soluk mb-1"
-                    >
-                      {t('lichess.challengeUsername')}
-                    </label>
-                    <input
-                      id="lichess-target-user"
-                      type="text"
-                      value={targetUser}
-                      onChange={(e) => setTargetUser(e.target.value)}
-                      placeholder={t('lichess.challengeUsernamePlaceholder')}
-                      className="w-full h-9 px-3 rounded-lg bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                    {CHALLENGE_PRESETS.map((p) => (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => setChallengePresetKey(p.key)}
-                        className={`py-1.5 rounded-lg border text-xs font-mono transition-colors ${
-                          challengePresetKey === p.key
-                            ? 'bg-ana/15 border-ana text-metin font-bold'
-                            : 'bg-zemin border-cizgi text-metin-soluk'
-                        }`}
-                      >
-                        {lang === 'en' ? p.labelEn : p.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setChallengeRated((r) => !r)}
-                      className={`h-8 px-2 rounded-lg border font-semibold ${
-                        challengeRated
-                          ? 'bg-ana/15 border-ana text-ana'
-                          : 'bg-zemin border-cizgi text-metin-soluk'
-                      }`}
-                    >
-                      {challengeRated ? t('lichess.rated') : t('lichess.casual')}
-                    </button>
-                    <select
-                      value={challengeColor}
-                      onChange={(e) =>
-                        setChallengeColor(e.target.value as 'random' | 'white' | 'black')
-                      }
-                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
-                    >
-                      <option value="random">{t('lobby.random')}</option>
-                      <option value="white">{t('lobby.white')}</option>
-                      <option value="black">{t('lobby.black')}</option>
-                    </select>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={sendingChallenge || !targetUser.trim()}
-                    className="btn-tok btn-ikincil w-full text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                  >
-                    <Swords className="w-3.5 h-3.5" />
-                    {t('lichess.sendChallenge')}
-                  </button>
-                </form>
-              ) : (
-                <div className="p-4 space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold text-metin-soluk">
-                      {t('lichess.aiLevel')}: <span className="text-metin font-bold">{aiLevel}</span>
-                    </div>
-                    <div className="grid grid-cols-8 gap-1">
-                      {[1, 2, 3, 4, 5, 6, 7, 8].map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => setAiLevel(lvl)}
-                          className={`py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors ${
-                            aiLevel === lvl
-                              ? 'bg-ana text-ana-ustu border-ana'
-                              : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                          }`}
-                        >
-                          {lvl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {AI_PRESETS.map((p) => (
-                      <button
-                        key={p.key}
-                        type="button"
-                        onClick={() => setAiPresetKey(p.key)}
-                        className={`py-1.5 rounded-lg border text-xs font-mono transition-colors ${
-                          aiPresetKey === p.key
-                            ? 'bg-ana/15 border-ana text-metin font-bold'
-                            : 'bg-zemin border-cizgi text-metin-soluk'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 text-xs">
-                    <select
-                      value={aiColor}
-                      onChange={(e) =>
-                        setAiColor(e.target.value as 'random' | 'white' | 'black')
-                      }
-                      className="h-8 px-2 rounded-lg bg-zemin border border-cizgi text-metin"
-                    >
-                      <option value="random">{t('lobby.random')}</option>
-                      <option value="white">{t('lobby.white')}</option>
-                      <option value="black">{t('lobby.black')}</option>
-                    </select>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={startingAi}
-                    onClick={handleStartAi}
-                    className="btn-tok btn-tok-ana w-full text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                  >
-                    <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" />
-                    {t('lichess.startAi')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right 5 columns: Recent 10 Lichess Games + One-click Stockfish Review */}
-          <div className="lg:col-span-5 kart p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-metin inline-flex items-center gap-1.5">
-                <History className="w-4 h-4 text-safran" />
-                {t('lichess.recentGames')}
-              </span>
-              <button
-                type="button"
-                disabled={loadingRecent}
-                onClick={() => loadLobbyData(session.accessToken, acct.username)}
-                className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin disabled:opacity-50"
-                title={t('lichess.refresh')}
-                aria-label={t('lichess.refresh')}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingRecent ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-
-            {recentGames.length === 0 ? (
-              <p className="text-xs text-metin-soluk py-6 text-center">{t('lichess.recentEmpty')}</p>
-            ) : (
-              <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
-                {recentGames.map((g) => {
-                  const isWhite =
-                    g.players.white.user?.id?.toLowerCase() === acct.id.toLowerCase();
-                  const opp = isWhite ? g.players.black : g.players.white;
-                  const oppName =
-                    opp.user?.name || (opp.aiLevel ? `Stockfish Lv.${opp.aiLevel}` : 'Opponent');
-                  const myWon =
-                    (isWhite && g.winner === 'white') || (!isWhite && g.winner === 'black');
-                  const lost = Boolean(g.winner) && !myWon;
-                  const statusInfo = formatLichessStatus(g.status, g.winner, lang);
-
-                  return (
-                    <div
-                      key={g.id}
-                      className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-metin truncate">
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
-                              isWhite
-                                ? 'bg-white border-metin-soluk'
-                                : 'bg-zinc-900 border-zinc-500'
-                            }`}
-                          />
-                          <span className="truncate">
-                            vs {oppName} {opp.rating ? `(${opp.rating})` : ''}
-                          </span>
-                        </div>
-                        <div className="text-[10px] font-mono text-metin-soluk truncate">
-                          {g.speed} • {g.opening?.name || statusInfo.headline}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            myWon
-                              ? 'bg-ana/15 text-ana'
-                              : lost
-                                ? 'bg-tehlike/15 text-tehlike'
-                                : 'bg-yuzey-2 text-metin-soluk'
-                          }`}
-                        >
-                          {myWon ? 'W' : lost ? 'L' : '½'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRecentAnalysis(g)}
-                          className="px-2 py-1 rounded-lg bg-yuzey-2 hover:border-ana/50 border border-cizgi text-[11px] font-semibold text-metin inline-flex items-center gap-1"
-                        >
-                          <StudioMenuIcon name="analysis" className="w-3.5 h-3.5 text-ana shrink-0" />
-                          <span className="hidden sm:inline">{t('lichess.analyzeStockfish')}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <LichessLobbyPanels
+            seeking={seeking}
+            streamConnected={streamConnected}
+            seekPresetKey={seekPresetKey}
+            seekRated={seekRated}
+            seekColor={seekColor}
+            setSeekPresetKey={setSeekPresetKey}
+            setSeekRated={setSeekRated}
+            setSeekColor={setSeekColor}
+            onToggleSeek={handleToggleSeek}
+            sideTab={sideTab}
+            setSideTab={setSideTab}
+            targetUser={targetUser}
+            challengePresetKey={challengePresetKey}
+            challengeRated={challengeRated}
+            challengeColor={challengeColor}
+            sendingChallenge={sendingChallenge}
+            setTargetUser={setTargetUser}
+            setChallengePresetKey={setChallengePresetKey}
+            setChallengeRated={setChallengeRated}
+            setChallengeColor={setChallengeColor}
+            onSendChallenge={handleSendChallenge}
+            aiLevel={aiLevel}
+            aiPresetKey={aiPresetKey}
+            aiColor={aiColor}
+            startingAi={startingAi}
+            setAiLevel={setAiLevel}
+            setAiPresetKey={setAiPresetKey}
+            setAiColor={setAiColor}
+            onStartAi={handleStartAi}
+          />
+          <LichessRecentGamesCard
+            recentGames={recentGames}
+            accountId={acct.id}
+            loadingRecent={loadingRecent}
+            onRefresh={() => loadLobbyData(session.accessToken, acct.username)}
+            onOpenAnalysis={handleOpenRecentAnalysis}
+          />
         </section>
       </main>
     </div>

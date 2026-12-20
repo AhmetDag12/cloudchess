@@ -2973,7 +2973,7 @@ test('transposed openings match, unrelated Bc4 moves and stale boards do not',()
   assert.match(lastNote('Nf3 Nc6 e4 e5 Bc4'),/f7/);
   assert.match(lastNote('e4 c5 Bc4'),/control of d5/);
   assert.doesNotMatch(lastNote('e4 c5 Bc4'),/f7/);
-  assert.equal(lastNote('a3'),null);
+  assert.match(lastNote('a3') || '',/Flank prophylaxis.*b4/);
   assert.equal(moveNote(new Chess().fen(),'e4',new Chess().fen(),true),null);
   assert.equal(moveNote('invalid','e4','invalid',true),null);
 });
@@ -3208,7 +3208,7 @@ test('coach examples use legal replies, preserve sample frequencies and never lo
     assert.equal(total,frequencies.reduce((x,y)=>x+y,0));
     assert.ok(total>=500);
     for(const [i,[san,n]] of options.entries()){
-      const path=coachLine(fen+' 0 1',san);
+      const path=coachLine(fen+' 0 1',san,undefined,replies);
       assert.equal(path[0].san,san);
       assert.equal(n,frequencies[i]);
       assert.equal(n,positions[fen][path[0].lan].reduce((s,v,j)=>s+(j%2?v:0),0));
@@ -3217,3 +3217,97 @@ test('coach examples use legal replies, preserve sample frequencies and never lo
     }
   }
 });
+
+test('coachRepliesLoader lazily loads and caches coach reply tables for coachLine', async () => {
+  const { loadCoachReplies, getCoachRepliesSync } = await import('../web/src/utils/coachRepliesLoader.ts');
+  const { coachLine } = await import('../web/src/utils/coachLine.ts');
+  const loaded = await loadCoachReplies();
+  assert.ok(Object.keys(loaded.replies).length >= 900);
+  assert.strictEqual(getCoachRepliesSync(), loaded);
+  const path = coachLine(new Chess().fen(), 'e4');
+  assert.equal(path[0].san, 'e4');
+  assert.ok(path.length >= 2);
+});
+
+test('strategyNote explains verified safe retreats, connected rooks, rook centralization, development, and flank prophylaxis', () => {
+  const cases = [
+    // Safe retreat: White knight on f3 attacked by e4 pawn retreats to g1
+    ['rnbqkbnr/pppp1ppp/8/8/4p3/5N2/PPP1PPPP/RNBQKB1R w KQkq - 0 1', 'g1', 'n', 'f3', /Güvenli geri çekilme/, /Safe retreat/],
+    // Connected rooks: White queen moves off d1 so Ra1 and Rh1 see each other
+    ['r5k1/ppp2ppp/8/8/8/8/PPP2PKP/R2Q3R w - - 0 1', 'e2', 'q', 'd1', /Kaleler bağlandı/, /Connected rooks/],
+    // Flank pawn prophylaxis: h3 restricts g4
+    ['rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1', 'h3', 'p', 'h2', /Kanat önlemi/, /Flank prophylaxis/],
+    // Minor piece development from home rank: Be7
+    ['rnbqkbnr/pppp1ppp/4p3/8/4PP2/8/PPPP2PP/RNBQKBNR b KQkq - 0 2', 'e7', 'b', 'f8', /Gelişim/, /Development/],
+  ];
+  for (const [fen, target, piece, from, tr, en] of cases) {
+    const b = new Chess(fen);
+    const m = b.move({ from, to: target });
+    assert.ok(m && m.piece === piece);
+    const trNote = moveNote(m.before, m.san, m.after, false);
+    const enNote = moveNote(m.before, m.san, m.after, true);
+    assert.match(trNote || '', tr, `${fen} ${m.san} TR`);
+    assert.match(enNote || '', en, `${fen} ${m.san} EN`);
+  }
+});
+
+test('room clock, lag quota, and mating material helpers enforce server authority', async () => {
+  const { computeLiveRemaining, computeLagCompensation, isCorrespondenceRoom } = await import(
+    '../worker/src/room/clocks.ts'
+  );
+  const { hasMatingMaterial, cleanHeaderValue } = await import('../worker/src/room/pgn.ts');
+
+  const baseRoom = {
+    status: 'playing',
+    timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+    clocks: { w: 180_000, b: 180_000 },
+    turnStartedAt: 10_000,
+    turnStartClockMs: 180_000,
+  };
+  assert.equal(isCorrespondenceRoom(baseRoom), false);
+  // Before ply 2 clocks do not run in live games
+  assert.deepEqual(computeLiveRemaining(baseRoom, 'b', 1, 15_000), {
+    remainingMs: 180_000,
+    serverElapsed: 0,
+    clockRunning: false,
+  });
+  // From ply 2 onwards server elapsed is deducted accurately
+  assert.deepEqual(computeLiveRemaining(baseRoom, 'w', 2, 12_500), {
+    remainingMs: 177_500,
+    serverElapsed: 2_500,
+    clockRunning: true,
+  });
+  // Lag refund is capped by measured EWMA lag and 120ms when turn was not acked
+  const unacked = computeLagCompensation({
+    playerLagMs: 400,
+    lagQuotaMs: 300,
+    turnAckedPly: 1,
+    currentPly: 2,
+    serverElapsed: 1_000,
+  });
+  assert.equal(unacked.appliedRefund, 120);
+  assert.equal(unacked.effectiveElapsed, 880);
+  const acked = computeLagCompensation({
+    playerLagMs: 200,
+    lagQuotaMs: 300,
+    turnAckedPly: 2,
+    currentPly: 2,
+    serverElapsed: 500,
+  });
+  assert.equal(acked.appliedRefund, 200);
+  assert.equal(acked.effectiveElapsed, 300);
+
+  // Correspondence rooms start running at ply 1
+  const corrRoom = { ...baseRoom, timeControl: { initialMs: 0, incrementMs: 0, daysPerMove: 2 } };
+  assert.equal(isCorrespondenceRoom(corrRoom), true);
+  assert.equal(computeLiveRemaining(corrRoom, 'b', 1, 15_000).clockRunning, true);
+
+  // Mating material checks & PGN header sanitization
+  assert.equal(hasMatingMaterial(new Chess('4k3/8/8/8/8/8/8/4K2B w - - 0 1'), 'w'), false);
+  assert.equal(hasMatingMaterial(new Chess('4k3/8/8/8/8/8/8/4K2N b - - 0 1'), 'w'), false);
+  assert.equal(hasMatingMaterial(new Chess('4k2n/8/8/8/8/8/8/4K2B w - - 0 1'), 'w'), true);
+  assert.equal(hasMatingMaterial(new Chess('4k3/8/8/8/8/8/P7/4K3 w - - 0 1'), 'w'), true);
+  assert.equal(cleanHeaderValue('Evil"\r\n[Event "X"]'), 'Evil   [Event  X ]');
+});
+
+
