@@ -1,10 +1,11 @@
+import { validSchedule } from './mistakeCoach.ts';
 import { uiText } from '../i18n/language.ts';
 import { mergeStudies, sanitizeStudies, parseStudies, STUDIES_STORAGE_KEY } from '../storage/studies.ts';
 import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 
 export const BACKUP_FORMAT = 'cloudchess-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
-export const BACKUP_APP_VERSION = '5.2.0' as const;
+export const BACKUP_APP_VERSION = '5.3.0' as const;
 
 /**
  * Strictly allowlisted non-secret localStorage keys included in backups.
@@ -15,7 +16,7 @@ const TRAINING_KEYS = [
   'cloudchess_lesson_session_v1',
   'cloudchess_opening_lines_v1',
   'cloudchess_traps_studied_v1',
-  ...['', 'opening', 'middlegame', 'endgame', 'phase'].map(phase => RETRY_PREFIX + phase),
+  ...['', 'opening', 'middlegame', 'endgame', 'phase', 'schedule'].map(phase => RETRY_PREFIX + phase),
 ];
 
 function deviceKey(key: string, owner: string) {
@@ -107,6 +108,7 @@ function validStorageValue(key: string, value: string): boolean {
     return 'id' in data && typeof data.id === 'string' && 'moves' in data &&
       Array.isArray(data.moves) && data.moves.every(move => typeof move === 'string');
   }
+  if (key === RETRY_PREFIX + 'schedule') return validSchedule(data);
   if (key.startsWith(RETRY_PREFIX)) {
     return 'deck' in data && typeof data.deck === 'string' && 'queue' in data &&
       Array.isArray(data.queue) && 'results' in data && Array.isArray(data.results);
@@ -280,6 +282,11 @@ export function mergeBackupLocalStorage(
       continue;
     }
 
+    if (key === RETRY_PREFIX + 'schedule') {
+      const combined = {...JSON.parse(val), ...JSON.parse(curRaw)};
+      next[key] = JSON.stringify(Object.fromEntries(Object.entries(combined).slice(-2000)));
+      continue;
+    }
     if (key.startsWith(RETRY_PREFIX) || key === 'cloudchess_lesson_session_v1') {
       next[key] = curRaw;
       continue;
@@ -476,6 +483,7 @@ export async function importLocalBackup(
     for (const key of BACKUP_ALLOWED_LS_KEYS) {
       if (key === STUDIES_STORAGE_KEY) continue;
       if (!(key in next) && (mode === 'merge' ||
+        (key === RETRY_PREFIX + 'schedule' && /^5\.2\./.test(clean.data.appVersion)) ||
         (TRAINING_KEYS.includes(key) && /^5\.1\./.test(clean.data.appVersion)))) continue;
       const target = deviceKey(key, owner);
       if (current[key] === next[key]) continue;

@@ -1,3 +1,4 @@
+import { coachFocus, readSchedule, reviewKey, scheduleReview } from '../utils/mistakeCoach';
 import { MoveNote } from './MoveNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
@@ -40,12 +41,37 @@ export function RetryPositions({games,owner,initialActive = false,...actions}: P
   useEffect(() => {
     if (initialActive) setActive(true);
   }, [initialActive]);
+  const scheduleKey = storage + 'schedule';
+  const [schedule, setSchedule] = useState(() => readSchedule(read(scheduleKey)));
+  const [review, setReview] = useState<ReturnType<typeof retryPositions> | null>(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const focus = useMemo(() => coachFocus([...games.values()]), [games]);
+  const due = useMemo(() => retryPositions([...games.values()], phase, 12,
+    card => schedule[reviewKey(card)]?.due <= now), [games, phase, schedule, now]);
+  function record(card: ReturnType<typeof retryPositions>[number], clean: boolean) {
+    const next = scheduleReview(schedule, card, clean);
+    write(scheduleKey, JSON.stringify(next));
+    setSchedule(next);
+    setNow(Date.now());
+  }
   const allCards = useMemo(() => retryPositions([...games.values()], ''), [games]);
-  const cards = useMemo(
+  const free = useMemo(
     () => (!active ? [] : phase ? retryPositions([...games.values()], phase) : allCards),
     [games, phase, active, allCards]
   );
+  const cards = review ?? free;
   return <section className="kart p-3.5 space-y-3 text-sm">
+    {focus && <div className="space-y-2">
+      <strong>{en ? 'Coach’s focus' : 'Koçun önerisi'} · {actions.motif(focus.motif)}</strong>
+      <p>{en ? `This mistake appeared in ${focus.recent} of your last ${focus.total} analyzed games.`
+        : `Analiz edilen son ${focus.total} maçının ${focus.recent} tanesinde bu hatayı yaptın.`}
+        {focus.compare && (en ? ` Previous 10 games: ${focus.prior}.` : ` Önceki 10 maçta bu sayı ${focus.prior} idi.`)}</p>
+      <button className={btn} onClick={() => actions.train(focus.theme)}>{en ? 'Practice this theme' : 'Bu temayı çalış'}</button>
+    </div>}
     <button className="w-full text-left flex justify-between gap-2 font-bold text-ana min-h-10 items-center" aria-expanded={active}
       onClick={()=>setActive(!active)}>
       <span className="flex items-center gap-2 min-w-0">
@@ -56,25 +82,33 @@ export function RetryPositions({games,owner,initialActive = false,...actions}: P
           </span>
         )}
       </span>
-      <span>{active?'−':'+'}</span>
+      <span>{due.length > 0 && (en ? 'Review due · ' : 'Tekrar zamanı · ')}{active?'−':'+'}</span>
     </button>
     {active && <>
       <p className="text-xs text-metin-soluk">{en?'Follow the Stockfish line for up to three moves. Repeated mistakes come first.':'Stockfish’in kaydettiği yolu üç hamleye kadar oyna. Önce tekrarlanan hatalar gelir.'}</p>
       <div className="flex flex-wrap gap-1">{phases.map((id,i)=>
         <button key={id} className={btn+' aria-pressed:text-ana aria-pressed:ring-1 aria-pressed:ring-ana text-xs'} aria-pressed={phase===id}
-          onClick={()=>{write(storage+'phase',id);setPhase(id);}}>
+          onClick={()=>{write(storage+'phase',id);setPhase(id);setReview(null);}}>
           {(en?['All','Opening','Middlegame','Endgame']:['Tümü','Açılış','Oyun ortası','Oyun sonu'])[i]}</button>)}</div>
-      {cards.length ? <Round key={phase+deckId(cards)} storage={storage+phase} cards={cards} {...actions}/> :
+      <p className="text-xs text-metin-soluk">{en
+        ? 'Review after 1, 3, 7, 14 and 30 days. Missed or assisted positions return in 10 minutes.'
+        : 'İpucusuz çözdüğün konumlar 1, 3, 7, 14 ve 30 gün sonra, zorlandıkların 10 dakika sonra tekrar gelir.'}</p>
+      {(review || due.length > 0) && <button className={primary} onClick={() => setReview(review ? null : due)}>
+        {review ? (en ? 'Back to free practice' : 'Serbest çalışmaya dön') :
+          (en ? 'Review due positions' : 'Zamanı gelenleri çalış') + ' · ' + due.length}
+      </button>}
+      {cards.length ? <Round key={phase+Boolean(review)+deckId(cards)} record={record} storage={review ? '' : storage+phase} cards={cards} {...actions}/> :
         <p>{en?'No saved mistakes for this filter. Analyze a game and choose your side.':'Bu filtrede kayıtlı hata yok. Bir maçı analiz edip rengini seç.'}</p>}
     </>}
   </section>;
 }
 
-function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'analyze'> & {
+function Round({cards,storage,record,motif,train,analyze}: Pick<Props,'motif'|'train'|'analyze'> & {
+  record:(card:ReturnType<typeof retryPositions>[number], clean:boolean)=>void;
   cards:ReturnType<typeof retryPositions>; storage:string;
 }) {
   const en = useI18n().lang === 'en';
-  const [state,setState] = useState(()=>retryRound(cards,read(storage)));
+  const [state,setState] = useState(()=>retryRound(cards,storage ? read(storage) : null));
   const {queue,results,solved,assisted} = state;
   const index = results.length;
   const card = cards[queue[index]];
@@ -93,10 +127,11 @@ function Round({cards,storage,motif,train,analyze}: Pick<Props,'motif'|'train'|'
     }
   };
 
-  useEffect(()=>write(storage,JSON.stringify(state)),[storage,state]);
+  useEffect(()=>{if (storage) write(storage,JSON.stringify(state));},[storage,state]);
   useEffect(()=>()=>clearReplyTimer(),[]);
 
   function go(action:'next'|'repeat'|'restart') {
+    if (action === 'next' && card) record(card, solved && !assisted);
     clearReplyTimer();
     setReplying(null);
     setSolvedAlt(null);

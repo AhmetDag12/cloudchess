@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import type { StoredGameRecord, PersistedMistakeRecord } from '../storage/idb';
 
-export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12) {
+export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12, include?: (card: PersistedMistakeRecord) => boolean) {
   const seen = new Map<string, PersistedMistakeRecord & { count: number }>();
   const counts = new Map<string, number>();
   for (const game of games) {
@@ -21,6 +21,7 @@ export function retryPositions(games: StoredGameRecord[], phase: string, limit =
   const sorted = [...seen.values()].sort((a,b) => b.count-a.count || frequency(b)-frequency(a) || b.winDrop-a.winDrop);
   const output = [];
   for (const entry of sorted) {
+    if (include && !include(entry)) continue;
     try {
       const board = new Chess(entry.fenBefore);
       if (board.turn() !== entry.color) continue;

@@ -4843,3 +4843,31 @@ test('study migration, autosave, full backup and training progress survive the o
   await db.editStudy('s0', () => null);
   await assert.rejects(db.autosaveChapter('s0', 'c30', '1. d4 *', START_BOARD_FEN));
 });
+
+test('mistake coach counts distinct games on the player side and compares equal windows', async () => {
+  const {coachFocus} = await import('../web/src/utils/mistakeCoach.ts');
+  const mistake = {color:'w', motif:'fork', puzzleTheme:'fork'};
+  const game = hit => ({userColor:'w', analysisSummary:{mistakes:hit ? [mistake,mistake] : [{...mistake,color:'b'}]}});
+  assert.equal(coachFocus([game(true),game(false)]), null);
+  const sample = Array.from({length:21}, (_,i) => game(i < 2 || i >= 16));
+  assert.deepEqual(coachFocus(sample), {recent:2,prior:4,theme:'fork',motif:'fork',compare:true,total:10});
+  assert.equal(coachFocus(sample.slice(0,19)).compare, false);
+});
+
+test('mistake reviews use position identity, respect due dates and shorten assisted intervals', async () => {
+  const {reviewKey,scheduleReview,readSchedule} = await import('../web/src/utils/mistakeCoach.ts');
+  const card = {fenBefore:new Chess().fen(),bestMoveUci:'e2e4'};
+  const key = reviewKey(card);
+  assert.equal(key,reviewKey({...card,fenBefore:card.fenBefore.replace('0 1','4 8')}));
+  let now = 1000;
+  let schedule = {};
+  for (const days of [1,3,7,14,30,30]) {
+    schedule = scheduleReview(schedule,card,true,now);
+    assert.equal(schedule[key].due,now + days*86400000);
+    assert.equal(scheduleReview(schedule,card,true,now+1),schedule);
+    now = schedule[key].due;
+  }
+  assert.deepEqual(readSchedule(JSON.stringify(schedule)),schedule);
+  assert.deepEqual(readSchedule('{"bogus":{}}'),{});
+  assert.deepEqual(scheduleReview(schedule,card,false,now)[key],{level:0,due:now+600000});
+});

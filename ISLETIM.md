@@ -1,4 +1,8 @@
-# CloudChess 5.2.0 işletim notları
+# CloudChess 5.3.0 işletim notları
+
+## 5.3.0 hata tekrarı
+
+Tekrar takvimi tarayıcıda etkin kullanıcıya göre saklanır ve yerel yedeğe eklenir. En fazla 2000 konum tutulur. İpucusuz ilk denemede başarı için aralıklar 1, 3, 7, 14 ve 30 gündür. Erken çalışma süreyi uzatmaz. İpucu, yanlış deneme veya atlama sonrasında konum 10 dakika sonra yeniden çalışılabilir. Birleştirmede aynı konum için cihazdaki takvim korunur.
 
 ## 5.2.0 yerel verileri
 

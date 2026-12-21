@@ -85,6 +85,7 @@ export function PositionalStudyPanel({
       : POSITIONAL_STUDIES[0].id
   );
   const [selectedPlanIdx, setSelectedPlanIdx] = useState<number | null>(null);
+  const [practicing, setPracticing] = useState(false);
   const [stepPly, setStepPly] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [wrongMove, setWrongMove] = useState<{ san: string; pgn: string } | null>(null);
@@ -138,10 +139,12 @@ export function PositionalStudyPanel({
   const clampedPly = Math.min(stepPly, maxPly);
   const currentFen = planSequence ? planSequence.fens[clampedPly] : study.fen;
   const currentLastMove = planSequence ? planSequence.lastMoves[clampedPly] : undefined;
+  const expected = practicing ? activePlan?.followUp[clampedPly - 1] : undefined;
+  const playable = selectedPlanIdx === null || practicing;
   const orientation = study.playerColor === 'w' ? 'white' : 'black';
 
   useEffect(() => {
-    if (!planSequence) return;
+    if (!planSequence || practicing) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -155,10 +158,11 @@ export function PositionalStudyPanel({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [planSequence, maxPly]);
+  }, [planSequence, maxPly, practicing]);
 
   const selectStudy = (target: PositionalStudy) => {
     setStudyId(target.id);
+    setPracticing(false);
     setSelectedPlanIdx(null);
     setStepPly(0);
     setShowHint(false);
@@ -169,7 +173,8 @@ export function PositionalStudyPanel({
 
   const revealPlan = (idx: number, markComplete = false) => {
     setSelectedPlanIdx(idx);
-    setStepPly(1);
+    setPracticing(false);
+    setStepPly(markComplete ? maxPly : 1);
     setWrongMove(null);
     setShowHint(false);
     setPendingPromo(null);
@@ -184,13 +189,25 @@ export function PositionalStudyPanel({
   };
 
   const commitMove = (from: string, to: string, promo?: PromotionPiece) => {
-    if (selectedPlanIdx !== null) return;
+    if (!playable) return;
     try {
-      const board = new Chess(study.fen);
+      const board = new Chess(currentFen);
       const played = board.move({ from, to, ...(promo ? { promotion: promo } : {}) });
       const matchIdx = study.plans.findIndex((p) => p.uci === played.lan);
-      if (matchIdx >= 0) {
-        revealPlan(matchIdx, true);
+      if (practicing && selectedPlanIdx !== null && played.lan === expected) {
+        if (clampedPly + 1 === maxPly) {
+          revealPlan(selectedPlanIdx, true);
+        } else {
+          setStepPly(clampedPly + 2);
+          setShowHint(false);
+          setWrongMove(null);
+        }
+      } else if (!practicing && matchIdx >= 0) {
+        setSelectedPlanIdx(matchIdx);
+        setPracticing(true);
+        setStepPly(2);
+        setShowHint(false);
+        setWrongMove(null);
       } else {
         soundEngine.play('wrong');
         setWrongMove({ san: played.san, pgn: board.pgn() });
@@ -202,8 +219,8 @@ export function PositionalStudyPanel({
   };
 
   const handleBoardMove = (from: string, to: string) => {
-    if (selectedPlanIdx !== null) return;
-    if (isLegalPromotion(study.fen, from, to)) {
+    if (!playable) return;
+    if (isLegalPromotion(currentFen, from, to)) {
       setPendingPromo({ from, to });
       return;
     }
@@ -211,14 +228,15 @@ export function PositionalStudyPanel({
   };
 
   const arrows: DrawShape[] = useMemo(() => {
-    if (!showHint || selectedPlanIdx !== null) return [];
+    if (!showHint || !playable) return [];
+    if (expected) return [{ orig: expected.slice(0,2) as Key, dest: expected.slice(2,4) as Key, brush: 'green' }];
     const brushes = ['green', 'yellow'] as const;
     return study.plans.map((p, idx) => ({
       orig: p.uci.slice(0, 2) as Key,
       dest: p.uci.slice(2, 4) as Key,
       brush: brushes[idx % brushes.length],
     }));
-  }, [showHint, selectedPlanIdx, study.plans]);
+  }, [showHint, playable, expected, study.plans]);
 
   const completedCount = POSITIONAL_STUDIES.filter((s) =>
     progress.completedIds.includes(s.id)
@@ -267,7 +285,7 @@ export function PositionalStudyPanel({
               orientation={orientation}
               theme={settings.boardTheme}
               lastMove={currentLastMove}
-              movableColor={selectedPlanIdx === null ? orientation : undefined}
+              movableColor={playable ? orientation : undefined}
               arrows={arrows}
               resetSignal={resetSig}
               onMove={handleBoardMove}
@@ -291,7 +309,13 @@ export function PositionalStudyPanel({
           }
         />
 
-        {planSequence ? (
+        {practicing && activePlan && planSequence && (
+          <p role="status" className="text-sm text-ana font-semibold">
+            {en ? activePlan.labelEn : activePlan.labelTr} · {planSequence.sans[clampedPly - 1]} ·
+            {en ? ' Your move ' : ' Sıra sende '}{clampedPly / 2 + 1}/3
+          </p>
+        )}
+        {planSequence && !practicing ? (
           <div className="flex flex-wrap gap-2 text-xs">
             <button
               type="button"
@@ -335,7 +359,7 @@ export function PositionalStudyPanel({
             </button>
             <button
               type="button"
-              onClick={() => revealPlan(0, false)}
+              onClick={() => revealPlan(selectedPlanIdx ?? 0, false)}
               className="min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 font-semibold inline-flex items-center justify-center gap-1.5"
             >
               {en ? 'Compare plans' : 'Planları karşılaştır'}
@@ -358,6 +382,11 @@ export function PositionalStudyPanel({
             </p>
           </div>
 
+          {wrongMove && practicing && (
+            <p role="alert" className="text-safran">{wrongMove.san} · {en
+              ? 'This move differs from the study line. Try another continuation.'
+              : 'Bu hamle dersin örnek devamından farklı. Başka bir hamle dene.'}</p>
+          )}
           {wrongMove && selectedPlanIdx === null && (
             <div className="p-3 rounded-xl bg-safran/15 border border-safran/50 text-xs space-y-2 leading-relaxed">
               <div>
@@ -376,7 +405,7 @@ export function PositionalStudyPanel({
             </div>
           )}
 
-          {selectedPlanIdx !== null && (
+          {selectedPlanIdx !== null && !practicing && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs font-bold text-ana">
                 <span className="inline-flex items-center gap-1.5">
