@@ -4992,3 +4992,39 @@ test('automatic puzzle selection uses the actual rating range and skips a seen p
   const other = await fetchNextPuzzle('fork','normal',new Set(['seen','fresh']),2300,undefined,2300);
   assert.equal(other.id,'low');
 });
+
+import { repertoireCoverage } from '../web/src/utils/repertoireCoverage.ts';
+
+test('coverage counts saved alternatives, missing replies and deviations separately for each color', () => {
+  const game = {pgn:'1. e4 e5 2. Nf3 Nc6', userColor:'w', result:'1-0'};
+  const book = [...importPgnIntoRepertoire('1. d4','w'), ...importPgnIntoRepertoire('1. e4','w'),
+    ...importPgnIntoRepertoire('1. e4 c5','b')];
+  const games = [game,{...game,userColor:'b'},{...game,userColor:null},{...game,result:'*'},{...game,pgn:'bad'}];
+  const report = repertoireCoverage(games,book,'both');
+  assert.deepEqual([report.eligible,report.total,report.matched,report.different,report.missing],[2,4,1,1,2]);
+  assert.deepEqual(report.deviations[0].line,['e4']);
+  assert.deepEqual(report.deviations[0].saved,['c5']);
+  assert.equal(report.deviations[0].played.get('e5'),1);
+  assert.equal(repertoireCoverage(games,book,'w').different,0);
+  assert.equal(repertoireCoverage(games,book,'b').eligible,1);
+});
+
+test('coverage combines transpositions, keeps different replies and counts repeated positions once', () => {
+  const game = {pgn:'1. Nf3 d5 2. g3 Nf6 3. Bg2', userColor:'w', result:'1/2-1/2'};
+  const other = {...game,pgn:'1. g3 Nf6 2. Nf3 d5 3. d4'};
+  const report = repertoireCoverage([game,other],[],'both');
+  const row = report.gaps.find(r => r.line.length === 4);
+  assert.equal(row.games,2);
+  assert.deepEqual([...row.played],[['Bg2',1],['d4',1]]);
+  assert.equal(report.gaps[0].line.length,0);
+  const cycle = {...game,pgn:'1. Nf3 Nf6 2. Ng1 Ng8 3. d4'};
+  assert.equal(repertoireCoverage([cycle],[],'w').total,2);
+});
+
+test('coverage excludes setup positions and limits the snapshot to 200 games and 12 moves', () => {
+  const game = {pgn:'1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Na5 10. Bc2 c5 11. d4 Qc7 12. Nbd2 Nc6 13. d5',userColor:'w',result:'1-0'};
+  assert.equal(repertoireCoverage([game],[],'both').total,12);
+  const setup = {...game,pgn:'[SetUp "1"]\n[FEN "8/8/8/8/8/5k2/8/4K3 w - - 0 1"]\n\n1. Kd2'};
+  assert.equal(repertoireCoverage([setup],[],'both').total,0);
+  assert.equal(repertoireCoverage([...Array(200).fill(setup),game],[],'both').eligible,0);
+});

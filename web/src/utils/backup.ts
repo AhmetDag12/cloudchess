@@ -7,7 +7,7 @@ import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 
 export const BACKUP_FORMAT = 'cloudchess-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
-export const BACKUP_APP_VERSION = '5.4.0' as const;
+export const BACKUP_APP_VERSION = '5.5.0' as const;
 
 /**
  * Strictly allowlisted non-secret localStorage keys included in backups.

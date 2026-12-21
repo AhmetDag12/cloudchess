@@ -1,4 +1,8 @@
-# CloudChess 5.4.0 işletim notları
+# CloudChess 5.5.0 işletim notları
+
+## 5.5.0 repertuvar kapsamı
+
+Rapor cihazdaki maçlardan ve mevcut repertuvardan hesaplanır. Kayıtlı yanıtlardan farklı bir hamle oynamak kapsam yüzdesini düşürmez. Repertuvar değiştiğinde geçmiş maçlar da güncel kayıtlarla karşılaştırılır. Rengi bilinen uygun bir maç yoksa rapor görünmez.
 
 ## 5.4.0 otomatik zorluk
 

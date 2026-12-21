@@ -28,7 +28,7 @@ async function probe(host) {
         const hasGoogle = response.headers.get('content-security-policy')?.includes('https://accounts.google.com/gsi/client');
         valid &&= (path.startsWith('/puzzles') || body.includes('/art/lobby/knight.svg')) && hasGoogle;
         detail = (body.match(/assets\/index-[\w-]+\.js/)?.[0] || 'missing') + (valid ? ' new' : ' old');
-        valid &&= body.includes('name="application-version" content="5.4.0"');
+        valid &&= body.includes('name="application-version" content="5.5.0"');
       } else if (path === '/api/admin/system') {
         valid = response.status === 401 && response.headers.get('cache-control')?.includes('no-store')
           && JSON.parse(body).ok === false;

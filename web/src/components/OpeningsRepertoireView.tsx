@@ -60,6 +60,7 @@ import {
 } from '../utils/repertoire';
 import { downloadTextFile } from '../utils/annotatedPgn';
 import { exportRepertoireToPgn, summarizeRepertoireMaturity } from '../utils/repertoireStats';
+import { RepertoireCoverage } from './openings/RepertoireCoverage';
 import { OpeningReportCard } from './openings/OpeningReportCard';
 import { RepertoireGapFinder } from './openings/RepertoireGapFinder';
 import { useOpeningReview } from '../hooks/useOpeningReview';
@@ -299,14 +300,14 @@ export function OpeningsRepertoireView({
     window.addEventListener('keydown',key);
     return () => window.removeEventListener('keydown',key);
   },[tab,training,pendingPromo,line.length]);
-  const selectLine = (moves: string) => {
+  const selectLine = (moves: string, keepSource = false) => {
     try {
-      const next = replayLine(moves);
+      const next = moves ? replayLine(moves) : [];
       setLine(next);
       setCursor(next.length);
       focusBoard();
       setRepNotice(null);
-      if (explorerSource !== 'sample' && explorerSource !== 'lichess') setExplorerSource('offline_eco');
+      if (!keepSource && explorerSource !== 'sample' && explorerSource !== 'lichess') setExplorerSource('offline_eco');
       setPendingPromo(null);
     } catch {
       setRepNotice(en ? 'Could not load this line.' : 'Bu varyant yüklenemedi.');
@@ -1008,6 +1009,11 @@ export function OpeningsRepertoireView({
               )}
               {explorerSource === 'my_games' && (
                 <>
+                  <RepertoireCoverage games={storedGames} entries={repertoire} side={playerSide} en={en}
+                    onInspect={(moves, color) => {
+                      setFlipped(color === 'b');
+                      selectLine(moves, true);
+                    }} />
                   <OpeningReportCard
                     games={storedGames}
                     side={playerSide}
