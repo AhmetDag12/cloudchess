@@ -536,7 +536,19 @@ export function OpeningsRepertoireView({
   if (training && steps.length) return <LineWorkout line={steps} side={training}
     tip={family?.[en?3:2]} title={title || notation(steps.map(s=>s.san))}
     close={() => setTraining(undefined)}
-    finish={(side,score) => remember(selectedMoves,{side,score})}/>;
+    finish={(side,score) => remember(selectedMoves,{side,score})}
+    onSaveToRepertoire={async (saveSide) => {
+      const entries = importPgnIntoRepertoire(
+        notation(steps.map((s) => s.san)),
+        saveSide,
+        Math.min(steps.length, 24),
+        currentOpeningInfo ? `${currentOpeningInfo.eco} ${currentOpeningInfo.name}` : title || undefined
+      );
+      if (entries.length === 0) return 0;
+      const added = await putRepertoireEntries(entries);
+      await reloadRepertoire();
+      return added;
+    }}/>;
 
   return (
     <div className="opening-studio min-h-screen bg-zemin text-metin flex flex-col">

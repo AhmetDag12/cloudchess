@@ -350,4 +350,104 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
     "Simetrik İngiliz Açılışı’nda c piyonları karşılıklı d4 ve d5’i denetliyor. Simetriyi ilk hangi merkez sürüşü bozacak?",
     "In the Symmetrical English the c-pawns control d4 and d5. Which central pawn break will be the first to disturb the symmetry?"
   ],
+  "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - g2g3": [
+    "d4 Nf6 c4 e6 g3",
+    "Katalan hazırlığı: g2’ye yerleşecek fil d5 ve b7 üzerinden uzun çapraz baskısı kurar.",
+    "Preparing the Catalan: a bishop on g2 exerts lasting pressure along the long diagonal."
+  ],
+  "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/6P1/PP2PP1P/RNBQKBNR w KQkq - f1g2": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2",
+    "Katalan fili hem şah kanadını korur hem de merkezdeki d5 karesini uzaktan hedef alır.",
+    "The Catalan bishop shields the kingside while targeting d5 and the queenside from afar."
+  ],
+  "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - f2f4": [
+    "e4 e5 Nc3 Nf6 f4",
+    "Viyana Gambiti f dikeyini açıp merkezde inisiyatif arar; siyah genellikle d5 ile karşılık verir.",
+    "The Vienna Gambit opens the f-file for initiative; Black usually strikes back with d5."
+  ],
+  "rnbqkbnr/pppp1ppp/8/8/4Pp2/8/PPPP2PP/RNBQKBNR w KQkq - g1f3": [
+    "e4 e5 f4 exf4 Nf3",
+    "f3 atı Qh4+ şahını keserek siyahın piyonu tutarken şah kanadını zayıflatmasını bekler.",
+    "Nf3 prevents Qh4+ while preparing to reclaim space in the center."
+  ],
+  "rnbqkb1r/pp1ppppp/5n2/2p5/4P3/2P5/PP1P1PPP/RNBQKBNR w KQkq - e4e5": [
+    "e4 c5 c3 Nf6 e5",
+    "e5 sürüşü f6 atını kovarak merkezde alan kazanır; siyah genellikle Nd5 ile karşılık verir.",
+    "Pushing e5 gains central space and drives the knight away, typically to d5."
+  ],
+  "r1bqkb1r/ppp2ppp/2n2n2/3Pp1N1/2B5/8/PPPP1PPP/RNBQK2R b KQkq - c6a5": [
+    "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5",
+    "İki At Savunması’nda Na5 fili kovarak inisiyatif karşılığı bir piyon feda eder.",
+    "In the Two Knights Defense, Na5 attacks the c4 bishop to seize initiative for a pawn."
+  ],
+  "rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - c7c5": [
+    "d4 Nf6 c4 c5",
+    "Benoni c5 ile d4 merkezine yandan saldırır ve d5 sürüşüne karşı asimetrik bir yapı kurar.",
+    "The Benoni attacks d4 from the flank and steers into an asymmetric pawn structure."
+  ],
+  "rnbqkb1r/pp1ppppp/5n2/2p5/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - d4d5": [
+    "d4 Nf6 c4 c5 d5",
+    "d5 sürüşü merkezde alan kazanır ve siyahın c5/d6 kanadına karşı e4-e5 planını hazırlar.",
+    "Advancing d5 grabs central space and prepares future e4-e5 pressure."
+  ],
+  "rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - c2c4": [
+    "Nf3 d5 c4",
+    "Réti Açılışı d5 piyonuna yandan saldırır; d4 sürülürse merkez taşlarla ve e3 ile yıpratılır.",
+    "The Réti challenges d5 from the flank, aiming to undermine the center if Black pushes d4."
+  ],
+  "rnbqkb1r/ppp1pppp/3p1n2/8/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - g7g6": [
+    "e4 d6 d4 Nf6 Nc3 g6",
+    "Pirc Savunması esnek bekleyip g7 filiyle beyazın geniş merkezine karşı saldırı hazırlar.",
+    "The Pirc stays flexible and prepares to strike White’s center with the g7 bishop and c5/e5."
+  ],
+  "rnbqkb1r/pppppppp/5n2/4P3/8/8/PPPP1PPP/RNBQKBNR b KQkq - f6d5": [
+    "e4 Nf6 e5 Nd5",
+    "Alekhine Savunması beyazın piyonlarını ileri çekip sonradan d6 ve c5 ile hedef almayı amaçlar.",
+    "Alekhine’s Defense lures White’s pawns forward so Black can undermine them with d6 and c5."
+  ],
+  "rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - d5c4": [
+    "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4",
+    "Slav’da dxc4 b5 tehdidiyle c4 piyonunu tutmaya çalışır; beyaz genellikle a4 ile karşılık verir.",
+    "In the Slav, dxc4 threatens b5 to hold the extra pawn; White typically answers with a4."
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - e2e3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3",
+    "e3 piyonu d4’ü destekler ve f1 filinin yolunu açarak sakin bir Nimzo-Hint gelişimi kurar.",
+    "e3 reinforces d4 and clears the diagonal for the light-squared bishop in the Nimzo-Indian."
+  ],
+  "rnbqkb1r/ppp1pp1p/6p1/3n4/3P4/2N5/PP2PPPP/R1BQKBNR w KQkq - e2e4": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4",
+    "Beyaz d5 atını tempo ile kovarak d4-e4 güçlü piyon merkezini kuruyor.",
+    "White gains tempo on the d5 knight to establish a broad e4-d4 pawn center."
+  ],
+  "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/6P1/PP2PPBP/RNBQK1NR b KQkq - d5c4": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4",
+    "Açık Katalan’da siyah c4’ü alır; beyaz uzun çaprazdaki g2 filiyle hızlı gelişim ve baskı arar.",
+    "In the Open Catalan, Black captures on c4 while White counts on the g2 bishop and rapid development."
+  ],
+  "rnbqkb1r/pppp1ppp/5n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR b KQkq - d7d5": [
+    "e4 e5 Nc3 Nf6 f4 d5",
+    "d5 hamlesi Viyana Gambiti’ne karşı en ilkeli merkez karşı saldırısıdır.",
+    "Pushing d5 is the most principled central counterattack against the Vienna Gambit."
+  ],
+  "rnbqkb1r/pp1ppppp/8/2pnP3/8/2P5/PP1P1PPP/RNBQKBNR w KQkq - d2d4": [
+    "e4 c5 c3 Nf6 e5 Nd5 d4",
+    "d4 sürüşü e5 piyonunu destekleyip c1 filinin yolunu açarken merkezi tamamen ele geçiriyor.",
+    "d4 backs up the e5 pawn, frees the c1 bishop, and claims central space."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - d2d4": [
+    "e4 e5 Nf3 Nc6 Nc3 Nf6 d4",
+    "Dört At İskoç varyantı simetriyi erkenden kırıp açık hatlarda aktif taş oyunu arar.",
+    "The Scotch Four Knights breaks symmetry early to open lines for active piece play."
+  ],
+  "rnbqkb1r/pp1p1ppp/5n2/2pP4/8/2N5/PP2PPPP/R1BQKBNR b KQkq - d7d6": [
+    "d4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6",
+    "Modern Benoni yapısı kuruldu: siyah e dikeyi ve vezir kanadı çoğunluğuyla karşı oyun arar.",
+    "The Modern Benoni structure is set: Black seeks counterplay on the e-file and queenside majority."
+  ],
+  "rnbqkbnr/ppp1pppp/8/3p4/2P5/5N2/PP1PPPPP/RNBQKB1R b KQkq - d5d4": [
+    "Nf3 d5 c4 d4",
+    "Siyah d4 ile merkezde alan kazanıyor; beyaz şimdi e3 veya b4 ile bu ileri piyonu hedef alabilir.",
+    "Black claims central space with d4; White can immediately challenge it with e3 or b4."
+  ],
 };

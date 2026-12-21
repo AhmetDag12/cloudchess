@@ -13,7 +13,46 @@ export const starterLines = [
   ['B01','İskandinav','Scandinavian','Qxd5 · Qa5','e4 d5 exd5 Qxd5 Nc3 Qa5'],
   ['A22','İngiliz','English','c4 · e5','c4 e5 Nc3 Nf6 g3 d5'],
   ['C42','Petrov','Petrov','Nf6 · d6','e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4'],
+  ['B70','Sicilya Ejderha','Sicilian Dragon','g6 · Bg7','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6'],
+  ['B22','Sicilya Alapin','Sicilian Alapin','c3 · d4','e4 c5 c3 Nf6 e5 Nd5 d4 cxd4'],
+  ['C57','İki At Savunması','Two Knights','Ng5 · d5','e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5'],
+  ['C25','Viyana','Vienna Game','Nc3 · f4','e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4'],
+  ['C30','Şah Gambiti','King’s Gambit','f4 · exf4','e4 e5 f4 exf4 Nf3 g5'],
+  ['C47','Dört At','Four Knights','Nc3 · d4','e4 e5 Nf3 Nc6 Nc3 Nf6 d4 exd4 Nxd4'],
+  ['D15','Slav','Slav Defense','c6 · dxc4','d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4'],
+  ['E20','Nimzo-Hint','Nimzo-Indian','Bb4 · O-O','d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O'],
+  ['D85','Grünfeld','Grünfeld','d5 · Nxc3','d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3'],
+  ['E04','Katalan','Catalan','g3 · Bg2','d4 Nf6 c4 e6 g3 d5 Bg2 dxc4'],
+  ['A60','Benoni','Benoni','c5 · d5','d4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6'],
+  ['A06','Réti','Réti','Nf3 · c4','Nf3 d5 c4 d4 e3 Nc6 exd4 Nxd4'],
 ] as const;
+
+export type StarterLineGroup = 'all' | 'e4' | 'd4' | 'other';
+
+export function classifyStarterGroup(moves: string): Exclude<StarterLineGroup, 'all'> {
+  const first = moves.trim().split(/\s+/, 1)[0] ?? '';
+  if (first === 'e4') return 'e4';
+  if (first === 'd4') return 'd4';
+  return 'other';
+}
+
+export function filterStarterLines(group: StarterLineGroup) {
+  if (group === 'all') return starterLines;
+  return starterLines.filter((row) => classifyStarterGroup(row[4]) === group);
+}
+
+export function countStarterLinesByGroup(): Record<StarterLineGroup, number> {
+  const counts: Record<StarterLineGroup, number> = {
+    all: starterLines.length,
+    e4: 0,
+    d4: 0,
+    other: 0,
+  };
+  for (const row of starterLines) {
+    counts[classifyStarterGroup(row[4])] += 1;
+  }
+  return counts;
+}
 
 export type WorkoutSide = 'w'|'b';
 export type WorkoutLine = ReturnType<typeof replayLine>;
