@@ -1955,8 +1955,8 @@ test('SM-2 repertoire scheduling, PGN import, and prep deviation detection work 
   assert.equal(oppNovelty?.whoDeviated, 'opponent');
 });
 
-test('all 102 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
-  assert.equal(ENDGAME_LESSONS.length, 102);
+test('all 110 ENDGAME_LESSONS have unique IDs, valid FENs, turn equality, non-adjacent kings, and legal moves', () => {
+  assert.equal(ENDGAME_LESSONS.length, 110);
   const seenIds = new Set();
 
   for (const lesson of ENDGAME_LESSONS) {
@@ -2806,7 +2806,7 @@ test('live opening cache separates filters, isolates copies and pauses after rat
 import { beginWorkout, playerTurn, workoutStep, starterLines, rememberLine } from '../web/src/utils/openingWorkout.ts';
 test('all featured lines replay legally and practice alternates correctly on either side', async () => {
   const {replayLine} = await import('../web/src/utils/openingStudy.ts');
-  assert.equal(new Set(starterLines.map(s=>s[4])).size,12);
+  assert.equal(new Set(starterLines.map(s=>s[4])).size,24);
   for (const [,,,,moves] of starterLines) {
     const line = replayLine(moves);
     for (const side of ['w','b']) {
@@ -2939,7 +2939,7 @@ test('room invites reject ambiguous codes and untrusted origins', () => {
 test('80 technique drills have distinct positions with legal defense and follow-up', () => {
   const cards = ENDGAME_LESSONS.filter(l=>l.line);
   assert.equal(cards.length,80);
-  assert.equal(new Set(ENDGAME_LESSONS.map(l=>l.fen)).size,102);
+  assert.equal(new Set(ENDGAME_LESSONS.map(l=>l.fen)).size,110);
   assert.equal(cards.filter(l=>l.playerColor==='b').length,40);
   for (const item of cards) {
     assert.deepEqual(endgameRoots[item.fen].hold,[item.line[0]]);
@@ -4370,6 +4370,83 @@ test('importMultiPgnIntoRepertoire parses multiple games, nested variations and 
   assert.equal(e4Card?.note, 'main center');
   // Deduplicated: only one e4 card from the starting position
   assert.equal(whiteCards.filter((c) => c.san === 'e4').length, 1);
+});
+
+test('starterLines group filters partition all 24 curated opening lines and openingNotes has 90 bilingual entries', async () => {
+  const {
+    classifyStarterGroup,
+    filterStarterLines,
+    countStarterLinesByGroup,
+  } = await import('../web/src/utils/openingWorkout.ts');
+  const { openingNotes } = await import('../web/src/data/openingNotes.ts');
+
+  const counts = countStarterLinesByGroup();
+  assert.equal(counts.all, 24);
+  assert.equal(counts.e4 + counts.d4 + counts.other, 24);
+  assert.ok(counts.e4 >= 10 && counts.d4 >= 8 && counts.other >= 2);
+  assert.equal(filterStarterLines('all').length, 24);
+  assert.equal(filterStarterLines('e4').length, counts.e4);
+  assert.equal(filterStarterLines('d4').length, counts.d4);
+  assert.equal(filterStarterLines('other').length, counts.other);
+  for (const row of filterStarterLines('e4')) assert.equal(classifyStarterGroup(row[4]), 'e4');
+  for (const row of filterStarterLines('d4')) assert.equal(classifyStarterGroup(row[4]), 'd4');
+  for (const row of filterStarterLines('other')) assert.equal(classifyStarterGroup(row[4]), 'other');
+
+  const noteKeys = Object.keys(openingNotes);
+  assert.equal(noteKeys.length, 90);
+  for (const key of noteKeys) {
+    const [, tr, en] = openingNotes[key];
+    assert.ok(tr.length > 20 && en.length > 20, `Short openingNote for ${key}`);
+    assert.equal(/[ğşçıİ]/.test(en), false, `Turkish diacritic in EN openingNote for ${key}`);
+  }
+});
+
+test('endgameFilter summarizes 30 long + 80 short lessons, filters by goal/side/format/query, and recommends least-completed category', async () => {
+  const {
+    filterEndgameLessons,
+    summarizeEndgameProgress,
+    pickRecommendedEndgameLesson,
+    pickRandomUnfinishedLesson,
+  } = await import('../web/src/utils/endgameFilter.ts');
+
+  const summary = summarizeEndgameProgress(ENDGAME_LESSONS, ['mate_kq', 'rook_vancura']);
+  assert.equal(summary.total, 110);
+  assert.equal(summary.longTotal, 30);
+  assert.equal(summary.shortTotal, 80);
+  assert.equal(summary.done, 2);
+  assert.equal(summary.longDone, 2);
+  assert.equal(summary.shortDone, 0);
+  assert.equal(summary.byCategory.reduce((acc, c) => acc + c.total, 0), 110);
+
+  const drawBlackLong = filterEndgameLessons(
+    ENDGAME_LESSONS,
+    ['rook_vancura'],
+    { category: 'rook_endgames', format: 'long', goal: 'draw', side: 'b', unfinished: true, query: '' },
+    'en'
+  );
+  assert.ok(drawBlackLong.some((l) => l.id === 'rook_short_side'));
+  assert.equal(drawBlackLong.some((l) => l.id === 'rook_vancura'), false);
+  assert.ok(drawBlackLong.every((l) => l.goal === 'draw' && l.playerColor === 'b' && !l.line));
+
+  const lucenaSearch = filterEndgameLessons(
+    ENDGAME_LESSONS,
+    [],
+    { category: 'all', format: 'all', goal: 'all', side: 'all', unfinished: false, query: 'Lucena' },
+    'en'
+  );
+  assert.equal(lucenaSearch.length, 1);
+  assert.equal(lucenaSearch[0].id, 'rook_lucena');
+
+  // With basic_mates partially done, pawn_endgames (0% done) should be recommended first with a long lesson
+  const rec = pickRecommendedEndgameLesson(ENDGAME_LESSONS, ['mate_kq'], 'mate_kq');
+  assert.equal(rec?.category, 'pawn_endgames');
+  assert.equal(Boolean(rec?.line), false);
+
+  // Random unfinished avoids currentId when alternatives exist, and returns null if all done
+  const rand = pickRandomUnfinishedLesson(ENDGAME_LESSONS, [], ENDGAME_LESSONS[0].id, () => 0);
+  assert.notEqual(rand?.id, ENDGAME_LESSONS[0].id);
+  const allDone = pickRandomUnfinishedLesson(ENDGAME_LESSONS, ENDGAME_LESSONS.map((l) => l.id));
+  assert.equal(allDone, null);
 });
 
 

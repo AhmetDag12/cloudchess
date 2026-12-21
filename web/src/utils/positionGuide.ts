@@ -25,6 +25,14 @@ const plans: Record<string, [string, string]> = {
   prac_opp_bishops: ['Rakip filin ulaşamadığı renkte bir blokaj karesi bul. Piyonu durdurmak için şah ve fil görev paylaşabilir.', 'Find a blockading square the attacking bishop cannot reach. Divide the work of stopping the pawn between your king and bishop.'],
   prac_knight_endgame: ['At şahlarını ve çatalları say. Piyonu sürdüğünde rakip at aynı anda hem şahına hem piyona saldırabilir mi?', 'Check for knight forks. After a pawn push, can the enemy knight attack both your king and the pawn?'],
   prac_bishop_endgame: ['Filler aynı çaprazda. Değişimden sonra rakip şahın uzak geçer piyona yetişip yetişemeyeceğini hesapla.', 'The bishops share a diagonal. After an exchange, can the enemy king catch the outside passer?'],
+  mate_knb_corner: ['h8 köşesi koyu renkli ve filinle uyumlu. Siyah şahın f8’e kaçışını kesip atınla son kareleri daraltabilir misin?', 'The h8 corner matches your dark-squared bishop. Can you seal off f8 and tighten the net with your knight?'],
+  pawn_distant_opp: ['Piyonu hemen sürmek yerine şahını öne çıkar. Hangi kareye gidersen siyah şahın karşısında üstünlüğü korursun?', 'Lead with your king instead of pushing the pawn early. Which square lets you keep control over the key squares ahead?'],
+  pawn_triangulation: ['Doğrudan e5’e gitmek rakibe Şe7 ile opozisyon verir. Yandan dolaşarak siyah şahı c6 savunmasında sıkıştırabilir misin?', 'Stepping directly to e5 gives Black opposition with Ke7. Can you outflank from the side to force Black back?'],
+  pawn_breakthrough: ['Siyah şah çok uzakta ama piyonların kilitli görünüyor. Hangi feda hamlesi rakibin her iki alışına karşı geçer açar?', 'The black king is far away, yet the pawns look blocked. Which sacrifice creates a runner against either capture?'],
+  rook_vancura: ['Kalenle beyaz şaha yandan şah çekip ardından a6 piyonuna yan hattan baskı kurabilir misin? Şahın g7’de güvende.', 'Can you check the white king from the side and then attack the a6 pawn laterally while your king stays safe on g7?'],
+  rook_short_side: ['e6 piyonunun kısa tarafında şahın, uzun tarafında kalen var. Kaleni yan şahlara hazırlarken şahını hangi bölgede tutmalısın?', 'Your king stands on the short side of the e6 pawn and your rook on the long side. How do you prepare lateral checks?'],
+  prac_fortress_qr: ['Vezir tek başına bu kaleyi yıkamaz; beyaz şahın sızmasını engellemelisin. Piyon ve kaleyi birbirine bağlı tutan hamle hangisi?', 'The queen cannot break this fortress alone as long as the white king stays out. Which move keeps rook and pawn linked?'],
+  prac_good_knight: ['Siyah fil kendi e6 piyonuyla kısıtlı. Koyu kareleri kontrol ederken geçer c-piyonunu ve at manevrasını nasıl birleştirirsin?', 'The black bishop is restricted by its own e6 pawn. How can you combine dark-square control with advancing the c-pawn?'],
 };
 
 export function lessonGuide(lesson: EndgameLesson, fen: string, lang: Lang, completed: boolean) {

@@ -24,5 +24,13 @@ export const endgameRoots: Record<string, {best: string; hold: string[]}> = {
   '7k/8/5K2/7P/8/8/8/8 b - - 0 1': {'best': 'h8h7', 'hold': ['h8h7', 'h8g8']},
   '7k/8/5K2/7P/8/8/8/5B2 b - - 0 1': {'best': 'h8h7', 'hold': ['h8h7', 'h8g8']},
   '8/k1P5/2K5/8/8/8/8/8 w - - 0 1': {'best': 'c7c8r', 'hold': ['c7c8r', 'c6d7', 'c6d6']},
+  '6k1/8/5K2/4B3/6N1/8/8/8 w - - 0 1': {'best': 'e5d6', 'hold': ['e5d6', 'f6e7', 'g4e3', 'g4h6', 'e5b2', 'e5c3', 'e5d4', 'f6e6', 'g4f2', 'e5c7', 'f6f5', 'g4h2', 'e5a1', 'e5h2', 'e5g3', 'e5f4', 'e5b8', 'f6g6', 'f6g5']},
+  '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1': {'best': 'e1d2', 'hold': ['e1d2', 'e1f2']},
+  '8/3k4/2p5/2P5/4K3/8/8/8 w - - 0 1': {'best': 'e4f5', 'hold': ['e4f5']},
+  '8/6pp/5p2/6PP/8/8/2k5/6K1 w - - 0 1': {'best': 'h5h6', 'hold': ['h5h6']},
+  'R7/6k1/P7/1K6/8/8/8/5r2 b - - 0 1': {'best': 'f1f5', 'hold': ['f1f5']},
+  '5k2/8/4P3/4K3/8/8/r7/7R b - - 0 1': {'best': 'a2b2', 'hold': ['a2b2', 'a2c2', 'a2d2', 'a2e2', 'a2f2', 'a2g2', 'a2a3', 'a2a4', 'a2a7', 'f8e7', 'f8g7', 'f8e8']},
+  '8/6k1/5rp1/8/4Q3/6K1/8/8 b - - 0 1': {'best': 'g6g5', 'hold': ['g6g5', 'f6f1', 'f6f5', 'f6f7', 'f6f8', 'g7f7', 'g7f8', 'g7g8']},
+  '8/3b1k2/4p3/4P3/2P1K3/3N4/8/8 w - - 0 1': {'best': 'c4c5', 'hold': ['c4c5', 'd3b4', 'e4d4', 'e4e3', 'd3c1', 'd3e1', 'd3b2', 'd3f2', 'd3f4', 'd3c5', 'e4f3', 'e4f4']},
 };
 for (const [fen, best] of positions) endgameRoots[fen] = { best, hold: [best] };

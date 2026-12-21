@@ -39,6 +39,16 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { POSITIONAL_STUDIES } from '../data/positionalStudies';
 import { PromotionModal } from './PromotionModal';
+import { EndgameProgressStrip } from './lessons/EndgameProgressStrip';
+import {
+  filterEndgameLessons,
+  pickRandomUnfinishedLesson,
+  pickRecommendedEndgameLesson,
+  summarizeEndgameProgress,
+  type EndgameFormatFilter,
+  type EndgameGoalFilter,
+  type EndgameSideFilter,
+} from '../utils/endgameFilter';
 
 const PositionalStudyPanel = lazy(() =>
   import('./PositionalStudyPanel').then((m) => ({ default: m.PositionalStudyPanel }))
@@ -92,7 +102,9 @@ export function EndgameTrainerView({
   const [moves, setMoves] = useState(resume.moves);
   const [sans, setSans] = useState(resume.sans);
   const [query, setQuery] = useState('');
-  const [format, setFormat] = useState('all');
+  const [format, setFormat] = useState<EndgameFormatFilter>('all');
+  const [goalFilter, setGoalFilter] = useState<EndgameGoalFilter>('all');
+  const [sideFilter, setSideFilter] = useState<EndgameSideFilter>('all');
   const [unfinished, setUnfinished] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -453,15 +465,96 @@ export function EndgameTrainerView({
     }
   };
 
-  const pool = ENDGAME_LESSONS.filter(item => (categoryFilter === 'all' || item.category === categoryFilter) &&
-    (format === 'all' || Boolean(item.line) === (format === 'short')));
-  const filteredLessons = pool.filter(item =>
-    (!unfinished || !progress.completedIds.includes(item.id)) &&
-    (en ? item.titleEn : item.titleTr).toLocaleLowerCase(lang).includes(query.trim().toLocaleLowerCase(lang)));
+  const shortcutRef = useRef({
+    hint: () => {},
+    undo: () => {},
+    reset: () => {},
+    canHint: false,
+    canUndo: false,
+  });
+  shortcutRef.current = {
+    hint: () => { void handleShowHint(); },
+    undo: handleUndoLastUserTurn,
+    reset: () => resetLesson(lesson),
+    canHint: status === 'playing' && !hintLoading && !blunderWarning,
+    canUndo: fenHistory.length > 1 && status !== 'thinking',
+  };
+
+  useEffect(() => {
+    if (studyTab !== 'endgame') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || pendingPromo) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'h' && shortcutRef.current.canHint) {
+        e.preventDefault();
+        shortcutRef.current.hint();
+      } else if (key === 'z' && shortcutRef.current.canUndo) {
+        e.preventDefault();
+        shortcutRef.current.undo();
+      } else if (key === 'r') {
+        e.preventDefault();
+        shortcutRef.current.reset();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [studyTab, pendingPromo]);
+
+  const progressSummary = useMemo(
+    () => summarizeEndgameProgress(ENDGAME_LESSONS, progress.completedIds),
+    [progress.completedIds]
+  );
+  const pool = useMemo(
+    () =>
+      filterEndgameLessons(
+        ENDGAME_LESSONS,
+        progress.completedIds,
+        {
+          category: categoryFilter,
+          format,
+          goal: goalFilter,
+          side: sideFilter,
+          unfinished: false,
+          query: '',
+        },
+        lang
+      ),
+    [progress.completedIds, categoryFilter, format, goalFilter, sideFilter, lang]
+  );
+  const filteredLessons = useMemo(
+    () =>
+      filterEndgameLessons(
+        ENDGAME_LESSONS,
+        progress.completedIds,
+        {
+          category: categoryFilter,
+          format,
+          goal: goalFilter,
+          side: sideFilter,
+          unfinished,
+          query,
+        },
+        lang
+      ),
+    [progress.completedIds, categoryFilter, format, goalFilter, sideFilter, unfinished, query, lang]
+  );
   const next = nextLesson(pool.length ? pool : ENDGAME_LESSONS, lesson.id, progress.completedIds);
   const title = en ? lesson.titleEn : lesson.titleTr;
   const color = lesson.playerColor === 'w' ? t('lobby.white') : t('lobby.black');
-  const completedCount = ENDGAME_LESSONS.filter(item => progress.completedIds.includes(item.id)).length;
+  const completedCount = progressSummary.done;
+
+  const handlePickRecommended = () => {
+    const picked = pickRecommendedEndgameLesson(ENDGAME_LESSONS, progress.completedIds, lesson.id);
+    if (picked) selectLesson(picked);
+  };
+  const handlePickRandomUnfinished = () => {
+    const picked = pickRandomUnfinishedLesson(ENDGAME_LESSONS, progress.completedIds, lesson.id);
+    if (picked) selectLesson(picked);
+  };
 
   const arrows: DrawShape[] =
     hintMoveUci && hintMoveUci.length >= 4
@@ -744,6 +837,15 @@ export function EndgameTrainerView({
             </button>
           </div>
 
+          <EndgameProgressStrip
+            summary={progressSummary}
+            activeCategory={categoryFilter}
+            onSelectCategory={setCategoryFilter}
+            onPickRecommended={handlePickRecommended}
+            onPickRandomUnfinished={handlePickRandomUnfinished}
+            hasUnfinished={completedCount < ENDGAME_LESSONS.length}
+          />
+
           <div ref={listRef} className="kart p-3.5 space-y-3 scroll-mt-20">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-bold">{en ? 'Lesson library' : 'Ders kitaplığı'}</h2>
@@ -752,14 +854,47 @@ export function EndgameTrainerView({
                 {en ? 'Unfinished' : 'Tamamlanmayanlar'}
               </label>
             </div>
-            <div className="flex gap-2 items-center text-xs">
-              <select aria-label={en ? 'Lesson type' : 'Ders türü'} value={format} onChange={e=>setFormat(e.target.value)}
-                className="bg-zemin rounded-lg p-2 min-h-10 border border-cizgi flex-1 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <select
+                aria-label={en ? 'Lesson type' : 'Ders türü'}
+                value={format}
+                onChange={e => setFormat(e.target.value as EndgameFormatFilter)}
+                className="bg-zemin rounded-lg p-2 min-h-10 border border-cizgi min-w-0"
+              >
                 <option value="all">{en ? 'All formats' : 'Tüm türler'}</option>
-                <option value="long">{en ? 'Play to the goal · 22' : 'Hedefe kadar oyna · 22'}</option>
-                <option value="short">{en ? 'Technique sequences · 80' : 'Teknik serileri · 80'}</option>
+                <option value="long">
+                  {en ? `Play to the goal · ${progressSummary.longTotal}` : `Hedefe kadar oyna · ${progressSummary.longTotal}`}
+                </option>
+                <option value="short">
+                  {en ? `Technique sequences · ${progressSummary.shortTotal}` : `Teknik serileri · ${progressSummary.shortTotal}`}
+                </option>
               </select>
+              <select
+                aria-label={en ? 'Lesson goal' : 'Ders hedefi'}
+                value={goalFilter}
+                onChange={e => setGoalFilter(e.target.value as EndgameGoalFilter)}
+                className="bg-zemin rounded-lg p-2 min-h-10 border border-cizgi min-w-0"
+              >
+                <option value="all">{en ? 'All goals' : 'Tüm hedefler'}</option>
+                <option value="win">{t('lessons.goalWin')}</option>
+                <option value="draw">{t('lessons.goalDraw')}</option>
+              </select>
+              <select
+                aria-label={en ? 'Side to play' : 'Oynayan taraf'}
+                value={sideFilter}
+                onChange={e => setSideFilter(e.target.value as EndgameSideFilter)}
+                className="bg-zemin rounded-lg p-2 min-h-10 border border-cizgi min-w-0"
+              >
+                <option value="all">{en ? 'Both sides' : 'Her iki taraf'}</option>
+                <option value="w">{t('lobby.white')}</option>
+                <option value="b">{t('lobby.black')}</option>
+              </select>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-metin-soluk">
               <span>{filteredLessons.length} {en ? 'lessons' : 'ders'}</span>
+              <span className="hidden sm:inline font-mono text-[11px]">
+                {en ? 'Shortcuts: H hint · Z undo · R reset' : 'Kısayol: H ipucu · Z geri al · R sıfırla'}
+              </span>
             </div>
             <progress aria-label={t('lessons.title')} className="w-full h-1.5 rounded-full overflow-hidden accent-ana" value={completedCount} max={ENDGAME_LESSONS.length} />
             <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
@@ -794,7 +929,7 @@ export function EndgameTrainerView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
               {!filteredLessons.length && <button type="button" className="col-span-full text-ana text-sm py-3"
-                onClick={() => { setQuery(''); setFormat('all'); setCategoryFilter('all'); setUnfinished(false); }}>
+                onClick={() => { setQuery(''); setFormat('all'); setGoalFilter('all'); setSideFilter('all'); setCategoryFilter('all'); setUnfinished(false); }}>
                 {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}</button>}
               {filteredLessons.map(item => {
                 const isDone = progress.completedIds.includes(item.id);
