@@ -1,13 +1,22 @@
 import { Chess } from 'chess.js';
-import type { StoredGameRecord, PersistedMistakeRecord } from '../storage/idb';
+import type { StoredGameRecord, PersistedMistakeRecord } from '../storage/idb.ts';
 
-export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12, include?: (card: PersistedMistakeRecord) => boolean) {
+interface RetryFilter {
+  motif?: string;
+  dueAt?: (card: PersistedMistakeRecord) => number | undefined;
+  now?: number;
+}
+
+export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12, filter: RetryFilter = {}) {
+  const now = filter.now ?? Date.now();
   const seen = new Map<string, PersistedMistakeRecord & { count: number }>();
   const counts = new Map<string, number>();
   for (const game of games) {
     const inGame = new Set<string>();
     for (const m of game.analysisSummary?.mistakes ?? []) {
       if (m.color !== game.userColor || !m.bestMoveUci || !m.fenBefore || (phase && m.phase !== phase)) continue;
+      if (filter.motif && m.motif !== filter.motif) continue;
+      if (filter.dueAt && (filter.dueAt(m) ?? Infinity) > now) continue;
       const key = m.fenBefore.split(' ',4).join(' ');
       if (inGame.has(key)) continue;
       inGame.add(key);
@@ -18,10 +27,11 @@ export function retryPositions(games: StoredGameRecord[], phase: string, limit =
     }
   }
   const frequency = (m: PersistedMistakeRecord) => counts.get(m.motif || '') ?? 0;
-  const sorted = [...seen.values()].sort((a,b) => b.count-a.count || frequency(b)-frequency(a) || b.winDrop-a.winDrop);
+  const sorted = [...seen.values()].sort((a,b) =>
+    (filter.dueAt?.(a) ?? 0) - (filter.dueAt?.(b) ?? 0) ||
+    b.count-a.count || frequency(b)-frequency(a) || b.winDrop-a.winDrop);
   const output = [];
   for (const entry of sorted) {
-    if (include && !include(entry)) continue;
     try {
       const board = new Chess(entry.fenBefore);
       if (board.turn() !== entry.color) continue;

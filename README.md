@@ -6,9 +6,9 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 ## 5.3.0
 
-- Koç, rengi belirlenmiş son 10 analizde en az iki farklı maçta tekrarlanan hataya göre çalışma önerir. 20 analiz varsa önceki 10 maçla karşılaştırır.
-- Hata antrenmanında serbest çalışmaya ek olarak zamanı gelen konumlar 12’şer konumluk gruplarla çalışılabilir. Sonuç, sonraki konuma geçerken kaydedilir.
-- 20 konumsal derste iki plandan birini seçip rakibin yanıtlarına karşı üç hamle oynayın. Planları karşılaştırmak dersi tamamlamaz. Önceden tamamlanan dersler korunur.
+- Koç, rengi belirlenmiş son 10 analizde en az iki farklı maçta tekrarlanan hataya göre çalışma önerir. 20 analiz varsa önceki 10 maçla karşılaştırır. Eşit sıklıkta önce en fazla artan hatayı, ardından maç başına en ağır örneklerin toplam kaybını dikkate alır. Öneriden kendi maçlarınızdaki ilgili konumlara geçebilirsiniz.
+- Hata antrenmanında serbest çalışmaya ek olarak zamanı gelen konumlar en uzun süredir bekleyenden başlayarak 12’şer konumluk gruplarla çalışılabilir. Sonuç, sonraki konuma geçerken kaydedilir.
+- 20 konumsal derste iki plandan birini seçip rakibin yanıtlarına karşı üç hamle oynayın. Devam hamlelerinde ilk ipucu taşı, ikincisi hamleyi gösterir. Farklı bir devamı oynadığınız konumdan analiz edebilirsiniz. Planları karşılaştırmak dersi tamamlamaz. Önceden tamamlanan dersler korunur.
 
 ## 5.2.0
 
@@ -33,7 +33,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **146/146**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **148/148**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

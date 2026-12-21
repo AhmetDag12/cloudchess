@@ -87,7 +87,7 @@ export function PositionalStudyPanel({
   const [selectedPlanIdx, setSelectedPlanIdx] = useState<number | null>(null);
   const [practicing, setPracticing] = useState(false);
   const [stepPly, setStepPly] = useState(0);
-  const [showHint, setShowHint] = useState(false);
+  const [hintLevel, setHintLevel] = useState(0);
   const [wrongMove, setWrongMove] = useState<{ san: string; pgn: string } | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
@@ -165,7 +165,7 @@ export function PositionalStudyPanel({
     setPracticing(false);
     setSelectedPlanIdx(null);
     setStepPly(0);
-    setShowHint(false);
+    setHintLevel(0);
     setWrongMove(null);
     setPendingPromo(null);
     setResetSig((n) => n + 1);
@@ -176,7 +176,7 @@ export function PositionalStudyPanel({
     setPracticing(false);
     setStepPly(markComplete ? maxPly : 1);
     setWrongMove(null);
-    setShowHint(false);
+    setHintLevel(0);
     setPendingPromo(null);
     if (markComplete) {
       soundEngine.play('solved');
@@ -199,14 +199,14 @@ export function PositionalStudyPanel({
           revealPlan(selectedPlanIdx, true);
         } else {
           setStepPly(clampedPly + 2);
-          setShowHint(false);
+          setHintLevel(0);
           setWrongMove(null);
         }
       } else if (!practicing && matchIdx >= 0) {
         setSelectedPlanIdx(matchIdx);
         setPracticing(true);
         setStepPly(2);
-        setShowHint(false);
+        setHintLevel(0);
         setWrongMove(null);
       } else {
         soundEngine.play('wrong');
@@ -228,7 +228,8 @@ export function PositionalStudyPanel({
   };
 
   const arrows: DrawShape[] = useMemo(() => {
-    if (!showHint || !playable) return [];
+    if (!hintLevel || !playable) return [];
+    if (expected && hintLevel === 1) return [{ orig: expected.slice(0,2) as Key, brush: 'green' }];
     if (expected) return [{ orig: expected.slice(0,2) as Key, dest: expected.slice(2,4) as Key, brush: 'green' }];
     const brushes = ['green', 'yellow'] as const;
     return study.plans.map((p, idx) => ({
@@ -236,7 +237,7 @@ export function PositionalStudyPanel({
       dest: p.uci.slice(2, 4) as Key,
       brush: brushes[idx % brushes.length],
     }));
-  }, [showHint, playable, expected, study.plans]);
+  }, [hintLevel, playable, expected, study.plans]);
 
   const completedCount = POSITIONAL_STUDIES.filter((s) =>
     progress.completedIds.includes(s.id)
@@ -349,12 +350,13 @@ export function PositionalStudyPanel({
           <div className="flex flex-wrap gap-2 text-xs">
             <button
               type="button"
-              onClick={() => setShowHint((h) => !h)}
+              onClick={() => setHintLevel(h => (h + 1) % (expected ? 3 : 2))}
               className="flex-1 min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Lightbulb className="w-3.5 h-3.5 text-safran" />
-              {showHint
-                ? en ? 'Hide candidate arrows' : 'Aday oklarını gizle'
+              {expected && hintLevel === 0 ? (en ? 'Hint: show the piece' : 'İpucu: taşı göster')
+                : expected && hintLevel === 1 ? (en ? 'Show the move' : 'Hamleyi göster')
+                : hintLevel ? en ? 'Hide candidate arrows' : 'Aday oklarını gizle'
                 : en ? 'Hint: show candidate squares' : 'İpucu: aday kareleri göster'}
             </button>
             <button
@@ -383,9 +385,15 @@ export function PositionalStudyPanel({
           </div>
 
           {wrongMove && practicing && (
-            <p role="alert" className="text-safran">{wrongMove.san} · {en
-              ? 'This move differs from the study line. Try another continuation.'
-              : 'Bu hamle dersin örnek devamından farklı. Başka bir hamle dene.'}</p>
+            <div className="rounded-xl bg-safran/10 p-3 space-y-2">
+              <p role="alert" className="text-safran">{wrongMove.san} · {en
+                ? 'This move differs from the study line. Try another continuation.'
+                : 'Bu hamle dersin örnek devamından farklı. Başka bir hamle dene.'}</p>
+              <button type="button" className="min-h-11 text-ana font-semibold"
+                onClick={() => onAnalyze(currentFen, wrongMove.pgn, study.playerColor, study.id)}>
+                {en ? `Analyze ${wrongMove.san} from this position` : `${wrongMove.san} hamlesini bu konumdan analiz et`} →
+              </button>
+            </div>
           )}
           {wrongMove && selectedPlanIdx === null && (
             <div className="p-3 rounded-xl bg-safran/15 border border-safran/50 text-xs space-y-2 leading-relaxed">

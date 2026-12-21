@@ -4871,3 +4871,34 @@ test('mistake reviews use position identity, respect due dates and shorten assis
   assert.deepEqual(readSchedule('{"bogus":{}}'),{});
   assert.deepEqual(scheduleReview(schedule,card,false,now)[key],{level:0,due:now+600000});
 });
+
+test('coach breaks frequency ties by trend only for equal windows, then by worst loss per game', async () => {
+  const {coachFocus} = await import('../web/src/utils/mistakeCoach.ts');
+  const hit = (motif,winDrop,puzzleTheme=motif) => ({color:'w', motif, winDrop, puzzleTheme});
+  const game = (...mistakes) => ({userColor:'w', analysisSummary:{mistakes}});
+  const recent = [
+    game(hit('pin',8),hit('pin',8),hit('fork',2),hit('fork',12,'doubleAttack')),
+    game(hit('pin',8),hit('fork',6)), ...Array.from({length:8},()=>game())
+  ];
+  const prior = Array.from({length:10},()=>game(hit('fork',90)));
+  const partial = coachFocus([...recent,...prior.slice(0,9)]);
+  assert.equal(partial.motif,'fork');
+  assert.equal(partial.theme,'doubleAttack');
+  assert.equal(coachFocus([...recent,...prior]).motif,'pin');
+  assert.equal(coachFocus([game(hit('fork',1)),...recent,...prior]).motif,'fork');
+});
+
+test('review filters before deduplication and prioritizes overdue positions before applying the limit', async () => {
+  const {retryPositions} = await import('../web/src/utils/retryPositions.ts');
+  const board = new Chess();
+  const first = {color:'w',fenBefore:board.fen(),bestMoveUci:'e2e4',playedSan:'f3',motif:'pin',winDrop:10};
+  board.move('e4');
+  const second = {...first,color:'b',fenBefore:board.fen(),bestMoveUci:'c7c5',playedSan:'e5',winDrop:2};
+  const game = (...mistakes) => ({userColor:mistakes[0].color,analysisSummary:{mistakes}});
+  const games = [game(first,{...first,motif:'fork',winDrop:1}),game(first),game(second)];
+  assert.equal(retryPositions(games,'',12,{motif:'fork'})[0].count,1);
+  const dueAt = m => m.color === 'w' ? 20 : 10;
+  assert.equal(retryPositions(games,'',1,{dueAt,now:20})[0].bestMoveSan,'c5');
+  assert.equal(retryPositions(games,'',12,{dueAt,now:10}).length,1);
+  assert.deepEqual(retryPositions(games,'',12,{dueAt,now:9}),[]);
+});

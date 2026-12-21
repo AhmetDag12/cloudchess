@@ -36,21 +36,40 @@ export function scheduleReview(schedule: Schedule, card: Position, clean: boolea
   return Object.fromEntries([...Object.entries(next).slice(-1999), [key, {level, due}]]);
 }
 
-// Input is ordered newest first. Count each motif at most once per game.
+// Input is newest first. A long game gets one vote per motif.
+export function coachSample(games: StoredGameRecord[]) {
+  return games.filter(g => (g.userColor === 'w' || g.userColor === 'b') &&
+    Array.isArray(g.analysisSummary?.mistakes)).slice(0, 20);
+}
+
 export function coachFocus(games: StoredGameRecord[]) {
-  const sample = games.filter(g => g.userColor && Array.isArray(g.analysisSummary?.mistakes)).slice(0, 20);
-  const topics = new Map<string, {recent:number; prior:number; theme:string}>();
+  const sample = coachSample(games);
+  const topics = new Map<string, {recent:number; prior:number; theme:string; loss:number; peak:number}>();
   sample.forEach((game, index) => {
-    const seen = new Set<string>();
+    const worst = new Map<string, PersistedMistakeRecord>();
     for (const m of game.analysisSummary!.mistakes) {
-      if (m.color !== game.userColor || !m.motif || seen.has(m.motif)) continue;
-      seen.add(m.motif);
-      const topic = topics.get(m.motif) ?? {recent:0, prior:0, theme:m.puzzleTheme || m.phase};
-      topic[index < 10 ? 'recent' : 'prior']++;
-      topics.set(m.motif, topic);
+      if (m.color !== game.userColor || !m.motif) continue;
+      const old = worst.get(m.motif);
+      if (!old || m.winDrop > old.winDrop) worst.set(m.motif, m);
+    }
+    for (const [motif, m] of worst) {
+      const topic = topics.get(motif) ?? {recent:0, prior:0, theme:'short', loss:0, peak:-1};
+      if (index < 10) {
+        topic.recent++;
+        const drop = Number.isFinite(m.winDrop) ? Math.max(0,m.winDrop) : 0;
+        topic.loss += drop;
+        if (drop > topic.peak) {
+          topic.peak = drop;
+          topic.theme = m.puzzleTheme || m.phase || 'short';
+        }
+      } else topic.prior++;
+      topics.set(motif, topic);
     }
   });
-  const best = [...topics].sort((a,b) => b[1].recent - a[1].recent)[0];
+  const compare = sample.length === 20;
+  const best = [...topics].sort(([,a],[,b]) => b.recent - a.recent ||
+    (compare ? a.prior - b.prior : 0) || b.loss - a.loss)[0];
   if (!best || best[1].recent < 2) return null;
-  return {motif:best[0], ...best[1], total:Math.min(sample.length,10), compare:sample.length === 20};
+  const [motif, {recent, prior, theme}] = best;
+  return {motif, recent, prior, theme, total:Math.min(sample.length,10), compare};
 }
