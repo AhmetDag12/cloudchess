@@ -1,3 +1,4 @@
+import { bucketDistance } from './adaptivePuzzles.ts';
 import { uiText } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 
@@ -267,12 +268,13 @@ export async function fetchNextPuzzle(
   difficulty: PuzzleDifficulty,
   excludeIds: Set<string>,
   playerRating = 1500,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  adaptiveRating?: number
 ): Promise<PuzzleItem | null> {
   const index = await loadPuzzleIndex();
 
   if (index && index.buckets.length > 0) {
-    const targetRating = Math.max(
+    const targetRating = adaptiveRating ?? Math.max(
       700,
       Math.min(
         2600,
@@ -290,11 +292,13 @@ export async function fetchNextPuzzle(
       const aHas = theme === 'mix' || (a.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
       const bHas = theme === 'mix' || (b.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
       if (aHas !== bHas) return aHas - bHas;
+      if (adaptiveRating !== undefined) return bucketDistance(a, targetRating) - bucketDistance(b, targetRating);
       const midA = (a.min + a.max) / 2;
       const midB = (b.min + b.max) / 2;
       return Math.abs(midA - targetRating) - Math.abs(midB - targetRating);
     });
 
+    let repeat: PuzzleItem | null = null;
     for (const bucket of sortedBuckets) {
       if (signal?.aborted) return null;
       const rows = await loadPuzzleBucket(bucket.id);
@@ -305,6 +309,15 @@ export async function fetchNextPuzzle(
       if (pool.length === 0) continue;
 
       const fresh = pool.filter((r) => !excludeIds.has(r[0]));
+      if (adaptiveRating !== undefined) {
+        const nearest = (fresh.length ? fresh : pool.slice())
+          .sort((a,b) => Math.abs(a[1]-targetRating) - Math.abs(b[1]-targetRating)).slice(0, 30);
+        const item = decodeTuple(nearest[Math.floor(Math.random()*nearest.length)], index.themes, false);
+        if (!item) continue;
+        if (fresh.length) return item;
+        repeat ??= item;
+        continue;
+      }
       if (fresh.length > 0) pool = fresh;
 
       const tight = pool.filter((r) => Math.abs(r[1] - targetRating) <= 200);
@@ -315,6 +328,7 @@ export async function fetchNextPuzzle(
         if (decoded) return decoded;
       }
     }
+    if (repeat) return repeat;
   }
 
   // Yerel indeks yüklenemezse Lichess canlı API yedeği

@@ -1,3 +1,4 @@
+import { adaptiveTarget, readAttempts, recordAttempt } from '../utils/adaptivePuzzles';
 import { readPuzzleQueue, updatePuzzleQueue } from '../utils/puzzleReview';
 import { pathTopics } from '../data/learningPath';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
@@ -55,6 +56,8 @@ const themeGroups = [
   { get label() { return uiText("Oyunsonu", "Endgame"); }, themes: ['endgame', 'promotion'] },
 ];
 
+type TrainingDifficulty = PuzzleDifficulty | 'auto';
+
 interface PuzzleViewProps {
   owner: string;
   mode: 'daily' | 'training' | 'storm';
@@ -91,8 +94,14 @@ export function PuzzleView({
     } catch { return []; }
   });
   const group = themeGroups.find((item) => item.themes.includes(theme));
-  const [difficulty, setDifficulty] = useState<PuzzleDifficulty>('normal');
+  const [difficulty, setDifficulty] = useState<TrainingDifficulty>('normal');
   const [stats, setStats] = useState<PuzzleStats>(() => loadPuzzleStats());
+  const historyKey = 'cc_retry_v1.' + owner + '.adaptive';
+  const [history, setHistory] = useState(() => {
+    try { return readAttempts(localStorage.getItem(historyKey)); } catch { return []; }
+  });
+  const [historyError, setHistoryError] = useState(false);
+  const auto = adaptiveTarget(history, theme, stats.rating);
   const [dbCount, setDbCount] = useState<number>(12000);
 
   const [puzzle, setPuzzle] = useState<PuzzleItem | null>(null);
@@ -133,8 +142,9 @@ export function PuzzleView({
   const seenIdsRef = useRef<Set<string>>(new Set());
   const timersRef = useRef<number[]>([]);
   const abortRef = useRef<AbortController | null>(null);
-  const statsRatingRef = useRef(stats.rating);
-  statsRatingRef.current = stats.rating;
+  // A result updates the next target without replacing the puzzle on the board.
+  const selectionRef = useRef({stats, history, queue});
+  selectionRef.current = {stats, history, queue};
 
   useEffect(() => {
     loadPuzzleIndex().then((idx) => {
@@ -187,7 +197,7 @@ export function PuzzleView({
   }, [startPuzzle]);
 
   const loadCurrent = useCallback(
-    async (targetMode: 'daily' | 'training', targetTheme: string, targetDiff: PuzzleDifficulty) => {
+    async (targetMode: 'daily' | 'training', targetTheme: string, targetDiff: TrainingDifficulty) => {
       abortRef.current?.abort();
       clearTimers();
       setReviewing(false);
@@ -197,15 +207,25 @@ export function PuzzleView({
       setStatus('loading');
       setLoadErr(null);
       try {
+        const selection = selectionRef.current;
+        const target = targetDiff === 'auto'
+          ? adaptiveTarget(selection.history, targetTheme, selection.stats.rating) : null;
+        const excluded = target ? new Set([
+          ...seenIdsRef.current, ...selection.stats.solvedIds,
+          ...selection.history.map(a => a.id), ...selection.queue.map(p => p.id)
+        ]) : seenIdsRef.current;
         const item =
           targetMode === 'daily'
             ? await fetchDailyPuzzle(controller.signal)
             : await fetchNextPuzzle(
                 targetTheme,
-                targetDiff,
-                seenIdsRef.current,
-                statsRatingRef.current,
-                controller.signal
+                targetDiff === 'auto'
+                  ? (target?.offset === 125 ? 'harder' : target?.offset === -125 ? 'easier' : 'normal')
+                  : targetDiff,
+                excluded,
+                selection.stats.rating,
+                controller.signal,
+                target?.target
               );
 
         if (controller.signal.aborted) return;
@@ -254,6 +274,15 @@ export function PuzzleView({
       setScored(true);
       updateQueue(puzzle, success && !usedHint.current);
       if (reviewing) return;
+      if (mode === 'training' && difficulty === 'auto' && !puzzle.isDaily &&
+          (theme === 'mix' || puzzle.themes.includes(theme))) {
+        const next = recordAttempt(history, {theme, id:puzzle.id, clean:success && !usedHint.current});
+        setHistory(next);
+        try {
+          localStorage.setItem(historyKey, JSON.stringify(next));
+          setHistoryError(false);
+        } catch { setHistoryError(true); }
+      }
       const { stats: nextStats, delta } = recordPuzzleOutcome(
         puzzle.id,
         puzzle.rating,
@@ -271,7 +300,7 @@ export function PuzzleView({
         onPuzzleSolved?.(puzzle.themes, activePlanDate);
       }
     },
-    [puzzle, scored, updateQueue, reviewing, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
+    [puzzle, scored, updateQueue, reviewing, history, historyKey, difficulty, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
   );
 
   const commitMove = useCallback(
@@ -767,9 +796,10 @@ export function PuzzleView({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 min-[440px]:grid-cols-4 gap-1.5">
                 {(
                   [
+                    { id: 'auto', label: uiText("Otomatik", "Auto") },
                     { id: 'easier', label: uiText("Kolay", "Easy") },
                     { id: 'normal', label: uiText("Orta", "Medium") },
                     { id: 'harder', label: uiText("Zor", "Hard") },
@@ -777,8 +807,9 @@ export function PuzzleView({
                 ).map((d) => (
                   <button
                     key={d.id}
+                    aria-pressed={difficulty === d.id}
                     onClick={() => setDifficulty(d.id)}
-                    className={`py-1.5 rounded-lg border font-medium transition-colors ${
+                    className={`min-h-10 py-1.5 rounded-lg border font-medium transition-colors ${
                       difficulty === d.id
                         ? 'bg-safran/15 border-safran text-ana'
                         : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -789,6 +820,19 @@ export function PuzzleView({
                 ))}
               </div>
 
+              {difficulty === 'auto' && <div className="rounded-lg bg-zemin p-3 space-y-1" role="status">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-ana">{en ? 'Next target' : 'Sonraki hedef'} · {auto.target}</strong>
+                  <span>{en ? 'Unaided first tries' : 'İpucusuz ilk deneme'} · {auto.clean}/{auto.count}</span>
+                </div>
+                <p className="text-metin-soluk">{auto.count < 4
+                  ? (en ? `Solve or attempt ${4-auto.count} more in this theme to adjust the level.`
+                    : `Seviyeyi ayarlamak için bu temada ${4-auto.count} bulmaca daha dene.`)
+                  : (en ? `Last ${auto.count} in this theme. Target adjustment ` : `Bu temadaki son ${auto.count} bulmacaya göre hedef değişimi `) +
+                    (auto.offset > 0 ? '+' : '') + auto.offset}
+                </p>
+                {historyError && <p className="text-tehlike">{en ? 'Results could not be saved.' : 'Sonuçlar kaydedilemedi.'}</p>}
+              </div>}
               <div className="flex flex-wrap gap-1 rounded-xl bg-zemin p-1" role="group" aria-label={uiText("Tema grubu", "Theme group")}>
                 {themeGroups.map((item) => (
                   <button

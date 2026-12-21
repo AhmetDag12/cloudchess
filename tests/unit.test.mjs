@@ -4939,3 +4939,56 @@ test('puzzle reviews reject corrupt setup and illegal continuations, merge backu
   const merged = mergeBackupLocalStorage({[key]:JSON.stringify([item])},result.data.localStorage,'merge');
   assert.deepEqual(JSON.parse(merged[key]).map(p=>p.id),['one','two']);
 });
+
+test('automatic training waits for four different puzzles and uses the latest eight per theme', async () => {
+  const {adaptiveTarget,recordAttempt} = await import('../web/src/utils/adaptivePuzzles.ts');
+  let history = [];
+  const add = (id,clean,theme='fork') => {
+    history = recordAttempt(history,{id:String(id),theme,clean});
+  };
+  add(0,true,'pin');
+  for (let i=1;i<=3;i++) add(i,true);
+  assert.deepEqual(adaptiveTarget(history,'fork',1500),{clean:3,count:3,target:1500,offset:0});
+  add(4,false);
+  add(4,true);
+  assert.equal(adaptiveTarget(history,'fork',1500).target,1625);
+  assert.equal(adaptiveTarget(history,'fork',2550).target,2600);
+  add(5,false);
+  assert.equal(adaptiveTarget(history,'fork',1500).target,1500);
+  for (let i=6;i<=10;i++) add(i,false);
+  assert.deepEqual(adaptiveTarget(history,'fork',1500),{clean:1,count:8,target:1375,offset:-125});
+  assert.equal(adaptiveTarget(history,'fork',780).target,700);
+  assert.equal(adaptiveTarget(history,'pin',1500).count,1);
+});
+
+test('automatic puzzle history validates backups, keeps local decisions and limits storage', async () => {
+  const {readAttempts, recordAttempt} = await import('../web/src/utils/adaptivePuzzles.ts');
+  const first = {theme:'mix',id:'first',clean:false};
+  const key = 'cc_retry_v1.current.adaptive';
+  const incoming = JSON.stringify([{...first,clean:true},{...first,id:'second'}]);
+  const result = sanitizeBackupPayload({format:BACKUP_FORMAT,schemaVersion:BACKUP_SCHEMA_VERSION,
+    localStorage:{[key]:incoming},games:[],repertoire:[]});
+  assert.equal(result.ok,true);
+  const merged = mergeBackupLocalStorage({[key]:JSON.stringify([first])},result.data.localStorage,'merge');
+  let history = readAttempts(merged[key]);
+  assert.deepEqual(history,[first,{...first,id:'second'}]);
+  assert.deepEqual(readAttempts(JSON.stringify([{...first,clean:'true'}])),[]);
+  assert.deepEqual(readAttempts(JSON.stringify([first,first])),[]);
+  for(let i=0;i<170;i++) history=recordAttempt(history,{...first,id:String(i)});
+  assert.equal(history.length,160);
+  assert.equal(history.at(-1).id,'10');
+});
+
+test('automatic puzzle selection uses the actual rating range and skips a seen puzzle', async t => {
+  const {fetchNextPuzzle} = await import('../web/src/utils/lichessApi.ts');
+  const buckets = [{id:'low',min:1950,max:2249,themeCounts:{fork:1}},
+    {id:'high',min:2250,max:4000,themeCounts:{fork:2}}];
+  const row = (id,rating) => [id,rating,new Chess().fen(),'e2e4 e7e5',[0],10];
+  const data = {'/puzzles/index.json':{themes:['fork'],buckets},
+    '/puzzles/low.json':[row('low',2240)],'/puzzles/high.json':[row('seen',2300),row('fresh',2320)]};
+  t.mock.method(globalThis,'fetch', async url=>({ok:true,json:async()=>data[url]}));
+  const picked = await fetchNextPuzzle('fork','normal',new Set(['seen']),2300,undefined,2300);
+  assert.equal(picked.id,'fresh');
+  const other = await fetchNextPuzzle('fork','normal',new Set(['seen','fresh']),2300,undefined,2300);
+  assert.equal(other.id,'low');
+});

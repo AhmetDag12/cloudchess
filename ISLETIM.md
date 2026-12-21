@@ -1,5 +1,9 @@
 # CloudChess 5.4.0 işletim notları
 
+## 5.4.0 otomatik zorluk
+
+Otomatik modda kullanıcı başına son 160 farklı bulmacanın kimliği, seçilen tema ve ilk deneme sonucu tarayıcıda tutulur. Hedef, bu geçmişte seçili temaya ait en yeni sekiz sonuçtan hesaplanır. Yedek birleştirmede cihazdaki sonuçlar önceliklidir. Bulmaca sayfası yeniden açıldığında varsayılan zorluk Orta olarak kalır.
+
 ## 5.4.0 bulmaca tekrarı
 
 Tekrar listesi her kullanıcı ve misafir için ayrı tutulur. Yedek birleştirmede önce cihazdaki kayıtlar korunur, sonra yedekteki farklı bulmacalar 50 kayıt sınırına kadar eklenir. Başlangıç konumu ve devam hamleleri yüklenirken doğrulanır. Eski 5.1–5.3 yedeklerinde liste bulunmadığında cihazdaki liste korunur.

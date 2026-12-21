@@ -1,3 +1,4 @@
+import { validAttempts, readAttempts, mergeAttempts } from './adaptivePuzzles.ts';
 import { validPuzzleQueue, readPuzzleQueue, mergePuzzleQueues } from './puzzleReview.ts';
 import { validSchedule } from './mistakeCoach.ts';
 import { uiText } from '../i18n/language.ts';
@@ -17,7 +18,7 @@ const TRAINING_KEYS = [
   'cloudchess_lesson_session_v1',
   'cloudchess_opening_lines_v1',
   'cloudchess_traps_studied_v1',
-  ...['', 'opening', 'middlegame', 'endgame', 'phase', 'schedule', 'puzzles'].map(phase => RETRY_PREFIX + phase),
+  ...['', 'opening', 'middlegame', 'endgame', 'phase', 'schedule', 'puzzles', 'adaptive'].map(phase => RETRY_PREFIX + phase),
 ];
 
 function deviceKey(key: string, owner: string) {
@@ -103,6 +104,7 @@ function validStorageValue(key: string, value: string): boolean {
     return Array.isArray(data) && data.every(line => line && typeof line.moves === 'string' &&
       typeof line.starred === 'boolean' && [line.white, line.black].every(n => n === undefined || Number.isFinite(n)));
   }
+  if (key === RETRY_PREFIX + 'adaptive') return validAttempts(data);
   if (key === RETRY_PREFIX + 'puzzles') return validPuzzleQueue(data);
   if (key === RETRY_PREFIX + 'phase') return ['', 'opening', 'middlegame', 'endgame'].includes(value);
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
@@ -284,6 +286,10 @@ export function mergeBackupLocalStorage(
       continue;
     }
 
+    if (key === RETRY_PREFIX + 'adaptive') {
+      next[key] = JSON.stringify(mergeAttempts(readAttempts(curRaw), readAttempts(val)));
+      continue;
+    }
     if (key === RETRY_PREFIX + 'puzzles') {
       next[key] = JSON.stringify(mergePuzzleQueues(readPuzzleQueue(curRaw), readPuzzleQueue(val)));
       continue;
@@ -489,6 +495,7 @@ export async function importLocalBackup(
     for (const key of BACKUP_ALLOWED_LS_KEYS) {
       if (key === STUDIES_STORAGE_KEY) continue;
       if (!(key in next) && (mode === 'merge' ||
+        (key === RETRY_PREFIX + 'adaptive' && /^5\.[1234]\./.test(clean.data.appVersion)) ||
         (key === RETRY_PREFIX + 'puzzles' && /^5\.[123]\./.test(clean.data.appVersion)) ||
         (key === RETRY_PREFIX + 'schedule' && /^5\.2\./.test(clean.data.appVersion)) ||
         (TRAINING_KEYS.includes(key) && /^5\.1\./.test(clean.data.appVersion)))) continue;
