@@ -63,4 +63,10 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 - `npm run build:web` (`7,46 s`): `index-BaZjkYyF.js` **243,49 kB** ham (**69,99 kB** gzip), `coachReplies-DkJO-KUy.js` **91,63 kB** (**17,80 kB** gzip), `annotatedPgn-amzNMCcO.js` **2,41 kB** (**1,24 kB** gzip), `HistoryDrawer-DbZzF3HA.js` **13,32 kB** (**4,21 kB** gzip), `OpeningsRepertoireView-aGsInM2H.js` **81,52 kB** (**27,43 kB** gzip), `MoveNote-CLAsEmpZ.js` **53,55 kB** (**18,50 kB** gzip), `PostGameAnalysisSection-pMQVxT7E.js` **49,41 kB** (**14,17 kB** gzip), `AnalysisSandboxView-D0C71Ofz.js` **40,95 kB** (**13,93 kB** gzip).
 - Test ve veri kapsamı: `lint` (**266** dosya), **125/125** birim + **13/13** Worker E2E, `coachReplies` `989` konum / `20` karar tuzağı, `measure-move-notes.mjs` **8.174/8.192** (`%99,8`), `verify-practical.mjs` (`12.451` arşiv, `573.237` maç); başsız Chromium kontrollerinin tümü geçti.
 
+## Dalga 6 paket ve doğrulama metrikleri
+
+- `npm run build:web` (`7,25 s`): `index-B-AWZw3-.js` **243,49 kB** ham (**69,99 kB** gzip), `coachReplies-DkJO-KUy.js` **91,63 kB** (**17,80 kB** gzip), `OpeningsRepertoireView-2v-3_6e0.js` **100,86 kB** (**33,46 kB** gzip), `AnalysisSandboxView-BMW2h6GA.js` **47,95 kB** (**16,13 kB** gzip), `PostGameAnalysisSection-CYhMpeIO.js` **54,19 kB** (**15,54 kB** gzip), `repertoire-DN5fvyZF.js` **3,62 kB** (**1,71 kB** gzip).
+- Test ve veri kapsamı: `lint` (**276** dosya), **131/131** birim + **13/13** Worker E2E, `30` açılış ailesi, `measure-move-notes.mjs` **8.174/8.192** (`%99,8`), `verify-practical.mjs` (`12.451` arşiv, `573.237` maç); başsız Chromium kontrollerinin tümü geçti.
+
+
 
