@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/language.ts';
 import { mergeStudies, sanitizeStudies } from '../storage/studies.ts';
 import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 
@@ -43,8 +44,16 @@ function isValidStoredGame(raw: unknown): raw is StoredGameRecord {
     typeof g.id === 'string' &&
     g.id.trim().length > 0 &&
     typeof g.pgn === 'string' &&
-    typeof g.result === 'string'
+    typeof g.result === 'string' &&
+    typeof g.date === 'string' &&
+    typeof g.roomCode === 'string' &&
+    typeof g.opening === 'string'
   );
+}
+
+function validCardDate(value: unknown): boolean {
+  return value instanceof Date ? Number.isFinite(value.getTime()) :
+    typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
 function isValidRepertoireEntry(raw: unknown): raw is RepertoireEntry {
@@ -56,38 +65,72 @@ function isValidRepertoireEntry(raw: unknown): raw is RepertoireEntry {
     (r.color === 'w' || r.color === 'b') &&
     typeof r.fenBefore === 'string' &&
     typeof r.uci === 'string' &&
-    typeof r.san === 'string'
+    typeof r.san === 'string' &&
+    typeof r.fenAfter === 'string' &&
+    typeof r.normFenBefore === 'string' &&
+    (r.memory === undefined || (r.memory !== null && validCardDate(r.memory.due) &&
+      (r.memory.last_review === undefined || validCardDate(r.memory.last_review)))) &&
+    [r.easeFactor, r.intervalDays, r.repetitions, r.dueAt, r.lapses, r.createdAt, r.updatedAt].every(Number.isFinite)
   );
+}
+
+function validStorageValue(key: string, value: string): boolean {
+  if (key === 'cloudchess_lang_v1') return value === 'en' || value === 'tr';
+  if (key === 'cloudchess_tema_v1') return ['acik', 'koyu', 'sistem'].includes(value);
+  const data = safeJsonParse(value);
+  if (key === 'cc_learning_path') return Array.isArray(data) && data.every(id => typeof id === 'string');
+  if (key === 'chess_game_history_v1') return Array.isArray(data) && data.every(isValidStoredGame);
+  if (key === 'cloudchess_studies_v1') {
+    return Array.isArray(data) && data.every(study =>
+      study && typeof study.id === 'string' && typeof study.title === 'string' &&
+      Array.isArray(study.chapters) && study.chapters.every((ch: unknown) =>
+        ch && typeof ch === 'object' && 'pgn' in ch && typeof ch.pgn === 'string')
+    );
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (key === 'cloudchess_endgame_progress_v1' || key === 'cloudchess_positional_progress_v1') {
+    return 'completedIds' in data && Array.isArray(data.completedIds) &&
+      data.completedIds.every(id => typeof id === 'string');
+  }
+  return true;
+}
+
+function validRecords<T extends { id: string }>(
+  rows: unknown, valid: (row: unknown) => row is T
+): rows is T[] {
+  return Array.isArray(rows) && rows.every(valid) && new Set(rows.map(row => row.id)).size === rows.length;
 }
 
 export function sanitizeBackupPayload(
   raw: unknown
 ): { ok: true; data: CloudChessBackupV1 } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Invalid backup file: expected JSON object.' };
+    return { ok: false, error: uiText('Geçersiz yedek dosyası.', 'Invalid backup file.') };
   }
   const obj = raw as Record<string, unknown>;
   if (obj.format !== BACKUP_FORMAT) {
-    return { ok: false, error: 'Unrecognized backup format.' };
+    return { ok: false, error: uiText('Yedek biçimi tanınmadı.', 'Unrecognized backup format.') };
   }
   if (obj.schemaVersion !== BACKUP_SCHEMA_VERSION) {
-    return { ok: false, error: 'Unsupported backup schema version.' };
+    return { ok: false, error: uiText('Yedek sürümü desteklenmiyor.', 'Unsupported backup schema version.') };
+  }
+
+  const { localStorage: values, games, repertoire } = obj;
+  const invalid = {
+    ok: false,
+    error: uiText('Yedek eksik veya bozuk. Veriler değiştirilmedi.', 'Incomplete or corrupt backup. No data was changed.'),
+  } as const;
+  if (!values || typeof values !== 'object' || Array.isArray(values) ||
+      !validRecords(games, isValidStoredGame) || !validRecords(repertoire, isValidRepertoireEntry)) {
+    return invalid;
   }
 
   const cleanLs: Record<string, string> = {};
-  if (obj.localStorage && typeof obj.localStorage === 'object' && !Array.isArray(obj.localStorage)) {
-    for (const [key, val] of Object.entries(obj.localStorage as Record<string, unknown>)) {
-      if (!ALLOWED_KEY_SET.has(key)) continue;
-      if (typeof val === 'string') {
-        cleanLs[key] = val;
-      }
-    }
+  for (const [key, val] of Object.entries(values)) {
+    if (!ALLOWED_KEY_SET.has(key)) continue;
+    if (typeof val !== 'string' || !validStorageValue(key, val)) return invalid;
+    cleanLs[key] = val;
   }
-
-  const games = Array.isArray(obj.games) ? obj.games.filter(isValidStoredGame) : [];
-  const repertoire = Array.isArray(obj.repertoire)
-    ? obj.repertoire.filter(isValidRepertoireEntry)
-    : [];
 
   return {
     ok: true,
@@ -98,7 +141,19 @@ export function sanitizeBackupPayload(
       exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
       localStorage: cleanLs,
       games,
-      repertoire,
+      // JSON stores FSRS dates as strings. Practice and review expect Date objects.
+      repertoire: repertoire.map(entry => {
+        const { memory } = entry;
+        if (!memory) return entry;
+        return {
+          ...entry,
+          memory: {
+            ...memory,
+            due: new Date(memory.due),
+            last_review: memory.last_review === undefined ? undefined : new Date(memory.last_review),
+          },
+        };
+      }),
     },
   };
 }
@@ -277,34 +332,28 @@ export function mergeBackupLocalStorage(
   return next;
 }
 
-export async function buildLocalBackup(): Promise<CloudChessBackupV1> {
-  const lsData: Record<string, string> = {};
-  if (typeof localStorage !== 'undefined') {
-    for (const key of BACKUP_ALLOWED_LS_KEYS) {
-      try {
-        const val = localStorage.getItem(key);
-        if (val !== null) lsData[key] = val;
-      } catch {
-        // ignore storage errors
-      }
-    }
+function readLocalValues(): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const key of BACKUP_ALLOWED_LS_KEYS) {
+    const value = localStorage.getItem(key);
+    if (value !== null) values[key] = value;
   }
+  return values;
+}
 
+export async function buildLocalBackup(): Promise<CloudChessBackupV1> {
   const idb = await import('../storage/idb.ts');
-  const [games, repertoire] = await Promise.all([
-    idb.getAllStoredGames().catch(() => [] as StoredGameRecord[]),
-    idb.getAllRepertoire().catch(() => [] as RepertoireEntry[]),
-  ]);
-
-  return {
+  const snapshot = await idb.readBackupStores();
+  const backup = sanitizeBackupPayload({
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     appVersion: BACKUP_APP_VERSION,
     exportedAt: new Date().toISOString(),
-    localStorage: lsData,
-    games,
-    repertoire,
-  };
+    localStorage: readLocalValues(),
+    ...snapshot,
+  });
+  if (!backup.ok) throw new Error(backup.error);
+  return backup.data;
 }
 
 export async function downloadLocalBackup(): Promise<{
@@ -340,71 +389,48 @@ export async function importLocalBackup(
   try {
     parsed = JSON.parse(jsonText);
   } catch {
-    return { ok: false, error: 'Backup file is not valid JSON.' };
+    return { ok: false, error: uiText('Yedek dosyası geçerli JSON içermiyor.', 'Backup file is not valid JSON.') };
   }
 
   const clean = sanitizeBackupPayload(parsed);
   if (!clean.ok) return clean;
 
-  const currentLs: Record<string, string> = {};
-  if (typeof localStorage !== 'undefined') {
+  const { games, repertoire, localStorage: incoming } = clean.data;
+  if (mode === 'replace' && !games.length && !repertoire.length && !Object.keys(incoming).length) {
+    return { ok: false, error: uiText('Boş yedekle verilerin üzerine yazılamaz.', 'Cannot replace data with an empty backup.') };
+  }
+
+  // localStorage cannot participate in an IndexedDB transaction. Keep the
+  // previous values of changed keys until both stores have committed.
+  const undo: Array<[string, string | undefined]> = [];
+  try {
+    const idb = await import('../storage/idb.ts');
+    const current = readLocalValues();
+    const next = mergeBackupLocalStorage(current, incoming, mode);
     for (const key of BACKUP_ALLOWED_LS_KEYS) {
+      if (mode === 'merge' && !(key in next)) continue;
+      if (current[key] === next[key]) continue;
+      if (key in next) localStorage.setItem(key, next[key]);
+      else localStorage.removeItem(key);
+      undo.push([key, current[key]]);
+    }
+    const counts = await idb.restoreBackupStores(games, repertoire, mode);
+    return { ok: true, ...counts, keysUpdated: Object.keys(next).length };
+  } catch {
+    let restored = true;
+    for (const [key, previous] of undo.reverse()) {
       try {
-        const val = localStorage.getItem(key);
-        if (val !== null) currentLs[key] = val;
+        if (previous === undefined) localStorage.removeItem(key);
+        else localStorage.setItem(key, previous);
       } catch {
-        // ignore
+        restored = false;
       }
     }
+    return {
+      ok: false,
+      error: restored
+        ? uiText('Yedek yüklenemedi. Depolama iznini ve boş alanı kontrol edin.', 'Restore failed. Check storage access and free space.')
+        : uiText('Geri yükleme başarısız oldu. Bazı yerel veriler değişmiş olabilir.', 'Restore failed. Some local data may have changed.'),
+    };
   }
-
-  const mergedLs = mergeBackupLocalStorage(currentLs, clean.data.localStorage, mode);
-  let keysUpdated = 0;
-  if (typeof localStorage !== 'undefined') {
-    if (mode === 'replace') {
-      for (const key of BACKUP_ALLOWED_LS_KEYS) {
-        if (!(key in mergedLs)) {
-          try {
-            localStorage.removeItem(key);
-          } catch {
-            // ignore
-          }
-        }
-      }
-    }
-    for (const [key, val] of Object.entries(mergedLs)) {
-      try {
-        localStorage.setItem(key, val);
-        keysUpdated++;
-      } catch {
-        // ignore quota errors per key
-      }
-    }
-  }
-
-  const idb = await import('../storage/idb.ts');
-  let gamesImported = 0;
-  let repertoireImported = 0;
-
-  if (mode === 'replace') {
-    await idb.clearStoredGames();
-    await idb.clearRepertoireEntries();
-  }
-
-  if (clean.data.games.length > 0) {
-    const res = await idb.putStoredGames(clean.data.games);
-    gamesImported = mode === 'replace' ? res.added + res.updated : res.added + res.updated;
-  }
-
-  if (clean.data.repertoire.length > 0) {
-    const added = await idb.putRepertoireEntries(clean.data.repertoire);
-    repertoireImported = mode === 'replace' ? clean.data.repertoire.length : added;
-  }
-
-  return {
-    ok: true,
-    gamesImported,
-    repertoireImported,
-    keysUpdated,
-  };
 }

@@ -80,6 +80,8 @@ import {
   BACKUP_ALLOWED_LS_KEYS,
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
+  buildLocalBackup,
+  importLocalBackup,
   mergeBackupLocalStorage,
   sanitizeBackupPayload,
 } from '../web/src/utils/backup.ts';
@@ -2231,6 +2233,7 @@ function useTestStorage(t) {
     configurable: true,
     value: {
       getItem: (key) => values.get(key) ?? null,
+      removeItem: (key) => values.delete(key),
       setItem: (key, value) => values.set(key, String(value)),
     },
   });
@@ -4547,6 +4550,74 @@ test('backup allowlist strips auth secrets, rejects invalid schema, and merges v
   assert.equal(replaced.cloudchess_settings_v1, '{"boardTheme":"green"}');
   const replacedEndgame = JSON.parse(replaced.cloudchess_endgame_progress_v1);
   assert.deepEqual(replacedEndgame.completedIds.sort(), ['lucena', 'philidor']);
+});
+
+test('backup preserves all games and rolls back incomplete or failed replacements', async (t) => {
+  useTestStorage(t);
+  const { IDBFactory, IDBObjectStore } = await import('fake-indexeddb');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else delete globalThis.indexedDB;
+  });
+  const db = await import('../web/src/storage/idb.ts');
+  const games = Array.from({ length: 501 }, (_, i) => ({
+    id: 'game-' + i, date: new Date(1700000000000 + i * 1000).toISOString(),
+    pgn: '1. e4 1-0', result: '1-0', source: 'pgn', roomCode: 'PGN', opening: '',
+  }));
+  const card = createRepertoireEntry({
+    color: 'w', fenBefore: START_BOARD_FEN, uci: 'e2e4', san: 'e4', fenAfter: new Chess().move('e4').after,
+  });
+  const progress = 'cloudchess_endgame_progress_v1';
+  const saved = JSON.stringify({ completedIds: ['lucena'], attempts: { lucena: 2 } });
+  localStorage.setItem(progress, saved);
+  localStorage.setItem('cloudchess_auth_token_v1', 'private');
+  await db.putStoredGames(games);
+  const [reviewed] = schedulePosition([card], Rating.Good, card.dueAt);
+  await db.putRepertoireEntries([reviewed]);
+  const backup = await buildLocalBackup();
+  assert.equal(backup.games.length, 501);
+  assert.equal(backup.repertoire.length, 1);
+  assert.deepEqual(backup.localStorage, { [progress]: saved });
+  const restore = data => importLocalBackup(JSON.stringify(data), 'replace');
+  const header = { format: BACKUP_FORMAT, schemaVersion: BACKUP_SCHEMA_VERSION };
+  const empty = { ...header, games: [], repertoire: [], localStorage: {} };
+  for (const invalid of [
+    header, empty, { ...backup, games: undefined }, { ...backup, repertoire: null },
+    { ...backup, repertoire: [{ ...reviewed, memory: { ...reviewed.memory, due: 'invalid' } }] },
+    { ...backup, localStorage: [] }, { ...backup, games: [games[0], {}] },
+    { ...backup, repertoire: [card, card] }, { ...backup, localStorage: { [progress]: '{' } },
+  ]) {
+    assert.equal((await restore(invalid)).ok, false);
+  }
+  assert.deepEqual(await db.readBackupStores(), { games: backup.games, repertoire: backup.repertoire });
+  assert.equal(localStorage.getItem(progress), saved);
+
+  const adding = t.mock.method(IDBObjectStore.prototype, 'add', () => { throw new Error('write failed'); });
+  assert.equal((await restore({ ...empty, repertoire: [card] })).ok, false);
+  adding.mock.restore();
+  assert.equal(localStorage.getItem(progress), saved);
+  assert.equal((await db.readBackupStores()).games.length, 501);
+  assert.equal((await db.getAllRepertoire()).length, 1);
+
+  assert.equal((await restore({ ...empty, games: [games[0]] })).ok, true);
+  assert.equal((await db.readBackupStores()).games.length, 1);
+  assert.equal(localStorage.getItem(progress), null);
+  assert.deepEqual(await restore(backup), {
+    ok: true, gamesImported: 501, repertoireImported: 1, keysUpdated: 1,
+  });
+  assert.equal(localStorage.getItem(progress), saved);
+  assert.equal(localStorage.getItem('cloudchess_auth_token_v1'), 'private');
+  assert.equal((await db.getAllStoredGames()).length, 500);
+  assert.deepEqual((await db.getAllStoredGames(501)).map(g => g.id), games.map(g => g.id).reverse());
+  const [restoredCard] = await db.getAllRepertoire();
+  assert.equal(restoredCard.id, card.id);
+  assert.equal(restoredCard.memory.due.getTime(), reviewed.dueAt);
+  assert.equal(restoredCard.memory.last_review.getTime(), card.dueAt);
+  assert.deepEqual(await importLocalBackup(JSON.stringify(backup), 'merge'), {
+    ok: true, gamesImported: 501, repertoireImported: 0, keysUpdated: 1,
+  });
 });
 
 test('boardEditor round-trips FEN, auto-prunes castling, and validates illegal setups', () => {

@@ -197,52 +197,55 @@ export async function putStoredGame(rec: StoredGameRecord): Promise<void> {
   }
 }
 
+async function mergeStoredGames(store: IDBObjectStore, records: StoredGameRecord[]) {
+  let added = 0;
+  let updated = 0;
+  const extIdx = store.index('byExternalKey');
+
+  for (const { legacyExternalKey, ...rec } of records) {
+    let existing: StoredGameRecord | undefined;
+    if (rec.externalKey) {
+      existing = await reqToPromise(extIdx.get(rec.externalKey) as IDBRequest<StoredGameRecord | undefined>);
+    }
+    // Eski anahtar yalnızca ilk 10 yarım hamleyi kapsıyordu.
+    // Kaydı ancak oyun gerçekten aynıysa yeni anahtara taşı.
+    if (!existing && legacyExternalKey) {
+      const legacy = await reqToPromise(extIdx.get(legacyExternalKey) as IDBRequest<StoredGameRecord | undefined>);
+      if (legacy?.pgn === rec.pgn) existing = legacy;
+    }
+    if (!existing) {
+      existing = await reqToPromise(store.get(rec.id) as IDBRequest<StoredGameRecord | undefined>);
+    }
+    if (existing) {
+      store.put(indexedGame({
+        ...existing,
+        ...rec,
+        id: existing.id,
+        userColor: rec.userColor === undefined ? existing.userColor : rec.userColor,
+        whiteAccuracy: rec.whiteAccuracy ?? existing.whiteAccuracy,
+        blackAccuracy: rec.blackAccuracy ?? existing.blackAccuracy,
+        analysisSummary: rec.analysisSummary ?? existing.analysisSummary,
+      }));
+      updated++;
+    } else {
+      store.put(indexedGame(rec));
+      added++;
+    }
+  }
+  return { added, updated };
+}
+
 export async function putStoredGames(records: StoredGameRecord[]): Promise<{ added: number; updated: number }> {
   const db = await openDb();
   if (!db || records.length === 0) return { added: 0, updated: 0 };
-  let added = 0;
-  let updated = 0;
   try {
     const tx = db.transaction(STORE_GAMES, 'readwrite');
-    const store = tx.objectStore(STORE_GAMES);
-    const extIdx = store.index('byExternalKey');
-
-    for (const { legacyExternalKey, ...rec } of records) {
-      let existing: StoredGameRecord | undefined;
-      if (rec.externalKey) {
-        existing = await reqToPromise(extIdx.get(rec.externalKey) as IDBRequest<StoredGameRecord | undefined>);
-      }
-      // Eski anahtar yalnızca ilk 10 yarım hamleyi kapsıyordu.
-      // Kaydı ancak oyun gerçekten aynıysa yeni anahtara taşı.
-      if (!existing && legacyExternalKey) {
-        const legacy = await reqToPromise(extIdx.get(legacyExternalKey) as IDBRequest<StoredGameRecord | undefined>);
-        if (legacy?.pgn === rec.pgn) existing = legacy;
-      }
-      if (!existing) {
-        existing = await reqToPromise(store.get(rec.id) as IDBRequest<StoredGameRecord | undefined>);
-      }
-      if (existing) {
-        store.put(indexedGame({
-          ...existing,
-          ...rec,
-          id: existing.id,
-          userColor: rec.userColor === undefined ? existing.userColor : rec.userColor,
-          whiteAccuracy: rec.whiteAccuracy ?? existing.whiteAccuracy,
-          blackAccuracy: rec.blackAccuracy ?? existing.blackAccuracy,
-          analysisSummary: rec.analysisSummary ?? existing.analysisSummary,
-        }));
-        updated++;
-      } else {
-        store.put(indexedGame(rec));
-        added++;
-      }
-    }
+    const counts = await mergeStoredGames(tx.objectStore(STORE_GAMES), records);
     await txDone(tx);
+    return counts;
   } catch {
-    // A failed transaction rolls back all writes, including earlier requests.
     return { added: 0, updated: 0 };
   }
-  return { added, updated };
 }
 
 export async function getAllStoredGames(limit = 500): Promise<StoredGameRecord[]> {
@@ -399,33 +402,37 @@ export async function putRepertoireEntry(entry: RepertoireEntry): Promise<void> 
   }
 }
 
+async function mergeRepertoire(store: IDBObjectStore, entries: RepertoireEntry[]) {
+  let added = 0;
+  for (const entry of entries) {
+    const existing = (await reqToPromise(store.get(entry.id))) as RepertoireEntry | undefined;
+    if (!existing) {
+      store.put(entry);
+      added++;
+    } else {
+      store.put({
+        ...existing,
+        leadIn: entry.leadIn ?? existing.leadIn,
+        openingName: entry.openingName || existing.openingName,
+        note: entry.note ?? existing.note,
+        updatedAt: Date.now(),
+      });
+    }
+  }
+  return added;
+}
+
 export async function putRepertoireEntries(entries: RepertoireEntry[]): Promise<number> {
   const db = await openDb();
   if (!db || entries.length === 0) return 0;
-  let added = 0;
   try {
     const tx = db.transaction(STORE_REPERTOIRE, 'readwrite');
-    const store = tx.objectStore(STORE_REPERTOIRE);
-    for (const entry of entries) {
-      const existing = (await reqToPromise(store.get(entry.id))) as RepertoireEntry | undefined;
-      if (!existing) {
-        store.put(entry);
-        added++;
-      } else {
-        store.put({
-          ...existing,
-          leadIn: entry.leadIn ?? existing.leadIn,
-          openingName: entry.openingName || existing.openingName,
-          note: entry.note ?? existing.note,
-          updatedAt: Date.now(),
-        });
-      }
-    }
+    const added = await mergeRepertoire(tx.objectStore(STORE_REPERTOIRE), entries);
     await txDone(tx);
+    return added;
   } catch {
-    // ignore
+    return 0;
   }
-  return added;
 }
 
 export async function deleteRepertoireEntry(id: string): Promise<void> {
@@ -440,15 +447,51 @@ export async function deleteRepertoireEntry(id: string): Promise<void> {
   }
 }
 
-export async function clearRepertoireEntries(): Promise<void> {
+// Read the full stores in one snapshot. UI history limits and fallback empty
+// lists would silently turn an incomplete read into a destructive backup.
+export async function readBackupStores(): Promise<{
+  games: StoredGameRecord[];
+  repertoire: RepertoireEntry[];
+}> {
   const db = await openDb();
-  if (!db) return;
+  if (!db) throw new Error('IndexedDB unavailable');
+  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE], 'readonly');
+  const [games, repertoire] = await Promise.all([
+    reqToPromise(tx.objectStore(STORE_GAMES).getAll()),
+    reqToPromise(tx.objectStore(STORE_REPERTOIRE).getAll()),
+    txDone(tx),
+  ]);
+  return { games, repertoire };
+}
+
+export async function restoreBackupStores(
+  games: StoredGameRecord[],
+  repertoire: RepertoireEntry[],
+  mode: 'merge' | 'replace'
+) {
+  const db = await openDb();
+  if (!db) throw new Error('IndexedDB unavailable');
+  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE], 'readwrite');
+  const gameStore = tx.objectStore(STORE_GAMES);
+  const cardStore = tx.objectStore(STORE_REPERTOIRE);
   try {
-    const tx = db.transaction(STORE_REPERTOIRE, 'readwrite');
-    tx.objectStore(STORE_REPERTOIRE).clear();
+    let repertoireImported = repertoire.length;
+    if (mode === 'replace') {
+      // Clear and add in the same transaction. Duplicate IDs must abort it.
+      gameStore.clear();
+      cardStore.clear();
+      for (const game of games) gameStore.add(indexedGame(game));
+      for (const entry of repertoire) cardStore.add(entry);
+    } else {
+      await mergeStoredGames(gameStore, games);
+      repertoireImported = await mergeRepertoire(cardStore, repertoire);
+    }
     await txDone(tx);
-  } catch {
-    // ignore
+    return { gamesImported: games.length, repertoireImported };
+  } catch (error) {
+    // Synchronous exceptions (e.g. an invalid key) do not auto-abort.
+    try { tx.abort(); } catch { /* Already aborted. */ }
+    throw error;
   }
 }
 
