@@ -5,6 +5,7 @@ import { uiText } from '../i18n/language.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -55,6 +56,8 @@ import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
 import { findNextCriticalPly, getCriticalPlies } from '../utils/criticalMoments';
+import { buildNullMoveFen } from '../utils/positionSummary';
+import { PositionSummaryCard } from './analysis/PositionSummaryCard';
 import { SandboxEngineLinesCard } from './analysis/SandboxEngineLinesCard';
 import { SandboxExplorerCard } from './analysis/SandboxExplorerCard';
 import { SandboxToolsCard } from './analysis/SandboxToolsCard';
@@ -136,10 +139,15 @@ export function AnalysisSandboxView({
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
   const [repertoireNotice, setRepertoireNotice] = useState<{ added: number; side: 'w' | 'b' } | 'error' | null>(null);
+  const [showThreat, setShowThreat] = useState(false);
+  const [threatMove, setThreatMove] = useState<{ uci: string; san: string; evalText?: string } | null>(null);
+  const [threatLoading, setThreatLoading] = useState(false);
 
   const abortAnalysisRef = useRef<AbortController | null>(null);
   const liveSfRef = useRef<StockfishClient | null>(null);
   const liveAbortRef = useRef<AbortController | null>(null);
+  const threatSfRef = useRef<StockfishClient | null>(null);
+  const threatAbortRef = useRef<AbortController | null>(null);
 
   const opening = useOpening(pgn);
   const replay = useMemo(() => buildReplayPositions(pgn, initialFen), [pgn, initialFen]);
@@ -265,6 +273,8 @@ export function AnalysisSandboxView({
       abortAnalysisRef.current?.abort();
       liveAbortRef.current?.abort();
       liveSfRef.current?.terminate();
+      threatAbortRef.current?.abort();
+      threatSfRef.current?.terminate();
     };
   }, []);
 
@@ -377,6 +387,67 @@ export function AnalysisSandboxView({
     return () => controller.abort();
   }, [currentFen, clampedPly, mistakeTrainerOpen, cloudEnabled, en]);
 
+  // Rakip tehdidi (null-move) değerlendirmesi
+  useEffect(() => {
+    threatAbortRef.current?.abort();
+    if (!showThreat || analyzing || mistakeTrainerOpen) {
+      setThreatMove(null);
+      setThreatLoading(false);
+      return;
+    }
+    const nullFen = buildNullMoveFen(currentFen);
+    if (!nullFen) {
+      setThreatMove(null);
+      setThreatLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    threatAbortRef.current = controller;
+    setThreatMove(null);
+    setThreatLoading(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (!threatSfRef.current) threatSfRef.current = new StockfishClient();
+        const ev = await threatSfRef.current.evaluateFenMultiPv(nullFen, {
+          depth: 10,
+          multiPv: 1,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        const bestUci = ev.bestMove || ev.lines?.[0]?.pvUci[0];
+        if (!bestUci || bestUci.length < 4) {
+          setThreatMove(null);
+          return;
+        }
+        const c = new Chess(nullFen);
+        const m = c.move({
+          from: bestUci.slice(0, 2),
+          to: bestUci.slice(2, 4),
+          ...(bestUci[4] ? { promotion: bestUci[4] as PromotionPiece } : {}),
+        });
+        if (m) {
+          setThreatMove({
+            uci: bestUci,
+            san: m.san,
+            evalText: formatEvalScore(ev),
+          });
+        } else {
+          setThreatMove(null);
+        }
+      } catch {
+        if (!controller.signal.aborted) setThreatMove(null);
+      } finally {
+        if (!controller.signal.aborted) setThreatLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [showThreat, currentFen, analyzing, mistakeTrainerOpen]);
+
   // Klavye ok tuşları
   useEffect(() => {
     if (mistakeTrainerOpen) return;
@@ -402,6 +473,7 @@ export function AnalysisSandboxView({
         if (next !== null) setSelectedPly(next);
       }
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
+      if (e.key === 't' || e.key === 'T') setShowThreat((s) => !s);
       if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         moveInputRef.current?.focus();
@@ -511,8 +583,10 @@ export function AnalysisSandboxView({
     if (maiaPreview) return [{
       orig: maiaPreview.slice(0, 2) as Key, dest: maiaPreview.slice(2, 4) as Key, brush: 'blue' as const,
     }];
-    if (selectedAnalyzedMove) return buildAnalysisArrows(selectedAnalyzedMove);
-    if (!analysis && liveEval) {
+    let base: DrawShape[] = [];
+    if (selectedAnalyzedMove) {
+      base = [...buildAnalysisArrows(selectedAnalyzedMove)];
+    } else if (!analysis && liveEval) {
       if (liveEval.lines && liveEval.lines.length > 0) {
         const brushes = ['green', 'blue', 'yellow'] as const;
         const seen = new Set<string>();
@@ -528,10 +602,9 @@ export function AnalysisSandboxView({
           out.push({ orig, dest, brush: brushes[out.length] ?? 'yellow' });
           if (out.length >= 3) break;
         }
-        if (out.length > 0) return out;
-      }
-      if (liveEval.bestMove && liveEval.bestMove.length >= 4) {
-        return [
+        if (out.length > 0) base = out;
+      } else if (liveEval.bestMove && liveEval.bestMove.length >= 4) {
+        base = [
           {
             orig: liveEval.bestMove.slice(0, 2) as Key,
             dest: liveEval.bestMove.slice(2, 4) as Key,
@@ -540,8 +613,15 @@ export function AnalysisSandboxView({
         ];
       }
     }
-    return [];
-  }, [maiaPreview, selectedAnalyzedMove, analysis, liveEval, multiPvCount]);
+    if (showThreat && threatMove && threatMove.uci.length >= 4) {
+      const orig = threatMove.uci.slice(0, 2) as Key;
+      const dest = threatMove.uci.slice(2, 4) as Key;
+      if (!base.some((a) => a.orig === orig && a.dest === dest)) {
+        base.push({ orig, dest, brush: 'red' });
+      }
+    }
+    return base;
+  }, [maiaPreview, selectedAnalyzedMove, analysis, liveEval, multiPvCount, showThreat, threatMove]);
 
   const activeEval = analysis
     ? selectedAnalyzedMove
@@ -779,6 +859,14 @@ export function AnalysisSandboxView({
                   onPlayMove={(from, to, promotion) => applySandboxMove(from, to, promotion)}
                 />
               </div>
+              <PositionSummaryCard
+                fen={currentFen}
+                en={en}
+                showThreat={showThreat}
+                threatLoading={threatLoading}
+                threatMove={threatMove}
+                onToggleThreat={() => setShowThreat((s) => !s)}
+              />
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   {en ? 'Your side' : 'Oynadığın taraf'}

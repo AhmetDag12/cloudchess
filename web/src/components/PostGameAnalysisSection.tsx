@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { AnalysisPanel } from './AnalysisPanel';
 import { EvalGraph } from './EvalGraph';
 import { SummaryCard } from './SummaryCard';
+import { TimeGraph } from './TimeGraph';
 
 interface PostGameAnalysisSectionProps {
   analysis: GameAnalysis;
@@ -125,6 +126,12 @@ export function PostGameAnalysisSection({
       {tab === 'moves' ? (
         <div className="space-y-2.5">
           <EvalGraph
+            moves={analysis.moves}
+            selectedPly={selectedPly}
+            onSelectPly={onSelectPly}
+          />
+          <TimeGraph
+            pgn={pgn}
             moves={analysis.moves}
             selectedPly={selectedPly}
             onSelectPly={onSelectPly}

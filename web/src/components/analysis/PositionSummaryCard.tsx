@@ -1,0 +1,183 @@
+import { useMemo } from 'react';
+import { AlertTriangle, ShieldAlert, Sparkles } from 'lucide-react';
+import { summarizePosition, type KingStatus } from '../../utils/positionSummary';
+
+interface PositionSummaryCardProps {
+  fen: string;
+  en: boolean;
+  showThreat: boolean;
+  threatLoading: boolean;
+  threatMove: { uci: string; san: string; evalText?: string } | null;
+  onToggleThreat: () => void;
+}
+
+function kingLabel(status: KingStatus, en: boolean): string {
+  if (status === 'castled') return en ? 'Castled' : 'Roklu';
+  if (status === 'center') return en ? 'Center' : 'Merkezde';
+  return en ? 'Exposed' : 'Açık';
+}
+
+export function PositionSummaryCard({
+  fen,
+  en,
+  showThreat,
+  threatLoading,
+  threatMove,
+  onToggleThreat,
+}: PositionSummaryCardProps) {
+  const summary = useMemo(() => {
+    try {
+      return summarizePosition(fen);
+    } catch {
+      return null;
+    }
+  }, [fen]);
+
+  if (!summary) return null;
+
+  const hasAnyHanging = summary.hanging.w.length > 0 || summary.hanging.b.length > 0;
+  const matText =
+    summary.materialDiff === 0
+      ? en
+        ? 'Equal'
+        : 'Eşit'
+      : summary.materialDiff > 0
+        ? en
+          ? `White +${summary.materialDiff}`
+          : `Beyaz +${summary.materialDiff}`
+        : en
+          ? `Black +${Math.abs(summary.materialDiff)}`
+          : `Siyah +${Math.abs(summary.materialDiff)}`;
+
+  return (
+    <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 space-y-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-pressed={showThreat}
+          onClick={onToggleThreat}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+            showThreat
+              ? 'bg-tehlike/15 border-tehlike/50 text-tehlike'
+              : 'bg-zemin border-cizgi text-metin hover:border-safran/60'
+          }`}
+        >
+          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+          <span>{en ? 'Show threat (T)' : 'Tehdit Göster (T)'}</span>
+        </button>
+
+        {showThreat && (
+          <span aria-live="polite" className="text-[11px] font-mono text-metin-soluk">
+            {summary.inCheck
+              ? en
+                ? 'In check'
+                : 'Şah altında'
+              : threatLoading
+                ? en
+                  ? 'Checking…'
+                  : 'Taranıyor…'
+                : threatMove
+                  ? (
+                    <span className="text-tehlike font-semibold">
+                      {en ? 'Threat:' : 'Tehdit:'} {threatMove.san}
+                      {threatMove.evalText ? ` (${threatMove.evalText})` : ''}
+                    </span>
+                  )
+                  : en
+                    ? 'No immediate threat'
+                    : 'Acil tehdit yok'}
+          </span>
+        )}
+      </div>
+
+      <details className="rounded-lg bg-zemin border border-cizgi px-2.5 py-1.5">
+        <summary className="cursor-pointer font-semibold text-[11px] text-metin flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles className="w-3 h-3 text-ana" />
+            {en ? 'Position summary' : 'Anlık konum özeti'}
+          </span>
+          <span className="font-mono text-[10px] text-metin-soluk">
+            {matText}
+            {hasAnyHanging && (
+              <span className="ml-2 text-tehlike font-semibold inline-flex items-center gap-0.5">
+                <AlertTriangle className="w-3 h-3" />
+                {summary.hanging.w.length + summary.hanging.b.length}
+              </span>
+            )}
+          </span>
+        </summary>
+
+        <div className="mt-2 pt-2 border-t border-cizgi space-y-1.5 text-[11px]">
+          {hasAnyHanging && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-tehlike font-semibold">
+                {en ? 'Hanging:' : 'Boştaki taşlar:'}
+              </span>
+              {summary.hanging.w.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-tehlike/15 border border-tehlike/40 font-mono text-[10px] text-tehlike">
+                  {en ? 'W' : 'B'}: {summary.hanging.w.join(', ')}
+                </span>
+              )}
+              {summary.hanging.b.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-tehlike/15 border border-tehlike/40 font-mono text-[10px] text-tehlike">
+                  {en ? 'B' : 'S'}: {summary.hanging.b.join(', ')}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+            {(['w', 'b'] as const).map((color) => {
+              const p = summary.pawns[color];
+              const kStatus = summary.kingStatus[color];
+              return (
+                <div key={color} className="rounded-lg bg-yuzey border border-cizgi p-2 space-y-0.5">
+                  <div className="font-semibold text-metin flex items-center justify-between gap-1">
+                    <span>{color === 'w' ? (en ? 'White' : 'Beyaz') : en ? 'Black' : 'Siyah'}</span>
+                    <span
+                      className={`font-mono ${
+                        kStatus === 'exposed'
+                          ? 'text-tehlike'
+                          : kStatus === 'castled'
+                            ? 'text-ana'
+                            : 'text-safran'
+                      }`}
+                    >
+                      ♔ {kingLabel(kStatus, en)}
+                    </span>
+                  </div>
+                  <div className="text-metin-soluk space-y-0.5 font-mono">
+                    {summary.bishopPair[color] && (
+                      <div className="text-ana">{en ? 'Bishop pair' : 'Fil çifti'}</div>
+                    )}
+                    {p.passed.length > 0 && (
+                      <div>
+                        {en ? 'Passed:' : 'Geçer:'} {p.passed.join(', ')}
+                      </div>
+                    )}
+                    {p.isolated.length > 0 && (
+                      <div>
+                        {en ? 'Isolated:' : 'İzole:'} {p.isolated.join(', ')}
+                      </div>
+                    )}
+                    {p.doubled > 0 && (
+                      <div>
+                        {en ? 'Doubled:' : 'Üst üste:'} {p.doubled}
+                      </div>
+                    )}
+                    {!summary.bishopPair[color] &&
+                      p.passed.length === 0 &&
+                      p.isolated.length === 0 &&
+                      p.doubled === 0 && (
+                        <div>{en ? 'Balanced structure' : 'Dengeli yapı'}</div>
+                      )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+}
