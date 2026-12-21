@@ -17,7 +17,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { PromotionPiece, ReportCategory, SimulDetail, UserRole } from '../../../shared/protocol';
+import type { PromotionPiece, ReportCategory, UserRole } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
@@ -43,6 +43,7 @@ import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
 import { MoveNote } from './MoveNote';
+import { SimulStrip } from './room/SimulStrip';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import type { ReviewContext } from './AnalysisSandboxView';
@@ -122,33 +123,6 @@ export function RoomView({
     session.spectate,
     authToken
   );
-  const [simulInfo, setSimulInfo] = useState<SimulDetail | null>(null);
-  useEffect(() => {
-    const sid = state?.simulId;
-    if (!sid) {
-      setSimulInfo(null);
-      return;
-    }
-    let alive = true;
-    const api = getWorkerApiUrl();
-    const load = () => {
-      fetch(`${api}/api/simuls/${encodeURIComponent(sid)}`, {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { ok?: boolean; simul?: SimulDetail } | null) => {
-          if (alive && d?.ok && d.simul) setSimulInfo(d.simul);
-        })
-        .catch(() => {});
-    };
-    load();
-    const timer = window.setInterval(load, 8000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [state?.simulId, authToken]);
-
   // Maç devam ederken açılış adını gizle; yalnızca maç bittikten sonra göster
   const opening = useOpening(state?.status === 'finished' ? state.pgn : '');
 
@@ -670,36 +644,9 @@ export function RoomView({
         </div>
       )}
 
-      {simulInfo && onEnterRoom && (
-        <div className="bg-yuzey-2 border-b border-cizgi px-3 py-1.5 flex items-center gap-2 overflow-x-auto text-xs">
-          <span className="font-bold text-ana whitespace-nowrap shrink-0">
-            {simulInfo.name} ({simulInfo.hostScore}–{simulInfo.challengerScore})
-          </span>
-          <div className="flex items-center gap-1.5">
-            {simulInfo.boards.map((b, idx) => {
-              if (!b.roomCode) return null;
-              const isCurrent = b.roomCode === session.roomCode;
-              const isPlayer = myUserId === simulInfo.hostUserId || myUserId === b.challengerUserId;
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => onEnterRoom(b.roomCode!, !isPlayer)}
-                  className={`px-2 py-0.5 rounded-lg border font-mono text-[11px] whitespace-nowrap transition-colors ${
-                    isCurrent
-                      ? 'bg-ana text-ana-ustu border-ana font-bold'
-                      : b.status === 'finished'
-                        ? 'bg-zemin border-cizgi text-metin-soluk'
-                        : 'bg-yuzey border-cizgi hover:border-ana/60 text-metin'
-                  }`}
-                >
-                  #{idx + 1} {b.challengerHandle}
-                  {b.result ? ` (${b.result})` : ''}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {state?.simulId && onEnterRoom && (
+        <SimulStrip id={state.simulId} current={state} authToken={authToken}
+          myUserId={myUserId} onEnterRoom={onEnterRoom} />
       )}
 
       {copiedNotice && (

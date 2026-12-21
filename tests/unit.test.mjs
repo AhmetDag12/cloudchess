@@ -4591,7 +4591,7 @@ test('backup preserves all games and rolls back incomplete or failed replacement
   ]) {
     assert.equal((await restore(invalid)).ok, false);
   }
-  assert.deepEqual(await db.readBackupStores(), { games: backup.games, repertoire: backup.repertoire });
+  assert.deepEqual(await db.readBackupStores(), { games: backup.games, repertoire: backup.repertoire, studies: [] });
   assert.equal(localStorage.getItem(progress), saved);
 
   const adding = t.mock.method(IDBObjectStore.prototype, 'add', () => { throw new Error('write failed'); });
@@ -4610,6 +4610,7 @@ test('backup preserves all games and rolls back incomplete or failed replacement
   assert.equal(localStorage.getItem(progress), saved);
   assert.equal(localStorage.getItem('cloudchess_auth_token_v1'), 'private');
   assert.equal((await db.getAllStoredGames()).length, 500);
+  assert.equal((await db.getAllStoredGames(null)).length, 501);
   assert.deepEqual((await db.getAllStoredGames(501)).map(g => g.id), games.map(g => g.id).reverse());
   const [restoredCard] = await db.getAllRepertoire();
   assert.equal(restoredCard.id, card.id);
@@ -4765,4 +4766,80 @@ test('tournamentScoring computes PGN plies, Arena/Berserk points, and Team Battl
   assert.equal(standings[1].clubId, 'clubA');
   assert.equal(standings[1].score, 10); // 6 + 4 (top 2 leaders only, excludes a3's 1)
   assert.equal(standings[1].leaders.length, 2);
+});
+
+test('weekly training credits only the selected date even if another day shares its theme', t => {
+  useTestStorage(t);
+  const plan = loadOrCreateWeeklyPlan(computePersonalInsights([]));
+  const chosen = plan.days[3];
+  assert.equal(chosen.theme, plan.days[0].theme);
+  const updated = recordWeeklyPlanPuzzleSolved([chosen.theme], chosen.dateIso);
+  assert.equal(updated.days[3].completedCount, 1);
+  assert.equal(updated.days[0].completedCount, 0);
+  assert.deepEqual(recordWeeklyPlanPuzzleSolved([chosen.theme], '2000-01-01'), updated);
+});
+
+test('archive date filters include local midnight through the end of the last day', async () => {
+  const { filterHistoryGames, DEFAULT_HISTORY_FILTER } = await import('../web/src/utils/historyFilter.ts');
+  const games = ['2026-05-01T23:59:59', '2026-05-02T00:00:00', '2026-05-02T23:59:59', '2026-05-03T00:00:00']
+    .map(date => ({ date: new Date(date).toISOString(), whiteName: 'Sarp' }));
+  assert.deepEqual(filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, from: '2026-05-02', to: '2026-05-02', query: 'sarp' }), games.slice(1, 3));
+});
+
+test('simul host can go to the most urgent board and skip completed boards', async () => {
+  const { boardTime, nextSimulBoard } = await import('../web/src/utils/simulBoards.ts');
+  const rows = [1,2,3,4,5].map(i => ({
+    roomCode: String(i), status: i === 2 ? 'finished' : 'playing', hostColor: 'b',
+    live: { status: 'playing', turn: i === 3 ? 'w' : 'b', clocks: { w: 5000, b: 10000 * i }, clockRunning: true },
+  }));
+  assert.equal(nextSimulBoard(rows, '1', 1000), '4');
+  assert.equal(boardTime(rows[3].live, 'b', 1800), 38200);
+  assert.equal(boardTime(rows[3].live, 'w', 1800), 5000);
+  assert.equal(nextSimulBoard(rows.slice(0,2), '1', 0), undefined);
+});
+
+test('study migration, autosave, full backup and training progress survive the old limits', async t => {
+  useTestStorage(t);
+  const { IDBFactory } = await import('fake-indexeddb');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else delete globalThis.indexedDB;
+  });
+  const db = await import('../web/src/storage/idb.ts');
+  const chapter = i => ({ id: 'c'+i, title: 'chapter', updatedAt: 2, pgn: '1. e4 *' });
+  const study = i => ({ id: 's'+i, title: 'book', chapters: [], createdAt: 1, updatedAt: 2 });
+  const legacy = Array.from({length: 50}, (_,i) => study(i));
+  legacy[0].chapters = Array.from({length: 30}, (_,i) => chapter(i));
+  localStorage.setItem('cloudchess_studies_v1', JSON.stringify(legacy));
+  assert.equal((await db.loadStudies()).length, 50);
+  assert.equal(localStorage.getItem('cloudchess_studies_v1'), null);
+  await db.editStudy('s50', () => study(50));
+  await db.editStudy('s0', s => ({ ...s, chapters: [...s.chapters, chapter(30)] }));
+  await db.autosaveChapter('s0', 'c30', '1. e4 e5 *', START_BOARD_FEN);
+  const progress = {
+    cloudchess_lesson_session_v1: '{"id":"lucena","moves":[]}',
+    cloudchess_opening_lines_v1: '[{"moves":"e4 e5","starred":true,"white":3}]',
+    cloudchess_traps_studied_v1: '["a","b"]',
+    'cc_retry_v1.owner.phase': 'opening',
+    'cc_retry_v1.owner.opening': '{"deck":"sample","queue":[0],"results":[],"solved":false,"assisted":false}',
+  };
+  for (const [key, value] of Object.entries(progress)) localStorage.setItem(key, value);
+  localStorage.setItem('cc_retry_v1.other.phase', 'endgame');
+  const backup = JSON.stringify(await buildLocalBackup('owner'));
+  assert.ok(!backup.includes('cc_retry_v1.other'));
+  await db.editStudy('s0', () => null);
+  for (const key of Object.keys(progress)) localStorage.removeItem(key);
+  assert.equal((await importLocalBackup(backup, 'replace', 'owner')).ok, true);
+  for (const [key, value] of Object.entries(progress)) assert.equal(localStorage.getItem(key), value);
+  assert.equal(localStorage.getItem('cc_retry_v1.other.phase'), 'endgame');
+  assert.equal(localStorage.getItem('cloudchess_studies_v1'), null);
+  const books = await db.loadStudies();
+  assert.equal(books.length, 51);
+  const chapters = books.find(s => s.id === 's0').chapters;
+  assert.equal(chapters.length, 31);
+  assert.equal(chapters[30].pgn, '1. e4 e5 *');
+  await db.editStudy('s0', () => null);
+  await assert.rejects(db.autosaveChapter('s0', 'c30', '1. d4 *', START_BOARD_FEN));
 });

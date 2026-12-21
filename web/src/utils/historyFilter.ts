@@ -6,6 +6,8 @@ export type HistoryAnalysisFilter = 'all' | 'analyzed' | 'unanalyzed' | 'brillia
 
 export interface HistoryFilterState {
   query: string;
+  from?: string;
+  to?: string;
   source: 'all' | GameSource;
   result: HistoryResultFilter;
   analysis: HistoryAnalysisFilter;
@@ -20,6 +22,7 @@ export const DEFAULT_HISTORY_FILTER: HistoryFilterState = {
 
 export function hasActiveHistoryFilter(filter: HistoryFilterState): boolean {
   return (
+    Boolean(filter.from || filter.to) ||
     filter.query.trim().length > 0 ||
     filter.source !== 'all' ||
     filter.result !== 'all' ||
@@ -42,7 +45,16 @@ export function filterHistoryGames(
   filter: HistoryFilterState
 ): StoredGameRecord[] {
   const q = filter.query.trim().toLowerCase();
+  // Date inputs describe local calendar days. Advance the upper bound by
+  // one calendar day so the entire last day is included even across DST.
+  const start = filter.from ? new Date(filter.from + 'T00:00:00').getTime() : -Infinity;
+  const end = filter.to ? new Date(filter.to + 'T00:00:00') : null;
+  const until = end ? end.setDate(end.getDate() + 1) : Infinity;
   return games.filter((g) => {
+    if (filter.from || filter.to) {
+      const when = Date.parse(g.date);
+      if (!(when >= start && when < until)) return false;
+    }
     if (filter.source !== 'all' && g.source !== filter.source) return false;
     if (filter.result !== 'all' && g.result !== filter.result) return false;
     if (filter.analysis === 'analyzed' && !hasGameAnalysis(g)) return false;

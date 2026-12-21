@@ -660,7 +660,15 @@ export interface FairPlayFlag {
 
 export type SimulStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
 
+export interface SimulBoardLive {
+  status: 'waiting' | 'playing' | 'finished';
+  turn: Color;
+  clocks: Record<Color, number>;
+  clockRunning: boolean;
+}
+
 export interface SimulBoard {
+  live?: SimulBoardLive;
   id: string;
   roomCode?: string;
   challengerUserId: string;

@@ -2320,6 +2320,13 @@ test('16. Simul spawns clock-odds rooms, tracks live score updates, and finishes
         );
         assert.equal(away.state.disconnectedAt.w, undefined);
         assert.equal(away.state.clockRunning, true);
+        const detail = await apiFetch(`/api/simuls/${simulId}`, { headers: host.auth }).then(r => r.json());
+        assert.equal(detail.simul.boards[0].live.turn, 'w');
+        assert.equal(detail.simul.boards[0].live.clockRunning, true);
+        assert.ok(detail.simul.boards[0].live.clocks.w > 0);
+        assert.equal(detail.simul.boards[1].live.status, 'waiting');
+        const guest = await apiFetch(`/api/simuls/${simulId}`).then(r => r.json());
+        assert.equal(guest.simul.boards[0].live, undefined);
         const second = await openRoomSocket(started.boards[1].roomCode, host.auth);
         try {
           sh = await openRoomSocket(board.roomCode, host.auth);

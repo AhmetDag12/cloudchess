@@ -1,4 +1,10 @@
-# CloudChess 5.1.1 işletim notları
+# CloudChess 5.2.0 işletim notları
+
+## 5.2.0 yerel verileri
+
+Tarayıcı veritabanı 3. sürümde `studies` deposunu açar. Defter ilk açıldığında veya yedekleme sırasında eski defterler aktarılır. Tarayıcıdaki eski kopya ancak veritabanı işlemi tamamlandıktan sonra kaldırılır. Eski sekmeler yükseltmeyi engelliyorsa diğer sekmeleri kapatıp sayfayı yenileyin. Site verilerini silmeyin.
+
+Önceki sürümlerin oluşturduğu yedeklerde 500 maç sınırı bulunabilir. Eski bir dosyayı mevcut arşive eklerken birleştirme modunu kullanın. Cihaz değiştirirken hedef hesapta oturum açtıktan sonra yedeği yükleyin. Hata antrenmanı turu o sırada etkin olan kullanıcıya aktarılır.
 
 ## Sistem sağlığı
 

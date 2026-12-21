@@ -28,7 +28,7 @@ import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLi
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
-import { putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
+import { autosaveChapter, putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
 import type { UserSettings } from '../storage/settings';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { importPgnIntoRepertoire } from '../utils/repertoire';
@@ -169,6 +169,30 @@ export function AnalysisSandboxView({
   });
   const { tree, headers: pgnHeaders, activeNodeId } = treeState;
 
+  const [tracked, setTracked] = useState<{ studyId: string; chapterId: string; title: string } | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
+  const lastTree = useRef(tree);
+  const lastTarget = useRef(tracked);
+  const chapterPgn = useMemo(() => tracked || studyOpen ? serializeTreeToPgn(tree, {
+    ...pgnHeaders,
+    White: review.whiteName ?? pgnHeaders.White ?? whiteName,
+    Black: review.blackName ?? pgnHeaders.Black ?? blackName,
+    ...(review.result ? { Result: review.result } : {}),
+  }) : '', [tracked, studyOpen, tree, pgnHeaders, review, whiteName, blackName]);
+
+  useEffect(() => {
+    const changed = lastTree.current !== tree && lastTarget.current === tracked;
+    lastTarget.current = tracked;
+    lastTree.current = tree;
+    if (!tracked || !changed) return;
+    let active = true;
+    setSaveState('saving');
+    void autosaveChapter(tracked.studyId, tracked.chapterId, chapterPgn, tree.initialFen)
+      .then(() => { if (active) setSaveState('saved'); })
+      .catch(() => { if (active) setSaveState('failed'); });
+    return () => { active = false; };
+  }, [tracked, tree, chapterPgn]);
+
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -241,6 +265,7 @@ export function AnalysisSandboxView({
   const replacePosition = (next: ReviewContext, ply: number, parsedHeaders?: Record<string, string>) => {
     abortAnalysisRef.current?.abort();
     sandboxId.current = null;
+    setTracked(null);
     const parsed = next.pgn
       ? parsePgnToTree(next.pgn, next.initialFen)
       : { tree: createVariationTree(next.initialFen), headers: parsedHeaders ?? {}, lastMainlineNodeId: 'root' };
@@ -702,6 +727,7 @@ export function AnalysisSandboxView({
       }
       abortAnalysisRef.current?.abort();
       sandboxId.current = null;
+      setTracked(null);
       setTreeState({
         tree: parsed.tree,
         headers: parsed.headers,
@@ -847,6 +873,16 @@ export function AnalysisSandboxView({
           </button>
         </div>
       </header>
+      {tracked && <div className="px-3 py-1.5 flex items-center gap-2 text-xs border-b border-cizgi">
+        <span className="truncate">{tracked.title}</span>
+        <span role="status" className={saveState === 'failed' ? 'text-tehlike' : 'text-ana'}>
+          {saveState === 'failed' ? uiText('Kaydedilemedi', 'Save failed') :
+            saveState === 'saving' ? uiText('Kaydediliyor…', 'Saving…') : uiText('Otomatik kayıt açık', 'Autosave on')}
+        </span>
+        <button type="button" className="ml-auto text-metin-soluk underline" onClick={() => setTracked(null)}>
+          {uiText('Otomatik kaydı durdur', 'Stop autosaving')}
+        </button>
+      </div>}
 
       <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
         {showImport && (
@@ -1192,12 +1228,14 @@ export function AnalysisSandboxView({
           <StudyNotebookDrawer
             open={studyOpen}
             currentInitialFen={tree.initialFen}
-            currentAnnotatedPgn={serializeTreeToPgn(tree, {
-              ...pgnHeaders,
-              ...(whiteName ? { White: whiteName } : {}),
-              ...(blackName ? { Black: blackName } : {}),
-              ...(review.result ? { Result: review.result } : {}),
-            })}
+            currentAnnotatedPgn={chapterPgn}
+            onTrack={(studyId, chapter) => {
+              setTracked({ studyId, chapterId: chapter.id, title: chapter.title });
+              setSaveState('saved');
+            }}
+            onRemove={(studyId, chapterId) => {
+              if (tracked?.studyId === studyId && (!chapterId || tracked.chapterId === chapterId)) setTracked(null);
+            }}
             onClose={() => setStudyOpen(false)}
             onLoadChapter={(ch) => {
               const parsed = parsePgnToTree(ch.pgn, ch.initialFen);

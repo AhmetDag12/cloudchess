@@ -1,16 +1,29 @@
 import { uiText } from '../i18n/language.ts';
-import { mergeStudies, sanitizeStudies } from '../storage/studies.ts';
+import { mergeStudies, sanitizeStudies, parseStudies, STUDIES_STORAGE_KEY } from '../storage/studies.ts';
 import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 
 export const BACKUP_FORMAT = 'cloudchess-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
-export const BACKUP_APP_VERSION = '5.1.1' as const;
+export const BACKUP_APP_VERSION = '5.2.0' as const;
 
 /**
  * Strictly allowlisted non-secret localStorage keys included in backups.
  * Auth tokens, account codes, Lichess tokens, and room tokens are NEVER exported or imported.
  */
+const RETRY_PREFIX = 'cc_retry_v1.current.';
+const TRAINING_KEYS = [
+  'cloudchess_lesson_session_v1',
+  'cloudchess_opening_lines_v1',
+  'cloudchess_traps_studied_v1',
+  ...['', 'opening', 'middlegame', 'endgame', 'phase'].map(phase => RETRY_PREFIX + phase),
+];
+
+function deviceKey(key: string, owner: string) {
+  return key.startsWith(RETRY_PREFIX) ? 'cc_retry_v1.' + owner + '.' + key.slice(RETRY_PREFIX.length) : key;
+}
+
 export const BACKUP_ALLOWED_LS_KEYS = [
+  ...TRAINING_KEYS,
   'cloudchess_settings_v1',
   'cloudchess_tema_v1',
   'cloudchess_lang_v1',
@@ -80,14 +93,24 @@ function validStorageValue(key: string, value: string): boolean {
   const data = safeJsonParse(value);
   if (key === 'cc_learning_path') return Array.isArray(data) && data.every(id => typeof id === 'string');
   if (key === 'chess_game_history_v1') return Array.isArray(data) && data.every(isValidStoredGame);
-  if (key === 'cloudchess_studies_v1') {
-    return Array.isArray(data) && data.every(study =>
-      study && typeof study.id === 'string' && typeof study.title === 'string' &&
-      Array.isArray(study.chapters) && study.chapters.every((ch: unknown) =>
-        ch && typeof ch === 'object' && 'pgn' in ch && typeof ch.pgn === 'string')
-    );
+  if (key === STUDIES_STORAGE_KEY) {
+    try { parseStudies(value); return true; } catch { return false; }
   }
+  if (key === 'cloudchess_traps_studied_v1') return Array.isArray(data) && data.every(id => typeof id === 'string');
+  if (key === 'cloudchess_opening_lines_v1') {
+    return Array.isArray(data) && data.every(line => line && typeof line.moves === 'string' &&
+      typeof line.starred === 'boolean' && [line.white, line.black].every(n => n === undefined || Number.isFinite(n)));
+  }
+  if (key === RETRY_PREFIX + 'phase') return ['', 'opening', 'middlegame', 'endgame'].includes(value);
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (key === 'cloudchess_lesson_session_v1') {
+    return 'id' in data && typeof data.id === 'string' && 'moves' in data &&
+      Array.isArray(data.moves) && data.moves.every(move => typeof move === 'string');
+  }
+  if (key.startsWith(RETRY_PREFIX)) {
+    return 'deck' in data && typeof data.deck === 'string' && 'queue' in data &&
+      Array.isArray(data.queue) && 'results' in data && Array.isArray(data.results);
+  }
   if (key === 'cloudchess_endgame_progress_v1' || key === 'cloudchess_positional_progress_v1') {
     return 'completedIds' in data && Array.isArray(data.completedIds) &&
       data.completedIds.every(id => typeof id === 'string');
@@ -237,7 +260,45 @@ export function mergeBackupLocalStorage(
       continue;
     }
 
-    if (key === 'cc_learning_path') {
+    if (key === 'cloudchess_opening_lines_v1') {
+      type Line = { moves: string; starred: boolean; white?: number; black?: number };
+      const lines = new Map<string, Line>();
+      for (const raw of [curRaw, val]) {
+        const list = safeJsonParse(raw);
+        if (!Array.isArray(list)) continue;
+        for (const line of list as Line[]) {
+          const old = lines.get(line.moves);
+          const combined = { ...line, starred: line.starred || Boolean(old?.starred) };
+          for (const side of ['white', 'black'] as const) {
+            const best = old?.[side];
+            if (best !== undefined) combined[side] = Math.max(best, line[side] ?? 0);
+          }
+          lines.set(line.moves, combined);
+        }
+      }
+      next[key] = JSON.stringify([...lines.values()]);
+      continue;
+    }
+
+    if (key.startsWith(RETRY_PREFIX) || key === 'cloudchess_lesson_session_v1') {
+      next[key] = curRaw;
+      continue;
+    }
+
+    if (key === 'cloudchess_weekly_plan_v1') {
+      const cur = JSON.parse(curRaw);
+      const inc = JSON.parse(val);
+      if (Array.isArray(cur.days) && Array.isArray(inc.days)) {
+        for (const day of cur.days) {
+          const other = inc.days.find((d: {dateIso: string; theme: string}) => d.dateIso === day.dateIso && d.theme === day.theme);
+          if (other) day.completedCount = Math.max(day.completedCount, other.completedCount);
+        }
+      }
+      next[key] = JSON.stringify(cur);
+      continue;
+    }
+
+    if (key === 'cc_learning_path' || key === 'cloudchess_traps_studied_v1') {
       next[key] = JSON.stringify(unionStringArrays(safeJsonParse(curRaw), safeJsonParse(val)));
       continue;
     }
@@ -332,36 +393,40 @@ export function mergeBackupLocalStorage(
   return next;
 }
 
-function readLocalValues(): Record<string, string> {
+function readLocalValues(owner: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const key of BACKUP_ALLOWED_LS_KEYS) {
-    const value = localStorage.getItem(key);
+    if (key === STUDIES_STORAGE_KEY) continue;
+    const value = localStorage.getItem(deviceKey(key, owner));
     if (value !== null) values[key] = value;
   }
   return values;
 }
 
-export async function buildLocalBackup(): Promise<CloudChessBackupV1> {
+export async function buildLocalBackup(owner = 'guest'): Promise<CloudChessBackupV1> {
   const idb = await import('../storage/idb.ts');
-  const snapshot = await idb.readBackupStores();
+  const { studies, ...snapshot } = await idb.readBackupStores();
+  const values = readLocalValues(owner);
+  // Preserve the v1 wire format without copying large notebooks back to localStorage.
+  if (studies.length) values[STUDIES_STORAGE_KEY] = JSON.stringify(studies);
   const backup = sanitizeBackupPayload({
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     appVersion: BACKUP_APP_VERSION,
     exportedAt: new Date().toISOString(),
-    localStorage: readLocalValues(),
+    localStorage: values,
     ...snapshot,
   });
   if (!backup.ok) throw new Error(backup.error);
   return backup.data;
 }
 
-export async function downloadLocalBackup(): Promise<{
+export async function downloadLocalBackup(owner = 'guest'): Promise<{
   gamesCount: number;
   repertoireCount: number;
   keysCount: number;
 }> {
-  const backup = await buildLocalBackup();
+  const backup = await buildLocalBackup(owner);
   const json = JSON.stringify(backup, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -380,7 +445,8 @@ export async function downloadLocalBackup(): Promise<{
 
 export async function importLocalBackup(
   jsonText: string,
-  mode: 'merge' | 'replace'
+  mode: 'merge' | 'replace',
+  owner = 'guest'
 ): Promise<
   | { ok: true; gamesImported: number; repertoireImported: number; keysUpdated: number }
   | { ok: false; error: string }
@@ -405,16 +471,20 @@ export async function importLocalBackup(
   const undo: Array<[string, string | undefined]> = [];
   try {
     const idb = await import('../storage/idb.ts');
-    const current = readLocalValues();
+    const current = readLocalValues(owner);
     const next = mergeBackupLocalStorage(current, incoming, mode);
     for (const key of BACKUP_ALLOWED_LS_KEYS) {
-      if (mode === 'merge' && !(key in next)) continue;
+      if (key === STUDIES_STORAGE_KEY) continue;
+      if (!(key in next) && (mode === 'merge' ||
+        (TRAINING_KEYS.includes(key) && /^5\.1\./.test(clean.data.appVersion)))) continue;
+      const target = deviceKey(key, owner);
       if (current[key] === next[key]) continue;
-      if (key in next) localStorage.setItem(key, next[key]);
-      else localStorage.removeItem(key);
-      undo.push([key, current[key]]);
+      if (key in next) localStorage.setItem(target, next[key]);
+      else localStorage.removeItem(target);
+      undo.push([target, current[key]]);
     }
-    const counts = await idb.restoreBackupStores(games, repertoire, mode);
+    const studies = parseStudies(incoming[STUDIES_STORAGE_KEY] ?? '[]');
+    const counts = await idb.restoreBackupStores(games, repertoire, mode, studies);
     return { ok: true, ...counts, keysUpdated: Object.keys(next).length };
   } catch {
     let restored = true;

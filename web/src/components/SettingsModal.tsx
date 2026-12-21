@@ -64,6 +64,7 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   onOpenShortcuts?: () => void;
   onOpenLicenses?: () => void;
+  backupOwner?: string;
   onBackupRestored?: () => void;
 }
 
@@ -140,6 +141,7 @@ export function SettingsModal({
   onToggleMute,
   onOpenShortcuts,
   onOpenLicenses,
+  backupOwner,
   onBackupRestored,
 }: SettingsModalProps) {
   const { lang, setLang, t } = useI18n();
@@ -162,7 +164,7 @@ export function SettingsModal({
     setBackupBusy('export');
     setBackupMessage(null);
     try {
-      const res = await downloadLocalBackup();
+      const res = await downloadLocalBackup(backupOwner);
       setBackupMessage({
         tone: 'ok',
         text:
@@ -186,7 +188,7 @@ export function SettingsModal({
     setBackupMessage(null);
     try {
       const text = await file.text();
-      const res = await importLocalBackup(text, backupMode);
+      const res = await importLocalBackup(text, backupMode, backupOwner);
       if (!res.ok) {
         setBackupMessage({ tone: 'err', text: res.error });
         return;
@@ -709,8 +711,8 @@ export function SettingsModal({
             <div className="mt-2.5 space-y-2.5 text-xs px-1">
               <p className="text-[11px] text-metin-soluk leading-snug">
                 {uiText(
-                  'Kayıtlı maçlar, FSRS açılış kartları, ders ilerlemesi, çalışmalar ve ayarlar tek bir JSON dosyasına aktarılır. Oturum anahtarları ve şifreler asla dahil edilmez.',
-                  'Exports saved games, FSRS opening cards, lesson progress, studies, and settings into one JSON file. Session tokens and credentials are never included.'
+                  'Kayıtlı maçlar, FSRS açılış kartları, ders ve hata antrenmanı ilerlemesi, açılış favorileri, defterler ve ayarlar tek bir JSON dosyasına aktarılır. Oturum anahtarları ve şifreler asla dahil edilmez.',
+                  'Exports saved games, FSRS opening cards, lesson and retry progress, opening favorites, notebooks, and settings into one JSON file. Session tokens and credentials are never included.'
                 )}
               </p>
 

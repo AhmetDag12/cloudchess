@@ -1,12 +1,10 @@
+import { autosaveChapter, editStudy, loadStudies } from '../../storage/idb';
 import { useEffect, useState } from 'react';
 import { BookMarked, Download, FolderPlus, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
-  deleteStudy,
   exportStudyToPgn,
   generateStudyId,
-  loadStudies,
-  upsertStudy,
   type StudyChapter,
   type StudyRecord,
 } from '../../storage/studies';
@@ -17,6 +15,8 @@ interface StudyNotebookDrawerProps {
   currentAnnotatedPgn: string;
   onClose: () => void;
   onLoadChapter: (chapter: StudyChapter) => void;
+  onTrack: (studyId: string, chapter: StudyChapter) => void;
+  onRemove: (studyId: string, chapterId?: string) => void;
 }
 
 export function StudyNotebookDrawer({
@@ -25,102 +25,118 @@ export function StudyNotebookDrawer({
   currentAnnotatedPgn,
   onClose,
   onLoadChapter,
+  onTrack,
+  onRemove,
 }: StudyNotebookDrawerProps) {
   const { lang } = useI18n();
   const en = lang === 'en';
-  const [studies, setStudies] = useState<StudyRecord[]>(() => loadStudies());
-  const [activeStudyId, setActiveStudyId] = useState<string | null>(() => loadStudies()[0]?.id ?? null);
+  const [studies, setStudies] = useState<StudyRecord[]>([]);
+  const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
   const [newStudyTitle, setNewStudyTitle] = useState('');
   const [newChapterTitle, setNewChapterTitle] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [undo, setUndo] = useState<{ study: StudyRecord; chapter?: StudyChapter } | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const loaded = loadStudies();
-    setStudies(loaded);
-    if (loaded.length > 0 && !loaded.some((s) => s.id === activeStudyId)) {
-      setActiveStudyId(loaded[0].id);
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
+    let alive = true;
+    loadStudies().then(rows => {
+      if (!alive) return;
+      setStudies(rows);
+      setActiveStudyId(rows[0]?.id ?? null);
+    }).catch(() => { if (alive) setError(true); })
+      .finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+  }, [open]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, activeStudyId]);
+  }, [onClose]);
 
   if (!open) return null;
 
-  const activeStudy = studies.find((s) => s.id === activeStudyId) ?? null;
+  const activeStudy = studies.find(s => s.id === activeStudyId);
+  const commit = async (write: () => Promise<void>, select: string | null, message: string, done: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    setError(false);
+    setStatusMsg('');
+    try {
+      await write();
+      done();
+      const rows = await loadStudies();
+      setStudies(rows);
+      setActiveStudyId(select ?? rows[0]?.id ?? null);
+      setStatusMsg(message);
+    } catch {
+      setError(true);
+    } finally { setBusy(false); }
+  };
 
   const handleCreateStudy = () => {
     const title = newStudyTitle.trim();
     if (!title) return;
+    const id = generateStudyId('study');
     const now = Date.now();
-    const created: StudyRecord = {
-      id: generateStudyId('study'),
-      title,
-      chapters: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    const next = upsertStudy(created);
-    setStudies(next);
-    setActiveStudyId(created.id);
-    setNewStudyTitle('');
-    setStatusMsg(en ? 'Study created.' : 'Çalışma defteri oluşturuldu.');
+    void commit(() => editStudy(id, () => ({ id, title, chapters: [], createdAt: now, updatedAt: now })),
+      id, en ? 'Study created.' : 'Defter oluşturuldu.', () => setNewStudyTitle(''));
   };
 
   const handleDeleteStudy = (id: string) => {
-    const next = deleteStudy(id);
-    setStudies(next);
-    setActiveStudyId(next[0]?.id ?? null);
+    if (!activeStudy) return;
+    void commit(() => editStudy(id, () => null), null, en ? 'Study deleted.' : 'Defter silindi.', () => {
+      setUndo({ study: activeStudy });
+      onRemove(id);
+    });
   };
 
   const handleAddChapterFromCurrent = () => {
     if (!activeStudy) return;
-    const title =
-      newChapterTitle.trim() ||
-      (en ? `Chapter ${activeStudy.chapters.length + 1}` : `Bölüm ${activeStudy.chapters.length + 1}`);
     const ch: StudyChapter = {
       id: generateStudyId('ch'),
-      title,
-      initialFen: currentInitialFen,
-      pgn: currentAnnotatedPgn,
-      updatedAt: Date.now(),
+      title: newChapterTitle.trim() || (en ? 'Chapter ' : 'Bölüm ') + (activeStudy.chapters.length + 1),
+      initialFen: currentInitialFen, pgn: currentAnnotatedPgn, updatedAt: Date.now(),
     };
-    const updated: StudyRecord = {
-      ...activeStudy,
-      chapters: [...activeStudy.chapters, ch],
-      updatedAt: Date.now(),
-    };
-    setStudies(upsertStudy(updated));
-    setNewChapterTitle('');
-    setStatusMsg(en ? 'Current analysis saved as new chapter.' : 'Mevcut analiz yeni bölüm olarak kaydedildi.');
+    void commit(() => editStudy(activeStudy.id, study => {
+      if (!study) throw new Error('Missing study');
+      return { ...study, chapters: [...study.chapters, ch] };
+    }), activeStudy.id, en ? 'Saved. Changes will sync to this chapter locally.' : 'Kaydedildi. Değişiklikler bu bölüme otomatik kaydedilecek.', () => {
+      setNewChapterTitle('');
+      onTrack(activeStudy.id, ch);
+    });
   };
 
-  const handleOverwriteChapter = (chapterId: string) => {
-    if (!activeStudy) return;
-    const updated: StudyRecord = {
-      ...activeStudy,
-      chapters: activeStudy.chapters.map((c) =>
-        c.id === chapterId
-          ? { ...c, initialFen: currentInitialFen, pgn: currentAnnotatedPgn, updatedAt: Date.now() }
-          : c
-      ),
-      updatedAt: Date.now(),
-    };
-    setStudies(upsertStudy(updated));
-    setStatusMsg(en ? 'Chapter updated.' : 'Bölüm güncellendi.');
+  const handleOverwriteChapter = (ch: StudyChapter) => {
+    if (!activeStudy || !window.confirm(en ? 'Replace this chapter with the current analysis?' : 'Bu bölüm mevcut analizle değiştirilsin mi?')) return;
+    void commit(() => autosaveChapter(activeStudy.id, ch.id, currentAnnotatedPgn, currentInitialFen),
+      activeStudy.id, en ? 'Chapter updated.' : 'Bölüm güncellendi.', () => onTrack(activeStudy.id, ch));
   };
 
-  const handleDeleteChapter = (chapterId: string) => {
+  const handleDeleteChapter = (chapter: StudyChapter) => {
     if (!activeStudy) return;
-    const updated: StudyRecord = {
-      ...activeStudy,
-      chapters: activeStudy.chapters.filter((c) => c.id !== chapterId),
-      updatedAt: Date.now(),
-    };
-    setStudies(upsertStudy(updated));
+    void commit(() => editStudy(activeStudy.id, study => {
+      if (!study) throw new Error('Missing study');
+      return { ...study, chapters: study.chapters.filter(ch => ch.id !== chapter.id) };
+    }), activeStudy.id, en ? 'Chapter deleted.' : 'Bölüm silindi.', () => {
+      setUndo({ study: activeStudy, chapter });
+      onRemove(activeStudy.id, chapter.id);
+    });
+  };
+
+  const restoreDeleted = () => {
+    if (!undo) return;
+    const { study, chapter } = undo;
+    void commit(() => editStudy(study.id, current => {
+      if (!chapter) return current ?? study;
+      if (!current) throw new Error('Missing study');
+      const chapters = [...current.chapters];
+      chapters.splice(study.chapters.findIndex(ch => ch.id === chapter.id), 0, chapter);
+      return { ...current, chapters };
+    }), study.id, en ? 'Restored.' : 'Geri alındı.', () => setUndo(null));
   };
 
   const handleExportStudy = (study: StudyRecord) => {
@@ -162,7 +178,14 @@ export function StudyNotebookDrawer({
           </button>
         </div>
 
-        <div className="p-4 flex-1 overflow-y-auto space-y-4 text-xs">
+        <div className="flex items-center justify-between gap-2 px-4 text-xs" aria-live="polite">
+          {error ? <span role="alert" className="py-2 text-tehlike">{en ? 'Storage error. Check free space and reopen the notebook.' : 'Depolama hatası. Boş alanı kontrol edip defteri tekrar açın.'}</span>
+            : <span className="text-ana">{busy ? (en ? 'Working…' : 'İşleniyor…') : statusMsg}</span>}
+          {undo && <button type="button" disabled={busy} onClick={restoreDeleted} className="shrink-0 text-safran font-bold py-3">
+            {en ? 'Undo delete' : 'Silmeyi geri al'}
+          </button>}
+        </div>
+        <div aria-busy={busy} className="p-4 flex-1 overflow-y-auto space-y-4 text-xs">
           {/* Yeni çalışma defteri */}
           <div className="flex gap-1.5">
             <input
@@ -273,6 +296,7 @@ export function StudyNotebookDrawer({
                               type="button"
                               onClick={() => {
                                 onLoadChapter(ch);
+                                onTrack(activeStudy.id, ch);
                                 onClose();
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold"
@@ -282,7 +306,7 @@ export function StudyNotebookDrawer({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleOverwriteChapter(ch.id)}
+                              onClick={() => handleOverwriteChapter(ch)}
                               title={en ? 'Overwrite with current analysis' : 'Mevcut analizle güncelle'}
                               aria-label={en ? 'Update chapter' : 'Bölümü güncelle'}
                               className="p-1.5 rounded-lg border border-cizgi text-metin-soluk hover:text-ana hover:border-ana/50"
@@ -291,7 +315,7 @@ export function StudyNotebookDrawer({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeleteChapter(ch.id)}
+                              onClick={() => handleDeleteChapter(ch)}
                               aria-label={en ? 'Delete chapter' : 'Bölümü sil'}
                               className="p-1.5 rounded-lg border border-cizgi text-metin-soluk hover:text-tehlike hover:border-tehlike/50"
                             >
@@ -307,11 +331,6 @@ export function StudyNotebookDrawer({
             </>
           )}
 
-          {statusMsg && (
-            <div role="status" className="text-[11px] text-ana bg-ana/10 border border-ana/40 rounded-lg px-2.5 py-2">
-              {statusMsg}
-            </div>
-          )}
         </div>
       </div>
     </div>

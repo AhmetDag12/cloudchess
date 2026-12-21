@@ -566,7 +566,7 @@ export function regenerateWeeklyPlan(insights: PersonalInsightsReport): WeeklyPu
   return fresh;
 }
 
-export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[]): WeeklyPuzzlePlan | null {
+export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[], dateIso = todayLocalIso()): WeeklyPuzzlePlan | null {
   try {
     if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(WEEKLY_PLAN_KEY);
@@ -574,8 +574,7 @@ export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[]): WeeklyPuzz
     const plan = JSON.parse(raw) as WeeklyPuzzlePlan;
     if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
 
-    const today = todayLocalIso();
-    const day = plan.days.find((d) => d.dateIso === today);
+    const day = plan.days.find((d) => d.dateIso === dateIso);
     if (day && day.completedCount < day.targetCount && puzzleThemes.includes(day.theme)) {
       day.completedCount += 1;
       saveWeeklyPlan(plan);

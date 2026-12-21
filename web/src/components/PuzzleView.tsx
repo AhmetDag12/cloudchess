@@ -58,10 +58,11 @@ interface PuzzleViewProps {
   mode: 'daily' | 'training' | 'storm';
   onModeChange: (mode: 'daily' | 'training' | 'storm') => void;
   initialTheme?: string;
+  planDate?: string;
   onBack: () => void;
   onOpenSettings: () => void;
   onAnalyzePosition: (fen: string) => void;
-  onPuzzleSolved?: (themes: string[]) => void;
+  onPuzzleSolved?: (themes: string[], planDate?: string) => void;
 }
 
 type SolveStatus = 'loading' | 'intro' | 'playing' | 'wrong' | 'solved' | 'revealed';
@@ -70,12 +71,14 @@ export function PuzzleView({
   mode,
   onModeChange: setMode,
   initialTheme,
+  planDate,
   onBack,
   onOpenSettings,
   onAnalyzePosition,
   onPuzzleSolved,
 }: PuzzleViewProps) {
   const [theme, setTheme] = useState<string>(initialTheme || 'mix');
+  const activePlanDate = mode === 'training' && theme === initialTheme ? planDate : undefined;
   const en = isEnglish();
   const topic = pathTopics.find(row => row[0] === theme);
   const [completed,setCompleted] = useState<string[]>(() => {
@@ -237,10 +240,10 @@ export function PuzzleView({
           setCompleted(next);
           try { localStorage.setItem('cc_learning_path',JSON.stringify(next)); } catch { /* Private session */ }
         }
-        onPuzzleSolved?.(puzzle.themes);
+        onPuzzleSolved?.(puzzle.themes, activePlanDate);
       }
     },
-    [puzzle, scored, onPuzzleSolved, mode, topic, completed, theme]
+    [puzzle, scored, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
   );
 
   const commitMove = useCallback(
@@ -532,6 +535,14 @@ export function PuzzleView({
         <div className="space-y-3">
           {modeTabs}
 
+          {activePlanDate && (
+            <div className="kart p-3 flex items-center justify-between gap-2 text-xs">
+              <span>{en ? 'Weekly plan' : 'Haftalık plan'} · {activePlanDate}</span>
+              <button type="button" className="font-bold text-ana" onClick={onBack}>
+                {en ? 'Back to plan' : 'Plana dön'}
+              </button>
+            </div>
+          )}
           {mode === 'training' && <div className="kart p-3 text-sm space-y-2">
             <details>
               <summary className="cursor-pointer py-1 font-bold text-ana">{en?'Study path':'Çalışma yolu'} · {completed.length}/{pathTopics.length}</summary>

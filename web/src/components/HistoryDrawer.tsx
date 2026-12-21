@@ -58,12 +58,13 @@ export function HistoryDrawer({
   const en = lang === 'en';
   const [idbGames, setIdbGames] = useState<StoredGameRecord[]>([]);
   const [filter, setFilter] = useState<HistoryFilterState>(DEFAULT_HISTORY_FILTER);
+  const [page, setPage] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    getAllStoredGames(200).then((rows) => {
+    getAllStoredGames(null).then((rows) => {
       if (active) setIdbGames(rows);
     });
     return () => {
@@ -99,6 +100,11 @@ export function HistoryDrawer({
     () => filterHistoryGames(mergedList, filter),
     [mergedList, filter]
   );
+  const pageSize = 25;
+  const pages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  const pageRows = filteredList.slice(current * pageSize, (current + 1) * pageSize);
+  useEffect(() => setPage(0), [filter]);
   const isFiltered = hasActiveHistoryFilter(filter);
   const presentSources = SOURCE_ORDER.filter((src) => (counts.bySource[src] ?? 0) > 0);
 
@@ -186,7 +192,7 @@ export function HistoryDrawer({
 
         {/* Arama ve filtre şeridi */}
         {mergedList.length > 0 && (
-          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs">
+          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs max-h-[44dvh] overflow-y-auto">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -277,6 +283,16 @@ export function HistoryDrawer({
               </select>
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              {(['from', 'to'] as const).map(key => (
+                <label key={key} className="text-[11px] text-metin-soluk min-w-0">
+                  {key === 'from' ? (en ? 'From' : 'Başlangıç') : (en ? 'Through' : 'Bitiş')}
+                  <input type="date" className="mt-1 block w-full min-w-0 rounded-lg border border-cizgi bg-zemin px-2 py-1 text-metin"
+                    min={key === 'to' ? filter.from : undefined} max={key === 'from' ? filter.to : undefined}
+                    value={filter[key] ?? ''} onChange={e => setFilter({ ...filter, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-mono text-metin-soluk">
                 {filteredList.length} / {mergedList.length} {en ? 'games' : 'maç'}
@@ -305,7 +321,16 @@ export function HistoryDrawer({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {pages > 1 && (
+          <nav aria-label={en ? 'Game history pages' : 'Geçmiş sayfaları'} className="flex items-center justify-between px-3 py-1 text-xs border-b border-cizgi">
+            <button type="button" className="py-2 text-ana disabled:opacity-40" disabled={!current}
+              onClick={() => setPage(current - 1)}>← {en ? 'Previous' : 'Önceki'}</button>
+            <span aria-live="polite">{current + 1} / {pages}</span>
+            <button type="button" className="py-2 text-ana disabled:opacity-40" disabled={current + 1 >= pages}
+              onClick={() => setPage(current + 1)}>{en ? 'Next' : 'Sonraki'} →</button>
+          </nav>
+        )}
+        <div key={current} className="flex-1 overflow-y-auto p-3 space-y-2">
           {mergedList.length === 0 ? (
             <div className="py-14 px-6 text-center space-y-4">
               <div className="mx-auto w-14 h-14 rounded-2xl bg-yuzey border border-cizgi flex items-center justify-center text-3xl text-ana shadow-sm">
@@ -358,7 +383,7 @@ export function HistoryDrawer({
               </button>
             </div>
           ) : (
-            filteredList.map((g) => {
+            pageRows.map((g) => {
               const brilliantCount = getGameClassCount(g, 'Brilliant');
               const greatCount = getGameClassCount(g, 'Great');
               const blunderCount = getGameClassCount(g, 'Blunder');

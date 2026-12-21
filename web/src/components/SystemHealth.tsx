@@ -76,7 +76,7 @@ export function SystemHealth({ request, revision }: Props) {
     <div className="flex items-center justify-between gap-2 flex-wrap">
       <div>
         <h3 className="font-bold text-base flex items-center gap-2"><Activity className="w-5 text-ana"/> {uiText("Sistem sağlığı", "System health")}</h3>
-        <p className="text-metin-soluk mt-1">CloudChess 5.1.1 · {last ? uiText("Son ölçüm ", "Last reading ") + date(last) : uiText("Ölçüm bekleniyor", "Waiting for data")}</p>
+        <p className="text-metin-soluk mt-1">CloudChess 5.2.0 · {last ? uiText("Son ölçüm ", "Last reading ") + date(last) : uiText("Ölçüm bekleniyor", "Waiting for data")}</p>
       </div>
       <label className="flex items-center gap-2 cursor-pointer">
         <input type="checkbox" checked={live} onChange={e => setLive(e.target.checked)}/> {uiText("30 sn’de bir yenile", "Refresh every 30 seconds")}

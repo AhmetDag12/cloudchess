@@ -37,7 +37,7 @@ interface InsightsViewProps {
   onOpenSettings: () => void;
   onOpenImport: () => void;
   onAnalyzeGame: (ctx: ReviewContext, fromRetry?: boolean) => void;
-  onStartThemedPuzzles: (theme: string) => void;
+  onStartThemedPuzzles: (theme: string, planDate?: string) => void;
   onOpenOpenings?: () => void;
   onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
 }
@@ -776,7 +776,7 @@ export function InsightsView({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onStartThemedPuzzles(day.theme)}
+                          onClick={() => onStartThemedPuzzles(day.theme, day.dateIso)}
                           className="w-full py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran/60 text-[11px] font-semibold text-safran flex items-center justify-center gap-1"
                         >
                           <Sparkles className="w-3 h-3" /> {t('insights.studyBtn')}

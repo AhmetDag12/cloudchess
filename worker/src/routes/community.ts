@@ -1,5 +1,5 @@
 import type { TournamentFormat } from '../../../shared/protocol.ts';
-import { getHubStub, type Env } from '../env.ts';
+import { getChessRoomStub, getHubStub, type Env } from '../env.ts';
 import { extractAuthToken, jsonResponse, readJson } from './http.ts';
 
 const TOURNAMENTS_CACHE_TTL_MS = 3_000;
@@ -289,6 +289,17 @@ export async function handleCommunityRoutes(
     const authToken = extractAuthToken(request) || undefined;
     const id = decodeURIComponent(simulDetailMatch[1]);
     const result = await getHubStub(env).getSimul(id, authToken);
+    // Only the authenticated host needs the other boards' clocks. Keep these
+    // transient snapshots out of the hub's stored records and broadcasts.
+    if (result.simul?.isHost && result.simul.status === 'running') {
+      await Promise.all(result.simul.boards.map(async board => {
+        if (board.status !== 'playing' || !board.roomCode) return;
+        try {
+          const live = await getChessRoomStub(env, board.roomCode).getSimulBoardLive(id);
+          if (live) board.live = live;
+        } catch { /* One unavailable room must not block board navigation. */ }
+      }));
+    }
     return jsonResponse(request, env, result, result.status);
   }
 

@@ -4,6 +4,14 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.2.0
+
+- Çalışma defterleri cihazdaki IndexedDB veritabanına taşınır. Açılan veya kaydedilen bölümün düzenlemeleri otomatik kaydedilir. Defter açıkken son silme işlemi geri alınabilir.
+- Maç geçmişinde tüm arşiv aranabilir. Yerel tarihe göre süzülmüş sonuçlar 25 maçlık sayfalarda gösterilir. PGN indirme bütün eşleşmeleri içerir.
+- Yerel yedekler tüm maçları, defterleri, açılış favorilerini ve skorlarını, çalışılan tuzakları, yarım kalan dersi ve etkin kullanıcının hata tekrarlarını içerir.
+- Haftalık plandan başlatılan çalışmalarda ipucusuz çözümler seçilen güne yazılır.
+- Simultane ev sahibi, sırası gelen masaları ve kalan süreleri görebilir. Sonraki masa düğmesi önce ev sahibinin hamlesini bekleyen en az süreli masayı seçer.
+
 ## Öne Çıkan Özellikler
 
 - **Sıcak Kömür & Sıcak Keten Temaları + TR/EN Dil Desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
@@ -19,7 +27,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **137/137**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **144/144**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

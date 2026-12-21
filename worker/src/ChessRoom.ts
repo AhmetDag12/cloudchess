@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Chess } from 'chess.js';
 import type {
   AdminLiveRoomItem,
+  SimulBoardLive,
   ChatMessage,
   ClientMessage,
   Color,
@@ -305,6 +306,16 @@ export class ChessRoom extends DurableObject<Env> {
     const room = await this.load();
     if (!room) return null;
     return { pgn: room.pgn, chat: room.chat };
+  }
+
+  async getSimulBoardLive(simulId: string): Promise<SimulBoardLive | null> {
+    const room = await this.load();
+    if (!room || room.simulId !== simulId) return null;
+    const turn = this.chess.turn();
+    const live = this.getLiveRemaining(Date.now());
+    const clocks = { ...room.clocks };
+    if (live.clockRunning) clocks[turn] = live.remainingMs;
+    return { status: room.status, turn, clocks, clockRunning: live.clockRunning };
   }
 
   async getRoomSummary(): Promise<AdminLiveRoomItem | null> {

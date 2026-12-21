@@ -139,7 +139,7 @@ type ActiveScreen =
       fromLesson?: { tab: 'endgame' | 'positional'; positionalId?: string };
       fromInsights?: { openRetry?: boolean };
     }
-  | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string }
+  | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string; planDate?: string }
   | { kind: 'coordinates' }
   | { kind: 'insights'; openRetry?: boolean }
   | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' }
@@ -877,12 +877,13 @@ export default function App() {
               mode={screen.mode}
               onModeChange={mode => setScreen({ ...screen, mode })}
               initialTheme={screen.theme}
-              onBack={() => setScreen({ kind: 'lobby' })}
+              planDate={screen.planDate}
+              onBack={() => setScreen({ kind: screen.planDate ? 'insights' : 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzePosition={handleAnalyzeFen}
-              onPuzzleSolved={(themes) => {
+              onPuzzleSolved={(themes, planDate) => {
                 void import('./utils/insightsEngine').then((m) =>
-                  m.recordWeeklyPlanPuzzleSolved(themes)
+                  m.recordWeeklyPlanPuzzleSolved(themes, planDate)
                 );
               }}
             />
@@ -906,8 +907,8 @@ export default function App() {
               onAnalyzeGame={(ctx, fromRetry) =>
                 setScreen({ kind: 'analysis', fromInsights: { openRetry: fromRetry }, ctx })
               }
-              onStartThemedPuzzles={(theme) =>
-                setScreen({ kind: 'puzzles', mode: 'training', theme })
+              onStartThemedPuzzles={(theme, planDate) =>
+                setScreen({ kind: 'puzzles', mode: 'training', theme, planDate })
               }
               onOpenOpenings={() => setScreen({ kind: 'openings', initialTab: 'repertoire' })}
               onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
@@ -1176,6 +1177,7 @@ export default function App() {
             onToggleMute={toggleMute}
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenLicenses={() => setLicensesOpen(true)}
+            backupOwner={social.profile?.userId}
             onBackupRestored={() => {
               updateSettings(loadSettings());
               setHistoryList(getGameHistory());

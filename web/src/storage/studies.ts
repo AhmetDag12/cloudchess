@@ -1,7 +1,4 @@
 export const STUDIES_STORAGE_KEY = 'cloudchess_studies_v1';
-export const MAX_STUDIES = 50;
-export const MAX_CHAPTERS_PER_STUDY = 30;
-
 export interface StudyChapter {
   id: string;
   title: string;
@@ -31,7 +28,7 @@ function sanitizeChapter(raw: unknown): StudyChapter | null {
     ...(typeof r.initialFen === 'string' && r.initialFen.trim()
       ? { initialFen: r.initialFen.trim().slice(0, 160) }
       : {}),
-    pgn: r.pgn.slice(0, 120_000),
+    pgn: r.pgn,
     updatedAt: Number.isFinite(Number(r.updatedAt)) ? Number(r.updatedAt) : Date.now(),
   };
 }
@@ -48,7 +45,6 @@ export function sanitizeStudies(raw: unknown): StudyRecord[] {
       ? s.chapters
           .map(sanitizeChapter)
           .filter((c): c is StudyChapter => c !== null)
-          .slice(0, MAX_CHAPTERS_PER_STUDY)
       : [];
     const createdAt = Number.isFinite(Number(s.createdAt)) ? Number(s.createdAt) : Date.now();
     const updatedAt = Number.isFinite(Number(s.updatedAt)) ? Number(s.updatedAt) : createdAt;
@@ -62,7 +58,6 @@ export function sanitizeStudies(raw: unknown): StudyRecord[] {
       createdAt,
       updatedAt,
     });
-    if (out.length >= MAX_STUDIES) break;
   }
   return out;
 }
@@ -91,46 +86,25 @@ export function mergeStudies(existing: StudyRecord[], incoming: StudyRecord[]): 
       ...newer,
       createdAt: Math.min(prev.createdAt, inc.createdAt),
       updatedAt: Math.max(prev.updatedAt, inc.updatedAt),
-      chapters: Array.from(chapterMap.values()).slice(0, MAX_CHAPTERS_PER_STUDY),
+      chapters: Array.from(chapterMap.values()),
     });
   }
   return Array.from(map.values())
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, MAX_STUDIES);
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function loadStudies(): StudyRecord[] {
-  try {
-    if (typeof localStorage === 'undefined') return [];
-    const raw = localStorage.getItem(STUDIES_STORAGE_KEY);
-    if (!raw) return [];
-    return sanitizeStudies(JSON.parse(raw)).sort((a, b) => b.updatedAt - a.updatedAt);
-  } catch {
-    return [];
+// A damaged notebook must never be silently shortened on migration or import.
+export function parseStudies(raw: string): StudyRecord[] {
+  const values = JSON.parse(raw);
+  const rows = sanitizeStudies(values);
+  if (!Array.isArray(values) || rows.length !== values.length ||
+      new Set(rows.map(s => s.id)).size !== rows.length ||
+      rows.some((s, i) => !Array.isArray(values[i].chapters) ||
+        s.chapters.length !== values[i].chapters.length ||
+        new Set(s.chapters.map(ch => ch.id)).size !== s.chapters.length)) {
+    throw new Error('Invalid study data');
   }
-}
-
-export function saveStudies(list: StudyRecord[]): StudyRecord[] {
-  const clean = sanitizeStudies(list)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, MAX_STUDIES);
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STUDIES_STORAGE_KEY, JSON.stringify(clean));
-    }
-  } catch {
-    // ignore storage quota errors
-  }
-  return clean;
-}
-
-export function upsertStudy(study: StudyRecord): StudyRecord[] {
-  const current = loadStudies().filter((s) => s.id !== study.id);
-  return saveStudies([{ ...study, updatedAt: Date.now() }, ...current]);
-}
-
-export function deleteStudy(id: string): StudyRecord[] {
-  return saveStudies(loadStudies().filter((s) => s.id !== id));
+  return rows;
 }
 
 export function generateStudyId(prefix = 'study'): string {

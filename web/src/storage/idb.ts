@@ -1,3 +1,4 @@
+import { STUDIES_STORAGE_KEY, mergeStudies, parseStudies, type StudyRecord } from './studies.ts';
 import { uiText } from '../i18n/language.ts';
 import type { MoveClass, PhaseAccuracy } from '../engine/analyzer';
 import type { SavedGame } from './history';
@@ -90,7 +91,8 @@ export interface RepertoireEntry {
 }
 
 const DB_NAME = 'cloudchess_db_v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const STORE_STUDIES = 'studies';
 const STORE_GAMES = 'games';
 const STORE_REPERTOIRE = 'repertoire';
 const STORE_META = 'meta';
@@ -138,6 +140,9 @@ function openDb(): Promise<IDBDatabase | null> {
             const rs = db.createObjectStore(STORE_REPERTOIRE, { keyPath: 'id' });
             rs.createIndex('byColor', 'color', { unique: false });
             rs.createIndex('byDueAt', 'dueAt', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(STORE_STUDIES)) {
+            db.createObjectStore(STORE_STUDIES, { keyPath: 'id' });
           }
           if (!db.objectStoreNames.contains(STORE_META)) {
             db.createObjectStore(STORE_META, { keyPath: 'key' });
@@ -248,14 +253,14 @@ export async function putStoredGames(records: StoredGameRecord[]): Promise<{ add
   }
 }
 
-export async function getAllStoredGames(limit = 500): Promise<StoredGameRecord[]> {
-  if (limit < 1 || !Number.isFinite(limit)) return [];
+export async function getAllStoredGames(limit: number | null = 500): Promise<StoredGameRecord[]> {
+  if (limit !== null && (limit < 1 || !Number.isFinite(limit))) return [];
   const db = await openDb();
   if (!db) return [];
   try {
     const tx = db.transaction(STORE_GAMES, 'readonly');
     const index = tx.objectStore(STORE_GAMES).index('byHistoryOrder');
-    return await reqToPromise(index.getAll(undefined, Math.floor(limit)));
+    return await reqToPromise(limit === null ? index.getAll() : index.getAll(undefined, Math.floor(limit)));
   } catch {
     return [];
   }
@@ -447,42 +452,98 @@ export async function deleteRepertoireEntry(id: string): Promise<void> {
   }
 }
 
+// Keep the original local copy until IndexedDB confirms the entire migration.
+async function studyDb(): Promise<IDBDatabase> {
+  const db = await openDb();
+  if (!db) throw new Error('IndexedDB unavailable');
+  const raw = localStorage.getItem(STUDIES_STORAGE_KEY);
+  if (raw !== null) {
+    const legacy = parseStudies(raw);
+    const tx = db.transaction(STORE_STUDIES, 'readwrite');
+    const store = tx.objectStore(STORE_STUDIES);
+    const current = await reqToPromise(store.getAll());
+    for (const study of mergeStudies(legacy, current)) store.put(study);
+    await txDone(tx);
+    if (localStorage.getItem(STUDIES_STORAGE_KEY) === raw) localStorage.removeItem(STUDIES_STORAGE_KEY);
+  }
+  return db;
+}
+
+export async function loadStudies(): Promise<StudyRecord[]> {
+  const db = await studyDb();
+  const tx = db.transaction(STORE_STUDIES, 'readonly');
+  const rows: StudyRecord[] = await reqToPromise(tx.objectStore(STORE_STUDIES).getAll());
+  return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+// Read and write a single notebook under the same lock to preserve other chapters.
+export async function editStudy(
+  id: string, change: (current: StudyRecord | undefined) => StudyRecord | null
+): Promise<void> {
+  const db = await studyDb();
+  const tx = db.transaction(STORE_STUDIES, 'readwrite');
+  const store = tx.objectStore(STORE_STUDIES);
+  const next = change(await reqToPromise(store.get(id)));
+  if (next) store.put({ ...next, id, updatedAt: Date.now() });
+  else store.delete(id);
+  await txDone(tx);
+}
+
+export function autosaveChapter(studyId: string, chapterId: string, pgn: string, initialFen: string) {
+  return editStudy(studyId, study => {
+    if (!study?.chapters.some(ch => ch.id === chapterId)) throw new Error('Missing chapter');
+    return {
+      ...study,
+      chapters: study.chapters.map(ch => ch.id === chapterId
+        ? { ...ch, pgn, initialFen, updatedAt: Date.now() } : ch),
+    };
+  });
+}
+
 // Read the full stores in one snapshot. UI history limits and fallback empty
 // lists would silently turn an incomplete read into a destructive backup.
 export async function readBackupStores(): Promise<{
   games: StoredGameRecord[];
   repertoire: RepertoireEntry[];
+  studies: StudyRecord[];
 }> {
-  const db = await openDb();
-  if (!db) throw new Error('IndexedDB unavailable');
-  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE], 'readonly');
-  const [games, repertoire] = await Promise.all([
+  const db = await studyDb();
+  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES], 'readonly');
+  const [games, repertoire, studies] = await Promise.all([
     reqToPromise(tx.objectStore(STORE_GAMES).getAll()),
     reqToPromise(tx.objectStore(STORE_REPERTOIRE).getAll()),
+    reqToPromise(tx.objectStore(STORE_STUDIES).getAll()),
     txDone(tx),
   ]);
-  return { games, repertoire };
+  return { games, repertoire, studies };
 }
 
 export async function restoreBackupStores(
   games: StoredGameRecord[],
   repertoire: RepertoireEntry[],
-  mode: 'merge' | 'replace'
+  mode: 'merge' | 'replace',
+  studies: StudyRecord[]
 ) {
-  const db = await openDb();
-  if (!db) throw new Error('IndexedDB unavailable');
-  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE], 'readwrite');
+  const db = await studyDb();
+  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES], 'readwrite');
   const gameStore = tx.objectStore(STORE_GAMES);
   const cardStore = tx.objectStore(STORE_REPERTOIRE);
+  const studyStore = tx.objectStore(STORE_STUDIES);
   try {
     let repertoireImported = repertoire.length;
     if (mode === 'replace') {
       // Clear and add in the same transaction. Duplicate IDs must abort it.
       gameStore.clear();
       cardStore.clear();
+      studyStore.clear();
+      for (const study of studies) studyStore.add(study);
       for (const game of games) gameStore.add(indexedGame(game));
       for (const entry of repertoire) cardStore.add(entry);
     } else {
+      if (studies.length) {
+        const current = await reqToPromise(studyStore.getAll());
+        for (const study of mergeStudies(current, studies)) studyStore.put(study);
+      }
       await mergeStoredGames(gameStore, games);
       repertoireImported = await mergeRepertoire(cardStore, repertoire);
     }
