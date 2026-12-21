@@ -608,7 +608,7 @@ export function EndgameTrainerView({
       </header>
 
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+        <div className="choice-bar lesson-switch" role="group" aria-label={en ? 'Study mode' : 'Çalışma türü'}>
           <button
             type="button"
             aria-pressed={studyTab === 'endgame'}
@@ -848,7 +848,7 @@ export function EndgameTrainerView({
             hasUnfinished={completedCount < ENDGAME_LESSONS.length}
           />
 
-          <div ref={listRef} className="kart p-3.5 space-y-3 scroll-mt-20">
+          <div ref={listRef} className="lesson-library kart p-3.5 space-y-3 scroll-mt-20">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-bold">{en ? 'Lesson library' : 'Ders kitaplığı'}</h2>
               <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -856,7 +856,16 @@ export function EndgameTrainerView({
                 {en ? 'Unfinished' : 'Tamamlanmayanlar'}
               </label>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
+              <Search size={16} className="text-metin-soluk" />
+              <input className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none" type="search" value={query}
+                aria-label={en ? 'Search lessons' : 'Ders ara'} placeholder={en ? 'Search lessons' : 'Ders ara'} onChange={e => setQuery(e.target.value)} />
+            </label>
+            <details>
+              <summary>{en ? 'Filter by format, goal and color' : 'Tür, hedef ve renge göre filtrele'}
+                {(format !== 'all' || goalFilter !== 'all' || sideFilter !== 'all') && <span className="text-ana"> · {en ? 'Active' : 'Etkin'}</span>}
+              </summary>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
               <select
                 aria-label={en ? 'Lesson type' : 'Ders türü'}
                 value={format}
@@ -892,6 +901,7 @@ export function EndgameTrainerView({
                 <option value="b">{t('lobby.black')}</option>
               </select>
             </div>
+            </details>
             <div className="flex items-center justify-between gap-2 text-xs text-metin-soluk">
               <span>{filteredLessons.length} {en ? 'lessons' : 'ders'}</span>
               <span className="hidden sm:inline font-mono text-[11px]">
@@ -899,11 +909,6 @@ export function EndgameTrainerView({
               </span>
             </div>
             <progress aria-label={t('lessons.title')} className="w-full h-1.5 rounded-full overflow-hidden accent-ana" value={completedCount} max={ENDGAME_LESSONS.length} />
-            <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
-              <Search size={16} className="text-metin-soluk" />
-              <input className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none" type="search" value={query}
-                aria-label={en ? 'Search lessons' : 'Ders ara'} placeholder={en ? 'Search lessons' : 'Ders ara'} onChange={e => setQuery(e.target.value)} />
-            </label>
             <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
               {(
                 [
@@ -929,7 +934,7 @@ export function EndgameTrainerView({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
+            <div className="lesson-results grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
               {!filteredLessons.length && <button type="button" className="col-span-full text-ana text-sm py-3"
                 onClick={() => { setQuery(''); setFormat('all'); setGoalFilter('all'); setSideFilter('all'); setCategoryFilter('all'); setUnfinished(false); }}>
                 {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}</button>}

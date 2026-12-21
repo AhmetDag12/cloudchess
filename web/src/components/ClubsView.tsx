@@ -1,3 +1,4 @@
+import { CategoryIntro } from './CategoryIntro';
 import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -64,12 +65,16 @@ export function ClubsView({
   onOpenSettings,
 }: ClubsViewProps) {
   const { t } = useI18n();
+  const [clubSearch, setClubSearch] = useState('');
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClubDetail | null>(null);
   const detailVersion = useRef(0);
   const listVersion = useRef(0);
   const [listError, setListError] = useState<string | null>(null);
+  const clubQuery = clubSearch.trim().toLocaleLowerCase(uiText('tr', 'en'));
+  const visibleClubs = clubs.filter(c =>
+    `${c.name} ${c.tag}`.toLocaleLowerCase(uiText('tr', 'en')).includes(clubQuery));
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -553,10 +558,16 @@ export function ClubsView({
           )
         ) : (
           <div className="space-y-4">
-            {/* Davet Kodu ile Katılım */}
+            <CategoryIntro scene="team" label={t('clubs.title')}
+              heading={uiText('Takımını bul', 'Find your team')}>
+              {clubs.length > 0 && <input type="search" value={clubSearch}
+                aria-label={uiText('Kulüp ara', 'Search clubs')}
+                placeholder={uiText('Kulüp adı veya etiketi', 'Club name or tag')}
+                onChange={e => setClubSearch(e.target.value)} />}
+            </CategoryIntro>
             <form
               onSubmit={handleJoinByCode}
-              className="kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
+              className="join-strip kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
             >
               <div className="text-xs">
                 <div className="font-semibold text-metin">{t('clubs.joinByCodeTitle')}</div>
@@ -568,7 +579,8 @@ export function ClubsView({
                   value={inviteCodeInput}
                   onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
                   maxLength={10}
-                  placeholder="CODE"
+                  aria-label={t('clubs.joinByCodeTitle')}
+                  placeholder={uiText('Davet kodu', 'Invite code')}
                   className="w-32 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-center text-metin focus:outline-none focus:border-ana"
                 />
                 <button
@@ -594,7 +606,7 @@ export function ClubsView({
               <div role="status" className="kart p-8 text-center text-xs text-metin-soluk">{uiText('Kulüpler yükleniyor…', 'Loading clubs…')}</div>
             ) : listError && clubs.length === 0 ? null : clubs.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
-                <img className="empty-scene" src="/art/lobby/team.svg" alt="" width="400" height="160" />
+                <Plus className="empty-scene" aria-hidden="true" />
                 <h2 className="text-lg font-bold">{uiText('Kendi takımını kur', 'Start a team')}</h2>
                 <p className="text-xs text-metin-soluk">{t('clubs.empty')}</p>
                 <button
@@ -606,20 +618,17 @@ export function ClubsView({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {clubs.map((c) => (
+              <div className="club-directory grid grid-cols-1 md:grid-cols-2 gap-3">
+                {!visibleClubs.length && <div className="kart p-4 text-sm col-span-full">
+                  <p role="status">{uiText('Eşleşen kulüp yok.', 'No matching clubs.')}</p>
+                  <button className="text-ana font-bold min-h-11" onClick={() => setClubSearch('')}>
+                    {uiText('Aramayı temizle', 'Clear search')}
+                  </button>
+                </div>}
+                {visibleClubs.map((c) => (
                   <div
                     key={c.id}
-                    onClick={() => setSelectedId(c.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedId(c.id);
-                      }
-                    }}
-                    className="kart p-4 space-y-3 hover:border-ana/50 transition-colors cursor-pointer"
+                    className="relative kart p-4 space-y-3 hover:border-ana/50 transition-colors cursor-pointer"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
@@ -634,7 +643,11 @@ export function ClubsView({
                             </span>
                           )}
                         </div>
-                        <h3 className="font-bold text-sm text-metin truncate">{c.name}</h3>
+                        <h3 className="font-bold text-metin">
+                          <button type="button" className="club-title" onClick={() => setSelectedId(c.id)}>
+                            {c.name}
+                          </button>
+                        </h3>
                         {c.description && (
                           <p className="text-[11px] text-metin-soluk line-clamp-2">
                             {c.description}
@@ -655,11 +668,8 @@ export function ClubsView({
                       ) : (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleJoinClub(c.id);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-ana/15 border border-ana/35 text-ana font-semibold hover:bg-ana/25"
+                          onClick={() => void handleJoinClub(c.id)}
+                          className="relative min-h-11 px-4 py-1 rounded-lg bg-ana/15 border border-ana/35 text-ana font-semibold hover:bg-ana/25"
                         >
                           {uiText("Katıl", "Join")}
                         </button>

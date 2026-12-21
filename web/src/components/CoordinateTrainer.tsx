@@ -164,7 +164,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+      <main className="coordinate-lab flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
         <div className="board-stage board-stage-compact mx-auto w-fit flex flex-col items-center gap-2">
           {/* Süre ve hedef çubuğu */}
@@ -312,9 +312,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </div>
 
         {/* Sağ kolon: Ayarlar & Rekorlar */}
-        <div className="space-y-3">
+        <div className="coordinate-panel space-y-3">
           {/* Canlı skor */}
-          <div className="grid grid-cols-3 gap-2 max-sm:[&>div]:px-1">
+          <div className="score-strip grid grid-cols-3 gap-2 max-sm:[&>div]:px-1">
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Skor", "Score")}</div>
               <div className="font-mono text-2xl font-bold text-ana mt-0.5">{hits}</div>
@@ -342,6 +342,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               ).map((opt) => (
                 <button
                   key={opt.id}
+                  aria-pressed={mode === opt.id}
                   disabled={running}
                   onClick={() => {
                     setMode(opt.id);
@@ -387,19 +388,18 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             <div className="flex items-center gap-1.5 font-semibold text-metin">
               <Trophy className="w-4 h-4 text-ana" /> {uiText("Kişisel Rekorların (30 sn)", "Personal bests (30 seconds)")}
             </div>
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">{uiText("Beyaz", "White")}</div>
-                <div className="font-mono font-bold text-metin mt-0.5">{best.white}</div>
-              </div>
-              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">{uiText("Siyah", "Black")}</div>
-                <div className="font-mono font-bold text-metin mt-0.5">{best.black}</div>
-              </div>
-              <div className="p-2 rounded-lg bg-zemin border border-cizgi text-center">
-                <div className="text-[10px] text-metin-soluk">{uiText("Rastgele", "Random")}</div>
-                <div className="font-mono font-bold text-metin mt-0.5">{best.random}</div>
-              </div>
+            <div className="record-bars pt-1">
+              {([
+                ['white', uiText('Beyaz', 'White')],
+                ['black', uiText('Siyah', 'Black')],
+                ['random', uiText('Rastgele', 'Random')],
+              ] as const).map(([id, label]) => (
+                <div key={id}>
+                  <span>{label}</span>
+                  <progress max={Math.max(1, best.white, best.black, best.random)} value={best[id]} aria-label={label}/>
+                  <strong className="font-mono">{best[id]}</strong>
+                </div>
+              ))}
             </div>
           </div>
         </div>

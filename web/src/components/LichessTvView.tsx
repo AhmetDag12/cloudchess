@@ -1,3 +1,4 @@
+import { CategoryIntro } from './CategoryIntro';
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
@@ -220,9 +221,9 @@ export function LichessTvView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+      <main className={`tv-layout ${game ? '' : 'waiting'} flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start`}>
         {/* Sol kolon: Canlı Tahta */}
-        <BoardStage
+        {game ? <BoardStage
           compact
           topBar={
             <PlayerBar
@@ -259,7 +260,14 @@ export function LichessTvView({
               fen={displayFen}
             />
           }
-        />
+        /> : (
+          <div className="broadcast-wait" role="status">
+            <CategoryIntro scene="knight" label={CHANNELS.find(c => c.id === channel)!.label}
+              heading={status === 'error' ? uiText('Yayın kesildi', 'Stream unavailable') : uiText('Yayına bağlanılıyor…', 'Connecting to stream…')}>
+              {status === 'error' && <p>{uiText('Bağlantı yeniden deneniyor. Başka bir kanal da seçebilirsin.', 'Reconnecting automatically. You can also try another channel.')}</p>}
+            </CategoryIntro>
+          </div>
+        )}
 
         {/* Sağ kolon: Kanallar ve aksiyonlar */}
         <div className="space-y-3">
@@ -271,10 +279,11 @@ export function LichessTvView({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
+            <div className="channel-grid" role="group" aria-label={uiText("Yayın Kanalları", "Channels")}>
               {CHANNELS.map((c) => (
                 <button
                   key={c.id}
+                  aria-pressed={channel === c.id}
                   onClick={() => setChannel(c.id)}
                   className={`py-2 px-2.5 rounded-xl border font-medium transition-colors ${
                     channel === c.id
@@ -288,13 +297,13 @@ export function LichessTvView({
             </div>
           </div>
 
-          {status === 'connecting' && (
+          {game && status === 'connecting' && (
             <div className="p-3 rounded-xl bg-yuzey border border-cizgi text-xs text-metin-soluk text-center">
               {uiText("Lichess canlı yayına bağlanılıyor...", "Connecting to Lichess TV…")}
             </div>
           )}
 
-          {status === 'error' && (
+          {game && status === 'error' && (
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike text-center">
               {uiText("Canlı yayın akışına ulaşılamadı. İnternet bağlantını kontrol et veya başka bir kanal seç.", "Could not load the stream. Check your connection or choose another channel.")}
             </div>

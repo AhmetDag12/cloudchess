@@ -72,7 +72,7 @@ export function LeaderboardView({
     const q = search.trim().toLowerCase();
     if (!q) return entries;
     return entries.filter(
-      (e) => e.handle.toLowerCase().includes(q) || e.username.toLowerCase().includes(q)
+      (e) => e.handle.toLowerCase().includes(q) || e.username?.toLowerCase().includes(q)
     );
   }, [entries, search]);
 
@@ -122,12 +122,13 @@ export function LeaderboardView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
+      <main className="rankings flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
         {/* Filtre & Arama */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+        <div className="ranking-filters flex flex-wrap items-center justify-between gap-2.5">
+          <div className="choice-bar" role="group" aria-label={uiText('Oyuncu filtresi', 'Player filter')}>
             <button
               type="button"
+              aria-pressed={!activeOnly}
               onClick={() => setActiveOnly(false)}
               className={`px-3 py-1.5 rounded-lg transition-colors ${
                 !activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
@@ -137,6 +138,7 @@ export function LeaderboardView({
             </button>
             <button
               type="button"
+              aria-pressed={activeOnly}
               onClick={() => setActiveOnly(true)}
               className={`px-3 py-1.5 rounded-lg transition-colors ${
                 activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
@@ -189,7 +191,7 @@ export function LeaderboardView({
 
         {/* Top 3 Podyum */}
         {top3.length > 0 && !loading && !error && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="podium grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {top3.map((p, idx) => {
               const Icon = idx === 0 ? Crown : idx === 1 ? Medal : Award;
               const accentClass =
@@ -249,6 +251,7 @@ export function LeaderboardView({
         {error ? (
           <div className="p-4 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike text-center">
             {error}
+            <button onClick={load} className="block mx-auto min-h-11 font-bold">{uiText('Tekrar dene', 'Retry')}</button>
           </div>
         ) : loading ? (
           <div className="kart p-8 text-center text-xs text-metin-soluk">
@@ -257,9 +260,10 @@ export function LeaderboardView({
         ) : filtered.length === 0 ? (
           <div className="kart p-8 text-center text-xs text-metin-soluk">
             {uiText("Eşleşen oyuncu bulunamadı.", "No matching players.")}
+            {search && <button className="block mx-auto min-h-11 font-bold text-ana" onClick={() => setSearch('')}>{uiText('Aramayı temizle', 'Clear search')}</button>}
           </div>
         ) : (
-          <div className="kart overflow-hidden">
+          <div className="ranking-list kart overflow-hidden">
             <div className="grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
               <span>#</span>
               <span>{uiText("Oyuncu", "Player")}</span>

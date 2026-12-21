@@ -1,10 +1,11 @@
+import { useState } from 'react';
+import { CategoryIntro } from '../CategoryIntro';
 import { StudyArt } from '../StudyArt';
 import { Eye, Plus, RefreshCw } from 'lucide-react';
 import type { OpenRoomListing } from '../../../../shared/protocol';
 import { uiText } from '../../i18n/language.ts';
 import { useI18n } from '../../i18n';
 import { formatTimeControl } from '../../utils/timeControl';
-import { StudioMenuIcon } from '../MenuIcons';
 import { TitleBadge } from '../TitleBadge';
 
 interface OpenRoomsSectionProps {
@@ -27,23 +28,17 @@ export function OpenRoomsSection({
   onGoToPlay,
 }: OpenRoomsSectionProps) {
   const { t } = useI18n();
+  const [filter, setFilter] = useState<'all' | 'waiting' | 'playing'>('all');
+  const waiting = openRooms.filter(room => room.status === 'waiting').length;
+  const visibleRooms = openRooms.filter(room => filter === 'all' ||
+    (filter === 'waiting' ? room.status === 'waiting' : room.status !== 'waiting'));
   const setJoinCode = onJoinCodeChange;
   const setSection = (_next: 'play') => onGoToPlay();
   return (
-<div className="space-y-4">
-  <div className="kart p-4 flex flex-wrap items-center justify-between gap-3">
-    <div className="flex items-center gap-3 min-w-0">
-      <div className="min-w-0">
-        <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
-          <StudioMenuIcon name="open" className="w-5 h-5 text-ana shrink-0" />
-          <span>{uiText("Açık Odalar & Canlı Maçlar", "Open rooms and live games")}</span>
-        </h1>
-        <p className="text-xs text-metin-soluk mt-0.5">
-          {uiText("Bekleyen odalara tek tıkla katıl, kodla bağlan veya devam eden maçları canlı izle.", "Join a waiting room, enter a code or watch a game in progress.")}
-        </p>
-      </div>
-    </div>
-    <div className="flex items-center gap-2">
+<section className="room-directory space-y-4">
+  <CategoryIntro scene="pair" label={t('nav.open')}
+    heading={uiText('Odaya katıl veya maç izle', 'Join a room or watch a game')}>
+    <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={() => setSection('play')}
@@ -60,10 +55,10 @@ export function OpenRoomsSection({
         <RefreshCw className="w-3.5 h-3.5" /> {uiText("Yenile", "Refresh")}
       </button>
     </div>
-  </div>
+  </CategoryIntro>
 
   {/* Kompakt Kodla Katıl şeridi */}
-  <div className="kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+  <div className="join-strip kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
     <div className="text-xs font-semibold text-metin shrink-0">
       {t('lobby.joinWithCode')}:
     </div>
@@ -97,8 +92,21 @@ export function OpenRoomsSection({
   </div>
 
   <div className="kart p-4 space-y-3">
+    {openRooms.length > 0 && (
+      <div className="choice-bar" role="group" aria-label={t('nav.open')}>
+        {([
+          ['all', uiText('Tümü', 'All'), openRooms.length],
+          ['waiting', uiText('Bekleyen', 'Waiting'), waiting],
+          ['playing', uiText('Canlı', 'Live'), openRooms.length - waiting],
+        ] as const).map(([key, label, count]) => (
+          <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+            {label} · {count}
+          </button>
+        ))}
+      </div>
+    )}
     {openRooms.length === 0 ? (
-      <div className="py-10 px-4 text-center space-y-3">
+      <div className="room-empty text-center space-y-3">
         <StudyArt scene="rooms"/>
         <p className="text-xs text-metin-soluk">{t('lobby.noOpenRooms')}</p>
         <button
@@ -111,14 +119,18 @@ export function OpenRoomsSection({
         </button>
       </div>
     ) : (
-      <div className="divide-y divide-cizgi">
-        {openRooms.map((r) => (
+      <div className="room-list divide-y divide-cizgi">
+        {!visibleRooms.length && <div className="text-center py-4 text-sm">
+          <p role="status">{uiText('Bu filtrede oda yok.', 'No rooms match this filter.')}</p>
+          <button className="text-ana font-bold" onClick={() => setFilter('all')}>{uiText('Tüm odaları göster', 'Show all rooms')}</button>
+        </div>}
+        {visibleRooms.map((r) => (
           <div
             key={r.roomCode}
             className="py-2.5 flex items-center justify-between gap-3 text-xs"
           >
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-bold text-ana">{r.roomCode}</span>
                 <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk">
                   {formatTimeControl(
@@ -182,6 +194,6 @@ export function OpenRoomsSection({
       </div>
     )}
   </div>
-</div>
+</section>
   );
 }

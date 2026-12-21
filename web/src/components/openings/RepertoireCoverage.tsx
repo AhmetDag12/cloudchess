@@ -37,9 +37,19 @@ export function RepertoireCoverage({games, entries, side, en, onInspect, onStart
   const covered = report.matched + report.different;
   const rows = report[view];
   const session = coveragePractice(rows);
-  return <details className="rounded-xl bg-zemin border border-cizgi p-3 text-xs">
+  return <details className="coverage-report rounded-xl bg-zemin border border-cizgi p-3 text-xs">
     <summary className="cursor-pointer font-semibold">
-      {en ? 'Repertoire coverage' : 'Repertuvar kapsamı'} · {percent(Math.round(100 * covered / report.total))}
+      <span>{en ? 'Repertoire coverage' : 'Repertuvar kapsamı'} · {percent(Math.round(100 * covered / report.total))}</span>
+      <span aria-hidden="true" className="decision-bar">
+        <span style={{ flexGrow: report.matched }}/>
+        <span style={{ flexGrow: report.different }}/>
+        <span style={{ flexGrow: report.missing }}/>
+      </span>
+      <span className="decision-key">
+        <span>{en ? 'Matched' : 'Eşleşen'} <b>{report.matched}</b></span>
+        <span>{en ? 'Different' : 'Farklı'} <b>{report.different}</b></span>
+        <span>{en ? 'Missing' : 'Eksik'} <b>{report.missing}</b></span>
+      </span>
     </summary>
     <div className="mt-3 space-y-3">
       <p className="text-metin-soluk">{en

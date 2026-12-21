@@ -71,8 +71,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       <p className="font-bold text-ana text-xs sm:text-base">{lang === 'en' ? selectedBot.styleEn : selectedBot.styleLabel}</p>
       <p className="text-[11px] sm:text-sm text-metin-soluk leading-snug">{lang === 'en' ? selectedBot.bioEn : selectedBot.shortBio}</p>
     </div>
-    <StudyArt scene="bot"/>
   </div>
+  <div className="opponent-picker">
   <div role="group" aria-label={t('lobby.tabBot')} className="grid grid-cols-4 md:grid-cols-8 gap-1.5 sm:gap-2">
     {MAIA_BOTS.map((b) => (
       <button
@@ -95,6 +95,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
     ))}
   </div>
 
+  </div>
+  <div className="bot-setup space-y-3">
   <details className="rounded-xl border border-cizgi bg-zemin">
     <summary className="cursor-pointer p-3 text-xs font-semibold text-metin">
       {lang === 'en' ? 'Handicap and blindfold' : 'Handikap ve körleme'}
@@ -226,7 +228,9 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" /> {lang === 'en' ? `Play against ${selectedBot.name}` : `${selectedBot.name} ile oyna`}
     </button>
   </div>
-  <div className="border-t border-cizgi pt-3 text-xs text-metin-soluk">
+  </div>
+  <div className="bot-info border-t border-cizgi pt-3 text-xs text-metin-soluk">
+    <StudyArt scene="bot"/>
     {lang === 'en' ? 'Maia runs in your browser. Review your game with Stockfish afterwards.'
       : 'Maia tarayıcında çalışır. Maç bitince Stockfish ile analiz yapabilirsin.'}
     <div>

@@ -875,19 +875,23 @@ export function OpeningsRepertoireView({
 
           {tab === 'explorer' && (
             <div className="kart p-3.5 space-y-3">
-              <OpeningDecisions select={selectLine}/>
-              <OpeningCatalog index={catalog} onSelect={selectLine} showQuick={cursor>0 || explorerSource!=='offline_eco'}/>
-              {!cursor && explorerSource==='offline_eco' && <StudyShelf studies={studies} select={selectLine} star={moves => remember(moves,'star')}/>}
-              {currentOpeningInfo && <OpeningPlan {...currentOpeningInfo}/>}
               <div className="space-y-2">
-                <div className="studio-sources">
+                <div className="source-heading">
+                  <strong>{en ? 'Move database' : 'Hamle kaynağı'}</strong>
+                  {explorerSource !== 'offline_eco' && (
+                    <button type="button" className="text-ana text-xs font-bold min-h-10" onClick={() => setExplorerSource('offline_eco')}>
+                      {en ? 'Search openings' : 'Açılış ara'}
+                    </button>
+                  )}
+                </div>
+                <div className="studio-sources" role="group" aria-label={en ? 'Move database' : 'Hamle kaynağı'}>
                   {(
                     [
+                      { id: 'my_games', label: t('openings.srcMyGames') },
                       { id: 'sample', label: en ? 'Rating tree' : 'Elo ağacı' },
                       { id: 'masters', label: t('openings.srcMasters') },
                       { id: 'lichess', label: t('openings.srcLichess') },
                       { id: 'offline_eco', label: t('openings.srcOffline') },
-                      { id: 'my_games', label: t('openings.srcMyGames') },
                     ] as const
                   ).map((s) => (
                     <button
@@ -932,6 +936,12 @@ export function OpeningsRepertoireView({
                 </div>}
               </div>
 
+              <div hidden={explorerSource !== 'offline_eco'} className="space-y-3">
+                <OpeningDecisions select={selectLine}/>
+                <OpeningCatalog index={catalog} onSelect={selectLine} showQuick={cursor > 0}/>
+                {!cursor && <StudyShelf studies={studies} select={selectLine} star={moves => remember(moves,'star')}/>}
+              </div>
+              {currentOpeningInfo && explorerSource !== 'my_games' && <OpeningPlan {...currentOpeningInfo}/>}
               {(explorerSource === 'sample' || explorerSource === 'lichess') &&
                 <RatingFilters value={filters} change={setFilters} live={explorerSource === 'lichess'}/>}
               {explorerSource === 'sample' && sampleData && !loadError && <>
@@ -1008,7 +1018,8 @@ export function OpeningsRepertoireView({
               )}
 
               {explorerSource === 'my_games' && (
-                <div className="flex flex-wrap gap-2 text-xs items-center text-metin-soluk">
+                <div className="personal-book">
+                  <h2>{en ? 'My opening decisions' : 'Açılış kararlarım'}</h2>
                   <select className="bg-zemin p-2 rounded-lg border border-cizgi"
                     aria-label={en ? 'My color' : 'Oynadığım renk'} value={playerSide}
                     onChange={e => setPlayerSide(e.target.value as typeof playerSide)}>
@@ -1016,7 +1027,7 @@ export function OpeningsRepertoireView({
                     <option value="w">{en ? 'I played White' : 'Beyaz oynadım'}</option>
                     <option value="b">{en ? 'I played Black' : 'Siyah oynadım'}</option>
                   </select>
-                  {en ? 'Finished games from the last 200 saved on this device, up to move 12.' : 'Bu cihazdaki son 200 kayıttan tamamlanan maçların ilk 12 hamlesi.'}
+                  <p>{en ? 'Compare the first 12 moves of completed games with your repertoire. Up to 200 records from this device.' : 'Tamamlanan maçların ilk 12 hamlesini repertuvarınla karşılaştır. Bu cihazdaki son 200 kayıt kullanılır.'}</p>
                 </div>
               )}
               {explorerSource === 'my_games' && (

@@ -1,3 +1,4 @@
+import { StudyArt } from './StudyArt';
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -371,7 +372,8 @@ export function PositionalStudyPanel({
       </div>
 
       <div className="space-y-3 min-w-0">
-        <div className="kart p-4 space-y-3 text-sm border-t-2 border-t-safran/60">
+        <div className="lesson-plan kart p-4 space-y-3 text-sm">
+          <StudyArt scene="openings"/>
           <div className="space-y-1.5">
             <strong className="text-base block">
               {en ? 'Position assessment' : 'Konum değerlendirmesi'}
@@ -429,7 +431,7 @@ export function PositionalStudyPanel({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="plan-options grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {study.plans.map((plan, idx) => {
                   const isActive = idx === selectedPlanIdx;
                   return (
@@ -495,7 +497,7 @@ export function PositionalStudyPanel({
           </button>
         </div>
 
-        <div className="kart p-3.5 space-y-3">
+        <div className="lesson-library kart p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-bold text-sm">
               {en ? 'Positional plan studies' : 'Konumsal plan dersleri'}
@@ -557,7 +559,7 @@ export function PositionalStudyPanel({
                 : 'Bu kategorideki tüm dersler tamamlandı.'}
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div className="lesson-results grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {visibleStudies.map((item) => {
                 const idx = POSITIONAL_STUDIES.indexOf(item);
                 const isDone = progress.completedIds.includes(item.id);

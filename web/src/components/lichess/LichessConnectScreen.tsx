@@ -1,3 +1,4 @@
+import { CategoryIntro } from '../CategoryIntro';
 import { ArrowLeft, ExternalLink, KeyRound, Settings, ShieldCheck, Swords, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { LICHESS_PERSONAL_TOKEN_URL, startLichessOAuth } from '../../lichess/auth';
@@ -56,7 +57,7 @@ export function LichessConnectScreen({
         </button>
       </header>
 
-      <main className="max-w-2xl w-full mx-auto px-3 sm:px-5 py-6 space-y-4">
+      <main className="connect-page max-w-4xl w-full mx-auto px-3 sm:px-5 py-6 space-y-4">
         {errorMsg && (
           <div
             role="alert"
@@ -74,35 +75,9 @@ export function LichessConnectScreen({
           </div>
         )}
 
-        <section className="kart p-5 sm:p-6 space-y-5">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safran/15 border border-safran/40 text-safran text-[11px] font-semibold">
-              <StudioMenuIcon name="lichess" className="w-3.5 h-3.5 shrink-0" />
-              Lichess Board API
-            </div>
-            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-metin">
-              {t('lichess.connectIntroTitle')}
-            </h2>
-            <p className="text-xs sm:text-sm text-metin-soluk leading-relaxed">
-              {t('lichess.connectIntroDesc')}
-            </p>
-          </div>
-
-          <ul className="space-y-2 text-xs text-metin-soluk">
-            <li className="flex items-start gap-2">
-              <Swords className="w-4 h-4 text-ana shrink-0 mt-0.5" />
-              <span>{t('lichess.featPool')}</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <KeyRound className="w-4 h-4 text-ana shrink-0 mt-0.5" />
-              <span>{t('lichess.featDirect')}</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-safran shrink-0 mt-0.5" />
-              <span>{t('lichess.featFairPlay')}</span>
-            </li>
-          </ul>
-
+        <section className="kart connect-card">
+          <CategoryIntro scene="knight" label="Lichess Board API" heading={t('lichess.connectIntroTitle')}/>
+          <p>{t('lichess.connectIntroDesc')}</p>
           <button
             type="button"
             onClick={() =>
@@ -119,6 +94,21 @@ export function LichessConnectScreen({
             <StudioMenuIcon name="lichess" active className="w-4 h-4 shrink-0" />
             {t('lichess.connectOAuth')}
           </button>
+
+          <ul className="space-y-2 text-xs text-metin-soluk">
+            <li className="flex items-start gap-2">
+              <Swords className="w-4 h-4 text-ana shrink-0 mt-0.5" />
+              <span>{t('lichess.featPool')}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <KeyRound className="w-4 h-4 text-ana shrink-0 mt-0.5" />
+              <span>{t('lichess.featDirect')}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-safran shrink-0 mt-0.5" />
+              <span>{t('lichess.featFairPlay')}</span>
+            </li>
+          </ul>
 
           <details className="pt-2 border-t border-cizgi">
             <summary className="text-xs font-semibold text-metin-soluk hover:text-metin cursor-pointer select-none inline-flex items-center gap-1.5">

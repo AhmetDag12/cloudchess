@@ -472,9 +472,10 @@ export function Lobby({
     navigate();
   };
 
+  const roomOnly = daysPerMove !== null || chess960Mode || hasRoomHandicap || !!customFen.trim();
   const handleQuickQueue = () => {
     if (activeQueueKey) return onLeaveQueue();
-    if (daysPerMove !== null || chess960Mode) {
+    if (roomOnly) {
       void handleCreateRoom();
       return;
     }
@@ -655,15 +656,20 @@ export function Lobby({
             <section className="play-cover">
               <img src="/art/lobby/knight.svg" className="play-landscape" fetchPriority="high" alt="" width="580" height="330" />
               <div className="play-intro">
-                <div className="play-summary">
+                <button className="play-summary" type="button" onClick={() => {
+                  setSection('open');
+                  onRefreshOpenRooms();
+                }}>
                   <Globe size={14} />
                   {waitingRoomsCount} {t('lobby.openRooms')}
                   {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
-                </div>
+                  <span aria-hidden="true">→</span>
+                </button>
                 <h1>{heroTitle}</h1>
                 {heroSubtitle && <p className="mb-3 text-sm">{heroSubtitle}</p>}
                 <button
                   type="button"
+                  disabled={!activeQueueKey && roomOnly && loading}
                   onClick={handleQuickQueue}
                   className={`btn-tok ${
                     activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
@@ -672,7 +678,7 @@ export function Lobby({
                   <Zap className="w-4 h-4" />
                   {activeQueueKey
                     ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
-                    : daysPerMove !== null || chess960Mode
+                    : roomOnly
                       ? `${t('lobby.createRoom')} (${chess960Mode ? '960' : selectedTimeLabel})`
                       : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
                 </button>
@@ -937,7 +943,7 @@ export function Lobby({
                   </div>
                 </div>
 
-                <details>
+                <details className="advanced-room">
                   <summary className="cursor-pointer py-1.5 text-xs font-semibold text-metin">
                     {lang === 'en' ? 'Advanced room settings' : 'Gelişmiş oda ayarları'}
                     <span className="ml-2 text-[11px] text-metin-soluk">
@@ -1140,16 +1146,13 @@ export function Lobby({
                   </div>
                 </details>
                 {/* Ana Aksiyonlar */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="setup-actions grid gap-2.5 pt-1">
+                  {roomOnly && !activeQueueKey ? (
+                    <p className="self-center text-sm text-metin-soluk">{t('lobby.startWithRoomHint')}</p>
+                  ) : (
                   <button
                     type="button"
                     onClick={handleQuickQueue}
-                    disabled={!activeQueueKey && (daysPerMove !== null || chess960Mode || hasRoomHandicap)}
-                    title={
-                      !activeQueueKey && (daysPerMove !== null || chess960Mode || hasRoomHandicap)
-                        ? t('lobby.startWithRoomHint')
-                        : undefined
-                    }
                     className={`btn-tok ${
                       activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
                     } flex items-center justify-center gap-2 text-sm disabled:opacity-45 touch-manipulation`}
@@ -1157,16 +1160,15 @@ export function Lobby({
                     <Zap className="w-4 h-4" />
                     {activeQueueKey
                       ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
-                      : daysPerMove !== null || chess960Mode || hasRoomHandicap
-                        ? t('lobby.startWithRoom')
-                        : `${t('lobby.ratedMatch')} (${selectedTime.key})`}
+                      : `${t('lobby.ratedMatch')} (${selectedTime.key})`}
                   </button>
+                  )}
 
                   <button
                     type="button"
                     disabled={loading}
                     onClick={handleCreateRoom}
-                    className="btn-tok btn-ikincil flex items-center justify-center gap-2 text-sm touch-manipulation"
+                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} flex items-center justify-center gap-2 text-sm touch-manipulation`}
                   >
                     <Plus className="w-4 h-4" />
                     {loading ? '...' : t('lobby.createRoom')}

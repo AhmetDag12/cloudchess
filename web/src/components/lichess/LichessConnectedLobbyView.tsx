@@ -119,7 +119,7 @@ export function LichessConnectedLobbyView(p: LichessConnectedLobbyViewProps) {
         </button>
       </header>
 
-      <main className="max-w-6xl w-full mx-auto px-3 sm:px-5 py-5 space-y-4">
+      <main className="connected-lobby max-w-6xl w-full mx-auto px-3 sm:px-5 py-5 space-y-4">
         {p.errorMsg && (
           <div
             role="alert"
@@ -141,6 +141,16 @@ export function LichessConnectedLobbyView(p: LichessConnectedLobbyViewProps) {
           </div>
         )}
 
+        <LichessChallengesSection
+          nowPlaying={p.nowPlaying}
+          incomingChallenges={p.incomingChallenges}
+          outgoingChallenges={p.outgoingChallenges}
+          onResumeGame={p.onResumeGame}
+          onAcceptChallenge={p.onAcceptChallenge}
+          onDeclineChallenge={p.onDeclineChallenge}
+          onCancelChallenge={p.onCancelChallenge}
+        />
+
         <LichessAccountCard
           session={p.session}
           lichessHost={p.lichessHost}
@@ -152,16 +162,6 @@ export function LichessConnectedLobbyView(p: LichessConnectedLobbyViewProps) {
           onLink={p.onLink}
           onUnlink={p.onUnlink}
           onDisconnect={p.onDisconnect}
-        />
-
-        <LichessChallengesSection
-          nowPlaying={p.nowPlaying}
-          incomingChallenges={p.incomingChallenges}
-          outgoingChallenges={p.outgoingChallenges}
-          onResumeGame={p.onResumeGame}
-          onAcceptChallenge={p.onAcceptChallenge}
-          onDeclineChallenge={p.onDeclineChallenge}
-          onCancelChallenge={p.onCancelChallenge}
         />
 
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

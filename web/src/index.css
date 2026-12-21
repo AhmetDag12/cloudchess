@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./pieces.generated.css";
 @import "./interface.css";
+@import "./categories.css";
 
 /* Turkish additions to Latin. Other languages retain the full Fontsource fallback. */
 @font-face {

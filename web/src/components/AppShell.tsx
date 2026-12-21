@@ -251,7 +251,7 @@ export function AppShell({
                     {item.badge !== undefined && item.badge > 0 && (
                       <span
                         className={`hidden xl:inline-flex ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular ${
-                          active ? 'bg-ana-ustu/20 text-ana-ustu' : 'bg-ana/20 text-ana'
+                          active ? 'bg-ana text-ana-ustu' : 'bg-ana/20 text-ana'
                         }`}
                       >
                         {item.badge}

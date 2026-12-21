@@ -1,3 +1,4 @@
+import { CategoryIntro } from './CategoryIntro';
 import { RetryPositions } from './RetryPositions';
 import { uiText, percent } from '../i18n/language.ts';
 import { useEffect, useMemo, useState } from 'react';
@@ -85,6 +86,7 @@ export function InsightsView({
   onOpenLessons,
 }: InsightsViewProps) {
   const { t, lang } = useI18n();
+  const [report, setReport] = useState<'overview' | 'patterns' | 'openings' | 'week'>('overview');
   const [games, setGames] = useState<StoredGameRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSide, setOpeningSide] = useState<'w' | 'b' | null>(null);
@@ -198,17 +200,16 @@ export function InsightsView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+      <main className="insights-page flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
         {loading ? (
           <div className="kart p-6 text-center text-xs text-metin-soluk">
             {t('insights.loading')}
           </div>
         ) : insights.totalGames === 0 ? (
-          <div className="kart p-6 sm:p-8 text-center space-y-3">
-            <img className="empty-scene" src="/art/lobby/review.svg" alt="" width="400" height="160" />
-            <h2 className="text-lg font-bold text-metin">{games.length
-              ? uiText('Oynadığın tarafı seç', 'Choose your side') : t('insights.emptyTitle')}</h2>
-            <p className="text-xs text-metin-soluk max-w-md mx-auto">{games.length > 0
+          <div className="insights-start kart">
+            <CategoryIntro scene="review" label={t('nav.insights')} heading={games.length
+              ? uiText('Oynadığın tarafı seç', 'Choose your side') : t('insights.emptyTitle')}/>
+            <p className="text-sm text-metin-soluk">{games.length > 0
               ? (lang === 'en' ? 'Choose your side when reviewing a game to include it here.' : 'Maçı kişisel istatistiklerine eklemek için analizde oynadığın rengi seç.')
               : t('insights.emptyDesc')}</p>
             <button
@@ -218,9 +219,25 @@ export function InsightsView({
             >
               <Upload className="w-3.5 h-3.5" /> {t('insights.importScanCta')}
             </button>
+            <ol className="insights-steps">
+              <li>{uiText('Maçını yükle', 'Load a game')}<p>{uiText('PGN kaydını içe aktar ve oynadığın rengi seç.', 'Import a PGN and select the side you played.')}</p></li>
+              <li>{uiText('Hamleleri incele', 'Review moves')}<p>{uiText('Stockfish ile tam analiz başlat.', 'Run a full analysis with Stockfish.')}</p></li>
+              <li>{uiText('Tekrar çalış', 'Practice')}<p>{uiText('Kaçırdığın fırsatları tekrar oyna veya haftalık planını aç.', 'Replay missed chances or open your weekly plan.')}</p></li>
+            </ol>
           </div>
         ) : (
           <>
+            <div className="choice-bar report-nav" role="group" aria-label={t('nav.insights')}>
+              {([
+                ['overview', uiText('Genel', 'Overview')],
+                ['patterns', uiText('Hatalar', 'Mistakes')],
+                ['openings', uiText('Açılışlar', 'Openings')],
+                ['week', uiText('Planım', 'My plan')],
+              ] as const).map(([id, label]) => (
+                <button key={id} aria-pressed={report === id} onClick={() => setReport(id)}>{label}</button>
+              ))}
+            </div>
+            <section hidden={report !== 'overview'} className="space-y-4">
             {insights.analyzedGames > 0 && <RetryPositions key={profile?.userId ?? 'guest'} owner={profile?.userId ?? 'guest'} initialActive={initialRetryOpen}
               analyze={(initialFen,userColor)=>onAnalyzeGame({pgn:'',initialFen,userColor}, true)} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
             {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
@@ -239,7 +256,7 @@ export function InsightsView({
             )}
 
             {/* KPI Kartlari */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="kpi-strip grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="kart p-3.5 space-y-1">
                 <div className="text-[11px] text-metin-soluk">{t('insights.kpiTotalGames')}</div>
                 <div className="text-xl font-extrabold font-mono text-metin tabular">
@@ -407,7 +424,8 @@ export function InsightsView({
               </div>
             </div>
 
-            {/* Taktik Kor Noktalar + Sure Baskisi */}
+            </section>
+            <section hidden={report !== 'patterns'} className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-3">
               <div className="kart p-4 space-y-3">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
@@ -644,7 +662,8 @@ export function InsightsView({
               </div>
             )}
 
-            {/* Acilis Performansi */}
+            </section>
+            <section hidden={report !== 'openings'}>
             <div className="kart p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-metin">{t('insights.openingsTitle')}</span>
@@ -713,7 +732,8 @@ export function InsightsView({
               )}
             </div>
 
-            {/* 7 Gunluk Haftalik Bulmaca Plani */}
+            </section>
+            <section hidden={report !== 'week'} className="weekly-study">
             <div className="kart p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-metin">
@@ -787,6 +807,7 @@ export function InsightsView({
                 })}
               </div>
             </div>
+            </section>
           </>
         )}
       </main>

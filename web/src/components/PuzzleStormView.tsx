@@ -360,8 +360,9 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   if (phase === 'idle') {
     return (
       <div className="max-w-2xl mx-auto">
-        <div className="kart p-5 sm:p-6 space-y-5">
+        <div className="storm-start kart p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
+            <img src="/art/modes/mode_storm.webp" alt="" width="155" height="100" />
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-bold">
                 <Zap className="w-3.5 h-3.5" /> {uiText("3 Dakika • 3 Can", "3 minutes • 3 lives")}

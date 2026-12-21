@@ -31,7 +31,7 @@ export function EndgameProgressStrip({
   const en = lang === 'en';
 
   return (
-    <div className="kart p-3.5 space-y-2.5">
+    <div className="curriculum kart p-3.5 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-bold text-metin">
           {en ? 'Curriculum progress' : 'Müfredat ilerlemesi'}
@@ -60,7 +60,7 @@ export function EndgameProgressStrip({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {summary.byCategory.map((bucket) => {
           const pct = bucket.total ? Math.round((bucket.done / bucket.total) * 100) : 0;
           const active = activeCategory === bucket.category;

@@ -144,6 +144,8 @@ export function AnalysisSandboxView({
   const blackName = review.blackName || (en ? 'Black' : 'Siyah');
   const [importText, setImportText] = useState('');
   const [importErr, setImportErr] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'coach' | 'moves' | 'tools'>('coach');
+  const importInput = useRef<HTMLTextAreaElement>(null);
   const [showImport, setShowImport] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [studyOpen, setStudyOpen] = useState(false);
@@ -276,6 +278,7 @@ export function AnalysisSandboxView({
       headers: { ...parsed.headers, ...(parsedHeaders ?? {}) },
       activeNodeId: startNode,
     });
+    setPanel('coach');
     setReview({ ...next, userColor: null });
     setAnalyzing(null);
     setAnalysis(null);
@@ -733,6 +736,7 @@ export function AnalysisSandboxView({
         headers: parsed.headers,
         activeNodeId: parsed.lastMainlineNodeId,
       });
+      setPanel('coach');
       setReview({
         pgn: getMainlinePgn(parsed.tree),
         initialFen: parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
@@ -901,6 +905,8 @@ export function AnalysisSandboxView({
               </button>
             </div>
             <textarea
+              ref={importInput}
+              aria-label={uiText('FEN veya PGN', 'FEN or PGN')}
               rows={3}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
@@ -1018,7 +1024,27 @@ export function AnalysisSandboxView({
             />
 
             {/* Sağ kolon */}
-            <div className="space-y-3 min-w-0">
+            <div className="analysis-panel space-y-3 min-w-0">
+              <div className="choice-bar" role="group" aria-label={uiText('Analiz bölümleri', 'Analysis sections')}>
+                {([
+                  ['coach', uiText('İncele', 'Review')],
+                  ['moves', uiText('Hamleler', 'Moves')],
+                  ['tools', uiText('Araçlar', 'Tools')],
+                ] as const).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={panel === id} onClick={() => setPanel(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+                <KeyboardMoveInput
+                  fen={currentFen}
+                  disabled={Boolean(analyzing)}
+                  inputRef={moveInputRef}
+                  onPlayMove={(from, to, promotion) => applySandboxMove(from, to, promotion)}
+                />
+              </div>
+              <section hidden={panel !== 'coach'} className="space-y-3">
               {!mistakeTrainerOpen && (
                 <MoveNote
                   orientation={flipped ? 'black' : 'white'}
@@ -1057,14 +1083,6 @@ export function AnalysisSandboxView({
                   </aside>
                 </MoveNote>
               )}
-              <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
-                <KeyboardMoveInput
-                  fen={currentFen}
-                  disabled={Boolean(analyzing)}
-                  inputRef={moveInputRef}
-                  onPlayMove={(from, to, promotion) => applySandboxMove(from, to, promotion)}
-                />
-              </div>
               <PositionSummaryCard
                 fen={currentFen}
                 en={en}
@@ -1103,11 +1121,15 @@ export function AnalysisSandboxView({
                         : (en ? 'Play a move or load a PGN to start analysis.' : 'Tahtada hamle yap veya PGN yükleyerek maç analizi başlat.')}
                   </div>
                   <button
-                    disabled={Boolean(analyzing) || totalPlies === 0}
-                    onClick={runFullAnalysis}
+                    disabled={Boolean(analyzing)}
+                    onClick={() => {
+                      if (totalPlies) return runFullAnalysis();
+                      setShowImport(true);
+                      requestAnimationFrame(() => importInput.current?.focus());
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
                   >
-                    <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> {en ? 'Full analysis' : 'Tam Analiz'}
+                    <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> {totalPlies ? uiText('Tam analiz', 'Full analysis') : uiText('PGN yükle', 'Load PGN')}
                   </button>
                 </div>
               )}
@@ -1171,6 +1193,9 @@ export function AnalysisSandboxView({
                 />
               ) : null}
 
+              </section>
+              <section hidden={panel !== 'moves'} className="space-y-2">
+                <h2 className="section-label">{uiText('Hamleler ve varyantlar', 'Moves and variations')}</h2>
               <VariationMoveTree
                 tree={tree}
                 activeNodeId={activeNodeId}
@@ -1183,7 +1208,8 @@ export function AnalysisSandboxView({
                 onDeleteVariation={handleDeleteVariation}
               />
 
-              {/* Konum Araçları */}
+              </section>
+              <section hidden={panel !== 'tools'} className="analysis-actions">
               <SandboxToolsCard
                 en={en}
                 title={t('analysis.boardTools')}
@@ -1205,6 +1231,7 @@ export function AnalysisSandboxView({
                 onCreateRoomFromFen={onCreateRoomFromFen}
                 onPlayBotFromFen={onPlayBotFromFen}
               />
+              </section>
             </div>
           </div>
         )}

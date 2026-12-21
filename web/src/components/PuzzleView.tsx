@@ -474,7 +474,7 @@ export function PuzzleView({
   }, [puzzle, stepIdx, hintLevel]);
 
   const modeTabs = (
-    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold max-w-xl mx-auto">
+    <div className="choice-bar puzzle-modes max-w-xl mx-auto" role="group" aria-label={uiText('Bulmaca türü', 'Puzzle mode')}>
       {([
         ['daily', Calendar, uiText('Günlük', 'Daily')],
         ['training', Flame, uiText('Taktik', 'Tactics')],
@@ -598,7 +598,7 @@ export function PuzzleView({
         />
 
         {/* Sağ kolon: Mod, istatistikler, kontroller */}
-        <div className="space-y-3">
+        <div className="training-panel space-y-3">
           {modeTabs}
 
           {/* Durum geri bildirim kartı */}
@@ -752,47 +752,9 @@ export function PuzzleView({
               <strong>{topic[en?2:1]}</strong><p className="text-xs text-metin-soluk mt-1">{topic[en?4:3]}</p>
             </div>}
           </div>}
-          {/* İstatistik kartı */}
-          <div className="puzzle-stats grid grid-cols-4 gap-2">
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
-              <div className="font-mono text-base font-bold text-ana mt-0.5 flex flex-wrap items-center justify-center gap-1">
-                {stats.rating}
-                {ratingDelta !== null && (
-                  <span
-                    className={`text-[11px] ${
-                      ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
-                    }`}
-                  >
-                    {ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">{uiText("İsabet", "Accuracy")}</div>
-              <div className="font-mono text-base font-bold text-safran mt-0.5">
-                {stats.attempted ? percent(Math.round(stats.solved * 100 / stats.attempted)) : '—'}
-              </div>
-            </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">{uiText("Seri / Rekor", "Streak / Record")}</div>
-              <div className="font-mono text-base font-bold text-ana mt-0.5">
-                {stats.streak}{' '}
-                <span className="text-xs text-metin-soluk font-normal">/ {stats.bestStreak}</span>
-              </div>
-            </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
-              <div className="text-[10px] text-metin-soluk">{uiText("Çözülen", "Solved")}</div>
-              <div className="font-mono text-base font-bold text-metin mt-0.5">
-                {stats.solved}
-              </div>
-            </div>
-          </div>
-
           {/* Taktik Filtreleri (Antrenman modunda) */}
           {mode === 'training' && !reviewing && (
-            <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2.5 text-xs">
+            <div className="training-controls bg-yuzey border border-cizgi rounded-xl p-3 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-metin">{uiText("Tema & Zorluk", "Theme and difficulty")}</span>
                 <button
@@ -803,7 +765,7 @@ export function PuzzleView({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 min-[440px]:grid-cols-4 gap-1.5">
+              <div className="levels grid grid-cols-2 min-[360px]:grid-cols-4 gap-1.5" role="group" aria-label={uiText("Zorluk", "Difficulty")}>
                 {(
                   [
                     { id: 'auto', label: uiText("Otomatik", "Auto") },
@@ -875,6 +837,44 @@ export function PuzzleView({
               {!group && <p className="text-xs text-safran">{themeLabelTr(theme)}</p>}
             </div>
           )}
+
+          {/* İstatistik kartı */}
+          <div className="puzzle-stats grid grid-cols-4 gap-2">
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
+              <div className="font-mono text-base font-bold text-ana mt-0.5 flex flex-wrap items-center justify-center gap-1">
+                {stats.rating}
+                {ratingDelta !== null && (
+                  <span
+                    className={`text-[11px] ${
+                      ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
+                    }`}
+                  >
+                    {ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">{uiText("İsabet", "Accuracy")}</div>
+              <div className="font-mono text-base font-bold text-safran mt-0.5">
+                {stats.attempted ? percent(Math.round(stats.solved * 100 / stats.attempted)) : '—'}
+              </div>
+            </div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">{uiText("Seri / Rekor", "Streak / Record")}</div>
+              <div className="font-mono text-base font-bold text-ana mt-0.5">
+                {stats.streak}{' '}
+                <span className="text-xs text-metin-soluk font-normal">/ {stats.bestStreak}</span>
+              </div>
+            </div>
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+              <div className="text-[10px] text-metin-soluk">{uiText("Çözülen", "Solved")}</div>
+              <div className="font-mono text-base font-bold text-metin mt-0.5">
+                {stats.solved}
+              </div>
+            </div>
+          </div>
 
           {/* Bulmaca detayları & temaları */}
           {puzzle && (

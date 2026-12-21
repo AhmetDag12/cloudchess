@@ -1,3 +1,4 @@
+import { CategoryIntro } from './CategoryIntro';
 import { copyToClipboard } from '../utils/chessHelpers';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   Swords,
+  Trophy,
   Trash2,
   Users,
   X,
@@ -505,7 +507,7 @@ export function TournamentsView({
 
       <main className="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
         {!selectedId && fetchSimuls && fetchSimulDetail && onCreateSimul && onJoinSimul && onLeaveSimul && onStartSimul && onCancelSimul && (
-          <div className="flex items-center gap-1.5 border-b border-cizgi pb-2">
+          <div className="choice-bar" role="group" aria-label={uiText('Etkinlik türü', 'Event type')}>
             <button
               type="button"
               aria-pressed={sectionTab === 'tournaments'}
@@ -883,10 +885,12 @@ export function TournamentsView({
         ) : (
           /* Turnuva Listesi */
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+            <CategoryIntro scene="arena" label={uiText('Turnuva takvimi', 'Tournament schedule')}
+              heading={filter === 'active' ? uiText('Sıradaki turnuvan', 'Your next tournament') : uiText('Turnuva sonuçları', 'Tournament results')}>
+              <div className="choice-bar" role="group" aria-label={uiText('Turnuva durumu', 'Tournament status')}>
                 <button
                   type="button"
+                  aria-pressed={filter === 'active'}
                   onClick={() => setFilter('active')}
                   className={`px-3 py-1.5 rounded-lg transition-colors ${
                     filter === 'active'
@@ -898,6 +902,7 @@ export function TournamentsView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={filter === 'past'}
                   onClick={() => setFilter('past')}
                   className={`px-3 py-1.5 rounded-lg transition-colors ${
                     filter === 'past'
@@ -908,7 +913,7 @@ export function TournamentsView({
                   {uiText("Tamamlanan", "Completed")}
                 </button>
               </div>
-            </div>
+            </CategoryIntro>
 
             {listError && !loadingList && (
               <div role="alert" className="kart p-4 text-center text-sm">
@@ -924,7 +929,7 @@ export function TournamentsView({
               </div>
             ) : listError && !filteredList.length ? null : filteredList.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
-                <img className="empty-scene" src="/art/lobby/arena.svg" alt="" width="400" height="160" />
+                <Trophy className="empty-scene" aria-hidden="true" />
                 <div className="text-xs text-metin-soluk">
                   {filter === 'active'
                     ? uiText("Şu anda aktif veya yaklaşan turnuva yok.", "No live or upcoming tournaments.")
@@ -941,7 +946,7 @@ export function TournamentsView({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="event-directory grid grid-cols-1 md:grid-cols-2 gap-3">
                 {filteredList.map((t) => (
                   <TournamentListCard
                     key={t.id}

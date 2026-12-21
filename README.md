@@ -8,7 +8,8 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 - [Arayüz ve erişilebilirlik](TASARIM.md) güncellemesiyle ana menü, hızlı maç ayarları ve maç kontrolleri yenilendi. Bot maçında yeniden başlatma ve terk etme için onay istenir.
 - Taktik bulmacalarında ipucu, çözüm, sıfırlama ve analiz düğmeleri istatistiklerden önce gelir. Analiz araçlarına mobilde metin etiketleri eklendi.
-
+- Odalarda rakip bekleyen ve canlı maçları ayrı görebilir, kulüpleri ad veya etiketle arayabilirsiniz. Analiz ve İçgörüler ekranlarında ilgili araçlar sekmelere ayrıldı.
+- Maçlarım grafiğinde repertuvarla eşleşen, farklı oynanan ve kayıtlı yanıtı olmayan kararların sayılarını karşılaştırabilirsiniz.
 - **Açılışlar → Maçlarım → Repertuvar kapsamı** bölümünde, kendi açılış kararlarınızın yüzde kaçında en az bir kayıtlı hamleniz olduğunu görebilirsiniz.
 - Kayıtlı yanıtı olmayan konumlar ile kayıtlı seçeneklerden farklı oynadığınız konumlar ayrı listelenir. En sık karşılaştığınız konumları kendi renginizden açıp hamleleri karşılaştırabilirsiniz.
 - **Oynadığım hamleyi ekle** ile geçmiş maçlarınızdan bir yanıt seçip kaydedebilirsiniz. Kapsam oranı kayıttan sonra güncellenir.

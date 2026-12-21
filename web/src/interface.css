@@ -109,10 +109,6 @@
 .bot-choice .bot-profile {
   background:linear-gradient(110deg,var(--zemin),color-mix(in srgb,var(--ana) 9%,var(--zemin)));
 }
-.bot-profile .art-bot { display:none }
-@media(min-width:1024px){
-  .bot-profile .art-bot { display:block; width:26%; margin-left:auto; margin-right:24px }
-}
 @media(max-width:540px){
   .bot-colors { width:100% }
   .bot-colors > span { width:100% }

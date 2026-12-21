@@ -30,7 +30,18 @@ def check(page):
     expect(page.get_by_role("alert")).to_contain_text("expired")
     page.get_by_role("alert").get_by_role("button", name="Close").click()
     print("Invalid and expired invite links OK")
-    page.locator(".play-cover").wait_for()
+    cover = page.locator(".play-cover")
+    cover.wait_for()
+    page.locator(".advanced-room > summary").click()
+    custom = page.locator(".advanced-room details").first
+    custom.locator("summary").click()
+    position = custom.locator("input")
+    position.fill("8/8/6k1/8/8/2K5/4P3/8 w - - 0 1")
+    expect(cover.get_by_role("button", name=re.compile("Create Room"))).to_be_visible()
+    position.fill("")
+    expect(cover.get_by_role("button", name=re.compile("Quick Match"))).to_be_visible()
+    page.locator(".advanced-room > summary").click()
+    page.evaluate("window.scrollTo(0,0)")
     menu = page.locator("#btn-mobile-menu")
     menu.click()
     drawer = page.get_by_role("dialog")
@@ -67,6 +78,13 @@ def check(page):
     tools = page.locator(".analysis-tools button")
     expect(tools).to_have_count(5)
     assert tools.evaluate_all("buttons => buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44)")
+    sections = page.get_by_role("group", name="Analysis sections")
+    for label in ("Moves", "Tools", "Review"):
+        choice = sections.get_by_role("button", name=label)
+        choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(".analysis-panel > section:visible")).to_have_count(1)
+        expect(page.locator("cg-board piece")).to_have_count(5)
     capture(page, "lucena")
     print("Lucena lesson and position transfer OK")
 
@@ -77,7 +95,9 @@ def check(page):
     expect(undo).to_be_enabled()
     undo.click()
     expect(undo).to_be_disabled()
-    print("Opening explorer move and undo OK")
+    page.get_by_role("button", name="My Games", exact=True).click()
+    expect(page.get_by_label("My color", exact=True)).to_be_visible()
+    print("Opening explorer, undo and personal report OK")
 
     page.goto(base + "/puzzles", wait_until="domcontentloaded")
     for label, path in [("Tactics", "training"), ("Storm", "storm")]:
@@ -126,6 +146,18 @@ def check(page):
         capture(page, section)
         print(section, "error and recovery OK")
 
+    clubs = [dict(id="a", name="Knights", tag="KNT", avgRating=1420, memberCount=7),
+             dict(id="b", name="Rooks", tag="ROK", avgRating=1500, memberCount=4)]
+    page.route("**/api/clubs", lambda r: r.fulfill(json={"ok": True, "clubs": clubs}))
+    page.reload(wait_until="domcontentloaded")
+    club_search = page.get_by_label("Search clubs")
+    club_search.fill("knt")
+    expect(page.locator(".club-title")).to_have_text("Knights")
+    club_search.fill("missing")
+    page.get_by_role("button", name="Clear search").click()
+    expect(page.locator(".club-title")).to_have_count(2)
+    print("Club search and reset OK")
+
     handle = "LongChessPlayerName"
     player = dict(handle=handle, rank=1, rating=1543, rd=92, online=True,
                   gamesPlayed=20, wins=10, draws=5, losses=5, ratedGames=20)
@@ -137,6 +169,23 @@ def check(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     capture(page, "leaders")
     print("Leaderboard OK")
+    page.get_by_label("Search players").fill("unmatched")
+    page.get_by_role("button", name="Clear search").click()
+    expect(name).to_be_visible()
+
+    rooms = [
+        dict(roomCode=code, hostName="Player", timeControl=dict(initialMs=300000, incrementMs=3000),
+             status=status, spectatorCount=1, whiteName="White", blackName="Black")
+        for code, status in (("PKJEM", "waiting"), ("HFBXK", "playing"))
+    ]
+    page.route("**/api/rooms/open", lambda r: r.fulfill(json={"ok": True, "rooms": rooms}))
+    page.goto(base + "/open", wait_until="domcontentloaded")
+    for label, code in (("Waiting", "PKJEM"), ("Live", "HFBXK")):
+        page.locator(".room-directory").get_by_role("button", name=re.compile("^" + label)).click()
+        expect(page.locator(".room-list > div")).to_have_count(1)
+        expect(page.locator(".room-list")).to_contain_text(code)
+    print("Waiting and live room filters OK")
+
     page.goto(base + "/bot", wait_until="domcontentloaded")
     page.locator(".bot-colors").get_by_role("button", name="White").click()
     page.get_by_role("button", name=re.compile("^Play against ")).click()
