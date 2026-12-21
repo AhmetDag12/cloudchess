@@ -6,6 +6,9 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 ## 5.5.0 (geliştirme)
 
+- [Arayüz ve erişilebilirlik](TASARIM.md) güncellemesiyle ana menü, hızlı maç ayarları ve maç kontrolleri yenilendi. Bot maçında yeniden başlatma ve terk etme için onay istenir.
+- Taktik bulmacalarında ipucu, çözüm, sıfırlama ve analiz düğmeleri istatistiklerden önce gelir. Analiz araçlarına mobilde metin etiketleri eklendi.
+
 - **Açılışlar → Maçlarım → Repertuvar kapsamı** bölümünde, kendi açılış kararlarınızın yüzde kaçında en az bir kayıtlı hamleniz olduğunu görebilirsiniz.
 - Kayıtlı yanıtı olmayan konumlar ile kayıtlı seçeneklerden farklı oynadığınız konumlar ayrı listelenir. En sık karşılaştığınız konumları kendi renginizden açıp hamleleri karşılaştırabilirsiniz.
 - **Oynadığım hamleyi ekle** ile geçmiş maçlarınızdan bir yanıt seçip kaydedebilirsiniz. Kapsam oranı kayıttan sonra güncellenir.
@@ -37,7 +40,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 ## Öne Çıkan Özellikler
 
-- **Sıcak Kömür & Sıcak Keten Temaları + TR/EN Dil Desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
+- **Açık ve koyu temalar + TR/EN dil desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
 - **Gelişmiş Tipografi, Hissiyat ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/montserrat`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), dokunsal titreşim, `<10s` sakin saat nabzı, `prefers-reduced-motion` desteği, **`K` kısayoluyla SAN/UCI klavye hamle girişi** (`KeyboardMoveInput.tsx`) ve `aria-live` anonsları.
 - **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
 - **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), **Yerel Veri Yedekleme & Geri Yükleme** (gizli anahtarları dışlayan JSON dışa/içe aktarım), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.

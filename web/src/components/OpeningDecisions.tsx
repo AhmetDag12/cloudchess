@@ -1,3 +1,4 @@
+import { StudyArt } from './StudyArt';
 import { useMemo, useState } from 'react';
 import { traps } from '../data/openingTraps';
 import { useI18n } from '../i18n';
@@ -86,10 +87,11 @@ export function OpeningDecisions({ select }: { select: (line: string) => void })
   ];
 
   return (
-    <details className="kart text-xs p-3">
-      <summary className="font-bold text-sm cursor-pointer text-safran flex flex-wrap items-center justify-between gap-2">
-        <span>
-          {en ? 'Opening traps and defenses' : 'Açılış tuzakları ve savunmalar'} · {traps.length}
+    <details className="study-banner kart text-xs p-3">
+      <summary className="font-bold text-sm cursor-pointer text-metin flex items-center gap-2">
+        <StudyArt scene="openings"/>
+        <span className="flex-1">
+          {en ? 'Opening traps and defenses' : 'Açılış tuzakları ve savunmalar'}
         </span>
         <span className="font-mono text-[11px] font-semibold text-metin-soluk">
           {studiedCount}/{traps.length}

@@ -830,6 +830,7 @@ export function OpeningsRepertoireView({
                 setPreviewCard(null);
                 setTab('explorer');
               }}
+              aria-pressed={tab === 'explorer'}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'explorer' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
@@ -839,6 +840,7 @@ export function OpeningsRepertoireView({
             <button
               type="button"
               disabled={review.status === 'saving'} onClick={() => setTab('repertoire')}
+              aria-pressed={tab === 'repertoire'}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
               }`}
@@ -853,6 +855,7 @@ export function OpeningsRepertoireView({
                 focusBoard();
                 setTab('review');
               }}
+              aria-pressed={tab === 'review'}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
               }`}

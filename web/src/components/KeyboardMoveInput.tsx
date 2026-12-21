@@ -68,7 +68,8 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
               setValue(e.target.value);
               if (error) setError(null);
             }}
-            placeholder={
+            placeholder={lang === 'en' ? 'Move (e4)' : 'Hamle (e4)'}
+            title={
               lang === 'en'
                 ? 'Type move (e.g. e4, Nf3, O-O, e2e4) • K'
                 : 'Hamle yaz (e4, Af3/Nf3, O-O, e2e4) • K'
@@ -76,13 +77,13 @@ export const KeyboardMoveInput: React.FC<KeyboardMoveInputProps> = ({
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-zemin border border-cizgi text-xs font-mono text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana disabled:opacity-45"
+            className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-zemin border border-cizgi text-sm text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana disabled:opacity-45"
           />
         </div>
         <button
           type="submit"
           disabled={disabled || !value.trim()}
-          className="h-9 px-3 rounded-lg bg-yuzey-2 hover:bg-cizgi border border-cizgi text-xs font-medium text-metin disabled:opacity-40 inline-flex items-center gap-1 transition-colors shrink-0"
+          className="min-h-10 px-3 rounded-lg bg-yuzey-2 hover:bg-cizgi border border-cizgi text-xs font-medium text-metin disabled:opacity-40 inline-flex items-center gap-1 transition-colors shrink-0"
           title={lang === 'en' ? 'Play move (Enter)' : 'Hamleyi oyna (Enter)'}
         >
           <CornerDownLeft className="w-3.5 h-3.5" />

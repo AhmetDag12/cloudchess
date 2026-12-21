@@ -812,7 +812,7 @@ export function AnalysisSandboxView({
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2.5 border-b border-cizgi bg-yuzey">
+      <header className="analysis-header flex items-center justify-between px-3 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={onBack}
@@ -832,7 +832,7 @@ export function AnalysisSandboxView({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+        <div className="analysis-tools flex items-center gap-1.5 flex-wrap justify-end">
           <button
             type="button"
             onClick={() => setEditorOpen(true)}
@@ -852,6 +852,7 @@ export function AnalysisSandboxView({
             <span className="hidden sm:inline">{en ? 'Studies' : 'Defter'}</span>
           </button>
           <button
+            aria-expanded={showImport}
             onClick={() => setShowImport((v) => !v)}
             className="inline-flex items-center whitespace-nowrap gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
           >
@@ -859,14 +860,14 @@ export function AnalysisSandboxView({
           </button>
           <button
             onClick={() => setFlipped((f) => !f)}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
+            className="inline-flex items-center justify-center p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
             title={en ? 'Flip board' : 'Tahtayı Çevir'}
           >
             <ArrowUpDown className="w-4 h-4" />
           </button>
           <button
             onClick={onOpenSettings}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
+            className="inline-flex items-center justify-center p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
             title={en ? 'Settings' : 'Ayarlar'}
           >
             <Settings className="w-4 h-4" />

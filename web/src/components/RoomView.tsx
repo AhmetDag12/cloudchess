@@ -916,7 +916,7 @@ export function RoomView({
               )}
 
             {state?.status === 'playing' && role !== 'spectator' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="match-actions grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button
                   disabled={state.ply === 0}
                   onClick={() => send({ type: 'offer_takeback' })}

@@ -1,3 +1,4 @@
+import { StudyArt } from '../StudyArt';
 import { Eye, Plus, RefreshCw } from 'lucide-react';
 import type { OpenRoomListing } from '../../../../shared/protocol';
 import { uiText } from '../../i18n/language.ts';
@@ -32,14 +33,6 @@ export function OpenRoomsSection({
 <div className="space-y-4">
   <div className="kart p-4 flex flex-wrap items-center justify-between gap-3">
     <div className="flex items-center gap-3 min-w-0">
-      <img
-        src="/art/modes/mode_rooms.webp"
-        alt=""
-        aria-hidden="true"
-        width={128}
-        height={72}
-        className="hidden sm:block w-16 h-9 rounded-lg object-contain object-center border border-cizgi shrink-0"
-      />
       <div className="min-w-0">
         <h1 className="text-lg font-extrabold text-metin flex items-center gap-2">
           <StudioMenuIcon name="open" className="w-5 h-5 text-ana shrink-0" />
@@ -106,14 +99,7 @@ export function OpenRoomsSection({
   <div className="kart p-4 space-y-3">
     {openRooms.length === 0 ? (
       <div className="py-10 px-4 text-center space-y-3">
-        <img
-          src="/art/modes/mode_rooms.webp"
-          alt=""
-          aria-hidden="true"
-          width={640}
-          height={360}
-          className="mx-auto w-44 aspect-video rounded-xl object-contain object-center border border-cizgi shadow-xs"
-        />
+        <StudyArt scene="rooms"/>
         <p className="text-xs text-metin-soluk">{t('lobby.noOpenRooms')}</p>
         <button
           type="button"

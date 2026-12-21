@@ -166,7 +166,8 @@ export function PlayerBar({
 
   return (
     <div
-      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition-colors ${
+      data-turn={active || undefined}
+      className={`player-strip w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition-colors ${
         active && (clockRunning || hideClock)
           ? 'bg-yuzey border-ana/60'
           : 'bg-yuzey border-cizgi'
@@ -253,8 +254,13 @@ export function PlayerBar({
         )}
       </div>
 
+      {hideClock && active && <span className="turn-label shrink-0 font-semibold text-xs text-ana">
+        {side === 'w' ? uiText('Beyaz oynar','White to move') : uiText('Siyah oynar','Black to move')}
+      </span>}
       {!hideClock && (
         <div
+          role="timer"
+          aria-label={active ? uiText('Hamle sırası', 'To move') + ' · ' + formatClock(displayMs) : undefined}
           className={`saat text-base sm:text-lg font-bold px-2.5 py-1 rounded-lg tabular shrink-0 ${
             active && clockRunning
               ? lowTime

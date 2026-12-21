@@ -1,3 +1,4 @@
+import { StudyArt } from '../StudyArt';
 import { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { Color, ColorPreference } from '../../../../shared/protocol';
@@ -45,14 +46,14 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
   const [botBlindfold, setBotBlindfold] = useState<BlindfoldMode>('off');
 
   return (
-<section className="kart p-3 sm:p-5 space-y-4">
+<section className="bot-choice kart p-3 sm:p-5 space-y-4">
   <div className="flex items-center justify-between gap-2">
     <h1 className="text-base font-extrabold text-metin sm:text-xl">
       {lang === 'en' ? 'Choose your opponent' : 'Rakibini seç'}
     </h1>
     <span className="text-xs font-medium text-metin-soluk">Maia-3</span>
   </div>
-  <div className="flex items-center gap-3 sm:gap-6 rounded-2xl border border-cizgi bg-zemin overflow-hidden">
+  <div className="bot-profile flex items-center gap-3 sm:gap-6 rounded-2xl border border-cizgi bg-zemin overflow-hidden">
     <img
       src={selectedBot.portraitImg}
       alt={selectedBot.name}
@@ -70,6 +71,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       <p className="font-bold text-ana text-xs sm:text-base">{lang === 'en' ? selectedBot.styleEn : selectedBot.styleLabel}</p>
       <p className="text-[11px] sm:text-sm text-metin-soluk leading-snug">{lang === 'en' ? selectedBot.bioEn : selectedBot.shortBio}</p>
     </div>
+    <StudyArt scene="bot"/>
   </div>
   <div role="group" aria-label={t('lobby.tabBot')} className="grid grid-cols-4 md:grid-cols-8 gap-1.5 sm:gap-2">
     {MAIA_BOTS.map((b) => (
@@ -168,7 +170,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
 
   </details>
   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="bot-colors flex flex-wrap items-center gap-1.5" role="group" aria-label={t('lobby.yourColor')}>
       <span className="text-xs text-metin-soluk mr-1">{t('lobby.yourColor')}</span>
       {(
         [
@@ -180,14 +182,15 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
         <button
           key={opt.id}
           type="button"
+          aria-pressed={botColorPref === opt.id}
           onClick={() => setBotColorPref(opt.id)}
-          className={`px-3 py-1.5 rounded-lg border text-xs font-medium touch-manipulation ${
+          className={`min-h-11 px-3 py-1.5 rounded-lg border text-xs font-medium touch-manipulation ${
             botColorPref === opt.id
               ? 'bg-yuzey-2 border-ana text-metin font-semibold'
               : 'bg-zemin border-cizgi text-metin-soluk'
           }`}
         >
-          {opt.label}
+          <span aria-hidden="true" className={`side-chip side-${opt.id}`}/>{opt.label}
         </button>
       ))}
     </div>

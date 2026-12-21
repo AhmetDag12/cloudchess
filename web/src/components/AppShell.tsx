@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Tema } from '../storage/tema';
-import { StudioMenuIcon, type StudioIconName } from './MenuIcons';
+import { NavGlyph } from './NavGlyph';
+import { type StudioIconName } from './MenuIcons';
 
 export type AppNavSection =
   | 'play'
@@ -135,8 +136,8 @@ export function AppShell({
       items: [
         { id: 'play', label: t('nav.play'), icon: 'play' },
         { id: 'open', label: t('nav.open'), icon: 'open', badge: openRoomsCount },
-        { id: 'lichess', label: t('nav.lichess'), icon: 'lichess' },
         { id: 'bot', label: t('nav.bot'), icon: 'bot' },
+        { id: 'lichess', label: t('nav.lichess'), icon: 'lichess' },
       ],
     },
     {
@@ -144,9 +145,9 @@ export function AppShell({
       title: t('nav.groupLearn'),
       items: [
         { id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' },
-        { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
         { id: 'openings', label: t('nav.openings'), icon: 'openings' },
         { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
+        { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
       ],
     },
     {
@@ -192,18 +193,19 @@ export function AppShell({
       {/* Masaüstü Sol Navigasyon Çubuğu — tek gezinme merkezi */}
       <aside
         aria-label={t('nav.mainMenu')}
-        className="hidden md:flex md:flex-col w-[68px] xl:w-[216px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
+        className="app-rail hidden md:flex md:flex-col w-[68px] xl:w-[224px] bg-yuzey border-r border-cizgi sticky top-0 h-dvh shrink-0 z-20 select-none"
       >
         {/* Marka */}
         <button
           type="button"
           onClick={() => onNavigate('play')}
           className="flex items-center gap-2.5 px-3 xl:px-4 h-14 border-b border-cizgi hover:bg-yuzey-2/60 transition-colors text-left"
+          aria-label={siteName}
           title={siteName}
         >
           <img
             src="/art/app-icon.webp"
-            alt={siteName}
+            alt=""
             width={36}
             height={36}
             className="w-9 h-9 rounded-xl object-cover object-center shrink-0 mx-auto xl:mx-0 shadow-xs"
@@ -214,10 +216,11 @@ export function AppShell({
         </button>
 
         {/* Gruplanmış Ana Bağlantılar */}
-        <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-2">
+        <nav className="rail-nav flex-1 overflow-y-auto px-2 py-2.5 space-y-2">
           {navGroups.map((group, gIdx) => (
             <div
               key={group.key}
+              data-group={group.key}
               className={gIdx > 0 ? 'pt-2 border-t border-cizgi/70 space-y-1' : 'space-y-1'}
             >
               <div className="hidden xl:block px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-metin-soluk/80">
@@ -231,6 +234,7 @@ export function AppShell({
                     type="button"
                     onClick={() => onNavigate(item.id)}
                     title={item.label}
+                    aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
                     className={`relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
                       active
@@ -238,7 +242,7 @@ export function AppShell({
                         : 'text-metin-soluk hover:text-metin hover:bg-yuzey-2'
                     }`}
                   >
-                    <StudioMenuIcon
+                    <NavGlyph
                       name={item.icon}
                       active={active}
                       className="w-[19px] h-[19px] shrink-0"
@@ -261,7 +265,7 @@ export function AppShell({
         </nav>
 
         {/* Alt Araçlar */}
-        <div className="border-t border-cizgi px-2 py-2.5 space-y-1">
+        <div className="rail-tools border-t border-cizgi px-2 py-2.5 space-y-1">
           {isAdmin && onOpenAdmin && (
             <button
               type="button"
@@ -270,7 +274,7 @@ export function AppShell({
               title={t('nav.admin')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold bg-safran text-safran-ustu hover:opacity-95 transition-opacity"
             >
-              <StudioMenuIcon name="admin" active className="w-[17px] h-[17px] shrink-0" />
+              <NavGlyph name="admin" active className="w-[17px] h-[17px] shrink-0" />
               <span className="hidden xl:inline truncate">{t('nav.admin')}</span>
             </button>
           )}
@@ -282,7 +286,7 @@ export function AppShell({
               title={t('nav.installApp')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-semibold bg-safran/15 border border-safran/40 text-metin hover:bg-safran/25 transition-colors"
             >
-              <StudioMenuIcon name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
+              <NavGlyph name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
               <span className="hidden xl:inline truncate">{t('nav.installApp')}</span>
             </button>
           )}
@@ -293,7 +297,7 @@ export function AppShell({
             title={t('nav.friends')}
             className="relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <StudioMenuIcon name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
+            <NavGlyph name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.friends')}</span>
             {pendingRequestsCount > 0 ? (
               <span className="xl:ml-auto px-1.5 py-0.5 rounded-full bg-safran text-safran-ustu text-[10px] font-bold tabular">
@@ -314,7 +318,7 @@ export function AppShell({
             title={t('nav.history')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <StudioMenuIcon name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
+            <NavGlyph name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.history')}</span>
           </button>
 
@@ -324,7 +328,7 @@ export function AppShell({
             title={temaLabel}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <StudioMenuIcon name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
+            <NavGlyph name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{temaLabel}</span>
           </button>
 
@@ -334,7 +338,7 @@ export function AppShell({
             title={t('nav.settings')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
-            <StudioMenuIcon name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
+            <NavGlyph name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
             <span className="hidden xl:inline truncate">{t('nav.settings')}</span>
           </button>
         </div>
@@ -342,7 +346,8 @@ export function AppShell({
 
       {/* İçerik Alanı */}
       <div
-        className={`flex-1 min-w-0 flex flex-col ${
+        data-page={activeNav}
+        className={`shell-page flex-1 min-w-0 flex flex-col ${
           showMobileBar ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0' : ''
         } ${isStandalone ? 'pt-[env(safe-area-inset-top)] md:pt-0' : ''}`}
       >
@@ -362,15 +367,15 @@ export function AppShell({
             role="dialog"
             aria-modal="true"
             aria-label={t('nav.menu')}
-            className="absolute inset-x-0 bottom-0 bg-yuzey border-t border-cizgi rounded-t-2xl shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
+            className="app-drawer absolute inset-x-0 bottom-0 bg-yuzey border-t border-cizgi rounded-t-2xl shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
           >
             <div className="mx-auto w-10 h-1 rounded-full bg-cizgi" />
 
-            <div className="flex items-center justify-between">
+            <div className="drawer-brand flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <img
                   src="/art/app-icon.webp"
-                  alt={siteName}
+                  alt=""
                   width={28}
                   height={28}
                   className="w-7 h-7 rounded-lg object-cover object-center shrink-0 shadow-xs"
@@ -388,7 +393,7 @@ export function AppShell({
             </div>
 
             {navGroups.map(group => (
-              <section key={group.key} className="space-y-1.5">
+              <section data-group={group.key} key={group.key} className="space-y-1.5">
                 <h2 className="px-1 text-[11px] uppercase tracking-wider font-bold text-metin-soluk">{group.title}</h2>
                 <div className="grid grid-cols-2 gap-1.5">
               {group.items.map((item) => {
@@ -415,7 +420,7 @@ export function AppShell({
                           : 'bg-yuzey border-cizgi text-metin'
                       }`}
                     >
-                      <StudioMenuIcon
+                      <NavGlyph
                         name={item.icon}
                         active={active}
                         className="w-[17px] h-[17px]"
@@ -444,7 +449,7 @@ export function AppShell({
                 className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
                 <span className="inline-flex items-center gap-2 truncate">
-                  <StudioMenuIcon name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
+                  <NavGlyph name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
                   <span className="truncate">{t('nav.friends')}</span>
                 </span>
                 {pendingRequestsCount > 0 ? (
@@ -466,7 +471,7 @@ export function AppShell({
                 }}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <StudioMenuIcon name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
+                <NavGlyph name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{t('nav.history')}</span>
               </button>
 
@@ -475,7 +480,7 @@ export function AppShell({
                 onClick={onCycleTema}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <StudioMenuIcon name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
+                <NavGlyph name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{temaLabel}</span>
               </button>
 
@@ -487,7 +492,7 @@ export function AppShell({
                 }}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
-                <StudioMenuIcon name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
+                <NavGlyph name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />
                 <span className="truncate">{t('nav.settings')}</span>
               </button>
 
@@ -500,7 +505,7 @@ export function AppShell({
                   }}
                   className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran/15 border border-safran/45 font-semibold text-metin touch-manipulation"
                 >
-                  <StudioMenuIcon name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
+                  <NavGlyph name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
                   <span>{t('nav.installApp')}</span>
                 </button>
               )}
@@ -514,7 +519,7 @@ export function AppShell({
                   }}
                   className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl bg-safran text-safran-ustu font-bold touch-manipulation"
                 >
-                  <StudioMenuIcon name="admin" active className="w-[17px] h-[17px] shrink-0" />
+                  <NavGlyph name="admin" active className="w-[17px] h-[17px] shrink-0" />
                   <span>{t('nav.admin')}</span>
                 </button>
               )}
@@ -527,52 +532,58 @@ export function AppShell({
       {showMobileBar && (
         <nav
           aria-label={uiText("Mobil Gezinme", "Mobile navigation")}
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey/95 backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
+          className="app-dock md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
         >
           <div className="grid grid-cols-5 h-14 mobile-bottom-bar">
             <button
               type="button"
+              aria-current={isPlayGroupMobileActive ? 'page' : undefined}
               onClick={() => onNavigate('play')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
                 isPlayGroupMobileActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <StudioMenuIcon name="play" className="w-[19px] h-[19px]" />
+              <NavGlyph name="play" className="w-[19px] h-[19px]" />
               <span>{t('nav.play')}</span>
             </button>
             <button
               type="button"
+              aria-current={activeNav === 'lichess' ? 'page' : undefined}
               onClick={() => onNavigate('lichess')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
                 activeNav === 'lichess' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <StudioMenuIcon name="lichess" className="w-[19px] h-[19px]" />
+              <NavGlyph name="lichess" className="w-[19px] h-[19px]" />
               <span>Lichess</span>
             </button>
             <button
               type="button"
+              aria-current={activeNav === 'puzzles' ? 'page' : undefined}
               onClick={() => onNavigate('puzzles')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
                 activeNav === 'puzzles' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <StudioMenuIcon name="puzzles" className="w-[19px] h-[19px]" />
+              <NavGlyph name="puzzles" className="w-[19px] h-[19px]" />
               <span>{t('nav.puzzles')}</span>
             </button>
             <button
               type="button"
+              aria-current={activeNav === 'analysis' ? 'page' : undefined}
               onClick={() => onNavigate('analysis')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
                 activeNav === 'analysis' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <StudioMenuIcon name="analysis" className="w-[19px] h-[19px]" />
+              <NavGlyph name="analysis" className="w-[19px] h-[19px]" />
               <span>{t('nav.analysis')}</span>
             </button>
             <button
               type="button"
               id="btn-mobile-menu"
+              aria-haspopup="dialog"
+              aria-current={isDrawerNavActive ? 'page' : undefined}
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-expanded={mobileMenuOpen}
               className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
@@ -581,7 +592,7 @@ export function AppShell({
                   : 'text-metin-soluk hover:text-metin'
               }`}
             >
-              <StudioMenuIcon name="menu" className="w-[19px] h-[19px]" />
+              <NavGlyph name="menu" className="w-[19px] h-[19px]" />
               <span>{t('nav.menu')}</span>
               {pendingRequestsCount > 0 && (
                 <span className="mobile-badge absolute top-1.5 right-4 w-4 h-4 rounded-full bg-safran text-safran-ustu text-[9px] font-bold flex items-center justify-center">

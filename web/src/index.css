@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./pieces.generated.css";
+@import "./interface.css";
 
 /* Turkish additions to Latin. Other languages retain the full Fontsource fallback. */
 @font-face {
@@ -29,28 +30,28 @@
   unicode-range: U+011E-011F, U+0130, U+015E-015F;
 }
 
-/* ---------- Açık mod (Sıcak Keten) ---------- */
+/* Açık tema */
 :root {
-  --zemin: #f1efe9;
+  --zemin: #eff3ee;
   --yuzey: #ffffff;
-  --yuzey-2: #e6e3da;
-  --yuzey-ic: #e9e6de;
-  --cizgi: #d5d0c4;
-  --metin: #262421;
-  --metin-soluk: #635f59;
+  --yuzey-2: #e4ebe5;
+  --yuzey-ic: #e6ede7;
+  --cizgi: #d2ddd5;
+  --metin: #172c25;
+  --metin-soluk: #50665d;
 
-  --ana: #699b38;
-  --ana-hover: #79ad46;
-  --ana-kenar: #446b20;
+  --ana: #8ccf78;
+  --ana-hover: #9adc86;
+  --ana-kenar: #467542;
   --ana-ustu: #10190b;
-  --ikincil: #e6e3da;
+  --ikincil: #e4ebe5;
   --ikincil-hover: #dcd8cd;
   --ikincil-kenar: #bfb9aa;
   --tehlike: #c93a2e;
   --tehlike-hover: #b03025;
   --tehlike-kenar: #8e201d;
   --tehlike-ustu: #ffffff;
-  --safran: #e5a93c;
+  --safran: #f2bc61;
   --safran-kenar: #ad7818;
   --safran-ustu: #231800;
   --bilgi: #1d6fa5;
@@ -63,23 +64,23 @@
   color-scheme: light;
 }
 
-/* ---------- Koyu mod (Sıcak Kömür — varsayılan, halasyon azaltır) ---------- */
+/* Koyu tema */
 [data-tema='koyu'] {
-  --zemin: #302e2b;
-  --yuzey: #262421;
-  --yuzey-2: #3c3a37;
-  --yuzey-ic: #211f1c;
-  --cizgi: #47443f;
-  --metin: #f1f0ee;
-  --metin-soluk: #bab7b2;
+  --zemin: #101b19;
+  --yuzey: #192a26;
+  --yuzey-2: #243934;
+  --yuzey-ic: #14231f;
+  --cizgi: #344b44;
+  --metin: #f0f6ef;
+  --metin-soluk: #aec3bb;
 
-  --ana: #81b64c;
-  --ana-hover: #95c95c;
-  --ana-kenar: #45753c;
+  --ana: #9adc82;
+  --ana-hover: #b2eb9d;
+  --ana-kenar: #527f45;
   --ana-ustu: #10190b;
-  --ikincil: #3d3b38;
-  --ikincil-hover: #4a4743;
-  --ikincil-kenar: #24221f;
+  --ikincil: #2c433d;
+  --ikincil-hover: #39544c;
+  --ikincil-kenar: #101b19;
   --tehlike: #ca3431;
   --tehlike-hover: #e04743;
   --tehlike-kenar: #8e201d;
@@ -94,20 +95,20 @@
 /* "Sistem" seçiliyse cihazın ayarını izle */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema]) {
-    --zemin: #302e2b;
-    --yuzey: #262421;
-    --yuzey-2: #3c3a37;
-    --yuzey-ic: #211f1c;
-    --cizgi: #47443f;
-    --metin: #f1f0ee;
-    --metin-soluk: #bab7b2;
-    --ana: #81b64c;
-    --ana-hover: #95c95c;
-    --ana-kenar: #45753c;
+    --zemin: #101b19;
+    --yuzey: #192a26;
+    --yuzey-2: #243934;
+    --yuzey-ic: #14231f;
+    --cizgi: #344b44;
+    --metin: #f0f6ef;
+    --metin-soluk: #aec3bb;
+    --ana: #9adc82;
+    --ana-hover: #b2eb9d;
+    --ana-kenar: #527f45;
     --ana-ustu: #10190b;
-    --ikincil: #3d3b38;
-    --ikincil-hover: #4a4743;
-    --ikincil-kenar: #24221f;
+    --ikincil: #2c433d;
+    --ikincil-hover: #39544c;
+    --ikincil-kenar: #101b19;
     --tehlike: #ca3431;
     --tehlike-hover: #e04743;
     --tehlike-kenar: #8e201d;
@@ -191,7 +192,7 @@ h1, h2, h3, .logo {
   box-shadow: 0 1px 0 var(--btn-edge), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .btn:disabled, .btn-tok:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn:focus-visible, .btn-tok:focus-visible { outline: 2px solid var(--safran); outline-offset: 3px; }
+.btn:focus-visible, .btn-tok:focus-visible { outline: 3px solid var(--ink-gold); outline-offset: 3px; }
 
 .btn-ana, .btn-tok-ana {
   --btn-bg: var(--ana); --btn-bg-hover: var(--ana-hover); --btn-edge: var(--ana-kenar); --btn-fg: var(--ana-ustu);

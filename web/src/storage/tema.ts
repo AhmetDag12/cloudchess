@@ -1,9 +1,9 @@
-// Tema seçimi: 'koyu' (varsayılan, sıcak kömür) | 'acik' | 'koyu'
+// Tema seçimi: 'koyu' (varsayılan) | 'acik' | 'sistem'
 
 export type Tema = 'sistem' | 'acik' | 'koyu';
 const KEY = 'cloudchess_tema_v1';
 
-const TEMA_RENK = { acik: '#f1efe9', koyu: '#302e2b' } as const;
+const TEMA_RENK = { acik: '#eff3ee', koyu: '#101b19' } as const;
 
 export function temayiOku(): Tema {
   try {

@@ -1,3 +1,4 @@
+import { StudyArt } from './StudyArt';
 import { adaptiveTarget, readAttempts, recordAttempt } from '../utils/adaptivePuzzles';
 import { readPuzzleQueue, updatePuzzleQueue } from '../utils/puzzleReview';
 import { pathTopics } from '../data/learningPath';
@@ -445,7 +446,7 @@ export function PuzzleView({
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('button,summary,a'))) return;
       if ((e.key === 'h' || e.key === 'H') && isInteractive) {
         requestHint();
       } else if ((e.key === 'k' || e.key === 'K') && isInteractive) {
@@ -502,9 +503,9 @@ export function PuzzleView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Puzzle className="w-4 h-4 text-ana shrink-0" />
-          <span className="text-sm font-bold truncate">
+          <h1 className="text-base font-bold truncate">
             {mode === 'storm' ? uiText("Bulmaca Fırtınası", "Puzzle Storm") : uiText("Taktik Bulmacaları", "Tactical puzzles")}
-          </span>
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">
@@ -600,6 +601,105 @@ export function PuzzleView({
         <div className="space-y-3">
           {modeTabs}
 
+          {/* Durum geri bildirim kartı */}
+          {loadErr ? (
+            <div className="p-3.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
+              <span>{loadErr}</span>
+              <button
+                onClick={() => loadCurrent(mode === 'daily' ? 'daily' : 'training', theme, difficulty)}
+                className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold shrink-0"
+              >
+                {uiText("Tekrar Dene", "Try again")}
+              </button>
+            </div>
+          ) : status === 'solved' ? (
+            <div className="p-3.5 rounded-xl bg-ana/15 border border-ana/45 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-ana font-semibold text-sm">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {hadMistake || usedHint.current ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
+                </div>
+                {ratingDelta !== null && (
+                  <span
+                    className={`font-mono text-xs font-bold ${
+                      ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
+                    }`}
+                  >
+                    {ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta} ELO
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={handleNext}
+                className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
+              >
+                {nextLabel}{' '}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : status === 'wrong' ? (
+            <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 text-tehlike font-medium">
+                <XCircle className="w-4 h-4 text-tehlike" />
+                {uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
+              </span>
+            </div>
+          ) : status === 'revealed' ? (
+            <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
+              <div className="text-xs text-metin-soluk">{uiText("Çözüm tahtada oynatıldı.", "The solution was played on the board.")}</div>
+              <button
+                onClick={handleNext}
+                className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
+              >
+                {nextLabel} <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : null}
+
+          {/* Aksiyon butonları */}
+          <div className="puzzle-actions grid grid-cols-4 gap-1.5 text-xs">
+            <button
+              disabled={!isInteractive}
+              onClick={requestHint}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
+            >
+              <Lightbulb className="w-3.5 h-3.5 text-ana" />
+              {hintLevel === 0 ? uiText("İpucu", "Hint") : hintLevel === 1 ? uiText("Hedefi Göster", "Show target") : uiText("İpucu Açık", "Hint active")}
+            </button>
+            <button
+              disabled={!isInteractive}
+              onClick={handleRevealSolution}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
+            >
+              <Eye className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Çözüm", "Solution")}
+            </button>
+            <button
+              disabled={!puzzle || status === 'loading'}
+              onClick={() => puzzle && (reviewing || scored || usedHint.current ? replay(puzzle) : startPuzzle(puzzle))}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Sıfırla", "Reset")}
+            </button>
+            <button
+              disabled={!puzzle}
+              onClick={() => puzzle && onAnalyzePosition(fen)}
+              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
+            >
+              <Compass className="w-3.5 h-3.5 text-ana" /> {uiText("Analiz Et", "Analyze")}
+            </button>
+          </div>
+
+          {isInteractive && (
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+              <KeyboardMoveInput
+                key={`${puzzle?.id ?? 'p'}-${fen}`}
+                fen={fen}
+                inputRef={moveInputRef}
+                onPlayMove={(from, to, promotion) => commitMove(from, to, promotion)}
+              />
+            </div>
+          )}
+
           {(queue.length > 0 || reviewing || saveFailed) && (
             <section className="kart p-3 space-y-2 text-sm">
               <h3 className="font-bold flex items-center gap-2">
@@ -630,9 +730,15 @@ export function PuzzleView({
               </button>
             </div>
           )}
-          {mode === 'training' && !reviewing && <div className="kart p-3 text-sm space-y-2">
+          {mode === 'training' && !reviewing && <div className="study-banner kart p-3 text-sm space-y-2">
             <details>
-              <summary className="cursor-pointer py-1 font-bold text-ana">{en?'Study path':'Çalışma yolu'} · {completed.length}/{pathTopics.length}</summary>
+              <summary className="cursor-pointer flex items-center gap-3 font-bold text-metin">
+                <StudyArt scene="tactics"/>
+                <span className="flex-1">{en?'Study path':'Çalışma yolu'}
+                  <progress className="block mt-2 w-full h-1.5 accent-ana" value={completed.length} max={pathTopics.length}/>
+                </span>
+                <span className="font-mono text-xs text-ana">{completed.length}/{pathTopics.length}</span>
+              </summary>
               <p className="text-xs text-metin-soluk my-2">{en?'Solve one puzzle without a hint for each topic.':'Her konu için bir bulmacayı ipucu almadan çöz.'}</p>
               {pathTopics.map(([id,tr,label],i)=><div key={id}>
                 {i%4===0 && <h3 className="mt-2 mb-1 text-xs font-bold">{(en?['Foundations','Middlegame','Calculation and endings']:['Temeller','Oyun ortası','Hesap ve oyun sonu'])[i/4]}</h3>}
@@ -647,7 +753,7 @@ export function PuzzleView({
             </div>}
           </div>}
           {/* İstatistik kartı */}
-          <div className="grid grid-cols-2 min-[440px]:grid-cols-4 gap-2">
+          <div className="puzzle-stats grid grid-cols-4 gap-2">
             <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5 flex flex-wrap items-center justify-center gap-1">
@@ -682,105 +788,6 @@ export function PuzzleView({
                 {stats.solved}
               </div>
             </div>
-          </div>
-
-          {/* Durum geri bildirim kartı */}
-          {loadErr ? (
-            <div className="p-3.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
-              <span>{loadErr}</span>
-              <button
-                onClick={() => loadCurrent(mode === 'daily' ? 'daily' : 'training', theme, difficulty)}
-                className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold shrink-0"
-              >
-                {uiText("Tekrar Dene", "Try again")}
-              </button>
-            </div>
-          ) : status === 'solved' ? (
-            <div className="p-3.5 rounded-xl bg-ana/15 border border-ana/45 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-ana font-semibold text-sm">
-                  <CheckCircle2 className="w-4 h-4" />
-                  {hadMistake || usedHint.current ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
-                </div>
-                {ratingDelta !== null && (
-                  <span
-                    className={`font-mono text-xs font-bold ${
-                      ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'
-                    }`}
-                  >
-                    {ratingDelta >= 0 ? `+${ratingDelta}` : ratingDelta} ELO
-                  </span>
-                )}
-              </div>
-              <button
-                onClick={handleNext}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
-              >
-                {nextLabel}{' '}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          ) : status === 'wrong' ? (
-            <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 text-tehlike font-medium">
-                <XCircle className="w-4 h-4 text-tehlike" />
-                {uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
-              </span>
-            </div>
-          ) : status === 'revealed' ? (
-            <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
-              <div className="text-xs text-metin-soluk">{uiText("Çözüm tahtada oynatıldı.", "The solution was played on the board.")}</div>
-              <button
-                onClick={handleNext}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
-              >
-                {nextLabel} <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          ) : null}
-
-          {isInteractive && (
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
-              <KeyboardMoveInput
-                key={`${puzzle?.id ?? 'p'}-${fen}`}
-                fen={fen}
-                inputRef={moveInputRef}
-                onPlayMove={(from, to, promotion) => commitMove(from, to, promotion)}
-              />
-            </div>
-          )}
-
-          {/* Aksiyon butonları */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-            <button
-              disabled={!isInteractive}
-              onClick={requestHint}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
-            >
-              <Lightbulb className="w-3.5 h-3.5 text-ana" />
-              {hintLevel === 0 ? uiText("İpucu", "Hint") : hintLevel === 1 ? uiText("Hedefi Göster", "Show target") : uiText("İpucu Açık", "Hint active")}
-            </button>
-            <button
-              disabled={!isInteractive}
-              onClick={handleRevealSolution}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
-            >
-              <Eye className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Çözüm", "Solution")}
-            </button>
-            <button
-              disabled={!puzzle || status === 'loading'}
-              onClick={() => puzzle && (reviewing || scored || usedHint.current ? replay(puzzle) : startPuzzle(puzzle))}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Sıfırla", "Reset")}
-            </button>
-            <button
-              disabled={!puzzle}
-              onClick={() => puzzle && onAnalyzePosition(fen)}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
-            >
-              <Compass className="w-3.5 h-3.5 text-ana" /> {uiText("Analiz Et", "Analyze")}
-            </button>
           </div>
 
           {/* Taktik Filtreleri (Antrenman modunda) */}

@@ -35,6 +35,12 @@ def check(page):
     menu.click()
     drawer = page.get_by_role("dialog")
     expect(drawer.locator("section h2")).to_have_count(4)
+    expect(drawer.locator("section button[aria-current=page]")).to_have_count(1)
+    assert drawer.locator("section button").evaluate_all("""buttons => buttons.every(button => {
+        const rect = button.getBoundingClientRect()
+        return rect.height >= 44 && rect.width >= 44
+    })""")
+    assert drawer.evaluate("el => el.scrollWidth <= el.clientWidth")
     capture(page, "menu")
     page.keyboard.press("Escape")
     expect(drawer).to_have_count(0)
@@ -57,6 +63,10 @@ def check(page):
     page.get_by_role("button", name=re.compile("Review with Stockfish")).click()
     expect(page).to_have_url(re.compile("/analysis/?$"))
     expect(page.locator("cg-board piece")).to_have_count(5)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    tools = page.locator(".analysis-tools button")
+    expect(tools).to_have_count(5)
+    assert tools.evaluate_all("buttons => buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44)")
     capture(page, "lucena")
     print("Lucena lesson and position transfer OK")
 
@@ -77,6 +87,14 @@ def check(page):
         expect(page.locator("button[aria-pressed=true]").filter(has_text=label).first).to_be_visible()
     page.go_back(wait_until="domcontentloaded")
     expect(page.locator("button[aria-pressed=true]").filter(has_text="Tactics").first).to_be_visible()
+    actions = page.locator(".puzzle-actions")
+    expect(actions.locator("button")).to_have_count(4)
+    expect(actions.locator("button").first).to_be_enabled()
+    assert actions.evaluate("""el => {
+        const bottom = el.getBoundingClientRect().bottom
+        return bottom <= document.querySelector('.app-dock').getBoundingClientRect().top
+            && bottom <= document.querySelector('.puzzle-stats').getBoundingClientRect().top
+    }""")
     page.locator("button[aria-pressed]").filter(has_text="Daily").first.click()
     expect(page).to_have_url(re.compile("/puzzles/?$"))
     capture(page, "puzzles")
@@ -119,6 +137,24 @@ def check(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     capture(page, "leaders")
     print("Leaderboard OK")
+    page.goto(base + "/bot", wait_until="domcontentloaded")
+    page.locator(".bot-colors").get_by_role("button", name="White").click()
+    page.get_by_role("button", name=re.compile("^Play against ")).click()
+    actions = page.locator(".match-actions")
+    expect(page.locator(".player-strip[data-turn]")).to_contain_text("White to move")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for action in ("Restart", "Resign"):
+        button = actions.get_by_role("button", name=action)
+        button.click()
+        expect(drawer.get_by_role("button", name="Cancel")).to_be_focused()
+        if action == "Restart":
+            drawer.get_by_role("button", name="Cancel").click()
+        else:
+            page.keyboard.press("Escape")
+        expect(drawer).to_have_count(0)
+        expect(button).to_be_focused()
+        expect(actions).to_be_visible()
+    print("Bot game and confirmation keyboard navigation OK")
     assert not errors, errors
 
 

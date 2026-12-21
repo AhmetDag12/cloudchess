@@ -14,6 +14,8 @@ import {
   Globe,
   Plus,
   Puzzle,
+  Rocket,
+  Timer,
   Scale,
   Settings,
   Shield,
@@ -76,7 +78,7 @@ import {
   todayIsoDate,
 } from '../storage/training';
 import { formatTimeControl } from '../utils/timeControl';
-import { StudioMenuIcon } from './MenuIcons';
+import { NavGlyph } from './NavGlyph';
 import { TitleBadge } from './TitleBadge';
 
 export type LobbySection = 'play' | 'open' | 'bot';
@@ -165,6 +167,11 @@ const TEMPO_LABELS = {
   rapid: { tr: 'Rapid', en: 'Rapid' },
   daily: { tr: 'Günlük', en: 'Daily' },
 };
+
+function TempoIcon({speed}: {speed:Tempo}) {
+  const Icon = {bullet:Rocket, blitz:Zap, rapid:Timer, daily:Calendar}[speed];
+  return <Icon aria-hidden="true" size={18}/>;
+}
 
 export function Lobby({
   profile,
@@ -483,7 +490,7 @@ export function Lobby({
   const totalQueued = Object.values(queueCounts ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const isAdmin = profile?.role === 'admin';
   const siteName = siteConfig?.siteName || 'CloudChess';
-  const heroTitle = siteConfig?.heroTitle || siteName;
+  const heroTitle = siteConfig?.heroTitle || uiText('Sıra sende', 'Your move');
   const heroSubtitle = siteConfig?.heroSubtitle?.trim() || '';
 
   return (
@@ -531,7 +538,7 @@ export function Lobby({
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran hover:opacity-90 text-safran-ustu font-bold touch-manipulation"
                 title={uiText("GM Yönetim Merkezi", "GM admin center")}
               >
-                <StudioMenuIcon name="admin" active className="w-4 h-4" />
+                <NavGlyph name="admin" active className="w-4 h-4" />
                 <span className="hidden sm:inline">{uiText("Yönetim", "Admin")}</span>
               </button>
             )}
@@ -543,7 +550,7 @@ export function Lobby({
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-safran/20 border border-safran/50 text-metin hover:bg-safran/30 font-semibold touch-manipulation"
                 title={uiText("Ana Ekrana Ekle", "Add to Home Screen")}
               >
-                <StudioMenuIcon name="install" className="w-4 h-4 text-ana" />
+                <NavGlyph name="install" className="w-4 h-4 text-ana" />
                 <span className="hidden sm:inline">{uiText("Yükle", "Install")}</span>
               </button>
             )}
@@ -554,7 +561,7 @@ export function Lobby({
               className="relative inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors touch-manipulation"
               title={t('nav.friends')}
             >
-              <StudioMenuIcon name="friends" className="w-4 h-4 text-metin" />
+              <NavGlyph name="friends" className="w-4 h-4 text-metin" />
               {onlineFriendsCount > 0 && (
                 <span className="font-mono text-[10px] text-ana tabular">{onlineFriendsCount}</span>
               )}
@@ -572,7 +579,7 @@ export function Lobby({
               title={t('nav.settings')}
               aria-label={t('nav.settings')}
             >
-              <StudioMenuIcon name="settings" className="w-4 h-4 text-metin" />
+              <NavGlyph name="settings" className="w-4 h-4 text-metin" />
             </button>
           </div>
         </div>
@@ -586,8 +593,9 @@ export function Lobby({
           </div>
         )}
         {/* Mobil Oyun Modu Seçici — masaüstünde gizli (sol yan panel tek gezinme kaynağı) */}
-        <div className="md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
+        <div className="play-switch md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
+            aria-pressed={section === 'play'}
             type="button"
             onClick={() => setSection('play')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors touch-manipulation ${
@@ -596,10 +604,11 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <StudioMenuIcon name="play" active={section === 'play'} className="w-4 h-4" />
+            <NavGlyph name="play" active={section === 'play'} className="w-4 h-4" />
             <span>{t('lobby.tabQuick')}</span>
           </button>
           <button
+            aria-pressed={section === 'open'}
             type="button"
             onClick={() => {
               setSection('open');
@@ -611,7 +620,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <StudioMenuIcon name="open" active={section === 'open'} className="w-4 h-4" />
+            <NavGlyph name="open" active={section === 'open'} className="w-4 h-4" />
             <span>{t('lobby.tabOpen')}</span>
             {waitingRoomsCount > 0 && (
               <span
@@ -626,6 +635,7 @@ export function Lobby({
             )}
           </button>
           <button
+            aria-pressed={section === 'bot'}
             type="button"
             onClick={() => setSection('bot')}
             className={`flex items-center justify-center gap-1.5 py-2 rounded-xl transition-colors touch-manipulation ${
@@ -634,7 +644,7 @@ export function Lobby({
                 : 'text-metin-soluk hover:text-metin'
             }`}
           >
-            <StudioMenuIcon name="bot" active={section === 'bot'} className="w-4 h-4" />
+            <NavGlyph name="bot" active={section === 'bot'} className="w-4 h-4" />
             <span>{t('lobby.tabBot')}</span>
           </button>
         </div>
@@ -715,11 +725,11 @@ export function Lobby({
               </div>
               <nav className="play-links">
                 <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="inline-flex items-center justify-center gap-2 text-sm">
-                  <StudioMenuIcon name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
+                  <NavGlyph name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
                   {lang === 'en' ? 'Review a game' : 'Maçımı analiz et'}
                 </a>
                 <a href="/insights" onClick={(e) => followLink(e, onOpenInsights)} className="inline-flex items-center justify-center gap-2 text-sm">
-                  <StudioMenuIcon name="insights" className="w-4 h-4 shrink-0" />
+                  <NavGlyph name="insights" className="w-4 h-4 shrink-0" />
                   {t('nav.insights')}
                 </a>
                 {onOpenLichess && (
@@ -728,7 +738,7 @@ export function Lobby({
                     onClick={onOpenLichess}
                     className="inline-flex items-center justify-center gap-2 text-sm"
                   >
-                    <StudioMenuIcon name="lichess" className="w-4 h-4 text-metin shrink-0" /> {t('lobby.playLichess')}
+                    <NavGlyph name="lichess" className="w-4 h-4 text-metin shrink-0" /> {t('lobby.playLichess')}
                   </button>
                 )}
               </nav>
@@ -784,7 +794,7 @@ export function Lobby({
 
             {/* Hızlı Eşleştirme + Oda Kur + Oda Koduyla Katıl */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
-              <div className="kart p-4 space-y-4">
+              <div className="match-settings kart p-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-metin">{t('lobby.timeAndRoom')}</h2>
                   <button
@@ -811,7 +821,7 @@ export function Lobby({
                             speed === tempo ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:bg-yuzey-2 hover:text-metin'
                           }`}
                         >
-                          <img src={`/art/symbols/symbol_${speed}.webp`} alt="" className="rounded-full" width={20} height={20} />
+                          <TempoIcon speed={speed}/>
                           {TEMPO_LABELS[speed][lang]}
                         </button>
                       ))}
@@ -893,13 +903,13 @@ export function Lobby({
                           type="button"
                           aria-pressed={colorPref === opt.id}
                           onClick={() => setColorPref(opt.id)}
-                          className={`py-1.5 rounded-lg border text-xs font-medium transition-colors touch-manipulation ${
+                          className={`min-h-11 py-1.5 rounded-lg border text-xs font-medium transition-colors touch-manipulation ${
                             colorPref === opt.id
                               ? 'bg-yuzey-2 border-ana text-metin font-semibold'
                               : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
                           }`}
                         >
-                          {opt.label}
+                          <span aria-hidden="true" className={`side-chip side-${opt.id}`}/>{opt.label}
                         </button>
                       ))}
                     </div>

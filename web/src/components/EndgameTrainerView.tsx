@@ -1,3 +1,4 @@
+import { StudyArt } from './StudyArt';
 import { drillAnswers, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
 import { endgameRoots } from '../data/endgameRoots';
 import { cloudAnalysisEnabled } from '../utils/cloudEval';
@@ -651,7 +652,7 @@ export function EndgameTrainerView({
         <div ref={boardRef} className="min-w-0 space-y-2 scroll-mt-20 lg:sticky lg:top-20">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-ana">{color} · {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}</div>
+              <div className="text-sm font-semibold text-ana">{color} · {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}</div>
               <h2 className="font-extrabold text-base sm:text-xl tracking-tight">{title}</h2>
             </div>
             <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
@@ -733,7 +734,8 @@ export function EndgameTrainerView({
         </div>
 
         <div className="space-y-3 min-w-0">
-          <div className="kart p-4 space-y-2.5 text-sm border-t-2 border-t-ana/60">
+          <div className="lesson-plan kart p-4 space-y-2.5 text-sm">
+            <StudyArt scene="lesson"/>
             <div className="flex items-center justify-between gap-2">
               <strong className="text-base">{en ? 'Lesson plan' : 'Ders planı'}</strong>
               {evalSource && <span className="text-xs font-semibold text-ana">

@@ -80,6 +80,8 @@ export function BotGameView({
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
 
   const [chessRef] = useState(() => ({ current: new Chess(config.initialFen || undefined) }));
+  const confirmRef = useRef<HTMLDialogElement>(null);
+  const [pendingAction, setPendingAction] = useState<'resign'|'restart'|null>(null);
   const [gameNumber, setGameNumber] = useState(0);
   const maiaReadyRef = useRef<Promise<boolean> | null>(null);
   const sfFallbackRef = useRef<StockfishClient | null>(null);
@@ -490,7 +492,7 @@ export function BotGameView({
   }, [effectiveBlindfold]);
 
   useEffect(() => {
-    if (mistakeTrainerOpen) return;
+    if (pendingAction || mistakeTrainerOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -512,7 +514,14 @@ export function BotGameView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, status, isViewingLive, botThinking]);
+  }, [activePly, totalPlies, analysis, mistakeTrainerOpen, status, isViewingLive, botThinking, pendingAction]);
+
+  useEffect(() => {
+    const dialog = confirmRef.current;
+    if (!dialog) return;
+    if (pendingAction && status === 'playing') dialog.showModal();
+    else if (dialog.open) dialog.close();
+  }, [pendingAction, status]);
 
   const liveAnnouncement = useMemo(() => {
     if (status === 'finished' && result) {
@@ -527,7 +536,27 @@ export function BotGameView({
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
-      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
+      <dialog ref={confirmRef} aria-labelledby="match-confirm" onClose={() => setPendingAction(null)}
+        className="match-confirm m-auto w-[min(92vw,380px)] rounded-2xl bg-yuzey text-metin p-5 border border-cizgi shadow-xl">
+        <h2 className="text-lg" id="match-confirm">{pendingAction === 'resign'
+          ? uiText('Maçı terk etmek istiyor musun?', 'Resign this game?')
+          : uiText('Yeni maç başlatılsın mı?', 'Restart this game?')}</h2>
+        <p className="mt-2 text-sm text-metin-soluk">{pendingAction === 'resign'
+          ? uiText('Bu maç yenilgiyle sona erecek.', 'This game will end in a loss.')
+          : uiText('Şu anki konum kaybolacak.', 'Your current position will be lost.')}</p>
+        <div className="mt-5 grid grid-cols-2 gap-2 text-sm font-bold">
+          <button className="min-h-11 rounded-xl bg-yuzey-2" onClick={() => confirmRef.current?.close()}>
+            {uiText('Vazgeç', 'Cancel')}
+          </button>
+          <button className="min-h-11 rounded-xl bg-tehlike text-tehlike-ustu" onClick={() => {
+            confirmRef.current?.close();
+            if (status !== 'playing') return;
+            if (pendingAction === 'resign') handleResign();
+            if (pendingAction === 'restart') handleRestart();
+          }}>{pendingAction === 'resign' ? t('bot.resign') : t('bot.restart')}</button>
+        </div>
+      </dialog>
+      <header className="match-header flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
@@ -627,7 +656,7 @@ export function BotGameView({
         </main>
       ) : (
         <main
-          className={`flex-1 w-full mx-auto p-2.5 sm:p-3 grid grid-cols-1 gap-3.5 items-start ${
+          className={`bot-match flex-1 w-full mx-auto p-2.5 sm:p-3 grid grid-cols-1 gap-3.5 items-start ${
             zen && !analysis ? 'max-w-[640px] zen-layout' : 'max-w-5xl lg:grid-cols-[auto_1fr]'
           }`}
         >
@@ -682,7 +711,7 @@ export function BotGameView({
                 connected={true}
                 baseMs={0}
                 hideClock={true}
-                active={status === 'playing' && chessRef.current.turn() === topColor}
+                active={isViewingLive && status === 'playing' && chessRef.current.turn() === topColor}
                 clockRunning={false}
                 syncKey={totalPlies}
                 fen={displayFen}
@@ -745,7 +774,7 @@ export function BotGameView({
                 connected={true}
                 baseMs={0}
                 hideClock={true}
-                active={status === 'playing' && chessRef.current.turn() === bottomColor}
+                active={isViewingLive && status === 'playing' && chessRef.current.turn() === bottomColor}
                 clockRunning={false}
                 syncKey={totalPlies}
                 fen={displayFen}
@@ -764,10 +793,10 @@ export function BotGameView({
             }
           />
 
-          <div className="space-y-3">
+          <div className="match-panel space-y-3">
             {/* Bot kişilik ve konuşma kartı */}
             {!zen && (
-              <div className="bg-yuzey border border-cizgi rounded-xl p-3 flex items-center gap-3">
+              <div className="bot-remark bg-yuzey border border-cizgi rounded-xl p-3 flex items-center gap-3">
                 <img
                   src={botMeta.avatarImg}
                   alt={botMeta.name}
@@ -791,7 +820,7 @@ export function BotGameView({
 
             {status === 'playing' ? (
               <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="match-actions grid grid-cols-3 gap-2">
                   <button
                     disabled={botThinking || totalPlies === 0}
                     onClick={handleUndo}
@@ -800,13 +829,13 @@ export function BotGameView({
                     <Undo2 className="w-3.5 h-3.5" /> {t('bot.undo')}
                   </button>
                   <button
-                    onClick={handleRestart}
+                    onClick={() => setPendingAction('restart')}
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-ana" /> {t('bot.restart')}
                   </button>
                   <button
-                    onClick={handleResign}
+                    onClick={() => setPendingAction('resign')}
                     className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 hover:bg-tehlike/25 text-xs font-medium text-tehlike"
                   >
                     <Flag className="w-3.5 h-3.5" /> {t('bot.resign')}
