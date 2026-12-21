@@ -253,8 +253,10 @@ export function Lobby({
   const [customFen, setCustomFen] = useState('');
   const [roomOddsPreset, setRoomOddsPreset] = useState<OddsPresetId>('none');
   const [roomOddsColor, setRoomOddsColor] = useState<Color>('w');
-  const [roomClockOdds, setRoomClockOdds] = useState<ClockOddsId>('none');
+  const [roomClockOdds, setRoomClockOdds] = useState<ClockOddsId | 'custom'>('none');
   const [roomClockStrongColor, setRoomClockStrongColor] = useState<Color>('w');
+  const [customClockWhiteMin, setCustomClockWhiteMin] = useState<number>(1);
+  const [customClockBlackMin, setCustomClockBlackMin] = useState<number>(5);
   const [joinCode, setJoinCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(initialError || null);
@@ -358,19 +360,25 @@ export function Lobby({
           : undefined;
       const effectiveInitialFen = customFen.trim() || oddsFen || undefined;
       const clockPreset =
-        daysPerMove === null && roomClockOdds !== 'none'
+        daysPerMove === null && roomClockOdds !== 'none' && roomClockOdds !== 'custom'
           ? CLOCK_ODDS_PRESETS.find((c) => c.id === roomClockOdds)
           : undefined;
-      const whiteInitialMs = clockPreset
-        ? roomClockStrongColor === 'w'
-          ? clockPreset.strongMs
-          : clockPreset.weakMs
-        : undefined;
-      const blackInitialMs = clockPreset
-        ? roomClockStrongColor === 'b'
-          ? clockPreset.strongMs
-          : clockPreset.weakMs
-        : undefined;
+      const isCustomClock = daysPerMove === null && roomClockOdds === 'custom';
+      const clampMinMs = (m: number) => Math.max(30_000, Math.min(3_600_000, Math.round((Number.isFinite(m) ? m : 1) * 60_000)));
+      const whiteInitialMs = isCustomClock
+        ? clampMinMs(customClockWhiteMin)
+        : clockPreset
+          ? roomClockStrongColor === 'w'
+            ? clockPreset.strongMs
+            : clockPreset.weakMs
+          : undefined;
+      const blackInitialMs = isCustomClock
+        ? clampMinMs(customClockBlackMin)
+        : clockPreset
+          ? roomClockStrongColor === 'b'
+            ? clockPreset.strongMs
+            : clockPreset.weakMs
+          : undefined;
 
       const res = await fetch(`${apiUrl}/api/rooms`, {
         method: 'POST',
@@ -1059,7 +1067,7 @@ export function Lobby({
                                 ))}
                               </div>
                             </div>
-                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
+                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
                               {CLOCK_ODDS_PRESETS.map((c) => (
                                 <button
                                   key={c.id}
@@ -1074,7 +1082,46 @@ export function Lobby({
                                   {lang === 'en' ? c.labelEn : c.labelTr}
                                 </button>
                               ))}
+                              <button
+                                type="button"
+                                onClick={() => setRoomClockOdds('custom')}
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                                  roomClockOdds === 'custom'
+                                    ? 'bg-safran/20 border-safran/60 text-safran font-semibold'
+                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                                }`}
+                              >
+                                {lang === 'en' ? 'Custom' : 'Özel'}
+                              </button>
                             </div>
+                            {roomClockOdds === 'custom' && (
+                              <div className="grid grid-cols-2 gap-2 pt-1.5">
+                                <label className="space-y-0.5 text-[10px] font-semibold text-metin-soluk">
+                                  <span>{lang === 'en' ? 'White (min)' : 'Beyaz (dk)'}</span>
+                                  <input
+                                    type="number"
+                                    min={0.5}
+                                    max={60}
+                                    step={0.5}
+                                    value={customClockWhiteMin}
+                                    onChange={(e) => setCustomClockWhiteMin(Math.max(0.5, Math.min(60, Number(e.target.value) || 0.5)))}
+                                    className="w-full px-2 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
+                                  />
+                                </label>
+                                <label className="space-y-0.5 text-[10px] font-semibold text-metin-soluk">
+                                  <span>{lang === 'en' ? 'Black (min)' : 'Siyah (dk)'}</span>
+                                  <input
+                                    type="number"
+                                    min={0.5}
+                                    max={60}
+                                    step={0.5}
+                                    value={customClockBlackMin}
+                                    onChange={(e) => setCustomClockBlackMin(Math.max(0.5, Math.min(60, Number(e.target.value) || 0.5)))}
+                                    className="w-full px-2 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
+                                  />
+                                </label>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

@@ -73,6 +73,15 @@ Yerel üretim paketinde ön yükleme, yeniden başlatma, önbellekten çevrimdı
 - `npm run build:web` (`7,53 s`): `index-CwtmTQae.js` **243,49 kB** ham (**69,99 kB** gzip — ilk giriş paketi artışı sıfır), `OpeningsRepertoireView-BPzk5zTE.js` **107,38 kB** (**35,17 kB** gzip), `MoveNote-B-uiwrYN.js` **59,12 kB** (**20,29 kB** gzip), `EndgameTrainerView-C4Rqklwv.js` **26,93 kB** (**8,77 kB** gzip), `positionGuide-Ca8XL1Wd.js` **11,94 kB** (**5,07 kB** gzip).
 - Test ve veri kapsamı: `lint` (**278** dosya), **133/133** birim + **13/13** Worker E2E, `24` küratörlü açılış hattı, `90` iki dilli özel açılış notu (`authored: 86` katalog eşleşmesi, `measure-move-notes.mjs` **8.174/8.192**, `%99,8`), `110` oyunsonu dersi (`30` Syzygy doğrulamalı uzun ders + `80` teknik serisi), `verify-practical.mjs` (`12.451` arşiv, `573.237` maç); başsız Chromium kontrollerinin tümü (`check-navigation.py`, `check-maia.py`, `check-responsive-offline.py`) geçti.
 
+## Dalga 8 (5.1.1) paket, modülerleşme ve doğrulama metrikleri
 
+- `npm run build:web` (`7,23 s`): `index-DdMaODPn.js` **247,75 kB** ham (**71,29 kB** gzip), **15** önceden oluşturulmuş rota HTML'i + `sitemap.xml` (**16** URL), PWA ön önbellek **80** girdi (**1.896,91 KiB**).
+- Başlıca tembel parçalar: `BoardEditorModal` **12,99 kB** (**4,71 kB** gzip), `StudyNotebookDrawer` **7,43 kB** (**2,58 kB** gzip), `SimulPanel` **13,44 kB** (**3,88 kB** gzip), `AnalysisSandboxView` **67,05 kB** (**21,89 kB** gzip), `TournamentsView` **41,68 kB** (**10,42 kB** gzip), `LichessPlayView` **68,85 kB** (**17,59 kB** gzip), `OpeningsRepertoireView` **107,38 kB** (**35,18 kB** gzip), `EndgameTrainerView` **26,93 kB** (**8,78 kB** gzip), `coachReplies` **91,63 kB** (**17,80 kB** gzip), `MoveNote` **59,12 kB** (**20,29 kB** gzip).
+- Modülerleşme satır sayıları:
+  - `worker/src/LobbyHub.ts`: **3.036 → 1.680** (`hub/{auth,games,realtime,simuls}.ts`)
+  - `worker/src/ChessRoom.ts`: **1.910 → 1.001** (`room/wsHandlers.ts`)
+  - `web/src/hooks/useAuthAndSocial.ts`: **1.915 → 1.296** (`utils/{adminApi,hubApi}.ts`)
+  - `web/src/components/LichessPlayView.tsx`: **1.858 → 1.331** (`components/lichess/{LichessActiveGameBoard,LichessActiveGameView,LichessAccountCard,LichessConnectedLobbyView}.tsx`)
+- Test ve doğrulama kapsamı: `lint` (**299** dosya), `typecheck` (0 hata), **137/137** birim + **17/17** Worker E2E (Dalga 5–7 + Berserk, Team Battle, Simul, Custom Time Odds dahil); `verify-maia-onnx.mjs`, `verify-practical.mjs` (`12.451` arşiv, `573.237` maç) ve `measure-move-notes.mjs` (**8.174 / 8.192**, `authored: 86`, `%99,8`) geçti.
 
 

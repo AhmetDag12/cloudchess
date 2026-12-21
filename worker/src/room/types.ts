@@ -69,6 +69,9 @@ export interface StoredRoom {
   takebackOfferedBy?: Color;
   rematchOfferedBy?: Color;
   tournamentId?: string;
+  simulId?: string;
+  allowBerserk?: boolean;
+  berserk?: { w?: boolean; b?: boolean };
   ratedOverride?: boolean;
   clockOdds?: { w: number; b: number };
   expectedPlayers?: { w: string; b: string };

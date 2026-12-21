@@ -1,4 +1,4 @@
-# CloudChess 5.0.0 işletim notları
+# CloudChess 5.1.1 işletim notları
 
 ## Sistem sağlığı
 

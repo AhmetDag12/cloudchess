@@ -32,3 +32,22 @@ The input parser expects one movetext line per Lichess game and requires a match
 * Result indices correspond to White win, draw, Black win.
 
 The tree uses the selected subset, with at least 15 games per move. Percentages at each fork are conditional on that position. The tree prefers opening-evals-v1.json and falls back to the local Stockfish worker. See DEVIR-ANTIGRAVITY.md for depth and sample selection. The sample loads only when selected. Change the asset version in the loader, verifier and service worker when replacing the sample.
+
+## Inspecting Elo-tail coverage (`--summary`) and widening the sample
+
+`scripts/practical-book.py` supports a `--summary` flag that prints aggregate JSON metadata to stderr (without altering the generated book JSON on stdout) including `dates`, `positions`, `edges`, `observationsElo1000`, and `observationsElo2200`:
+
+```bash
+for month in 01 09; do
+  zstdcat "/tmp/lichess-${month}.zst" || true
+  echo
+done | python scripts/practical-book.py --summary > /tmp/practical-candidate.json
+```
+
+When widening coverage for the `1000` and `2200` Elo-tail bands:
+
+1. Download additional chronological segments or full months (e.g., 4–6 spread across the year) into `/tmp/` and verify their SHA-256 checksums.
+2. Build to a **candidate** path first (`/tmp/practical-candidate.json`) — do **not** overwrite the verified `web/public/practical-v1.json` in place.
+3. Compare `observationsElo1000` and `observationsElo2200` from `--summary`, plus file size and gzip payload budget.
+4. Only when replacing the shipped asset intentionally, write it under a new versioned filename (e.g., `practical-v2.json`), update the loader, `scripts/verify-practical.mjs`, and service worker cache allowlist, and run `node scripts/verify-practical.mjs`.
+

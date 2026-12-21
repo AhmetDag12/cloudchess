@@ -1,11 +1,18 @@
 import { Trophy, X } from 'lucide-react';
-import type { TournamentFormat } from '../../../../shared/protocol';
+import type { ClubSummary, TournamentFormat } from '../../../../shared/protocol';
 import { uiText } from '../../i18n/language.ts';
 import { TOURNAMENT_TIME_PRESETS } from './helpers';
 
 interface TournamentCreateModalProps {
   clubId?: string;
   onClearClubId: () => void;
+  clubs?: ClubSummary[];
+  teamClubIds: string[];
+  onToggleTeamClub: (clubId: string) => void;
+  teamLeadersCount: number;
+  onTeamLeadersCountChange: (v: number) => void;
+  allowBerserk: boolean;
+  onAllowBerserkChange: (v: boolean) => void;
   createError: string | null;
   busyAction: boolean;
   nameInput: string;
@@ -38,6 +45,13 @@ interface TournamentCreateModalProps {
 export function TournamentCreateModal({
   clubId,
   onClearClubId,
+  clubs = [],
+  teamClubIds,
+  onToggleTeamClub,
+  teamLeadersCount,
+  onTeamLeadersCountChange,
+  allowBerserk,
+  onAllowBerserkChange,
   createError,
   busyAction,
   nameInput,
@@ -144,9 +158,9 @@ export function TournamentCreateModal({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
+          <div className="space-y-1 col-span-2">
             <label className="text-xs font-semibold text-metin">{formatLabel}</label>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => onFormatChange('arena')}
@@ -169,8 +183,67 @@ export function TournamentCreateModal({
               >
                 {swissLabel}
               </button>
+              <button
+                type="button"
+                onClick={() => onFormatChange('team_battle')}
+                className={`py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                  format === 'team_battle'
+                    ? 'bg-ana text-ana-ustu border-ana'
+                    : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                }`}
+              >
+                {uiText('Takım Savaşı', 'Team Battle')}
+              </button>
             </div>
           </div>
+
+          {format === 'team_battle' && (
+            <div className="col-span-2 space-y-2 p-3 rounded-xl bg-zemin border border-cizgi">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-metin">
+                  {uiText('Yarışan Kulüpler (en az 2)', 'Competing Clubs (min 2)')}
+                </span>
+                <select
+                  value={teamLeadersCount}
+                  onChange={(e) => onTeamLeadersCountChange(Number(e.target.value))}
+                  aria-label={uiText('Sayılan lider sayısı', 'Counted leaders')}
+                  className="px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-[11px] text-metin"
+                >
+                  {[3, 4, 5, 8].map((n) => (
+                    <option key={n} value={n}>
+                      {uiText(`İlk ${n} lider`, `Top ${n}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {clubs.length === 0 ? (
+                <p className="text-[11px] text-metin-soluk">
+                  {uiText('Henüz kulüp bulunmuyor.', 'No clubs available yet.')}
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {clubs.map((c) => {
+                    const checked = teamClubIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => onToggleTeamClub(c.id)}
+                        className={`px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                          checked
+                            ? 'bg-ana/15 border-ana text-ana'
+                            : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        [{c.tag}] {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {format === 'swiss' ? (
             <div className="space-y-1">
@@ -241,7 +314,7 @@ export function TournamentCreateModal({
             </select>
           </div>
 
-          <div className="space-y-1 col-span-2">
+          <div className="space-y-1">
             <label className="text-xs font-semibold text-metin">
               {uiText('Maks. Oyuncu', 'Player limit')}
             </label>
@@ -260,15 +333,28 @@ export function TournamentCreateModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-          <label className="flex items-center gap-2 text-xs font-semibold text-metin cursor-pointer">
-            <input
-              type="checkbox"
-              checked={rated}
-              onChange={(e) => onRatedChange(e.target.checked)}
-              className="accent-[var(--ana)] w-4 h-4"
-            />
-            {uiText('Puanlı Turnuva (ELO Etkili)', 'Rated tournament (affects rating)')}
-          </label>
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-metin cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rated}
+                onChange={(e) => onRatedChange(e.target.checked)}
+                className="accent-[var(--ana)] w-4 h-4"
+              />
+              {uiText('Puanlı Turnuva (ELO Etkili)', 'Rated tournament (affects rating)')}
+            </label>
+            {format !== 'swiss' && (
+              <label className="flex items-center gap-2 text-xs font-semibold text-safran cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowBerserk}
+                  onChange={(e) => onAllowBerserkChange(e.target.checked)}
+                  className="accent-[var(--safran)] w-4 h-4"
+                />
+                {uiText('⚡ Berserk izni (+1 puan)', '⚡ Allow Berserk (+1 pt)')}
+              </label>
+            )}
+          </div>
 
           <input
             type="password"

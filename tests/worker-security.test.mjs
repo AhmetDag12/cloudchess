@@ -1981,3 +1981,408 @@ test('13. Registered password accounts: friendship, live rated room match, accur
   assert.ok(swissDetail.tournament.activeGames[0].roomCode);
 });
 
+
+async function registerE2eUser(prefix, ip) {
+  const loginName = prefix + crypto.randomUUID().slice(0, 6);
+  const password = crypto.randomUUID();
+  const res = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName, password, supportsRecovery: true }),
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  return {
+    ...data,
+    auth: {
+      Authorization: `Bearer ${data.authToken}`,
+      'CF-Connecting-IP': ip,
+    },
+  };
+}
+
+async function openRoomSocket(roomCode, userAuth, spectate = false) {
+  const tickRes = await apiFetch('/api/auth/ws-ticket', { method: 'POST', headers: userAuth });
+  assert.equal(tickRes.status, 200);
+  const { ticket } = await tickRes.json();
+  const conn = await connectWs(`/ws/${roomCode}`);
+  conn.ws.send(JSON.stringify({ type: 'auth', ticket, spectate }));
+  const welcome = await conn.waitFor((m) => m.type === 'welcome');
+  return { conn, welcome };
+}
+
+async function openHubSocket(userAuth) {
+  const tickRes = await apiFetch('/api/auth/ws-ticket', { method: 'POST', headers: userAuth });
+  assert.equal(tickRes.status, 200);
+  const { ticket } = await tickRes.json();
+  const conn = await connectWs('/ws/hub');
+  conn.ws.send(JSON.stringify({ type: 'auth', ticket }));
+  await conn.waitFor((m) => m.type === 'hub_snapshot');
+  return conn;
+}
+
+test('14. Arena tournament Berserk halves clock, removes increment, blocks after first move, and awards +1 bonus', async () => {
+  const p1 = await registerE2eUser('BrkA', '192.0.2.41');
+  const p2 = await registerE2eUser('BrkB', '192.0.2.42');
+  const hub1 = await openHubSocket(p1.auth);
+  const hub2 = await openHubSocket(p2.auth);
+
+  try {
+    const createRes = await apiFetch('/api/tournaments', {
+      method: 'POST',
+      headers: { ...p1.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Berserk Test Arena',
+        format: 'arena',
+        allowBerserk: true,
+        maxPlayers: 8,
+        durationMinutes: 20,
+        startDelayMinutes: 5,
+        timeControl: { initialMs: 180_000, incrementMs: 3_000 },
+        rated: false,
+      }),
+    });
+    assert.equal(createRes.status, 200);
+    const tid = (await createRes.json()).tournament.id;
+
+    const join2 = await apiFetch(`/api/tournaments/${tid}/join`, {
+      method: 'POST',
+      headers: { ...p2.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(join2.status, 200);
+
+    const startRes = await apiFetch(`/api/tournaments/${tid}/start`, {
+      method: 'POST',
+      headers: p1.auth,
+    });
+    assert.equal(startRes.status, 200);
+
+    const detail0 = await apiFetch(`/api/tournaments/${tid}`).then((r) => r.json());
+    assert.equal(detail0.tournament.status, 'running');
+    assert.ok(detail0.tournament.activeGames.length >= 1);
+    const roomCode = detail0.tournament.activeGames[0].roomCode;
+
+    const s1 = await openRoomSocket(roomCode, p1.auth);
+    const s2 = await openRoomSocket(roomCode, p2.auth);
+    try {
+      const white = s1.welcome.role === 'w' ? s1 : s2;
+      const black = s1.welcome.role === 'b' ? s1 : s2;
+      await Promise.all([
+        s1.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : s1.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+        s2.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : s2.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+      ]);
+
+      // White activates Berserk before move 1
+      white.conn.ws.send(JSON.stringify({ type: 'berserk' }));
+      const afterBerserk = await white.conn.waitFor(
+        (m) => m.type === 'state' && m.state.berserk?.w === true
+      );
+      assert.equal(afterBerserk.state.clocks.w, 90_000);
+      assert.equal(afterBerserk.state.clocks.b, 180_000);
+
+      // Play Scholar's mate: 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#
+      const moves = [
+        [white, 'e2', 'e4'],
+        [black, 'e7', 'e5'],
+        [white, 'f1', 'c4'],
+        [black, 'b8', 'c6'],
+        [white, 'd1', 'h5'],
+        [black, 'g8', 'f6'],
+      ];
+      for (let i = 0; i < moves.length; i++) {
+        const [mover, from, to] = moves[i];
+        const other = mover === white ? black : white;
+        mover.conn.ws.send(JSON.stringify({ type: 'move', from, to }));
+        const st = await other.conn.waitFor((m) => m.type === 'state' && m.state.ply === i + 1);
+        if (i === 1) {
+          // After Black plays 1... e5, Black tries to Berserk -> must be rejected
+          black.conn.ws.send(JSON.stringify({ type: 'berserk' }));
+          const err = await black.conn.waitFor((m) => m.type === 'error');
+          assert.ok(err.message);
+          assert.ok(!st.state.berserk?.b);
+        }
+      }
+      white.conn.ws.send(JSON.stringify({ type: 'move', from: 'h5', to: 'f7' }));
+      const finished = await black.conn.waitFor(
+        (m) => m.type === 'state' && m.state.status === 'finished'
+      );
+      assert.equal(finished.state.result, '1-0');
+      assert.equal(finished.state.termination, 'checkmate');
+    } finally {
+      s1.conn.close();
+      s2.conn.close();
+    }
+
+    let standing = null;
+    for (let i = 0; i < 20; i++) {
+      const det = await apiFetch(`/api/tournaments/${tid}`).then((r) => r.json());
+      const winner = det.tournament.players.find((p) => p.wins >= 1);
+      if (winner) {
+        standing = winner;
+        break;
+      }
+      await sleep(100);
+    }
+    assert.ok(standing, 'Expected tournament winner score update');
+    assert.equal(standing.score, 3, 'Expected 2 base + 1 Berserk bonus = 3');
+    assert.equal(standing.berserks, 1);
+  } finally {
+    hub1.close();
+    hub2.close();
+  }
+});
+
+test('15. Club Team Battle enforces membership (403), pairs cross-club, and computes teamStandings', async () => {
+  const c1 = await registerE2eUser('TbA', '192.0.2.51');
+  const c2 = await registerE2eUser('TbB', '192.0.2.52');
+  const outsider = await registerE2eUser('TbOut', '192.0.2.53');
+  const hub1 = await openHubSocket(c1.auth);
+  const hub2 = await openHubSocket(c2.auth);
+
+  try {
+    const clubARes = await apiFetch('/api/clubs', {
+      method: 'POST',
+      headers: { ...c1.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alpha Club E2E', tag: 'ALP', isPublic: true }),
+    });
+    assert.equal(clubARes.status, 200);
+    const clubA = (await clubARes.json()).club.id;
+
+    const clubBRes = await apiFetch('/api/clubs', {
+      method: 'POST',
+      headers: { ...c2.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Beta Club E2E', tag: 'BET', isPublic: true }),
+    });
+    assert.equal(clubBRes.status, 200);
+    const clubB = (await clubBRes.json()).club.id;
+
+    const createTb = await apiFetch('/api/tournaments', {
+      method: 'POST',
+      headers: { ...c1.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Alpha vs Beta Battle',
+        format: 'team_battle',
+        teamClubIds: [clubA, clubB],
+        teamLeadersCount: 2,
+        clubId: clubA,
+        maxPlayers: 16,
+        durationMinutes: 20,
+        startDelayMinutes: 5,
+        timeControl: { initialMs: 180_000, incrementMs: 0 },
+        rated: false,
+      }),
+    });
+    assert.equal(createTb.status, 200);
+    const tbId = (await createTb.json()).tournament.id;
+
+    // Non-member cannot join
+    const badJoin = await apiFetch(`/api/tournaments/${tbId}/join`, {
+      method: 'POST',
+      headers: { ...outsider.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubId: clubA }),
+    });
+    assert.equal(badJoin.status, 403);
+
+    // c2 joins representing clubB
+    const goodJoin = await apiFetch(`/api/tournaments/${tbId}/join`, {
+      method: 'POST',
+      headers: { ...c2.auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubId: clubB }),
+    });
+    assert.equal(goodJoin.status, 200);
+
+    const startTb = await apiFetch(`/api/tournaments/${tbId}/start`, {
+      method: 'POST',
+      headers: c1.auth,
+    });
+    assert.equal(startTb.status, 200);
+
+    const tbDetail0 = await apiFetch(`/api/tournaments/${tbId}`).then((r) => r.json());
+    assert.equal(tbDetail0.tournament.status, 'running');
+    assert.equal(tbDetail0.tournament.activeGames.length, 1);
+    assert.equal(tbDetail0.tournament.teamStandings.length, 2);
+
+    const roomCode = tbDetail0.tournament.activeGames[0].roomCode;
+    const s1 = await openRoomSocket(roomCode, c1.auth);
+    const s2 = await openRoomSocket(roomCode, c2.auth);
+    try {
+      const white = s1.welcome.role === 'w' ? s1 : s2;
+      const black = s1.welcome.role === 'b' ? s1 : s2;
+      await Promise.all([
+        s1.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : s1.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+        s2.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : s2.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+      ]);
+      // 1. f3 e5 2. g4 Qh4#
+      white.conn.ws.send(JSON.stringify({ type: 'move', from: 'f2', to: 'f3' }));
+      await black.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+      black.conn.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
+      await white.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+      white.conn.ws.send(JSON.stringify({ type: 'move', from: 'g2', to: 'g4' }));
+      await black.conn.waitFor((m) => m.type === 'state' && m.state.ply === 3);
+      black.conn.ws.send(JSON.stringify({ type: 'move', from: 'd8', to: 'h4' }));
+      await white.conn.waitFor((m) => m.type === 'state' && m.state.status === 'finished');
+    } finally {
+      s1.conn.close();
+      s2.conn.close();
+    }
+
+    let tbStandings = null;
+    for (let i = 0; i < 20; i++) {
+      const det = await apiFetch(`/api/tournaments/${tbId}`).then((r) => r.json());
+      if (det.tournament.teamStandings?.some((s) => s.score > 0)) {
+        tbStandings = det.tournament.teamStandings;
+        break;
+      }
+      await sleep(100);
+    }
+    assert.ok(tbStandings, 'Expected teamStandings with updated club score');
+    assert.equal(tbStandings[0].score, 2);
+    assert.equal(tbStandings[0].leaders.length, 1);
+  } finally {
+    hub1.close();
+    hub2.close();
+  }
+});
+
+test('16. Simul spawns clock-odds rooms, tracks live score updates, and finishes when all boards complete', async () => {
+  const host = await registerE2eUser('SimH', '192.0.2.61');
+  const ch1 = await registerE2eUser('SimC1', '192.0.2.62');
+  const ch2 = await registerE2eUser('SimC2', '192.0.2.63');
+
+  const createRes = await apiFetch('/api/simuls', {
+    method: 'POST',
+    headers: { ...host.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'E2E Exhibition',
+      timeControl: { initialMs: 180_000, incrementMs: 0 },
+      hostExtraMinutes: 5,
+      hostColor: 'w',
+      maxBoards: 4,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const simulId = (await createRes.json()).simul.id;
+
+  assert.equal(
+    (await apiFetch(`/api/simuls/${simulId}/join`, { method: 'POST', headers: ch1.auth })).status,
+    200
+  );
+  assert.equal(
+    (await apiFetch(`/api/simuls/${simulId}/join`, { method: 'POST', headers: ch2.auth })).status,
+    200
+  );
+
+  const startRes = await apiFetch(`/api/simuls/${simulId}/start`, {
+    method: 'POST',
+    headers: host.auth,
+  });
+  assert.equal(startRes.status, 200);
+  const started = (await startRes.json()).simul;
+  assert.equal(started.status, 'running');
+  assert.equal(started.boards.length, 2);
+
+  // Verify each board gives host extra time (3+5 = 8m = 480_000ms) vs challenger (3m = 180_000ms)
+  for (const board of started.boards) {
+    assert.ok(board.roomCode);
+    const challenger = board.challengerUserId === ch1.profile.userId ? ch1 : ch2;
+    const sh = await openRoomSocket(board.roomCode, host.auth);
+    const sc = await openRoomSocket(board.roomCode, challenger.auth);
+    try {
+      assert.equal(sh.welcome.state.simulId, simulId);
+      assert.deepEqual(sh.welcome.state.clockOdds, { w: 480_000, b: 180_000 });
+      await Promise.all([
+        sh.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : sh.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+        sc.welcome.state.status === 'playing'
+          ? Promise.resolve()
+          : sc.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing'),
+      ]);
+      // Play 1. e4 e5 then challenger resigns so host scores 2-0
+      sh.conn.ws.send(JSON.stringify({ type: 'move', from: 'e2', to: 'e4' }));
+      await sc.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+      sc.conn.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
+      await sh.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+      sc.conn.ws.send(JSON.stringify({ type: 'resign' }));
+      await sh.conn.waitFor((m) => m.type === 'state' && m.state.status === 'finished');
+    } finally {
+      sh.conn.close();
+      sc.conn.close();
+    }
+  }
+
+  let finishedSimul = null;
+  for (let i = 0; i < 20; i++) {
+    const det = await apiFetch(`/api/simuls/${simulId}`).then((r) => r.json());
+    if (det.simul.status === 'finished') {
+      finishedSimul = det.simul;
+      break;
+    }
+    await sleep(100);
+  }
+  assert.ok(finishedSimul, 'Expected simul to transition to finished');
+  assert.equal(finishedSimul.hostScore, 2);
+  assert.equal(finishedSimul.challengerScore, 0);
+});
+
+test('17. Custom Time Odds enforces unrated, exposes clockOdds in state & /api/rooms/open, and swaps on rematch', async () => {
+  const u1 = await registerE2eUser('OddA', '192.0.2.71');
+  const u2 = await registerE2eUser('OddB', '192.0.2.72');
+
+  const createRes = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: { ...u1.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      colorPref: 'w',
+      timeControl: { initialMs: 180_000, incrementMs: 0 },
+      whiteInitialMs: 60_000,
+      blackInitialMs: 300_000,
+      rated: true, // must be forced unrated
+      isPublic: true,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const { roomCode } = await createRes.json();
+
+  // Verify /api/rooms/open includes clockOdds
+  const openRes = await apiFetch('/api/rooms/open').then((r) => r.json());
+  const listing = openRes.rooms.find((r) => r.roomCode === roomCode);
+  assert.ok(listing, 'Expected public room in /api/rooms/open');
+  assert.deepEqual(listing.clockOdds, { w: 60_000, b: 300_000 });
+
+  const s1 = await openRoomSocket(roomCode, u1.auth);
+  const s2 = await openRoomSocket(roomCode, u2.auth);
+  try {
+    assert.deepEqual(s1.welcome.state.clockOdds, { w: 60_000, b: 300_000 });
+    const started = await s1.conn.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'playing'
+    );
+    assert.equal(started.state.clocks.w, 60_000);
+    assert.equal(started.state.clocks.b, 300_000);
+    assert.equal(started.state.rated, false);
+
+    // Resign and accept rematch -> clockOdds must swap (rematch broadcasts welcome with new role & state)
+    s1.conn.ws.send(JSON.stringify({ type: 'resign' }));
+    await s2.conn.waitFor((m) => m.type === 'state' && m.state.status === 'finished');
+    s1.conn.ws.send(JSON.stringify({ type: 'rematch' }));
+    s2.conn.ws.send(JSON.stringify({ type: 'rematch' }));
+    const rematchMsg = await s1.conn.waitFor(
+      (m) => m.type === 'welcome' && m.state.status === 'playing' && m.state.ply === 0 && m.state.clockOdds?.w === 300_000
+    );
+    assert.deepEqual(rematchMsg.state.clockOdds, { w: 300_000, b: 60_000 });
+    assert.equal(rematchMsg.state.clocks.w, 300_000);
+    assert.equal(rematchMsg.state.clocks.b, 60_000);
+  } finally {
+    s1.conn.close();
+    s2.conn.close();
+  }
+});

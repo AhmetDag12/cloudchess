@@ -2,18 +2,18 @@ import { MoveNote } from './MoveNote';
 import { MaiaAnalysis } from './MaiaAnalysis';
 import { analysisGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
   ArrowLeft,
   ArrowUpDown,
-  Cloud,
+  BookMarked,
   Copy,
   Download,
   FileText,
-  Play,
+  Grid2x2,
   RotateCcw,
   Settings,
 } from 'lucide-react';
@@ -24,7 +24,7 @@ import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
-import { cloudAnalysisEnabled, setCloudAnalysisEnabled, fetchLichessCloudEval, formatEvalScore, uciLineToSan } from '../utils/cloudEval';
+import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLichessCloudEval } from '../utils/cloudEval';
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
@@ -43,7 +43,6 @@ import {
   queryOfflineEcoMoves,
   type ExplorerMoveItem,
 } from '../utils/openingExplorer';
-import { downloadShareCardPng } from '../utils/shareCard';
 import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
 import { BoardStage } from './BoardStage';
@@ -51,7 +50,6 @@ import { EvalBar } from './EvalBar';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { StudioMenuIcon } from './MenuIcons';
 import { MistakeTrainer } from './MistakeTrainer';
-import { MoveList } from './MoveList';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import { PromotionModal } from './PromotionModal';
@@ -61,6 +59,34 @@ import { PositionSummaryCard } from './analysis/PositionSummaryCard';
 import { SandboxEngineLinesCard } from './analysis/SandboxEngineLinesCard';
 import { SandboxExplorerCard } from './analysis/SandboxExplorerCard';
 import { SandboxToolsCard } from './analysis/SandboxToolsCard';
+import { VariationMoveTree } from './analysis/VariationMoveTree';
+import {
+  addLineToTree,
+  addMoveToTree,
+  createVariationTree,
+  deleteVariation,
+  getMainlineNodes,
+  getMainlinePgn,
+  getNodeFen,
+  getNodeIdAtMainlinePly,
+  getPathToNode,
+  isNodeOnMainline,
+  parsePgnToTree,
+  promoteVariation,
+  serializeTreeToPgn,
+  setNodeComment,
+  STANDARD_START_FEN,
+  toggleNodeNag,
+  type NagSymbol,
+  type VariationTree,
+} from '../utils/variationTree';
+
+const BoardEditorModal = lazy(() =>
+  import('./analysis/BoardEditorModal').then((m) => ({ default: m.BoardEditorModal }))
+);
+const StudyNotebookDrawer = lazy(() =>
+  import('./analysis/StudyNotebookDrawer').then((m) => ({ default: m.StudyNotebookDrawer }))
+);
 
 export interface ReviewContext {
   id?: string;
@@ -119,13 +145,33 @@ export function AnalysisSandboxView({
   const [importText, setImportText] = useState('');
   const [importErr, setImportErr] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [studyOpen, setStudyOpen] = useState(false);
+
+  const [treeState, setTreeState] = useState<{
+    tree: VariationTree;
+    headers: Record<string, string>;
+    activeNodeId: string;
+  }>(() => {
+    if (initial?.pgn) {
+      const parsed = parsePgnToTree(initial.pgn, initial.initialFen);
+      const startNode =
+        typeof initial.initialPly === 'number' && initial.initialPly >= 0
+          ? getNodeIdAtMainlinePly(parsed.tree, initial.initialPly)
+          : 'root';
+      return { tree: parsed.tree, headers: parsed.headers, activeNodeId: startNode };
+    }
+    return {
+      tree: createVariationTree(initial?.initialFen),
+      headers: {},
+      activeNodeId: 'root',
+    };
+  });
+  const { tree, headers: pgnHeaders, activeNodeId } = treeState;
 
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [selectedPly, setSelectedPly] = useState(() =>
-    typeof initial?.initialPly === 'number' && initial.initialPly >= 0 ? initial.initialPly : 0
-  );
   const [flipped, setFlipped] = useState(false);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
@@ -149,34 +195,62 @@ export function AnalysisSandboxView({
   const threatSfRef = useRef<StockfishClient | null>(null);
   const threatAbortRef = useRef<AbortController | null>(null);
 
-  const opening = useOpening(pgn);
-  const replay = useMemo(() => buildReplayPositions(pgn, initialFen), [pgn, initialFen]);
-  const totalPlies = replay.moves.length;
-  const clampedPly = Math.min(selectedPly, totalPlies);
+  const mainlineNodes = useMemo(() => getMainlineNodes(tree), [tree]);
+  const mainlinePgn = useMemo(() => getMainlinePgn(tree), [tree]);
+  const effectivePgn = mainlinePgn || pgn;
+  const pathNodes = useMemo(() => getPathToNode(tree, activeNodeId), [tree, activeNodeId]);
+  const onMainline = useMemo(() => isNodeOnMainline(tree, activeNodeId), [tree, activeNodeId]);
+  const pathFens = useMemo(
+    () => [tree.initialFen, ...pathNodes.map((n) => n.fenAfter)],
+    [tree.initialFen, pathNodes]
+  );
+
+  const opening = useOpening(effectivePgn);
+  const replay = useMemo(
+    () => buildReplayPositions(effectivePgn, tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen),
+    [effectivePgn, tree.initialFen]
+  );
+  const totalPlies = mainlineNodes.length;
+  const clampedPly = pathNodes.length;
+
+  const setSelectedPly = (ply: number) => {
+    setTreeState((prev) => ({
+      ...prev,
+      activeNodeId: getNodeIdAtMainlinePly(prev.tree, Math.max(0, ply)),
+    }));
+  };
 
   const selectedAnalyzedMove =
-    analysis && clampedPly > 0 ? analysis.moves[clampedPly - 1] : undefined;
+    onMainline && analysis && clampedPly > 0 ? analysis.moves[clampedPly - 1] : undefined;
   const criticalPlies = useMemo(
     () => (analysis ? getCriticalPlies(analysis.moves) : []),
     [analysis]
   );
 
-  const currentFen = analysis
-    ? selectedAnalyzedMove
-      ? selectedAnalyzedMove.fenAfter
-      : replay.fens[0]
-    : replay.fens[clampedPly] || replay.fens[0];
+  const currentFen = getNodeFen(tree, activeNodeId);
+  const prevFen = pathNodes.length > 0 ? pathFens[pathNodes.length - 1] : '';
+  const activeSan = pathNodes.length > 0 ? pathNodes[pathNodes.length - 1].san : '';
+  const currentLastMove: [Key, Key] | undefined = useMemo(() => {
+    const last = pathNodes[pathNodes.length - 1];
+    if (!last || last.uci.length < 4) return undefined;
+    return [last.uci.slice(0, 2) as Key, last.uci.slice(2, 4) as Key];
+  }, [pathNodes]);
+  const showMainlineAnalysis = Boolean(analysis && onMainline);
 
-  const currentLastMove: [Key, Key] | undefined = analysis
-    ? selectedAnalyzedMove
-      ? [selectedAnalyzedMove.uci.slice(0, 2) as Key, selectedAnalyzedMove.uci.slice(2, 4) as Key]
-      : undefined
-    : replay.lastMoves[clampedPly];
-
-  // A variation or fresh import must never update the original game's record.
-  const replacePosition = (next: ReviewContext, ply: number) => {
+  // Fresh import or Board Editor apply resets the whole variation tree & game record binding.
+  const replacePosition = (next: ReviewContext, ply: number, parsedHeaders?: Record<string, string>) => {
     abortAnalysisRef.current?.abort();
     sandboxId.current = null;
+    const parsed = next.pgn
+      ? parsePgnToTree(next.pgn, next.initialFen)
+      : { tree: createVariationTree(next.initialFen), headers: parsedHeaders ?? {}, lastMainlineNodeId: 'root' };
+    const startNode =
+      ply > 0 ? getNodeIdAtMainlinePly(parsed.tree, ply) : 'root';
+    setTreeState({
+      tree: parsed.tree,
+      headers: { ...parsed.headers, ...(parsedHeaders ?? {}) },
+      activeNodeId: startNode,
+    });
     setReview({ ...next, userColor: null });
     setAnalyzing(null);
     setAnalysis(null);
@@ -184,22 +258,35 @@ export function AnalysisSandboxView({
     setLiveEval(undefined);
     setMistakeTrainerOpen(false);
     setPendingPromo(null);
-    setSelectedPly(ply);
   };
 
+  const effectiveInitialFen =
+    tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen;
+
   const persistAnalysis = async (res: GameAnalysis, side: ReviewContext['userColor']) => {
-    const summary = buildPersistedAnalysisSummary(res, pgn, analysisDepthRef.current, opening);
-    if (review.id) {
+    const isOriginalUnmodified = Boolean(review.id && effectivePgn === review.pgn);
+    const summary = buildPersistedAnalysisSummary(
+      res,
+      effectivePgn,
+      analysisDepthRef.current,
+      opening
+    );
+    if (isOriginalUnmodified && review.id) {
       try {
         updateGameAccuracy(review.id, res.whiteAccuracy, res.blackAccuracy, undefined, side);
       } catch {
         // Keep the IndexedDB record even if the legacy history exceeds its quota.
       }
     }
-    const id = review.id ?? (sandboxId.current ??= `SANDBOX_${Date.now()}`);
+    const id = isOriginalUnmodified && review.id
+      ? review.id
+      : (sandboxId.current ??= `SANDBOX_${Date.now()}`);
     await updateStoredGameAnalysis(id, summary, {
-      ...(!review.id ? { source: 'pgn' } : {}),
-      pgn, initialFen, whiteName, blackName,
+      ...(!isOriginalUnmodified ? { source: 'pgn' } : {}),
+      pgn: effectivePgn,
+      initialFen: effectiveInitialFen,
+      whiteName,
+      blackName,
       userColor: side,
       result: review.result || '*',
       opening: opening ? `${opening.eco} ${opening.name}` : review.openingLabel,
@@ -208,7 +295,7 @@ export function AnalysisSandboxView({
   };
 
   const runFullAnalysis = async () => {
-    if (!pgn) return;
+    if (!effectivePgn) return;
     abortAnalysisRef.current?.abort();
     const controller = new AbortController();
     abortAnalysisRef.current = controller;
@@ -220,11 +307,11 @@ export function AnalysisSandboxView({
 
     try {
       const res = await analyzePgn(
-        pgn,
+        effectivePgn,
         (cur, total) => setAnalyzing({ cur, total }),
         settings.analysisDepth,
         controller.signal,
-        initialFen,
+        effectiveInitialFen,
         cloudEnabled
       );
       if (controller.signal.aborted) return;
@@ -235,7 +322,15 @@ export function AnalysisSandboxView({
           : res.moves.length
       );
       void persistAnalysis(res, userColor);
-      if (cloudEnabled && cloudAnalysisEnabled() && review.id && review.isCloudGame && authToken) {
+      const isOriginalUnmodified = Boolean(review.id && effectivePgn === review.pgn);
+      if (
+        cloudEnabled &&
+        cloudAnalysisEnabled() &&
+        isOriginalUnmodified &&
+        review.id &&
+        review.isCloudGame &&
+        authToken
+      ) {
         fetch(`${getWorkerApiUrl()}/api/games/${encodeURIComponent(review.id)}/accuracy`, {
           method: 'POST',
           headers: {
@@ -284,9 +379,9 @@ export function AnalysisSandboxView({
     setRepertoireNotice(null);
   }, [currentFen]);
 
-  // Analiz yoksa mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV değerlendirmesi çalıştır
+  // Analiz yoksa veya yan varyanttaysak mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV çalıştır
   useEffect(() => {
-    if (analysis || analyzing || mistakeTrainerOpen) return;
+    if (showMainlineAnalysis || analyzing || mistakeTrainerOpen) return;
     liveAbortRef.current?.abort();
     const controller = new AbortController();
     liveAbortRef.current = controller;
@@ -322,7 +417,7 @@ export function AnalysisSandboxView({
     };
   }, [
     currentFen,
-    analysis,
+    showMainlineAnalysis,
     analyzing,
     mistakeTrainerOpen,
     multiPvCount,
@@ -454,15 +549,39 @@ export function AnalysisSandboxView({
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'ArrowLeft') setSelectedPly((p) => Math.max(0, p - 1));
-      if (e.key === 'ArrowRight') setSelectedPly((p) => Math.min(totalPlies, p + 1));
+      if (editorOpen || studyOpen) return;
+      if (e.key === 'ArrowLeft') {
+        setTreeState((prev) => {
+          if (prev.activeNodeId === 'root') return prev;
+          const node = prev.tree.nodes[prev.activeNodeId];
+          return { ...prev, activeNodeId: node?.parentId ?? 'root' };
+        });
+      }
+      if (e.key === 'ArrowRight') {
+        setTreeState((prev) => {
+          const next =
+            prev.activeNodeId === 'root'
+              ? prev.tree.rootChildren[0]
+              : prev.tree.nodes[prev.activeNodeId]?.children[0];
+          return next ? { ...prev, activeNodeId: next } : prev;
+        });
+      }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedPly(0);
+        setTreeState((prev) => ({ ...prev, activeNodeId: 'root' }));
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedPly(totalPlies);
+        setTreeState((prev) => {
+          let cur = prev.activeNodeId;
+          let guard = 0;
+          while (guard++ < 1000) {
+            const next = cur === 'root' ? prev.tree.rootChildren[0] : prev.tree.nodes[cur]?.children[0];
+            if (!next) break;
+            cur = next;
+          }
+          return { ...prev, activeNodeId: cur };
+        });
       }
       if (e.key === '[' && analysis) {
         const prev = findNextCriticalPly(analysis.moves, clampedPly, 'prev');
@@ -481,24 +600,22 @@ export function AnalysisSandboxView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [totalPlies, mistakeTrainerOpen, analysis, clampedPly]);
+  }, [totalPlies, mistakeTrainerOpen, analysis, clampedPly, editorOpen, studyOpen]);
 
   const applySandboxMove = (from: string, to: string, promotion?: PromotionPiece) => {
     try {
-      const c = initialFen ? new Chess(initialFen) : new Chess();
-      if (pgn) {
-        const src = new Chess();
-        src.loadPgn(pgn);
-        const hist = src.history({ verbose: true }).slice(0, clampedPly);
-        for (const h of hist) c.move(h);
-      }
-      const played = c.move({ from, to, ...(promotion ? { promotion } : {}) });
-      soundEngine.playForMove(played, c.isCheck());
-      if (initialFen) {
-        c.setHeader('SetUp', '1');
-        c.setHeader('FEN', initialFen);
-      }
-      replacePosition({ pgn: c.pgn(), initialFen }, c.history().length);
+      const probe = new Chess(currentFen);
+      const played = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+      soundEngine.playForMove(played, probe.isCheck());
+      setTreeState((prev) => {
+        const res = addMoveToTree(prev.tree, prev.activeNodeId, {
+          from,
+          to,
+          ...(promotion ? { promotion } : {}),
+        });
+        if (!res) return prev;
+        return { ...prev, tree: res.tree, activeNodeId: res.nodeId };
+      });
     } catch {
       setResetSig((n) => n + 1);
     }
@@ -507,13 +624,7 @@ export function AnalysisSandboxView({
   const applySandboxLine = (ucis: string[]) => {
     if (!ucis.length) return;
     try {
-      const c = initialFen ? new Chess(initialFen) : new Chess();
-      if (pgn) {
-        const src = new Chess();
-        src.loadPgn(pgn);
-        const hist = src.history({ verbose: true }).slice(0, clampedPly);
-        for (const h of hist) c.move(h);
-      }
+      const c = new Chess(currentFen);
       let lastPlayed: ReturnType<Chess['move']> | null = null;
       for (const u of ucis) {
         if (u.length < 4) break;
@@ -525,15 +636,37 @@ export function AnalysisSandboxView({
       }
       if (!lastPlayed) return;
       soundEngine.playForMove(lastPlayed, c.isCheck());
-      if (initialFen) {
-        c.setHeader('SetUp', '1');
-        c.setHeader('FEN', initialFen);
-      }
-      replacePosition({ pgn: c.pgn(), initialFen }, c.history().length);
+      setTreeState((prev) => {
+        const res = addLineToTree(prev.tree, prev.activeNodeId, ucis);
+        return { ...prev, tree: res.tree, activeNodeId: res.nodeId };
+      });
       document.querySelector('.board-stage')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch {
       setResetSig((n) => n + 1);
     }
+  };
+
+  const handleToggleNag = (nodeId: string, nag: NagSymbol) => {
+    setTreeState((prev) => ({ ...prev, tree: toggleNodeNag(prev.tree, nodeId, nag) }));
+  };
+
+  const handleSetComment = (nodeId: string, comment: string) => {
+    setTreeState((prev) => ({ ...prev, tree: setNodeComment(prev.tree, nodeId, comment) }));
+  };
+
+  const handlePromoteVariation = (nodeId: string) => {
+    setTreeState((prev) => {
+      const nextTree = promoteVariation(prev.tree, nodeId);
+      setAnalysis(null);
+      return { ...prev, tree: nextTree };
+    });
+  };
+
+  const handleDeleteVariation = (nodeId: string) => {
+    setTreeState((prev) => {
+      const res = deleteVariation(prev.tree, nodeId);
+      return { ...prev, tree: res.tree, activeNodeId: res.fallbackNodeId };
+    });
   };
 
   const handleBoardMove = (from: string, to: string) => {
@@ -562,16 +695,32 @@ export function AnalysisSandboxView({
     }
 
     try {
-      const c = new Chess();
-      c.loadPgn(raw);
-      const headers = c.getHeaders();
-      replacePosition({
-        pgn: c.pgn(),
-        initialFen: headers.FEN || undefined,
-        whiteName: headers.White !== '?' ? headers.White : undefined,
-        blackName: headers.Black !== '?' ? headers.Black : undefined,
-        result: headers.Result,
-      }, c.history().length);
+      const parsed = parsePgnToTree(raw);
+      const hasHeaders = Object.keys(parsed.headers).length > 0;
+      if (parsed.tree.rootChildren.length === 0 && !hasHeaders) {
+        throw new Error('empty pgn');
+      }
+      abortAnalysisRef.current?.abort();
+      sandboxId.current = null;
+      setTreeState({
+        tree: parsed.tree,
+        headers: parsed.headers,
+        activeNodeId: parsed.lastMainlineNodeId,
+      });
+      setReview({
+        pgn: getMainlinePgn(parsed.tree),
+        initialFen: parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
+        whiteName: parsed.headers.White !== '?' ? parsed.headers.White : undefined,
+        blackName: parsed.headers.Black !== '?' ? parsed.headers.Black : undefined,
+        result: parsed.headers.Result,
+        userColor: null,
+      });
+      setAnalyzing(null);
+      setAnalysis(null);
+      setAnalysisError(null);
+      setLiveEval(undefined);
+      setMistakeTrainerOpen(false);
+      setPendingPromo(null);
       setShowImport(false);
     } catch {
       setImportErr((en ? 'Paste a valid FEN or PGN.' : 'Geçerli bir FEN pozisyonu veya PGN metni yapıştırın.'));
@@ -586,7 +735,7 @@ export function AnalysisSandboxView({
     let base: DrawShape[] = [];
     if (selectedAnalyzedMove) {
       base = [...buildAnalysisArrows(selectedAnalyzedMove)];
-    } else if (!analysis && liveEval) {
+    } else if (!showMainlineAnalysis && liveEval) {
       if (liveEval.lines && liveEval.lines.length > 0) {
         const brushes = ['green', 'blue', 'yellow'] as const;
         const seen = new Set<string>();
@@ -621,9 +770,9 @@ export function AnalysisSandboxView({
       }
     }
     return base;
-  }, [maiaPreview, selectedAnalyzedMove, analysis, liveEval, multiPvCount, showThreat, threatMove]);
+  }, [maiaPreview, selectedAnalyzedMove, showMainlineAnalysis, liveEval, multiPvCount, showThreat, threatMove]);
 
-  const activeEval = analysis
+  const activeEval = showMainlineAnalysis && analysis
     ? selectedAnalyzedMove
       ? selectedAnalyzedMove.evalAfter
       : (analysis.initialEval ?? analysis.moves[0]?.evalBefore)
@@ -657,7 +806,25 @@ export function AnalysisSandboxView({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          <button
+            type="button"
+            onClick={() => setEditorOpen(true)}
+            className="inline-flex items-center whitespace-nowrap gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
+            title={en ? 'Visual Board Editor' : 'Görsel Tahta Düzenleyici'}
+          >
+            <Grid2x2 className="w-3.5 h-3.5 text-safran" />
+            <span className="hidden sm:inline">{en ? 'Editor' : 'Düzenle'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudyOpen(true)}
+            className="inline-flex items-center whitespace-nowrap gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
+            title={en ? 'Local Study Notebook' : 'Yerel Çalışma Defteri'}
+          >
+            <BookMarked className="w-3.5 h-3.5 text-ana" />
+            <span className="hidden sm:inline">{en ? 'Studies' : 'Defter'}</span>
+          </button>
           <button
             onClick={() => setShowImport((v) => !v)}
             className="inline-flex items-center whitespace-nowrap gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium transition-colors"
@@ -818,22 +985,24 @@ export function AnalysisSandboxView({
               {!mistakeTrainerOpen && (
                 <MoveNote
                   orientation={flipped ? 'black' : 'white'}
-                  before={replay.fens[clampedPly - 1] ?? ''}
-                  san={replay.moves[clampedPly - 1] ?? ''}
+                  before={prevFen}
+                  san={activeSan}
                   after={currentFen}
                   onApplyLine={applySandboxLine}
                   onSaveLine={async (sans) => {
                     try {
-                      const c = initialFen ? new Chess(initialFen) : new Chess();
-                      if (pgn) {
-                        const src = new Chess();
-                        src.loadPgn(pgn);
-                        for (const h of src.history({ verbose: true }).slice(0, clampedPly)) c.move(h);
+                      const c = new Chess(tree.initialFen);
+                      for (const n of pathNodes) {
+                        c.move({
+                          from: n.uci.slice(0, 2),
+                          to: n.uci.slice(2, 4),
+                          ...(n.uci[4] ? { promotion: n.uci[4] as PromotionPiece } : {}),
+                        });
                       }
                       for (const s of sans) c.move(s);
-                      if (initialFen) {
+                      if (tree.initialFen !== STANDARD_START_FEN) {
                         c.setHeader('SetUp', '1');
-                        c.setHeader('FEN', initialFen);
+                        c.setHeader('FEN', tree.initialFen);
                       }
                       const side: 'w' | 'b' = flipped ? 'b' : 'w';
                       const entries = importPgnIntoRepertoire(c.pgn(), side, 20);
@@ -913,15 +1082,15 @@ export function AnalysisSandboxView({
               )}
 
               {!mistakeTrainerOpen && !analyzing && (
-                <MaiaAnalysis flipped={flipped} review={analysis?.moves[clampedPly]} fen={currentFen} fens={replay.fens} ply={clampedPly}
-                  engine={analysis ? analysis.moves[clampedPly]?.bestMoveUci : liveEval?.bestMove}
+                <MaiaAnalysis flipped={flipped} review={onMainline ? analysis?.moves[clampedPly] : undefined} fen={currentFen} fens={pathFens} ply={clampedPly}
+                  engine={showMainlineAnalysis && analysis ? analysis.moves[clampedPly]?.bestMoveUci : liveEval?.bestMove}
                   jump={setSelectedPly}
-                  played={replay.moves[clampedPly]} preview={maiaPreview} onPreview={setMaiaPreview}
+                  played={onMainline ? replay.moves[clampedPly] : undefined} preview={maiaPreview} onPreview={setMaiaPreview}
                   onExploreLine={applySandboxLine} />
               )}
 
               {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
-              {!analysis && !analyzing && (
+              {!showMainlineAnalysis && !analyzing && (
                 <SandboxEngineLinesCard
                   en={en}
                   currentFen={currentFen}
@@ -948,12 +1117,12 @@ export function AnalysisSandboxView({
                 onPlayMove={applySandboxMove}
               />
 
-              {analysis ? (
+              {showMainlineAnalysis && analysis ? (
                 <PostGameAnalysisSection
                   userColor={userColor}
                   analysis={analysis}
                   selectedPly={clampedPly}
-                  pgn={pgn}
+                  pgn={effectivePgn}
                   opening={opening}
                   result={review.result}
                   whiteName={whiteName}
@@ -963,25 +1132,27 @@ export function AnalysisSandboxView({
                   onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
                   onPlayFromFen={onPlayBotFromFen}
                 />
-              ) : (
-                <MoveList
-                  moves={replay.moves}
-                  activePly={clampedPly}
-                  pgn={pgn}
-                  startTurn={replay.startTurn}
-                  allowPgnExport={true}
-                  hideNavControls={true}
-                  onSelectPly={setSelectedPly}
-                />
-              )}
+              ) : null}
+
+              <VariationMoveTree
+                tree={tree}
+                activeNodeId={activeNodeId}
+                headers={pgnHeaders}
+                hideNavControls={true}
+                onSelectNode={(nodeId) => setTreeState((prev) => ({ ...prev, activeNodeId: nodeId }))}
+                onToggleNag={handleToggleNag}
+                onSetComment={handleSetComment}
+                onPromoteVariation={handlePromoteVariation}
+                onDeleteVariation={handleDeleteVariation}
+              />
 
               {/* Konum Araçları */}
               <SandboxToolsCard
                 en={en}
                 title={t('analysis.boardTools')}
-                initialFen={initialFen}
+                initialFen={tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen}
                 clampedPly={clampedPly}
-                pgn={pgn}
+                pgn={effectivePgn}
                 opening={opening}
                 openingLabel={review.openingLabel}
                 currentFen={currentFen}
@@ -1001,6 +1172,57 @@ export function AnalysisSandboxView({
           </div>
         )}
       </main>
+
+      {editorOpen && (
+        <Suspense fallback={null}>
+          <BoardEditorModal
+            open={editorOpen}
+            initialFen={currentFen}
+            pieceSet={settings.pieceSet}
+            onClose={() => setEditorOpen(false)}
+            onApply={(fen) => replacePosition({ pgn: '', initialFen: fen }, 0)}
+            onPlayBot={onPlayBotFromFen}
+            onCreateRoom={onCreateRoomFromFen}
+          />
+        </Suspense>
+      )}
+
+      {studyOpen && (
+        <Suspense fallback={null}>
+          <StudyNotebookDrawer
+            open={studyOpen}
+            currentInitialFen={tree.initialFen}
+            currentAnnotatedPgn={serializeTreeToPgn(tree, {
+              ...pgnHeaders,
+              ...(whiteName ? { White: whiteName } : {}),
+              ...(blackName ? { Black: blackName } : {}),
+              ...(review.result ? { Result: review.result } : {}),
+            })}
+            onClose={() => setStudyOpen(false)}
+            onLoadChapter={(ch) => {
+              const parsed = parsePgnToTree(ch.pgn, ch.initialFen);
+              abortAnalysisRef.current?.abort();
+              sandboxId.current = null;
+              setTreeState({
+                tree: parsed.tree,
+                headers: parsed.headers,
+                activeNodeId: parsed.lastMainlineNodeId,
+              });
+              setReview({
+                pgn: getMainlinePgn(parsed.tree),
+                initialFen:
+                  parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
+                openingLabel: ch.title,
+                userColor: null,
+              });
+              setAnalysis(null);
+              setAnalyzing(null);
+              setAnalysisError(null);
+              setLiveEval(undefined);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

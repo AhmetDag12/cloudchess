@@ -76,6 +76,38 @@ import {
   countOnlineMembers,
   sortClubMembers,
 } from '../web/src/utils/clubSort.ts';
+import {
+  BACKUP_ALLOWED_LS_KEYS,
+  BACKUP_FORMAT,
+  BACKUP_SCHEMA_VERSION,
+  mergeBackupLocalStorage,
+  sanitizeBackupPayload,
+} from '../web/src/utils/backup.ts';
+import {
+  START_BOARD_FEN,
+  applyEditorTool,
+  editorStateToFen,
+  fenToEditorState,
+  moveEditorPiece,
+  validateEditorState,
+} from '../web/src/utils/boardEditor.ts';
+import {
+  addMoveToTree,
+  createVariationTree,
+  deleteVariation,
+  getMainlineNodes,
+  getMainlinePgn,
+  parsePgnToTree,
+  promoteVariation,
+  serializeTreeToPgn,
+  setNodeComment,
+  toggleNodeNag,
+} from '../web/src/utils/variationTree.ts';
+import {
+  computeArenaPoints,
+  computeTeamStandings,
+  countPgnPlies,
+} from '../worker/src/tournamentScoring.ts';
 
 const LEGACY_ADMIN = ['CC', 'HF9Z', '3FVW'].join('-');
 
@@ -4455,3 +4487,184 @@ test('endgameFilter summarizes 30 long + 80 short lessons, filters by goal/side/
 
 
 
+
+test('backup allowlist strips auth secrets, rejects invalid schema, and merges vs replaces', () => {
+  assert.ok(!BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_auth_token'));
+  assert.ok(!BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_account_code'));
+  assert.ok(!BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_lichess_session_v1'));
+
+  assert.equal(sanitizeBackupPayload(null).ok, false);
+  assert.equal(sanitizeBackupPayload({ format: 'wrong', schemaVersion: 1 }).ok, false);
+  assert.equal(sanitizeBackupPayload({ format: BACKUP_FORMAT, schemaVersion: 999 }).ok, false);
+
+  const sanitized = sanitizeBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    localStorage: {
+      cloudchess_settings_v1: '{"boardTheme":"green"}',
+      cloudchess_endgame_progress_v1: JSON.stringify({
+        completedIds: ['lucena', 'philidor'],
+        attempts: { lucena: 3, philidor: 1 },
+      }),
+      cloudchess_auth_token: 'SECRET_MUST_DROP',
+      cloudchess_account_code: 'CC-AAAA-BBBB',
+      cloudchess_lichess_session_v1: '{"accessToken":"lip_secret"}',
+      cloudchess_room_token_ABCDEF: 'room-secret',
+    },
+    games: [],
+    repertoire: [],
+  });
+  assert.equal(sanitized.ok, true);
+  assert.equal(sanitized.data.localStorage.cloudchess_auth_token, undefined);
+  assert.equal(sanitized.data.localStorage.cloudchess_account_code, undefined);
+  assert.equal(sanitized.data.localStorage.cloudchess_lichess_session_v1, undefined);
+  assert.equal(sanitized.data.localStorage.cloudchess_room_token_ABCDEF, undefined);
+  assert.equal(sanitized.data.localStorage.cloudchess_settings_v1, '{"boardTheme":"green"}');
+
+  const current = {
+    cloudchess_settings_v1: '{"boardTheme":"brown"}',
+    cloudchess_endgame_progress_v1: JSON.stringify({
+      completedIds: ['lucena', 'opposition'],
+      attempts: { lucena: 5, opposition: 2 },
+    }),
+  };
+  const merged = mergeBackupLocalStorage(current, sanitized.data.localStorage, 'merge');
+  assert.equal(merged.cloudchess_settings_v1, '{"boardTheme":"brown"}');
+  const mergedEndgame = JSON.parse(merged.cloudchess_endgame_progress_v1);
+  assert.deepEqual(mergedEndgame.completedIds.sort(), ['lucena', 'opposition', 'philidor']);
+  assert.equal(mergedEndgame.attempts.lucena, 5);
+  assert.equal(mergedEndgame.attempts.philidor, 1);
+
+  const replaced = mergeBackupLocalStorage(current, sanitized.data.localStorage, 'replace');
+  assert.equal(replaced.cloudchess_settings_v1, '{"boardTheme":"green"}');
+  const replacedEndgame = JSON.parse(replaced.cloudchess_endgame_progress_v1);
+  assert.deepEqual(replacedEndgame.completedIds.sort(), ['lucena', 'philidor']);
+});
+
+test('boardEditor round-trips FEN, auto-prunes castling, and validates illegal setups', () => {
+  const start = fenToEditorState(START_BOARD_FEN);
+  assert.equal(editorStateToFen(start), START_BOARD_FEN);
+  const startVal = validateEditorState(start);
+  assert.equal(startVal.valid, true);
+
+  // Moving white king removes K/Q castling rights automatically
+  const movedKing = moveEditorPiece(start, 'e1', 'e2');
+  assert.equal(movedKing.castling.K, false);
+  assert.equal(movedKing.castling.Q, false);
+  assert.equal(movedKing.castling.k, true);
+
+  // Moving h1 rook removes only K
+  const movedRook = moveEditorPiece(start, 'h1', 'h2');
+  assert.equal(movedRook.castling.K, false);
+  assert.equal(movedRook.castling.Q, true);
+
+  // Missing king
+  const noBlackKing = applyEditorTool(start, 'e8', 'erase');
+  const r1 = validateEditorState(noBlackKing);
+  assert.equal(r1.valid, false);
+  assert.ok(r1.errors.includes('missing_black_king'));
+
+  // Multiple white kings
+  const twoWhiteKings = applyEditorTool(start, 'd4', { color: 'w', type: 'k' });
+  const r2 = validateEditorState(twoWhiteKings);
+  assert.equal(r2.valid, false);
+  assert.ok(r2.errors.includes('multiple_white_kings'));
+
+  // Pawn on edge rank
+  const pawnEdge = applyEditorTool(start, 'a8', { color: 'w', type: 'p' });
+  const r3 = validateEditorState(pawnEdge);
+  assert.equal(r3.valid, false);
+  assert.ok(r3.errors.includes('pawn_on_edge_rank'));
+
+  // Opponent king currently in check (Black king on e8 attacked by White queen on e7, White to move)
+  const oppCheck = fenToEditorState('4k3/4Q3/8/8/8/8/8/4K3 w - - 0 1');
+  const r4 = validateEditorState(oppCheck);
+  assert.equal(r4.valid, false);
+  assert.ok(r4.errors.includes('opponent_king_in_check'));
+});
+
+test('variationTree parses nested RAV/comments/NAGs, branches, promotes, deletes, and round-trips PGN', () => {
+  const sample = '1. e4 $1 {strong center} e5 (1... c5 2. Nf3 (2. Nc3 Nc6) d6) 2. Nf3! Nc6 ± *';
+  const { tree: parsed } = parsePgnToTree(sample);
+  const main = getMainlineNodes(parsed);
+  assert.deepEqual(main.map((n) => n.san), ['e4', 'e5', 'Nf3', 'Nc6']);
+  assert.equal(main[0].comment, 'strong center');
+  assert.ok(main[0].nags?.includes('!'));
+  assert.ok(main[2].nags?.includes('!'));
+  assert.ok(main[3].nags?.includes('±'));
+
+  // Branch after 1. e4 e5 without losing mainline 2. Nf3
+  const e5Id = main[1].id;
+  const branched = addMoveToTree(parsed, e5Id, 'f4');
+  assert.ok(branched && branched.created);
+  assert.deepEqual(getMainlineNodes(branched.tree).map((n) => n.san), ['e4', 'e5', 'Nf3', 'Nc6']);
+
+  // Annotate & promote 2. f4 to mainline
+  let t = setNodeComment(branched.tree, branched.nodeId, 'King Gambit');
+  t = toggleNodeNag(t, branched.nodeId, '!?');
+  const promoted = promoteVariation(t, branched.nodeId);
+  assert.deepEqual(getMainlineNodes(promoted).map((n) => n.san), ['e4', 'e5', 'f4']);
+
+  // Delete branch falls back cleanly to e5
+  const deleted = deleteVariation(promoted, branched.nodeId);
+  assert.equal(deleted.fallbackNodeId, e5Id);
+  assert.deepEqual(getMainlineNodes(deleted.tree).map((n) => n.san), ['e4', 'e5', 'Nf3', 'Nc6']);
+
+  // Serialize and re-parse preserves variations, comments, and NAGs
+  const pgn = serializeTreeToPgn(promoted, { Event: 'Study' });
+  assert.match(pgn, /\[Event "Study"\]/);
+  assert.match(pgn, /\{strong center\}/);
+  assert.match(pgn, /\{King Gambit\}/);
+  assert.match(pgn, /1\.\.\. c5/);
+  assert.equal(getMainlinePgn(createVariationTree()), '');
+  const { tree: reparsed } = parsePgnToTree(pgn);
+  assert.deepEqual(getMainlineNodes(reparsed).map((n) => n.san), ['e4', 'e5', 'f4']);
+});
+
+test('tournamentScoring computes PGN plies, Arena/Berserk points, and Team Battle standings', () => {
+  assert.equal(countPgnPlies('[Event "X"]\n\n1. e4 {note} e5 2. Qh5 (2. Nf3 Nc6) Nc6 1-0'), 4);
+  assert.equal(countPgnPlies('1. f3 e5 2. g4 Qh4# 0-1'), 4);
+  assert.equal(countPgnPlies('1. e4 e5 *'), 2);
+
+  // Normal win = 2, Berserk win (ply >= 4) = 3, streak win = 4, streak + Berserk = 5
+  assert.deepEqual(
+    computeArenaPoints({ result: '1-0', side: 'w', streak: 0, berserk: false, plyCount: 10 }),
+    { points: 2, nextStreak: 1, berserkBonus: false }
+  );
+  assert.deepEqual(
+    computeArenaPoints({ result: '1-0', side: 'w', streak: 0, berserk: true, plyCount: 10 }),
+    { points: 3, nextStreak: 1, berserkBonus: true }
+  );
+  assert.deepEqual(
+    computeArenaPoints({ result: '0-1', side: 'b', streak: 2, berserk: true, plyCount: 12 }),
+    { points: 5, nextStreak: 3, berserkBonus: true }
+  );
+  // Short resign (<4 plies, no mate) blocks Berserk bonus
+  assert.deepEqual(
+    computeArenaPoints({ result: '1-0', side: 'w', streak: 0, berserk: true, plyCount: 2, termination: 'resign' }),
+    { points: 2, nextStreak: 1, berserkBonus: false }
+  );
+  // Short checkmate still grants Berserk bonus
+  assert.deepEqual(
+    computeArenaPoints({ result: '0-1', side: 'b', streak: 0, berserk: true, plyCount: 3, termination: 'checkmate' }),
+    { points: 3, nextStreak: 1, berserkBonus: true }
+  );
+
+  // Team Battle top-N leader aggregation
+  const clubMeta = new Map([
+    ['clubA', { name: 'Alpha', tag: 'ALP' }],
+    ['clubB', { name: 'Beta', tag: 'BET' }],
+  ]);
+  const players = [
+    { userId: 'u1', handle: 'a1#1', rating: 1500, score: 6, wins: 3, losses: 0, draws: 0, streak: 3, gamesPlayed: 3, berserks: 0, joinedAt: 1, clubId: 'clubA' },
+    { userId: 'u2', handle: 'a2#2', rating: 1500, score: 4, wins: 2, losses: 0, draws: 0, streak: 2, gamesPlayed: 2, berserks: 0, joinedAt: 1, clubId: 'clubA' },
+    { userId: 'u3', handle: 'a3#3', rating: 1500, score: 1, wins: 0, losses: 0, draws: 1, streak: 0, gamesPlayed: 1, berserks: 0, joinedAt: 1, clubId: 'clubA' },
+    { userId: 'u4', handle: 'b1#4', rating: 1500, score: 11, wins: 5, losses: 0, draws: 0, streak: 2, gamesPlayed: 5, berserks: 1, joinedAt: 1, clubId: 'clubB' },
+  ];
+  const standings = computeTeamStandings(players, clubMeta, 2);
+  assert.equal(standings[0].clubId, 'clubB');
+  assert.equal(standings[0].score, 11);
+  assert.equal(standings[1].clubId, 'clubA');
+  assert.equal(standings[1].score, 10); // 6 + 4 (top 2 leaders only, excludes a3's 1)
+  assert.equal(standings[1].leaders.length, 2);
+});

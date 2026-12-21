@@ -119,6 +119,11 @@ export interface RoomStatePayload {
   drawOfferedBy?: Color;
   takebackOfferedBy?: Color;
   rematchOfferedBy?: Color;
+  clockOdds?: { w: number; b: number };
+  allowBerserk?: boolean;
+  berserk?: { w?: boolean; b?: boolean };
+  tournamentId?: string;
+  simulId?: string;
   chat: ChatMessage[];
 }
 
@@ -126,6 +131,7 @@ export type ClientMessage =
   | { type: 'auth'; token?: string; ticket?: string; name?: string; spectate?: boolean }
   | { type: 'move'; from: string; to: string; promotion?: PromotionPiece }
   | { type: 'turn_ack'; ply: number }
+  | { type: 'berserk' }
   | { type: 'resign' }
   | { type: 'offer_draw' }
   | { type: 'accept_draw' }
@@ -223,6 +229,7 @@ export interface OpenRoomListing {
   status: 'waiting' | 'playing';
   customFen: boolean;
   chess960Index?: number;
+  clockOdds?: { w: number; b: number };
   playerCount: number;
   spectatorCount: number;
   createdAt: number;
@@ -255,6 +262,8 @@ export interface CloudGameRecord {
   whiteAccuracy?: number;
   blackAccuracy?: number;
   tournamentId?: string;
+  simulId?: string;
+  berserk?: { w?: boolean; b?: boolean };
   source?: 'cloudchess' | 'lichess';
   externalGameId?: string;
   externalUrl?: string;
@@ -340,6 +349,17 @@ export type HubServerMessage =
       type: 'tournaments_updated';
       tournaments: TournamentSummary[];
     }
+  | {
+      type: 'simul_started';
+      simulId: string;
+      simulName: string;
+      roomCode: string;
+      timeControl: TimeControl;
+    }
+  | {
+      type: 'simuls_updated';
+      simuls: SimulSummary[];
+    }
   | { type: 'error'; message: string }
   | { type: 'pong' };
 
@@ -396,7 +416,7 @@ export interface LeaderboardEntry {
 }
 
 export type TournamentStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
-export type TournamentFormat = 'arena' | 'swiss';
+export type TournamentFormat = 'arena' | 'swiss' | 'team_battle';
 
 export interface TournamentPlayer {
   userId: string;
@@ -417,6 +437,19 @@ export interface TournamentPlayer {
   lastGameFinishedAt?: number;
   buchholz?: number;
   byes?: number;
+  berserks?: number;
+  clubId?: string;
+  clubTag?: string;
+  clubName?: string;
+}
+
+export interface TournamentTeamStanding {
+  clubId: string;
+  clubName: string;
+  clubTag: string;
+  score: number;
+  playerCount: number;
+  leaders: Array<{ handle: string; score: number }>;
 }
 
 export interface TournamentPairing {
@@ -448,6 +481,9 @@ export interface TournamentSummary {
   currentRound?: number;
   roundStartedAt?: number;
   clubId?: string;
+  allowBerserk?: boolean;
+  teamClubIds?: string[];
+  teamLeadersCount?: number;
   startsAt: number;
   endsAt: number;
   durationMinutes: number;
@@ -462,6 +498,7 @@ export interface TournamentDetail extends TournamentSummary {
   players: TournamentPlayer[];
   activeGames: TournamentPairing[];
   recentGames: TournamentPairing[];
+  teamStandings?: TournamentTeamStanding[];
   isJoined?: boolean;
   myActiveRoomCode?: string;
 }
@@ -620,5 +657,53 @@ export interface FairPlayFlag {
   reviewedBy?: string;
   reviewedAt?: number;
 }
+
+export type SimulStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
+
+export interface SimulBoard {
+  id: string;
+  roomCode?: string;
+  challengerUserId: string;
+  challengerHandle: string;
+  challengerTitle?: PlayerTitle;
+  challengerRating: number;
+  hostColor: Color;
+  status: 'waiting' | 'playing' | 'finished';
+  result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export interface SimulSummary {
+  id: string;
+  name: string;
+  description?: string;
+  hostUserId: string;
+  hostHandle: string;
+  hostTitle?: PlayerTitle;
+  hostRating: number;
+  hostColor: Color;
+  hostExtraMinutes: number;
+  timeControl: TimeControl;
+  timeKey: string;
+  clubId?: string;
+  status: SimulStatus;
+  maxBoards: number;
+  boardCount: number;
+  activeBoardsCount: number;
+  hostScore: number;
+  challengerScore: number;
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export interface SimulDetail extends SimulSummary {
+  boards: SimulBoard[];
+  isJoined?: boolean;
+  isHost?: boolean;
+  myRoomCode?: string;
+}
+
 
 

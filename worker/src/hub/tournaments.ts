@@ -19,6 +19,7 @@ import {
   type Env,
 } from '../env';
 import { computeBuchholz, generateSwissRound } from '../swiss';
+import { computeArenaPoints, computeTeamStandings, countPgnPlies } from '../tournamentScoring';
 import {
   MAX_TOURNAMENT_PAIRINGS,
   MAX_TOURNAMENTS,
@@ -32,6 +33,8 @@ import {
   type StoredTournament,
   type StoredUser,
 } from './types';
+
+export { computeArenaPoints, computeTeamStandings, countPgnPlies };
 
 export interface TournamentsHost {
   storage: DurableObjectStorage;
@@ -60,6 +63,10 @@ export interface TournamentsHost {
 
 export async function getTournamentsList(host: TournamentsHost): Promise<StoredTournament[]> {
   return (await host.storage.get<StoredTournament[]>('tournaments')) ?? [];
+}
+
+async function getStoredClubs(host: TournamentsHost): Promise<StoredClub[]> {
+  return (await host.storage.get<StoredClub[]>('clubs')) ?? [];
 }
 
 export async function saveTournamentsList(host: TournamentsHost, list: StoredTournament[]): Promise<void> {
@@ -99,6 +106,9 @@ export function toTournamentSummary(host: TournamentsHost, t: StoredTournament):
     currentRound: t.currentRound,
     roundStartedAt: t.roundStartedAt,
     clubId: t.clubId,
+    allowBerserk: t.allowBerserk ?? (t.format !== 'swiss' && !t.timeControl.daysPerMove),
+    teamClubIds: t.teamClubIds,
+    teamLeadersCount: t.teamLeadersCount,
     startsAt: t.startsAt,
     endsAt: t.endsAt,
     durationMinutes: t.durationMinutes,
@@ -125,7 +135,12 @@ export function sortTournamentPlayers(host: TournamentsHost,
   );
 }
 
-export function toTournamentDetail(host: TournamentsHost, t: StoredTournament, viewerUserId?: string): TournamentDetail {
+export function toTournamentDetail(
+  host: TournamentsHost,
+  t: StoredTournament,
+  viewerUserId?: string,
+  clubs?: StoredClub[]
+): TournamentDetail {
   const players = sortTournamentPlayers(host, t.players, t.format);
   const activeGames = t.pairings.filter((p) => p.status === 'playing');
   const recentGames = t.pairings
@@ -133,11 +148,31 @@ export function toTournamentDetail(host: TournamentsHost, t: StoredTournament, v
     .slice(-25)
     .reverse();
   const me = viewerUserId ? t.players[viewerUserId] : undefined;
+
+  let teamStandings: TournamentDetail['teamStandings'];
+  if (t.format === 'team_battle' && Array.isArray(t.teamClubIds) && t.teamClubIds.length > 0) {
+    const clubMeta = new Map<string, { name: string; tag: string }>();
+    for (const cid of t.teamClubIds) {
+      const c = clubs?.find((x) => x.id === cid);
+      const sample = players.find((p) => p.clubId === cid);
+      clubMeta.set(cid, {
+        name: c?.name || sample?.clubName || cid,
+        tag: c?.tag || sample?.clubTag || cid.slice(0, 4).toUpperCase(),
+      });
+    }
+    teamStandings = computeTeamStandings(
+      players.filter((p) => !p.withdrawn),
+      clubMeta,
+      t.teamLeadersCount ?? 4
+    );
+  }
+
   return {
     ...toTournamentSummary(host, t),
     players,
     activeGames,
     recentGames,
+    ...(teamStandings ? { teamStandings } : {}),
     isJoined: Boolean(me && !me.withdrawn),
     myActiveRoomCode: me?.activeRoomCode,
   };
@@ -316,15 +351,22 @@ export async function tickTournaments(host: TournamentsHost): Promise<StoredTour
       if (paired.has(p1.userId)) continue;
 
       let pickIdx = -1;
+      let fallbackIdx = -1;
+      const isTeamBattle = t.format === 'team_battle';
       for (let j = i + 1; j < eligible.length; j++) {
         const cand = eligible[j];
         if (paired.has(cand.userId)) continue;
-        if (p1.lastOpponentId !== cand.userId) {
+        const diffClub = !isTeamBattle || !p1.clubId || !cand.clubId || p1.clubId !== cand.clubId;
+        const notRematch = p1.lastOpponentId !== cand.userId;
+        if (diffClub && notRematch) {
           pickIdx = j;
           break;
         }
-        if (pickIdx < 0) pickIdx = j;
+        if (diffClub && fallbackIdx < 0) fallbackIdx = j;
+        if (pickIdx < 0 && notRematch) pickIdx = j;
+        if (fallbackIdx < 0) fallbackIdx = j;
       }
+      if (pickIdx < 0) pickIdx = fallbackIdx;
       if (pickIdx < 0) continue;
 
       const p2 = eligible[pickIdx];
@@ -335,6 +377,7 @@ export async function tickTournaments(host: TournamentsHost): Promise<StoredTour
       const swap = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 1;
       const whiteP = swap ? p2 : p1;
       const blackP = swap ? p1 : p2;
+      const allowBerserk = t.allowBerserk ?? !t.timeControl.daysPerMove;
 
       let roomCode = '';
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -350,6 +393,7 @@ export async function tickTournaments(host: TournamentsHost): Promise<StoredTour
           hostTitle: whiteP.title,
           hostRating: whiteP.rating,
           tournamentId: t.id,
+          allowBerserk,
           rated: t.rated,
           expectedPlayers: { w: whiteP.userId, b: blackP.userId },
         });
@@ -459,35 +503,70 @@ export async function applyTournamentGameResult(host: TournamentsHost,
   }
 
   const isSwiss = t.format === 'swiss';
+  const plyCount = countPgnPlies(record.pgn);
   if (record.result !== '*') {
     if (wp) {
       wp.games += 1;
-      if (record.result === '1-0') {
-        wp.score += isSwiss ? 1 : wp.streak >= 2 ? 4 : 2;
-        wp.streak += 1;
-        wp.wins += 1;
-      } else if (record.result === '1/2-1/2') {
-        wp.score += isSwiss ? 0.5 : 1;
-        wp.streak = 0;
-        wp.draws += 1;
+      if (isSwiss) {
+        if (record.result === '1-0') {
+          wp.score += 1;
+          wp.streak += 1;
+          wp.wins += 1;
+        } else if (record.result === '1/2-1/2') {
+          wp.score += 0.5;
+          wp.streak = 0;
+          wp.draws += 1;
+        } else {
+          wp.streak = 0;
+          wp.losses += 1;
+        }
       } else {
-        wp.streak = 0;
-        wp.losses += 1;
+        const res = computeArenaPoints({
+          result: record.result,
+          side: 'w',
+          streak: wp.streak,
+          berserk: Boolean(record.berserk?.w),
+          plyCount,
+          termination: record.termination,
+        });
+        wp.score += res.points;
+        wp.streak = res.nextStreak;
+        if (res.berserkBonus) wp.berserks = (wp.berserks ?? 0) + 1;
+        if (record.result === '1-0') wp.wins += 1;
+        else if (record.result === '1/2-1/2') wp.draws += 1;
+        else wp.losses += 1;
       }
     }
     if (bp) {
       bp.games += 1;
-      if (record.result === '0-1') {
-        bp.score += isSwiss ? 1 : bp.streak >= 2 ? 4 : 2;
-        bp.streak += 1;
-        bp.wins += 1;
-      } else if (record.result === '1/2-1/2') {
-        bp.score += isSwiss ? 0.5 : 1;
-        bp.streak = 0;
-        bp.draws += 1;
+      if (isSwiss) {
+        if (record.result === '0-1') {
+          bp.score += 1;
+          bp.streak += 1;
+          bp.wins += 1;
+        } else if (record.result === '1/2-1/2') {
+          bp.score += 0.5;
+          bp.streak = 0;
+          bp.draws += 1;
+        } else {
+          bp.streak = 0;
+          bp.losses += 1;
+        }
       } else {
-        bp.streak = 0;
-        bp.losses += 1;
+        const res = computeArenaPoints({
+          result: record.result,
+          side: 'b',
+          streak: bp.streak,
+          berserk: Boolean(record.berserk?.b),
+          plyCount,
+          termination: record.termination,
+        });
+        bp.score += res.points;
+        bp.streak = res.nextStreak;
+        if (res.berserkBonus) bp.berserks = (bp.berserks ?? 0) + 1;
+        if (record.result === '0-1') bp.wins += 1;
+        else if (record.result === '1/2-1/2') bp.draws += 1;
+        else bp.losses += 1;
       }
     }
   }
@@ -580,10 +659,11 @@ export async function getTournament(host: TournamentsHost,
   if (!found) {
     return { ok: false, status: 404, error: 'Turnuva bulunamadı.' };
   }
+  const clubs = found.format === 'team_battle' ? await getStoredClubs(host) : undefined;
   return {
     ok: true,
     status: 200,
-    tournament: toTournamentDetail(host, found, viewerUserId),
+    tournament: toTournamentDetail(host, found, viewerUserId, clubs),
   };
 }
 
@@ -601,6 +681,9 @@ export async function createTournament(host: TournamentsHost,
     format?: TournamentFormat;
     totalRounds?: number;
     clubId?: string;
+    allowBerserk?: boolean;
+    teamClubIds?: string[];
+    teamLeadersCount?: number;
   }
 ): Promise<{
   ok: boolean;
@@ -640,7 +723,8 @@ export async function createTournament(host: TournamentsHost,
     return { ok: false, status: 400, error: 'Turnuva adı en az 3 karakter olmalıdır.' };
   }
 
-  const format: TournamentFormat = opts.format === 'swiss' ? 'swiss' : 'arena';
+  const format: TournamentFormat =
+    opts.format === 'swiss' ? 'swiss' : opts.format === 'team_battle' ? 'team_battle' : 'arena';
   const totalRounds =
     format === 'swiss'
       ? Math.max(3, Math.min(7, Math.round(Number(opts.totalRounds ?? 5) || 5)))
@@ -659,12 +743,66 @@ export async function createTournament(host: TournamentsHost,
     4,
     Math.min(128, Math.round(Number(opts.maxPlayers ?? 32) || 32))
   );
+  const allowBerserk =
+    format === 'swiss' || Boolean(timeControl.daysPerMove)
+      ? false
+      : opts.allowBerserk !== false;
+
+  let clubs: StoredClub[] | undefined;
+  let teamClubIds: string[] | undefined;
+  let teamLeadersCount: number | undefined;
+  let creatorClub: StoredClub | undefined;
+
+  if (format === 'team_battle') {
+    clubs = await getStoredClubs(host);
+    const requested = Array.isArray(opts.teamClubIds)
+      ? Array.from(new Set(opts.teamClubIds.map((c) => sanitizeText(String(c || ''), 24)).filter(Boolean)))
+      : [];
+    const validClubs = requested
+      .map((cid) => clubs!.find((c) => c.id === cid))
+      .filter((c): c is StoredClub => Boolean(c))
+      .slice(0, 10);
+    if (validClubs.length < 2) {
+      return { ok: false, status: 400, error: 'Takım savaşı için en az 2 geçerli kulüp seçmelisiniz.' };
+    }
+    creatorClub = validClubs.find((c) => c.members.some((m) => m.userId === caller.userId));
+    if (!creatorClub && caller.role !== 'admin') {
+      return { ok: false, status: 403, error: 'Seçilen kulüplerden en az birine üye olmalısınız.' };
+    }
+    teamClubIds = validClubs.map((c) => c.id);
+    teamLeadersCount = Math.max(1, Math.min(10, Math.round(Number(opts.teamLeadersCount ?? 4) || 4)));
+  }
+
   const now = Date.now();
   const startsAt = now + startDelayMinutes * 60_000;
   const endsAt = startsAt + durationMinutes * 60_000;
   const passwordClean = (opts.password || '').trim();
   const passwordHash = passwordClean ? await sha256Hex(passwordClean) : undefined;
   const clubId = opts.clubId ? sanitizeText(opts.clubId, 24) : undefined;
+
+  const initialPlayers: Record<string, TournamentPlayer> = {};
+  if (format !== 'team_battle' || creatorClub) {
+    initialPlayers[caller.userId] = {
+      userId: caller.userId,
+      username: caller.username,
+      handle: caller.handle,
+      title: caller.title,
+      rating: caller.rating.rating,
+      score: 0,
+      streak: 0,
+      games: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      joinedAt: now,
+      buchholz: 0,
+      byes: 0,
+      berserks: 0,
+      ...(creatorClub
+        ? { clubId: creatorClub.id, clubTag: creatorClub.tag, clubName: creatorClub.name }
+        : {}),
+    };
+  }
 
   const tournament: StoredTournament = {
     id: generateCode(8),
@@ -680,30 +818,16 @@ export async function createTournament(host: TournamentsHost,
     totalRounds,
     currentRound: format === 'swiss' ? 0 : undefined,
     clubId,
+    allowBerserk,
+    teamClubIds,
+    teamLeadersCount,
     startsAt,
     endsAt,
     durationMinutes,
     maxPlayers,
     passwordHash,
     createdAt: now,
-    players: {
-      [caller.userId]: {
-        userId: caller.userId,
-        username: caller.username,
-        handle: caller.handle,
-        title: caller.title,
-        rating: caller.rating.rating,
-        score: 0,
-        streak: 0,
-        games: 0,
-        wins: 0,
-        draws: 0,
-        losses: 0,
-        joinedAt: now,
-        buchholz: 0,
-        byes: 0,
-      },
-    },
+    players: initialPlayers,
     pairings: [],
   };
 
@@ -722,14 +846,15 @@ export async function createTournament(host: TournamentsHost,
   return {
     ok: true,
     status: 200,
-    tournament: toTournamentDetail(host, latest, caller.userId),
+    tournament: toTournamentDetail(host, latest, caller.userId, clubs),
   };
 }
 
 export async function joinTournament(host: TournamentsHost,
   authToken: string,
   id: string,
-  password?: string
+  password?: string,
+  clubId?: string
 ): Promise<{
   ok: boolean;
   status: number;
@@ -747,12 +872,13 @@ export async function joinTournament(host: TournamentsHost,
     return { ok: false, status: 400, error: 'Bu turnuvaya katılım kapanmıştır.' };
   }
 
+  const clubs = t.format === 'team_battle' ? await getStoredClubs(host) : undefined;
   const existing = t.players[caller.userId];
   if (existing && !existing.withdrawn) {
     return {
       ok: true,
       status: 200,
-      tournament: toTournamentDetail(host, t, caller.userId),
+      tournament: toTournamentDetail(host, t, caller.userId, clubs),
     };
   }
 
@@ -761,6 +887,26 @@ export async function joinTournament(host: TournamentsHost,
     const providedHash = provided ? await sha256Hex(provided) : '';
     if (!timingSafeEqualStr(providedHash, t.passwordHash)) {
       return { ok: false, status: 403, error: 'Turnuva parolası hatalı.' };
+    }
+  }
+
+  let joinedClub: StoredClub | undefined;
+  if (t.format === 'team_battle') {
+    const allowedClubIds = new Set(t.teamClubIds ?? []);
+    const reqClubId = clubId ? sanitizeText(clubId, 24) : '';
+    const candidateClubs = (clubs ?? []).filter(
+      (c) => allowedClubIds.has(c.id) && c.members.some((m) => m.userId === caller.userId)
+    );
+    if (reqClubId) {
+      joinedClub = candidateClubs.find((c) => c.id === reqClubId);
+      if (!joinedClub) {
+        return { ok: false, status: 403, error: 'Seçilen kulüp adına katılma yetkiniz yok.' };
+      }
+    } else {
+      joinedClub = candidateClubs[0];
+    }
+    if (!joinedClub) {
+      return { ok: false, status: 403, error: 'Bu takım savaşına katılmak için yarışan kulüplerden birine üye olmalısınız.' };
     }
   }
 
@@ -775,6 +921,11 @@ export async function joinTournament(host: TournamentsHost,
     existing.username = caller.username;
     existing.handle = caller.handle;
     existing.title = caller.title;
+    if (joinedClub) {
+      existing.clubId = joinedClub.id;
+      existing.clubTag = joinedClub.tag;
+      existing.clubName = joinedClub.name;
+    }
   } else {
     t.players[caller.userId] = {
       userId: caller.userId,
@@ -789,6 +940,10 @@ export async function joinTournament(host: TournamentsHost,
       draws: 0,
       losses: 0,
       joinedAt: Date.now(),
+      berserks: 0,
+      ...(joinedClub
+        ? { clubId: joinedClub.id, clubTag: joinedClub.tag, clubName: joinedClub.name }
+        : {}),
     };
   }
 
@@ -804,7 +959,7 @@ export async function joinTournament(host: TournamentsHost,
   return {
     ok: true,
     status: 200,
-    tournament: toTournamentDetail(host, latest, caller.userId),
+    tournament: toTournamentDetail(host, latest, caller.userId, clubs),
   };
 }
 

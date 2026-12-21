@@ -8,18 +8,18 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 - **Sıcak Kömür & Sıcak Keten Temaları + TR/EN Dil Desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
 - **Gelişmiş Tipografi, Hissiyat ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/montserrat`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), dokunsal titreşim, `<10s` sakin saat nabzı, `prefers-reduced-motion` desteği, **`K` kısayoluyla SAN/UCI klavye hamle girişi** (`KeyboardMoveInput.tsx`) ve `aria-live` anonsları.
-- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena & İsviçre (Swiss / Buchholz)** turnuvaları, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
-- **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.
-- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, **Stockfish WASM** analizi + **Kilit Anlar** & **PNG/SVG maç paylaşım kartları** (`/api/share/board.svg`), Lichess bulmacaları + **Günlük Seri** + **10 Başarım Rozeti**, Hata Antrenörü, Koordinat Hızı ve Canlı TV.
+- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
+- **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), **Yerel Veri Yedekleme & Geri Yükleme** (gizli anahtarları dışlayan JSON dışa/içe aktarım), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.
+- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, **Stockfish WASM** analizi, **Görsel Tahta Düzenleyici** (`BoardEditorModal.tsx`), **Dallanan Varyant Ağacı (RAV/NAG/yorum) & Yerel Çalışma Defteri** (`StudyNotebookDrawer.tsx`), **Kilit Anlar** & **PNG/SVG maç paylaşım kartları** (`/api/share/board.svg`), Lichess bulmacaları + **Günlük Seri** + **10 Başarım Rozeti**, Hata Antrenörü, Koordinat Hızı ve Canlı TV.
 - **PWA & Tek Tıkla Davet:** `vite-plugin-pwa` + `push-sw.js`, WebP hero önbellekleme, çevrimdışı bot/analiz ve tek tıkla kopyalanabilir veya WhatsApp üzerinden paylaşılabilir davet bağlantıları.
 
 ## Proje Yapısı
 
 - `web/` — React 18, TypeScript, Tailwind CSS v4, Chessground ve PWA ön yüzü (`web/public/_headers` CSP ve önbellek kuralları dahil).
-- `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
+- `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
-- `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`).
+- `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
+- `tests/` — Birim testleri (`unit.test.mjs`, **137/137**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

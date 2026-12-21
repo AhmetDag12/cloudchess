@@ -141,6 +141,11 @@ export function OpenRoomsSection({
                     r.timeControl.daysPerMove
                   )}
                 </span>
+                {r.clockOdds && (
+                  <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-ana font-mono text-[10px] font-bold">
+                    {`${Number((r.clockOdds.w / 60_000).toFixed(1))}m vs ${Number((r.clockOdds.b / 60_000).toFixed(1))}m`}
+                  </span>
+                )}
                 {r.chess960Index !== undefined && (
                   <span className="px-1.5 py-0.5 rounded bg-safran/20 border border-safran/40 text-safran text-[10px] font-mono font-bold">
                     960 #{r.chess960Index}

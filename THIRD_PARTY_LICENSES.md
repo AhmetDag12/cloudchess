@@ -10,10 +10,12 @@ CloudChess projesi, Stockfish ve Chessground bileşenleri nedeniyle **GNU Genera
 | **Chessground** | Lichess (`@lichess-org/chessground`) | GPL-3.0 | https://github.com/lichess-org/chessground |
 | **Maia-3 referans kodu** | CSSLab | AGPL-3.0 | https://github.com/CSSLab/maia3/blob/main/LICENSE |
 | **maia3-js** | Cem Unuvar | MIT | https://www.npmjs.com/package/maia3-js |
-| **Maia-3 5M ONNX ağırlıkları** | cemoss17 | Model kartında ayrı bir lisans etiketi bulunmuyor | https://huggingface.co/cemoss17/maia3-onnx |
+| **Maia-3 5M ONNX ağırlıkları** | cemoss17 (`web/public/models/maia3_5m.onnx`, 22.550.022 bayt, SHA-256: `f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`) | Model kartında ayrı bir lisans etiketi bulunmuyor | https://huggingface.co/cemoss17/maia3-onnx |
 | **ts-fsrs** | Open Spaced Repetition | MIT | https://github.com/open-spaced-repetition/ts-fsrs |
 | **ONNX Runtime Web** | Microsoft Corporation | MIT | https://onnxruntime.ai/ |
 | **chess.js** | Jeff Hlywa | BSD-2-Clause | https://github.com/jhlywa/chess.js |
+
+> **Maia-3 şeffaflık ve doğrulama notu:** CloudChess, yukarı akış AGPL-3.0 `CSSLab/maia3` sunucu kodunu dağıtmaz; yalnızca tarayıcı içinde bağımsız **ONNX Runtime Web** çıkarımı çalıştırır. Yerel `web/public/models/maia3_5m.onnx` dosyasının boyutu (`22,550,022` bayt), SHA-256 özeti (`f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`) ve `maiaPolicy.ts` arayüz uyumluluğu `node scripts/verify-maia-onnx.mjs` komutuyla doğrulanır.
 
 ## 2. Açık Veritabanları
 

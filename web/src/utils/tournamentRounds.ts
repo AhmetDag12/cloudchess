@@ -1,5 +1,5 @@
 export type TournamentStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
-export type TournamentFormat = 'arena' | 'swiss';
+export type TournamentFormat = 'arena' | 'swiss' | 'team_battle';
 export type TournamentListFilter = 'active' | 'past';
 
 export function collectRounds(

@@ -43,7 +43,11 @@ export function TournamentRulesCard({
 
   return (
     <div className="kart p-3.5 space-y-1.5 text-xs text-metin-soluk">
-      <div className="font-bold text-metin">{uiText('Arena Puanlama Kuralları', 'Arena scoring rules')}</div>
+      <div className="font-bold text-metin">
+        {format === 'team_battle'
+          ? uiText('Takım Savaşı Kuralları', 'Team Battle scoring rules')
+          : uiText('Arena Puanlama Kuralları', 'Arena scoring rules')}
+      </div>
       <div>
         {uiText('• Galibiyet:', '• Win')}{' '}
         <span className="font-mono font-bold text-ana">{uiText('+2 puan', '+2 points')}</span>
@@ -53,11 +57,23 @@ export function TournamentRulesCard({
         <span className="font-mono font-bold text-safran">{uiText('+4 puan', '+4 points')}</span>
       </div>
       <div>
+        {uiText('• ⚡ Berserk (yarı süre, artış yok): Galibiyette', '• ⚡ Berserk (half clock, no increment): Win adds')}{' '}
+        <span className="font-mono font-bold text-safran">{uiText('+1 bonus puan', '+1 bonus point')}</span>
+      </div>
+      <div>
         {uiText('• Beraberlik:', '• Draw')}{' '}
         <span className="font-mono font-bold text-metin">{uiText('+1 puan', '+1 point')}</span>{' '}
         {uiText('(seriyi bozar)', '(breaks streak)')}
       </div>
       <div>{uiText('• Mağlubiyet: 0 puan', '• Loss — 0 points')}</div>
+      {format === 'team_battle' && (
+        <div>
+          {uiText(
+            '• Kulüp puanı: Her kulübün en yüksek puanlı liderlerinin toplamı.',
+            '• Club score: Sum of each club’s top-scoring leaders.'
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -440,6 +440,18 @@ export async function deleteRepertoireEntry(id: string): Promise<void> {
   }
 }
 
+export async function clearRepertoireEntries(): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(STORE_REPERTOIRE, 'readwrite');
+    tx.objectStore(STORE_REPERTOIRE).clear();
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
 export async function getMeta<T>(key: string): Promise<T | null> {
   const db = await openDb();
   if (!db) return null;

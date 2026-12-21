@@ -816,6 +816,9 @@ export default function App() {
                 social.profile?.role === 'admin' ? social.adminModerateUser : undefined
               }
               onOpenFullAnalysis={(ctx) => setScreen({ kind: 'analysis', ctx })}
+              onEnterRoom={(roomCode, spectate) =>
+                setScreen({ kind: 'room', session: { roomCode, name: playerName, spectate } })
+              }
             />
           )}
 
@@ -991,6 +994,15 @@ export default function App() {
               onStartTournamentNow={social.startTournamentNow}
               onCancelTournament={social.cancelTournament}
               onDeleteTournament={social.deleteTournament}
+              fetchClubs={social.fetchClubs}
+              simuls={social.simuls}
+              fetchSimuls={social.fetchSimuls}
+              fetchSimulDetail={social.fetchSimulDetail}
+              onCreateSimul={social.createSimul}
+              onJoinSimul={social.joinSimul}
+              onLeaveSimul={social.leaveSimul}
+              onStartSimul={social.startSimul}
+              onCancelSimul={social.cancelSimul}
               onEnterRoom={(roomCode, spectate) =>
                 enterRoom({ roomCode, name: playerName, spectate })
               }
@@ -1163,6 +1175,11 @@ export default function App() {
             onToggleMute={toggleMute}
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenLicenses={() => setLicensesOpen(true)}
+            onBackupRestored={() => {
+              updateSettings(loadSettings());
+              setHistoryList(getGameHistory());
+              setLibraryVersion((v) => v + 1);
+            }}
           />
         )}
 

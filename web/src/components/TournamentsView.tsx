@@ -1,6 +1,6 @@
 import { copyToClipboard } from '../utils/chessHelpers';
 import { uiText, isEnglish } from '../i18n/language.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -18,12 +18,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  ClubSummary,
+  SimulDetail,
+  SimulSummary,
   TimeControl,
   TournamentDetail,
   TournamentFormat,
   TournamentSummary,
   UserProfile,
 } from '../../../shared/protocol';
+import type { CreateSimulPayload } from '../utils/hubApi';
 import { useI18n } from '../i18n';
 import { soundEngine } from '../audio/sounds';
 import { StudioMenuIcon } from './MenuIcons';
@@ -39,6 +43,10 @@ import { TournamentCreateModal } from './tournaments/TournamentCreateModal';
 import { TournamentListCard } from './tournaments/TournamentListCard';
 import { TournamentRulesCard } from './tournaments/TournamentRulesCard';
 import { TournamentStandingsCard } from './tournaments/TournamentStandingsCard';
+
+const SimulPanel = lazy(() =>
+  import('./tournaments/SimulPanel').then((m) => ({ default: m.SimulPanel }))
+);
 
 interface TournamentsViewProps {
   profile: UserProfile | null;
@@ -62,10 +70,14 @@ interface TournamentsViewProps {
     format?: TournamentFormat;
     totalRounds?: number;
     clubId?: string;
+    allowBerserk?: boolean;
+    teamClubIds?: string[];
+    teamLeadersCount?: number;
   }) => Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }>;
   onJoinTournament: (
     id: string,
-    password?: string
+    password?: string,
+    clubId?: string
   ) => Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }>;
   onLeaveTournament: (
     id: string
@@ -77,6 +89,15 @@ interface TournamentsViewProps {
     id: string
   ) => Promise<{ ok: boolean; tournament?: TournamentDetail; error?: string }>;
   onDeleteTournament: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  fetchClubs?: () => Promise<{ ok: boolean; clubs?: ClubSummary[]; error?: string }>;
+  simuls?: SimulSummary[];
+  fetchSimuls?: () => Promise<{ ok: boolean; simuls?: SimulSummary[]; error?: string }>;
+  fetchSimulDetail?: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
+  onCreateSimul?: (opts: CreateSimulPayload) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
+  onJoinSimul?: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
+  onLeaveSimul?: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
+  onStartSimul?: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
+  onCancelSimul?: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
   onEnterRoom: (roomCode: string, spectate: boolean) => void;
   onSelectPlayer: (userId: string) => void;
   onOpenAccount: () => void;
@@ -98,6 +119,15 @@ export function TournamentsView({
   onStartTournamentNow,
   onCancelTournament,
   onDeleteTournament,
+  fetchClubs,
+  simuls = [],
+  fetchSimuls,
+  fetchSimulDetail,
+  onCreateSimul,
+  onJoinSimul,
+  onLeaveSimul,
+  onStartSimul,
+  onCancelSimul,
   onEnterRoom,
   onSelectPlayer,
   onOpenAccount,
@@ -105,6 +135,7 @@ export function TournamentsView({
   onOpenSettings,
 }: TournamentsViewProps) {
   const { t: tr } = useI18n();
+  const [sectionTab, setSectionTab] = useState<'tournaments' | 'simuls'>('tournaments');
   const [filter, setFilter] = useState<'active' | 'past'>('active');
   const [selectedId, setSelectedId] = useState<string | null>(initialTournamentId ?? null);
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
@@ -137,7 +168,22 @@ export function TournamentsView({
   const [format, setFormat] = useState<TournamentFormat>('arena');
   const [totalRounds, setTotalRounds] = useState(5);
   const [clubId, setClubId] = useState<string | undefined>(defaultClubId);
+  const [clubs, setClubs] = useState<ClubSummary[]>([]);
+  const [teamClubIds, setTeamClubIds] = useState<string[]>([]);
+  const [teamLeadersCount, setTeamLeadersCount] = useState(4);
+  const [allowBerserk, setAllowBerserk] = useState(true);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!createOpen || !fetchClubs) return;
+    let alive = true;
+    void fetchClubs().then((res) => {
+      if (alive && res.ok && res.clubs) setClubs(res.clubs);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [createOpen, fetchClubs]);
 
   useEffect(() => {
     if (defaultClubId) {
@@ -268,6 +314,10 @@ export function TournamentsView({
       setCreateError(uiText("Turnuva adı en az 3 karakter olmalıdır.", "Enter at least three characters for the name."));
       return;
     }
+    if (format === 'team_battle' && teamClubIds.length < 2) {
+      setCreateError(uiText('Takım savaşı için en az 2 kulüp seçmelisiniz.', 'Select at least 2 clubs for a team battle.'));
+      return;
+    }
     const preset =
       TOURNAMENT_TIME_PRESETS.find((p) => p.key === timePresetKey) ?? TOURNAMENT_TIME_PRESETS[2];
     setBusyAction(true);
@@ -284,6 +334,9 @@ export function TournamentsView({
       format,
       totalRounds: format === 'swiss' ? totalRounds : undefined,
       clubId,
+      allowBerserk: format === 'swiss' ? false : allowBerserk,
+      teamClubIds: format === 'team_battle' ? teamClubIds : undefined,
+      teamLeadersCount: format === 'team_battle' ? teamLeadersCount : undefined,
     });
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
@@ -295,6 +348,7 @@ export function TournamentsView({
     setDescInput('');
     setPasswordInput('');
     setClubId(undefined);
+    setTeamClubIds([]);
     setSelectedId(res.tournament.id);
     setDetail(res.tournament);
   };
@@ -450,7 +504,52 @@ export function TournamentsView({
       </header>
 
       <main className="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
-        {selectedId ? (
+        {!selectedId && fetchSimuls && fetchSimulDetail && onCreateSimul && onJoinSimul && onLeaveSimul && onStartSimul && onCancelSimul && (
+          <div className="flex items-center gap-1.5 border-b border-cizgi pb-2">
+            <button
+              type="button"
+              aria-pressed={sectionTab === 'tournaments'}
+              onClick={() => setSectionTab('tournaments')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                sectionTab === 'tournaments'
+                  ? 'bg-ana text-ana-ustu border-ana'
+                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+              }`}
+            >
+              {uiText('Turnuvalar', 'Tournaments')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={sectionTab === 'simuls'}
+              onClick={() => setSectionTab('simuls')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                sectionTab === 'simuls'
+                  ? 'bg-safran text-safran-ustu border-safran'
+                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+              }`}
+            >
+              {uiText('Simultane', 'Simuls')} {simuls.length > 0 ? `(${simuls.length})` : ''}
+            </button>
+          </div>
+        )}
+
+        {sectionTab === 'simuls' && !selectedId && fetchSimuls && fetchSimulDetail && onCreateSimul && onJoinSimul && onLeaveSimul && onStartSimul && onCancelSimul ? (
+          <Suspense fallback={<div className="kart p-8 text-center text-xs text-metin-soluk">{uiText('Yükleniyor...', 'Loading...')}</div>}>
+            <SimulPanel
+              profile={profile}
+              simuls={simuls}
+              fetchSimuls={fetchSimuls}
+              fetchSimulDetail={fetchSimulDetail}
+              onCreateSimul={onCreateSimul}
+              onJoinSimul={onJoinSimul}
+              onLeaveSimul={onLeaveSimul}
+              onStartSimul={onStartSimul}
+              onCancelSimul={onCancelSimul}
+              onEnterRoom={onEnterRoom}
+              onOpenAccount={onOpenAccount}
+            />
+          </Suspense>
+        ) : selectedId ? (
           loadingDetail && !detail ? (
             <div className="kart p-8 text-center text-xs text-metin-soluk">
               {uiText("Turnuva yükleniyor...", "Loading tournament…")}
@@ -861,6 +960,17 @@ export function TournamentsView({
         <TournamentCreateModal
           clubId={clubId}
           onClearClubId={() => setClubId(undefined)}
+          clubs={clubs}
+          teamClubIds={teamClubIds}
+          onToggleTeamClub={(cid) =>
+            setTeamClubIds((prev) =>
+              prev.includes(cid) ? prev.filter((x) => x !== cid) : [...prev, cid]
+            )
+          }
+          teamLeadersCount={teamLeadersCount}
+          onTeamLeadersCountChange={setTeamLeadersCount}
+          allowBerserk={allowBerserk}
+          onAllowBerserkChange={setAllowBerserk}
           createError={createError}
           busyAction={busyAction}
           nameInput={nameInput}

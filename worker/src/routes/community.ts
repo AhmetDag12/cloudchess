@@ -47,6 +47,9 @@ export async function handleCommunityRoutes(
       format?: TournamentFormat;
       totalRounds?: number;
       clubId?: string;
+      allowBerserk?: boolean;
+      teamClubIds?: string[];
+      teamLeadersCount?: number;
     }>(request);
     if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
     const result = await getHubStub(env).createTournament(authToken, {
@@ -61,6 +64,9 @@ export async function handleCommunityRoutes(
       format: parsed.data.format,
       totalRounds: parsed.data.totalRounds,
       clubId: parsed.data.clubId,
+      allowBerserk: parsed.data.allowBerserk,
+      teamClubIds: parsed.data.teamClubIds,
+      teamLeadersCount: parsed.data.teamLeadersCount,
     });
     if (result.ok) cachedTournaments = null;
     return jsonResponse(request, env, result, result.status);
@@ -78,13 +84,15 @@ export async function handleCommunityRoutes(
 
     if (action === 'join') {
       let password: string | undefined;
+      let clubId: string | undefined;
       const cl = Number(request.headers.get('Content-Length') || 0);
       if (cl > 0) {
-        const parsed = await readJson<{ password?: string }>(request);
+        const parsed = await readJson<{ password?: string; clubId?: string }>(request);
         if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
         password = parsed.data.password;
+        clubId = parsed.data.clubId;
       }
-      const result = await hub.joinTournament(authToken, id, password);
+      const result = await hub.joinTournament(authToken, id, password, clubId);
       if (result.ok) cachedTournaments = null;
       return jsonResponse(request, env, result, result.status);
     }
@@ -214,6 +222,74 @@ export async function handleCommunityRoutes(
       if (result.ok) cachedClubs = null;
       return jsonResponse(request, env, result, result.status);
     }
+  }
+
+  // --- Simultane Gösteriler (Simul) ---
+  if (request.method === 'GET' && url.pathname === '/api/simuls') {
+    const result = await getHubStub(env).listSimuls();
+    return jsonResponse(request, env, result, result.status);
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/simuls') {
+    const authToken = extractAuthToken(request);
+    if (!authToken) {
+      return jsonResponse(request, env, { ok: false, error: 'Simultane açmak için giriş yapın.' }, 401);
+    }
+    const parsed = await readJson<{
+      name?: string;
+      description?: string;
+      timeControl?: { initialMs?: number; incrementMs?: number };
+      hostExtraMinutes?: number;
+      hostColor?: 'w' | 'b';
+      maxBoards?: number;
+      clubId?: string;
+    }>(request);
+    if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+    const result = await getHubStub(env).createSimul(authToken, {
+      name: parsed.data.name || '',
+      description: parsed.data.description,
+      timeControl: parsed.data.timeControl,
+      hostExtraMinutes: parsed.data.hostExtraMinutes,
+      hostColor: parsed.data.hostColor,
+      maxBoards: parsed.data.maxBoards,
+      clubId: parsed.data.clubId,
+    });
+    return jsonResponse(request, env, result, result.status);
+  }
+
+  const simulSubMatch = url.pathname.match(/^\/api\/simuls\/([^/]+)\/(join|leave|start|cancel)$/);
+  if (request.method === 'POST' && simulSubMatch) {
+    const authToken = extractAuthToken(request);
+    if (!authToken) {
+      return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+    }
+    const id = decodeURIComponent(simulSubMatch[1]);
+    const action = simulSubMatch[2];
+    const hub = getHubStub(env);
+    if (action === 'join') {
+      const result = await hub.joinSimul(authToken, id);
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'leave') {
+      const result = await hub.leaveSimul(authToken, id);
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'start') {
+      const result = await hub.startSimul(authToken, id);
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'cancel') {
+      const result = await hub.cancelSimul(authToken, id);
+      return jsonResponse(request, env, result, result.status);
+    }
+  }
+
+  const simulDetailMatch = url.pathname.match(/^\/api\/simuls\/([^/]+)$/);
+  if (request.method === 'GET' && simulDetailMatch) {
+    const authToken = extractAuthToken(request) || undefined;
+    const id = decodeURIComponent(simulDetailMatch[1]);
+    const result = await getHubStub(env).getSimul(id, authToken);
+    return jsonResponse(request, env, result, result.status);
   }
 
   return null;

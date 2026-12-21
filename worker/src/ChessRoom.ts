@@ -44,12 +44,46 @@ import {
 } from './room/clocks';
 import { isValidSquare, normalizePromotion, sanitizeChatText } from './room/validation';
 
+import { handleRoomWebSocketMessage, type ChessRoomHost } from './room/wsHandlers';
+
 export class ChessRoom extends DurableObject<Env> {
   private room: StoredRoom | null = null;
   private chess = new Chess();
   private chatRateMap = new WeakMap<WebSocket, number[]>();
   private wsMsgRateMap = new WeakMap<WebSocket, number[]>();
   private wsActionRateMap = new WeakMap<WebSocket, Map<string, number[]>>();
+
+  private getWsHost(): ChessRoomHost {
+    const self = this;
+    return {
+      ctx: self.ctx,
+      env: self.env,
+      get chess() {
+        return self.chess;
+      },
+      wsMsgRateMap: self.wsMsgRateMap,
+      chatRateMap: self.chatRateMap,
+      load: () => self.load(),
+      save: () => self.save(),
+      resetChess: (initialFen?: string) => {
+        self.chess = self.createFreshChess(initialFen);
+        return self.chess;
+      },
+      recordWsAction: (ws, action, max, windowMs) => self.recordWsAction(ws, action, max, windowMs),
+      isCorrespondenceRoom: (room) => self.isCorrespondenceRoom(room),
+      pushCorrespondenceSync: (remove, notifyTurnUser) => self.pushCorrespondenceSync(remove, notifyTurnUser),
+      getLiveRemaining: (now) => self.getLiveRemaining(now),
+      executeAdminRoomAction: (opts) => self.executeAdminRoomAction(opts),
+      finishGame: (result, termination) => self.finishGame(result, termination),
+      syncPublicListing: (exclude) => self.syncPublicListing(exclude),
+      scheduleNextAlarm: () => self.scheduleNextAlarm(),
+      isPlayerConnected: (color, exclude) => self.isPlayerConnected(color, exclude),
+      getSpectatorCount: (exclude) => self.getSpectatorCount(exclude),
+      buildStatePayload: (exclude) => self.buildStatePayload(exclude),
+      broadcast: (msg, exclude) => self.broadcast(msg, exclude),
+      broadcastState: (exclude) => self.broadcastState(exclude),
+    };
+  }
 
   private recordWsAction(ws: WebSocket, action: string, max: number, windowMs: number): boolean {
     const now = Date.now();
@@ -118,6 +152,8 @@ export class ChessRoom extends DurableObject<Env> {
     hostTitle?: PlayerTitle;
     hostRating?: number;
     tournamentId?: string;
+    simulId?: string;
+    allowBerserk?: boolean;
     rated?: boolean;
     expectedPlayers?: { w: string; b: string };
   }): Promise<{ ok: boolean; error?: string }> {
@@ -185,7 +221,9 @@ export class ChessRoom extends DurableObject<Env> {
       tokens: {},
       disconnectedAt: {},
       tournamentId: opts.tournamentId,
-      ratedOverride: opts.clockOdds ? false : opts.rated,
+      simulId: opts.simulId,
+      allowBerserk: opts.allowBerserk,
+      ratedOverride: opts.clockOdds || opts.simulId ? false : opts.rated,
       clockOdds: opts.clockOdds,
       expectedPlayers: opts.expectedPlayers,
       chat: [],
@@ -544,916 +582,7 @@ export class ChessRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
-    const room = await this.load();
-    if (!room || typeof raw !== 'string') return;
-    if (raw.length > 8192) {
-      try {
-        ws.close(1009, 'Message too large');
-      } catch {
-        // ignore
-      }
-      return;
-    }
-
-    const msgNow = Date.now();
-    const stamps = (this.wsMsgRateMap.get(ws) ?? []).filter((t) => msgNow - t < 10_000);
-    stamps.push(msgNow);
-    this.wsMsgRateMap.set(ws, stamps);
-    if (stamps.length > 60) {
-      try {
-        ws.close(4029, 'Rate limit exceeded');
-      } catch {
-        // ignore
-      }
-      return;
-    }
-    if (stamps.length > 30) {
-      if (stamps.length === 31 || stamps.length % 10 === 0) {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'Çok fazla WebSocket mesajı gönderiyorsunuz.',
-            } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-      }
-      return;
-    }
-
-    const meta = ws.deserializeAttachment() as SessionMeta;
-    let msg: ClientMessage;
-    try {
-      msg = JSON.parse(raw) as ClientMessage;
-    } catch {
-      return;
-    }
-
-    if (msg.type === 'ping') {
-      try {
-        ws.send(
-          JSON.stringify({
-            type: 'pong',
-            clientTs: msg.clientTs,
-            serverTime: Date.now(),
-          } satisfies ServerMessage)
-        );
-      } catch {
-        // ignore
-      }
-      return;
-    }
-
-    if (!meta?.authenticated) {
-      if (msgNow - (meta?.connectedAt || 0) > WS_AUTH_TIMEOUT_MS) {
-        try {
-          ws.close(4001, 'Auth timeout');
-        } catch {
-          // ignore
-        }
-        return;
-      }
-
-      if (msg.type !== 'auth') {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'Önce oda kimlik doğrulaması gerekli.',
-            } satisfies ServerMessage)
-          );
-          ws.close(4001, 'Auth required');
-        } catch {
-          // ignore
-        }
-        return;
-      }
-
-      const tokenArg = typeof msg.token === 'string' ? msg.token.trim().slice(0, 64) : '';
-      const ticketArg = typeof msg.ticket === 'string' ? msg.ticket.trim().slice(0, 128) : '';
-      const spectateRequested = Boolean(msg.spectate);
-
-      let verifiedUser: {
-        userId: string;
-        username: string;
-        handle: string;
-        title?: PlayerTitle;
-        rating: number;
-        rd: number;
-        role: UserRole;
-      } | null = null;
-
-      if (ticketArg) {
-        try {
-          const verified = await getHubStub(this.env).consumeWsTicket(ticketArg);
-          if (!verified.ok || !verified.profile) {
-            try {
-              ws.send(
-                JSON.stringify({
-                  type: 'error',
-                  message: verified.error || 'Oturum doğrulanamadı.',
-                } satisfies ServerMessage)
-              );
-              ws.close(verified.status === 403 ? 4003 : 4001, 'Unauthorized');
-            } catch {
-              // ignore
-            }
-            return;
-          }
-          verifiedUser = {
-            userId: verified.profile.userId,
-            username: verified.profile.username,
-            handle: verified.profile.handle,
-            title: verified.profile.title,
-            rating: verified.profile.rating.rating,
-            rd: verified.profile.rating.rd,
-            role: verified.profile.role,
-          };
-        } catch {
-          try {
-            ws.send(
-              JSON.stringify({
-                type: 'error',
-                message: 'Kimlik doğrulama servisine geçici olarak ulaşılamıyor.',
-              } satisfies ServerMessage)
-            );
-            ws.close(1011, 'Auth service unavailable');
-          } catch {
-            // ignore
-          }
-          return;
-        }
-      }
-
-      const displayName = verifiedUser
-        ? sanitizeRegisteredUsername(verifiedUser.username, {
-            allowReserved: verifiedUser.role === 'admin',
-          })
-        : sanitizeGuestName(typeof msg.name === 'string' ? msg.name : 'Misafir');
-
-      let assignedRole: Role = 'spectator';
-      let assignedToken = '';
-      let stateChanged = false;
-
-      if (!spectateRequested) {
-        if (room.expectedPlayers) {
-          const expectedSide: Color | null =
-            verifiedUser && verifiedUser.userId === room.expectedPlayers.w
-              ? 'w'
-              : verifiedUser && verifiedUser.userId === room.expectedPlayers.b
-                ? 'b'
-                : null;
-
-          if (expectedSide) {
-            const seat = room.tokens[expectedSide];
-            if (seat && seat.userId === verifiedUser!.userId) {
-              assignedRole = expectedSide;
-              assignedToken = seat.token;
-              seat.name = displayName;
-              seat.handle = verifiedUser!.handle;
-              seat.title = verifiedUser!.title;
-              seat.rating = verifiedUser!.rating;
-              seat.rd = verifiedUser!.rd;
-              seat.role = verifiedUser!.role;
-              if (room.disconnectedAt[expectedSide]) {
-                delete room.disconnectedAt[expectedSide];
-              }
-              stateChanged = true;
-            } else if (!seat && room.status === 'waiting') {
-              assignedToken = crypto.randomUUID();
-              assignedRole = expectedSide;
-              room.tokens[expectedSide] = {
-                token: assignedToken,
-                name: displayName,
-                userId: verifiedUser!.userId,
-                handle: verifiedUser!.handle,
-                title: verifiedUser!.title,
-                rating: verifiedUser!.rating,
-                rd: verifiedUser!.rd,
-                role: verifiedUser!.role,
-              };
-              if (room.tokens.w && room.tokens.b) {
-                room.status = 'playing';
-                room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
-                const firstTurn = this.chess.turn() as Color;
-                room.turnStartedAt = msgNow;
-                room.turnStartClockMs = room.clocks[firstTurn];
-                room.turnAckedPly = -1;
-                applyPgnHeaders(this.chess, room, '*');
-                room.pgn = this.chess.pgn();
-              }
-              stateChanged = true;
-            }
-          }
-        } else {
-          if (
-            tokenArg &&
-            room.tokens.w?.token === tokenArg &&
-            (!room.tokens.w.userId || !verifiedUser || room.tokens.w.userId === verifiedUser.userId)
-          ) {
-            assignedRole = 'w';
-          } else if (
-            tokenArg &&
-            room.tokens.b?.token === tokenArg &&
-            (!room.tokens.b.userId || !verifiedUser || room.tokens.b.userId === verifiedUser.userId)
-          ) {
-            assignedRole = 'b';
-          } else if (verifiedUser && room.tokens.w?.userId === verifiedUser.userId) {
-            assignedRole = 'w';
-          } else if (verifiedUser && room.tokens.b?.userId === verifiedUser.userId) {
-            assignedRole = 'b';
-          }
-
-          if (assignedRole === 'w' || assignedRole === 'b') {
-            const seat = room.tokens[assignedRole]!;
-            assignedToken = seat.token;
-            if (verifiedUser && (!seat.userId || seat.userId === verifiedUser.userId)) {
-              seat.userId = verifiedUser.userId;
-              seat.name = displayName;
-              seat.handle = verifiedUser.handle;
-              seat.title = verifiedUser.title;
-              seat.rating = verifiedUser.rating;
-              seat.rd = verifiedUser.rd;
-              seat.role = verifiedUser.role;
-              stateChanged = true;
-            }
-            if (room.disconnectedAt[assignedRole]) {
-              delete room.disconnectedAt[assignedRole];
-              stateChanged = true;
-            }
-          } else if (room.status === 'waiting') {
-            const oppColor: Color = room.hostColor === 'w' ? 'b' : 'w';
-            const openColor: Color | null = !room.tokens[room.hostColor]
-              ? room.hostColor
-              : !room.tokens[oppColor]
-                ? oppColor
-                : null;
-
-            if (openColor) {
-              assignedToken = crypto.randomUUID();
-              assignedRole = openColor;
-              room.tokens[openColor] = {
-                token: assignedToken,
-                name: displayName,
-                userId: verifiedUser?.userId,
-                handle: verifiedUser?.handle,
-                title: verifiedUser?.title,
-                rating: verifiedUser?.rating,
-                rd: verifiedUser?.rd,
-                role: verifiedUser?.role,
-              };
-
-              if (room.tokens.w && room.tokens.b) {
-                room.status = 'playing';
-                room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
-                const firstTurn = this.chess.turn() as Color;
-                room.turnStartedAt = msgNow;
-                room.turnStartClockMs = room.clocks[firstTurn];
-                room.turnAckedPly = -1;
-                applyPgnHeaders(this.chess, room, '*');
-                room.pgn = this.chess.pgn();
-              }
-              stateChanged = true;
-            }
-          }
-        }
-      }
-
-      if (assignedRole === 'spectator' && this.getSpectatorCount() >= 100) {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'İzleyici kapasitesi dolu.',
-            } satisfies ServerMessage)
-          );
-          ws.close(4008, 'Room full');
-        } catch {
-          // ignore
-        }
-        return;
-      }
-
-      ws.serializeAttachment({
-        authenticated: true,
-        connectedAt: meta?.connectedAt || msgNow,
-        token: assignedToken,
-        role: assignedRole,
-        name: displayName,
-        userId: verifiedUser?.userId,
-        handle: verifiedUser?.handle,
-        title: verifiedUser?.title,
-        userRole: verifiedUser?.role,
-      } satisfies SessionMeta);
-
-      if (stateChanged) {
-        await this.save();
-        await this.scheduleNextAlarm();
-        if (room.status === 'playing' && this.isCorrespondenceRoom(room)) {
-          this.ctx.waitUntil(this.pushCorrespondenceSync(false, false));
-        }
-      }
-
-      try {
-        ws.send(
-          JSON.stringify({
-            type: 'welcome',
-            role: assignedRole,
-            token: assignedToken,
-            state: this.buildStatePayload(),
-          } satisfies ServerMessage)
-        );
-      } catch {
-        // ignore
-      }
-
-      this.broadcastState(ws);
-      await this.syncPublicListing();
-      return;
-    }
-
-    if (msg.type === 'auth') return;
-
-    if (msg.type === 'turn_ack' && (meta.role === 'w' || meta.role === 'b')) {
-      const currentPly = this.chess.history().length;
-      if (
-        room.status === 'playing' &&
-        meta.role === this.chess.turn() &&
-        msg.ply === currentPly &&
-        room.turnAckedPly !== currentPly
-      ) {
-        const measured = Date.now() - room.turnStartedAt;
-        if (measured >= 0 && measured <= 1000) {
-          const currentLag = room.playerLagMs[meta.role] ?? 80;
-          const weight = measured > currentLag ? 0.25 : 0.5;
-          const nextLag = Math.round(currentLag * (1 - weight) + measured * weight);
-          room.playerLagMs[meta.role] = Math.max(20, Math.min(MAX_LAG_COMP_MS, nextLag));
-        }
-        room.turnAckedPly = currentPly;
-        await this.save();
-      }
-      return;
-    }
-
-    if (msg.type === 'chat') {
-      const now = Date.now();
-      const recent = (this.chatRateMap.get(ws) ?? []).filter((t) => now - t < 10_000);
-      if (recent.length >= 5) {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'Çok hızlı mesaj gönderiyorsunuz. Kısa süre bekleyin.',
-            } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-        return;
-      }
-      recent.push(now);
-      this.chatRateMap.set(ws, recent);
-
-      if (meta.userId) {
-        try {
-          const mod = await getHubStub(this.env).getModerationState(meta.userId);
-          if (mod.banned) {
-            try {
-              ws.send(
-                JSON.stringify({
-                  type: 'error',
-                  message: mod.banReason || 'Hesabınız askıya alındı.',
-                } satisfies ServerMessage)
-              );
-              ws.close(4003, 'Banned');
-            } catch {
-              // ignore
-            }
-            return;
-          }
-          if (mod.muted) {
-            try {
-              ws.send(
-                JSON.stringify({
-                  type: 'error',
-                  message: 'Sohbetten susturulduğunuz için mesaj gönderemezsiniz.',
-                } satisfies ServerMessage)
-              );
-            } catch {
-              // ignore
-            }
-            return;
-          }
-          meta.title = mod.title;
-          meta.userRole = mod.role;
-          ws.serializeAttachment(meta);
-        } catch {
-          // Hub erişilemezse devam et
-        }
-      }
-
-      if (meta.userRole !== 'admin') {
-        try {
-          const siteCfg = await getHubStub(this.env).getPublicSiteConfig();
-          if (siteCfg.maintenance?.disableChat) {
-            try {
-              ws.send(
-                JSON.stringify({
-                  type: 'error',
-                  message: 'Oda sohbeti yönetici tarafından geçici olarak kapatıldı.',
-                } satisfies ServerMessage)
-              );
-            } catch {
-              // ignore
-            }
-            return;
-          }
-        } catch {
-          // Hub erişilemezse devam et
-        }
-      }
-
-      const text = sanitizeChatText(msg.text, 240);
-      if (!text) return;
-      const isGuest = !meta.userId;
-      const chatMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        sender: meta.handle || (isGuest ? `${meta.name} (Misafir)` : meta.name),
-        role: meta.role,
-        userId: meta.userId,
-        isGuest,
-        title: meta.title,
-        text,
-        ts: now,
-      };
-      room.chat = [...room.chat.slice(-49), chatMsg];
-      await this.save();
-      this.broadcast({ type: 'chat', message: chatMsg });
-      return;
-    }
-
-    // --- Admin Oyun İçi Moderasyon Aksiyonları (İzleyici dahil) ---
-    if (
-      msg.type === 'admin_delete_chat' ||
-      msg.type === 'admin_clear_chat' ||
-      msg.type === 'admin_system_message' ||
-      msg.type === 'admin_adjust_clock' ||
-      msg.type === 'admin_kick_player' ||
-      msg.type === 'admin_abort_room' ||
-      msg.type === 'admin_force_result'
-    ) {
-      if (!meta.userId) return;
-      let isAdmin = false;
-      let adminTitle: PlayerTitle | undefined;
-      try {
-        const mod = await getHubStub(this.env).getModerationState(meta.userId);
-        isAdmin = mod.role === 'admin' && !mod.banned;
-        adminTitle = mod.title;
-      } catch {
-        isAdmin = false;
-      }
-      if (!isAdmin) {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'Bu işlem için yönetici yetkisi gerekir.',
-            } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-        return;
-      }
-
-      const adminHandle = meta.handle || meta.name;
-
-      if (msg.type === 'admin_delete_chat') {
-        const nextChat = room.chat.filter((c) => c.id !== msg.messageId);
-        if (nextChat.length !== room.chat.length) {
-          room.chat = nextChat;
-          await this.save();
-          this.broadcastState();
-        }
-        return;
-      }
-
-      if (msg.type === 'admin_clear_chat') {
-        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'clear_chat' });
-        return;
-      }
-
-      if (msg.type === 'admin_system_message') {
-        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'system_message', message: msg.text });
-        return;
-      }
-
-      if (msg.type === 'admin_adjust_clock') {
-        await this.executeAdminRoomAction({
-          adminHandle, adminTitle,
-          action: 'adjust_clock',
-          side: msg.side,
-          deltaSeconds: msg.deltaSeconds,
-        });
-        return;
-      }
-
-      if (msg.type === 'admin_kick_player') {
-        await this.executeAdminRoomAction({
-          adminHandle, adminTitle,
-          action: 'kick_player',
-          side: msg.side,
-          reason: msg.reason,
-        });
-        return;
-      }
-
-      if (msg.type === 'admin_abort_room') {
-        await this.executeAdminRoomAction({ adminHandle, adminTitle, action: 'abort', reason: msg.reason });
-        return;
-      }
-
-      if (msg.type === 'admin_force_result') {
-        await this.executeAdminRoomAction({
-          adminHandle, adminTitle,
-          action: 'force_result',
-          result: msg.result,
-          reason: msg.reason,
-        });
-        return;
-      }
-      return;
-    }
-
-    if (meta.role === 'spectator') return;
-
-    if (msg.type === 'move' && room.status === 'playing') {
-      const now = Date.now();
-      const turn = this.chess.turn() as Color;
-      if (meta.role !== turn) return;
-
-      const currentPly = this.chess.history().length;
-      const live = this.getLiveRemaining(now);
-
-      let effectiveElapsed = live.serverElapsed;
-      let nextQuota = room.lagQuotaMs?.[turn] ?? 300;
-      if (live.clockRunning) {
-        const comp = computeLagCompensation({
-          playerLagMs: room.playerLagMs[turn],
-          lagQuotaMs: room.lagQuotaMs?.[turn],
-          turnAckedPly: room.turnAckedPly,
-          currentPly,
-          serverElapsed: live.serverElapsed,
-        });
-        effectiveElapsed = comp.effectiveElapsed;
-        nextQuota = comp.nextQuota;
-      }
-
-      const remainingAfterLag = Math.max(0, room.turnStartClockMs - effectiveElapsed);
-
-      if (live.clockRunning && remainingAfterLag <= 0) {
-        room.clocks[turn] = 0;
-        const winnerColor: Color = turn === 'w' ? 'b' : 'w';
-        if (hasMatingMaterial(this.chess, winnerColor)) {
-          await this.finishGame(winnerColor === 'w' ? '1-0' : '0-1', 'timeout');
-        } else {
-          await this.finishGame('1/2-1/2', 'insufficient');
-        }
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
-        return;
-      }
-
-      if (!isValidSquare(msg.from) || !isValidSquare(msg.to)) {
-        try {
-          ws.send(
-            JSON.stringify({ type: 'error', message: 'Geçersiz hamle' } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-        return;
-      }
-      const promo = normalizePromotion(msg.promotion);
-
-      try {
-        const move = this.chess.move({
-          from: msg.from,
-          to: msg.to,
-          ...(promo ? { promotion: promo } : {}),
-        });
-
-        if (currentPly >= 2) {
-          if (!room.moveDurationsMs) room.moveDurationsMs = { w: [], b: [] };
-          if (room.moveDurationsMs[turn].length < 120) {
-            room.moveDurationsMs[turn].push(Math.round(live.serverElapsed));
-          }
-        }
-
-        const corr = this.isCorrespondenceRoom(room);
-        const nextTurn = this.chess.turn() as Color;
-
-        if (corr) {
-          const perMoveMs = (room.timeControl.daysPerMove || 1) * 86_400_000;
-          room.clocks[turn] = perMoveMs;
-          room.clocks[nextTurn] = perMoveMs;
-        } else if (live.clockRunning) {
-          room.clocks[turn] = remainingAfterLag + room.timeControl.incrementMs;
-          if (!room.lagQuotaMs) room.lagQuotaMs = { w: 300, b: 300 };
-          room.lagQuotaMs[turn] = nextQuota;
-        }
-
-        if (!corr) {
-          const safeSec = Math.max(0, Math.floor(room.clocks[turn] / 1000));
-          const ch = Math.floor(safeSec / 3600);
-          const cm = Math.floor((safeSec % 3600) / 60);
-          const cs = safeSec % 60;
-          try {
-            this.chess.setComment(
-              `[%clk ${ch}:${String(cm).padStart(2, '0')}:${String(cs).padStart(2, '0')}]`
-            );
-          } catch {
-            // ignore comment error
-          }
-        }
-
-        room.turnStartedAt = now;
-        room.turnStartClockMs = room.clocks[nextTurn];
-        room.turnAckedPly = -1;
-        room.lastMove = { from: move.from, to: move.to };
-        room.drawOfferedBy = undefined;
-        room.takebackOfferedBy = undefined;
-        applyPgnHeaders(this.chess, room);
-        room.pgn = this.chess.pgn();
-
-        if (this.chess.isGameOver()) {
-          if (this.chess.isCheckmate()) {
-            await this.finishGame(turn === 'w' ? '1-0' : '0-1', 'checkmate');
-          } else if (this.chess.isStalemate()) {
-            await this.finishGame('1/2-1/2', 'stalemate');
-          } else if (this.chess.isThreefoldRepetition()) {
-            await this.finishGame('1/2-1/2', 'repetition');
-          } else if (this.chess.isInsufficientMaterial()) {
-            await this.finishGame('1/2-1/2', 'insufficient');
-          } else {
-            await this.finishGame('1/2-1/2', 'fifty_move');
-          }
-        } else if (corr) {
-          this.ctx.waitUntil(this.pushCorrespondenceSync(false, true));
-        }
-
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
-      } catch {
-        try {
-          ws.send(
-            JSON.stringify({ type: 'error', message: 'Geçersiz hamle' } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-      }
-      return;
-    }
-
-    if (msg.type === 'resign' && room.status === 'playing') {
-      if (this.chess.history().length < 2) {
-        await this.finishGame('*', 'aborted');
-      } else {
-        await this.finishGame(meta.role === 'w' ? '0-1' : '1-0', 'resign');
-      }
-      await this.save();
-      await this.scheduleNextAlarm();
-      this.broadcastState();
-      return;
-    }
-
-    if (msg.type === 'offer_draw' && room.status === 'playing') {
-      if (!this.recordWsAction(ws, 'offer_draw', 4, 10_000)) return;
-      const currentPly = this.chess.history().length;
-      if (room.drawOfferedBy === meta.role) {
-        room.drawOfferedBy = undefined;
-      } else if (room.drawDeclinedAtPly !== undefined && currentPly < room.drawDeclinedAtPly + 2) {
-        try {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              message: 'Beraberlik teklifini bir sonraki hamleden sonra tekrar deneyin.',
-            } satisfies ServerMessage)
-          );
-        } catch {
-          // ignore
-        }
-        return;
-      } else {
-        room.drawOfferedBy = meta.role;
-      }
-      await this.save();
-      this.broadcastState();
-      return;
-    }
-
-    if (msg.type === 'decline_draw' && room.status === 'playing') {
-      if (room.drawOfferedBy && room.drawOfferedBy !== meta.role) {
-        room.drawOfferedBy = undefined;
-        room.drawDeclinedAtPly = this.chess.history().length;
-        await this.save();
-        this.broadcastState();
-      }
-      return;
-    }
-
-    if (msg.type === 'accept_draw' && room.status === 'playing') {
-      if (room.drawOfferedBy && room.drawOfferedBy !== meta.role) {
-        await this.finishGame('1/2-1/2', 'draw_agreement');
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
-      }
-      return;
-    }
-
-    if (msg.type === 'offer_takeback' && room.status === 'playing') {
-      if (!this.recordWsAction(ws, 'offer_takeback', 4, 10_000)) return;
-      const currentPly = this.chess.history().length;
-      if (currentPly === 0) return;
-      if (room.takebackOfferedBy === meta.role) {
-        room.takebackOfferedBy = undefined;
-      } else {
-        room.takebackOfferedBy = meta.role;
-      }
-      await this.save();
-      this.broadcastState();
-      return;
-    }
-
-    if (msg.type === 'decline_takeback' && room.status === 'playing') {
-      if (room.takebackOfferedBy && room.takebackOfferedBy !== meta.role) {
-        room.takebackOfferedBy = undefined;
-        await this.save();
-        this.broadcastState();
-      }
-      return;
-    }
-
-    if (msg.type === 'accept_takeback' && room.status === 'playing') {
-      if (room.takebackOfferedBy && room.takebackOfferedBy !== meta.role) {
-        const now = Date.now();
-        const live = this.getLiveRemaining(now);
-        const requester = room.takebackOfferedBy;
-        const currentTurn = this.chess.turn() as Color;
-        if (live.clockRunning) {
-          room.clocks[currentTurn] = live.remainingMs;
-        }
-
-        const currentPly = this.chess.history().length;
-        const undoCount = requester !== currentTurn ? 1 : currentPly >= 2 ? 2 : 1;
-
-        for (let i = 0; i < undoCount; i++) {
-          this.chess.undo();
-        }
-
-        const hist = this.chess.history({ verbose: true });
-        const last = hist.at(-1);
-        room.lastMove = last ? { from: last.from, to: last.to } : undefined;
-        room.takebackOfferedBy = undefined;
-        room.drawOfferedBy = undefined;
-
-        const nextTurn = this.chess.turn() as Color;
-        room.turnStartedAt = now;
-        room.turnStartClockMs = room.clocks[nextTurn];
-        room.turnAckedPly = -1;
-        applyPgnHeaders(this.chess, room);
-        room.pgn = this.chess.pgn();
-
-        await this.save();
-        await this.scheduleNextAlarm();
-        this.broadcastState();
-      }
-      return;
-    }
-
-    if (msg.type === 'give_time' && room.status === 'playing') {
-      if (!this.recordWsAction(ws, 'give_time', 4, 10_000)) return;
-      const rawSec = Number(msg.seconds ?? 15);
-      const safeSec = Number.isFinite(rawSec) ? rawSec : 15;
-      const addMs = Math.max(5_000, Math.min(60_000, Math.round(safeSec * 1000)));
-      const targetColor: Color = meta.role === 'w' ? 'b' : 'w';
-      const now = Date.now();
-      const live = this.getLiveRemaining(now);
-
-      if (this.chess.turn() === targetColor && live.clockRunning) {
-        const nextRem = Math.min(7_200_000, live.remainingMs + addMs);
-        room.clocks[targetColor] = nextRem;
-        room.turnStartClockMs = nextRem + live.serverElapsed;
-      } else {
-        room.clocks[targetColor] = Math.min(7_200_000, room.clocks[targetColor] + addMs);
-      }
-      await this.save();
-      await this.scheduleNextAlarm();
-      this.broadcastState();
-      return;
-    }
-
-    if (msg.type === 'rematch' && room.status === 'finished') {
-      if (!this.recordWsAction(ws, 'rematch', 4, 10_000)) return;
-      const oppColor: Color = meta.role === 'w' ? 'b' : 'w';
-      if (room.rematchOfferedBy && room.rematchOfferedBy !== meta.role) {
-        if (!this.isPlayerConnected(oppColor)) {
-          room.rematchOfferedBy = undefined;
-          await this.save();
-          this.broadcastState();
-          try {
-            ws.send(
-              JSON.stringify({
-                type: 'error',
-                message: 'Rakip şu anda odada bağlı değil.',
-              } satisfies ServerMessage)
-            );
-          } catch {
-            // ignore
-          }
-          return;
-        }
-
-        const prevW = room.tokens.w;
-        const prevB = room.tokens.b;
-        room.tokens = { w: prevB, b: prevW };
-        room.hostColor = room.hostColor === 'w' ? 'b' : 'w';
-
-        for (const sock of this.ctx.getWebSockets()) {
-          try {
-            const m = sock.deserializeAttachment() as SessionMeta;
-            if (!m?.authenticated) continue;
-            if (m.role === 'w') m.role = 'b';
-            else if (m.role === 'b') m.role = 'w';
-            sock.serializeAttachment(m);
-          } catch {
-            // ignore
-          }
-        }
-
-        const now = Date.now();
-        this.chess = this.createFreshChess(room.initialFen);
-        const firstTurn = this.chess.turn() as Color;
-        room.gameId = crypto.randomUUID();
-        room.finishedAt = undefined;
-        room.status = 'playing';
-        room.result = undefined;
-        room.termination = undefined;
-        room.ratingDeltas = undefined;
-        room.lastMove = undefined;
-        room.drawOfferedBy = undefined;
-        room.drawDeclinedAtPly = undefined;
-        room.takebackOfferedBy = undefined;
-        room.rematchOfferedBy = undefined;
-        room.disconnectedAt = {};
-        if (room.clockOdds) {
-          room.clockOdds = { w: room.clockOdds.b, b: room.clockOdds.w };
-          room.clocks = { w: room.clockOdds.w, b: room.clockOdds.b };
-        } else {
-          room.clocks = { w: room.timeControl.initialMs, b: room.timeControl.initialMs };
-        }
-        room.turnStartedAt = now;
-        room.turnStartClockMs = room.clocks[firstTurn];
-        room.lagQuotaMs = { w: 300, b: 300 };
-        room.turnAckedPly = -1;
-        applyPgnHeaders(this.chess, room, '*');
-        room.pgn = this.chess.pgn();
-
-        await this.save();
-        await this.scheduleNextAlarm();
-        await this.syncPublicListing();
-        if (this.isCorrespondenceRoom(room)) {
-          this.ctx.waitUntil(this.pushCorrespondenceSync(false, false));
-        }
-
-        for (const sock of this.ctx.getWebSockets()) {
-          try {
-            const m = sock.deserializeAttachment() as SessionMeta;
-            if (!m?.authenticated) continue;
-            sock.send(
-              JSON.stringify({
-                type: 'welcome',
-                role: m.role,
-                token: m.token,
-                state: this.buildStatePayload(),
-              } satisfies ServerMessage)
-            );
-          } catch {
-            // ignore
-          }
-        }
-      } else {
-        room.rematchOfferedBy = room.rematchOfferedBy === meta.role ? undefined : meta.role;
-        await this.save();
-        this.broadcastState();
-      }
-    }
+    return handleRoomWebSocketMessage(this.getWsHost(), ws, raw);
   }
 
   private async handleSocketGone(ws: WebSocket) {
@@ -1632,10 +761,12 @@ export class ChessRoom extends DurableObject<Env> {
             initialFen: room.initialFen,
             chess960Index: room.chess960Index,
             tournamentId: room.tournamentId,
+            simulId: room.simulId,
+            berserk: room.berserk,
           },
           {
             moveDurationsMs: room.moveDurationsMs,
-            unrated: room.ratedOverride === false || Boolean(room.clockOdds),
+            unrated: room.ratedOverride === false || Boolean(room.clockOdds) || Boolean(room.simulId),
           }
         );
 
@@ -1654,6 +785,12 @@ export class ChessRoom extends DurableObject<Env> {
     } else if (room.tournamentId) {
       try {
         await getHubStub(this.env).onTournamentGameAborted(room.tournamentId, room.roomCode);
+      } catch {
+        // ignore
+      }
+    } else if (room.simulId) {
+      try {
+        await getHubStub(this.env).onSimulGameAborted(room.simulId, room.roomCode);
       } catch {
         // ignore
       }
@@ -1684,6 +821,7 @@ export class ChessRoom extends DurableObject<Env> {
         status: room.status,
         customFen: Boolean(room.initialFen),
         chess960Index: room.chess960Index,
+        clockOdds: room.clockOdds,
         playerCount,
         spectatorCount: spectators,
         createdAt: room.createdAt,
@@ -1777,6 +915,7 @@ export class ChessRoom extends DurableObject<Env> {
         ? room.ratedOverride
         : !room.initialFen &&
           !room.clockOdds &&
+          !room.simulId &&
           Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
 
     return {
@@ -1833,6 +972,11 @@ export class ChessRoom extends DurableObject<Env> {
       drawOfferedBy: room.drawOfferedBy,
       takebackOfferedBy: room.takebackOfferedBy,
       rematchOfferedBy: room.rematchOfferedBy,
+      clockOdds: room.clockOdds,
+      allowBerserk: room.allowBerserk,
+      berserk: room.berserk,
+      tournamentId: room.tournamentId,
+      simulId: room.simulId,
       chat: room.chat,
     };
   }

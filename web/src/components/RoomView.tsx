@@ -15,8 +15,9 @@ import {
   Undo2,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
-import type { PromotionPiece, ReportCategory, UserRole } from '../../../shared/protocol';
+import type { PromotionPiece, ReportCategory, SimulDetail, UserRole } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
@@ -90,6 +91,7 @@ interface RoomViewProps {
     reason?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
+  onEnterRoom?: (roomCode: string, spectate: boolean) => void;
 }
 
 export function RoomView({
@@ -111,6 +113,7 @@ export function RoomView({
   onSubmitReport,
   onAdminModerateUser,
   onOpenFullAnalysis,
+  onEnterRoom,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
   const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, retryNow } = useChessRoom(
@@ -119,6 +122,32 @@ export function RoomView({
     session.spectate,
     authToken
   );
+  const [simulInfo, setSimulInfo] = useState<SimulDetail | null>(null);
+  useEffect(() => {
+    const sid = state?.simulId;
+    if (!sid) {
+      setSimulInfo(null);
+      return;
+    }
+    let alive = true;
+    const api = getWorkerApiUrl();
+    const load = () => {
+      fetch(`${api}/api/simuls/${encodeURIComponent(sid)}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { ok?: boolean; simul?: SimulDetail } | null) => {
+          if (alive && d?.ok && d.simul) setSimulInfo(d.simul);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 8000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [state?.simulId, authToken]);
 
   // Maç devam ederken açılış adını gizle; yalnızca maç bittikten sonra göster
   const opening = useOpening(state?.status === 'finished' ? state.pgn : '');
@@ -641,6 +670,38 @@ export function RoomView({
         </div>
       )}
 
+      {simulInfo && onEnterRoom && (
+        <div className="bg-yuzey-2 border-b border-cizgi px-3 py-1.5 flex items-center gap-2 overflow-x-auto text-xs">
+          <span className="font-bold text-ana whitespace-nowrap shrink-0">
+            {simulInfo.name} ({simulInfo.hostScore}–{simulInfo.challengerScore})
+          </span>
+          <div className="flex items-center gap-1.5">
+            {simulInfo.boards.map((b, idx) => {
+              if (!b.roomCode) return null;
+              const isCurrent = b.roomCode === session.roomCode;
+              const isPlayer = myUserId === simulInfo.hostUserId || myUserId === b.challengerUserId;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => onEnterRoom(b.roomCode!, !isPlayer)}
+                  className={`px-2 py-0.5 rounded-lg border font-mono text-[11px] whitespace-nowrap transition-colors ${
+                    isCurrent
+                      ? 'bg-ana text-ana-ustu border-ana font-bold'
+                      : b.status === 'finished'
+                        ? 'bg-zemin border-cizgi text-metin-soluk'
+                        : 'bg-yuzey border-cizgi hover:border-ana/60 text-metin'
+                  }`}
+                >
+                  #{idx + 1} {b.challengerHandle}
+                  {b.result ? ` (${b.result})` : ''}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {copiedNotice && (
         <div className="bg-ana text-ana-ustu text-center text-xs py-1 font-medium">
           {copiedNotice}
@@ -892,6 +953,21 @@ export function RoomView({
               )}
 
             {/* Oyun içi aksiyonlar (Tüm maçlarda açık) */}
+            {state?.status === 'playing' &&
+              role !== 'spectator' &&
+              state.allowBerserk &&
+              !state.berserk?.[role] &&
+              (role === 'w' ? state.ply === 0 : state.ply <= 1) && (
+                <button
+                  type="button"
+                  onClick={() => send({ type: 'berserk' })}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-safran/20 border border-safran/60 hover:bg-safran/30 text-safran text-xs font-extrabold transition-colors"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-current" />
+                  {uiText('Berserk (Yarı süre, artış yok · +1 puan)', 'Berserk (Half clock, no increment · +1 pt)')}
+                </button>
+              )}
+
             {state?.status === 'playing' && role !== 'spectator' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <button

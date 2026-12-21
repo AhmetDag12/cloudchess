@@ -111,6 +111,19 @@ export function RoomHeader({
             {uiText('g/hamle', 'days/move')}
           </span>
         )}
+        {state?.clockOdds && (
+          <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran font-mono text-[10px] font-bold shrink-0">
+            {`${Number((state.clockOdds.w / 60_000).toFixed(1))}m vs ${Number((state.clockOdds.b / 60_000).toFixed(1))}m`}
+          </span>
+        )}
+        {(state?.berserk?.w || state?.berserk?.b) && (
+          <span
+            className="px-1.5 py-0.5 rounded bg-safran/20 border border-safran/45 text-safran font-mono text-[10px] font-bold shrink-0"
+            title={uiText('Berserk aktif (yarı süre, artış yok)', 'Berserk active (half clock, no increment)')}
+          >
+            ⚡{state.berserk.w ? 'W' : ''}{state.berserk.b ? 'B' : ''}
+          </span>
+        )}
         {!connected ? (
           <span className="text-[11px] text-safran truncate">
             {reconnecting

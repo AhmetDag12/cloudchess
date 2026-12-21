@@ -3,6 +3,8 @@ import type {
   FriendRequestItem,
   PlayerTitle,
   RatingHistoryPoint,
+  SimulBoard,
+  SimulStatus,
   SiteConfig,
   TimeControl,
   TournamentPairing,
@@ -60,6 +62,9 @@ export interface StoredTournament {
   currentRound?: number;
   roundStartedAt?: number;
   clubId?: string;
+  allowBerserk?: boolean;
+  teamClubIds?: string[];
+  teamLeadersCount?: number;
   startsAt: number;
   endsAt: number;
   durationMinutes: number;
@@ -69,6 +74,29 @@ export interface StoredTournament {
   createdAt: number;
   players: Record<string, TournamentPlayer>;
   pairings: TournamentPairing[];
+}
+
+export interface StoredSimul {
+  id: string;
+  name: string;
+  description?: string;
+  hostUserId: string;
+  hostHandle: string;
+  hostTitle?: PlayerTitle;
+  hostRating: number;
+  hostColor: Color;
+  hostExtraMinutes: number;
+  timeControl: TimeControl;
+  timeKey: string;
+  clubId?: string;
+  status: SimulStatus;
+  maxBoards: number;
+  hostScore: number;
+  challengerScore: number;
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  boards: SimulBoard[];
 }
 
 export interface StoredClub {

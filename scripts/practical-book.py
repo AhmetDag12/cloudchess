@@ -74,6 +74,31 @@ def main():
             moves[uci][code] += 1
         out[fen] = {uci: [v for pair in sorted(counts.items()) for v in pair] for uci, counts in moves.items()}
     print(dates, len(out), file=sys.stderr)
+    if '--summary' in sys.argv[1:]:
+        edges = sum(len(m) for m in out.values())
+        elo_1000 = 0
+        elo_2200 = 0
+        for moves in out.values():
+            for arr in moves.values():
+                for i in range(0, len(arr), 2):
+                    band = arr[i] // 12
+                    if band == 0:
+                        elo_1000 += arr[i + 1]
+                    elif band == 6:
+                        elo_2200 += arr[i + 1]
+        json.dump(
+            dict(
+                dates=dict(dates),
+                positions=len(out),
+                edges=edges,
+                observationsElo1000=elo_1000,
+                observationsElo2200=elo_2200,
+            ),
+            sys.stdout,
+            indent=2,
+        )
+        print()
+        return
     json.dump(dict(dates=dates, positions=out), sys.stdout, separators=(',', ':'))
 
 if __name__ == '__main__':

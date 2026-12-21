@@ -107,7 +107,7 @@ export async function getClub(host: ClubsHost,
   members.sort((a, b) => b.rating - a.rating || a.joinedAt - b.joinedAt);
 
   const tournaments = (await host.getTournamentsList())
-    .filter((t) => t.clubId === club.id)
+    .filter((t) => t.clubId === club.id || (Array.isArray(t.teamClubIds) && t.teamClubIds.includes(club.id)))
     .map((t) => host.toTournamentSummary(t));
 
   const summary = await buildClubSummary(host, club, viewerUserId);

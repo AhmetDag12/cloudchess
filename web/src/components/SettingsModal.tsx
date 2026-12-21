@@ -1,10 +1,12 @@
 import { uiText, percent } from '../i18n/language.ts';
 import { PieceIcon } from './PieceIcon';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
+  Download,
   EyeOff,
+  FileJson,
   Focus,
   Globe,
   HardDrive,
@@ -17,6 +19,7 @@ import {
   ShieldCheck,
   Sun,
   Trash2,
+  Upload,
   Volume2,
   VolumeX,
   X,
@@ -33,6 +36,7 @@ import {
   type UserSettings,
 } from '../storage/settings';
 import type { Tema } from '../storage/tema';
+import { downloadLocalBackup, importLocalBackup } from '../utils/backup';
 import {
   disableNotifications,
   enableNotifications,
@@ -60,6 +64,7 @@ interface SettingsModalProps {
   onToggleMute: () => void;
   onOpenShortcuts?: () => void;
   onOpenLicenses?: () => void;
+  onBackupRestored?: () => void;
 }
 
 const TEMA_OPTIONS: Array<{ id: Tema; label: string; desc: string; icon: typeof Monitor }> = [
@@ -135,6 +140,7 @@ export function SettingsModal({
   onToggleMute,
   onOpenShortcuts,
   onOpenLicenses,
+  onBackupRestored,
 }: SettingsModalProps) {
   const { lang, setLang, t } = useI18n();
   const [soundTheme, setSoundTheme] = useState<SoundTheme>(() => soundEngine.getTheme());
@@ -145,8 +151,64 @@ export function SettingsModal({
   const [cacheSummary, setCacheSummary] = useState<OfflineCacheSummary | null>(null);
   const [cacheBusy, setCacheBusy] = useState<string | null>(null);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
+  const [backupMode, setBackupMode] = useState<'merge' | 'replace'>('merge');
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
+  const [backupMessage, setBackupMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
+
+  const handleExportBackup = async () => {
+    setBackupBusy('export');
+    setBackupMessage(null);
+    try {
+      const res = await downloadLocalBackup();
+      setBackupMessage({
+        tone: 'ok',
+        text:
+          lang === 'en'
+            ? `Backup downloaded (${res.gamesCount} games, ${res.repertoireCount} repertoire cards).`
+            : `Yedek indirildi (${res.gamesCount} maç, ${res.repertoireCount} repertuvar kartı).`,
+      });
+    } catch {
+      setBackupMessage({
+        tone: 'err',
+        text: lang === 'en' ? 'Failed to export backup.' : 'Yedek oluşturulamadı.',
+      });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackupFile = async (file: File | null) => {
+    if (!file) return;
+    setBackupBusy('import');
+    setBackupMessage(null);
+    try {
+      const text = await file.text();
+      const res = await importLocalBackup(text, backupMode);
+      if (!res.ok) {
+        setBackupMessage({ tone: 'err', text: res.error });
+        return;
+      }
+      onBackupRestored?.();
+      setBackupMessage({
+        tone: 'ok',
+        text:
+          lang === 'en'
+            ? `Backup restored (${res.gamesImported} games, ${res.repertoireImported} cards, ${res.keysUpdated} settings/progress keys).`
+            : `Yedek geri yüklendi (${res.gamesImported} maç, ${res.repertoireImported} kart, ${res.keysUpdated} ayar/ilerleme anahtarı).`,
+      });
+    } catch {
+      setBackupMessage({
+        tone: 'err',
+        text: lang === 'en' ? 'Could not read backup file.' : 'Yedek dosyası okunamadı.',
+      });
+    } finally {
+      setBackupBusy(null);
+      if (backupInputRef.current) backupInputRef.current.value = '';
+    }
+  };
 
   const refreshCaches = async () => {
     setCacheBusy('refresh');
@@ -631,6 +693,97 @@ export function SettingsModal({
               ))}
             </div>
           </div>
+
+          {/* Veri Yedekleme & Aktarım */}
+          <details className="pt-2 border-t border-cizgi group">
+            <summary className="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana text-xs font-medium text-metin transition-colors">
+              <span className="inline-flex items-center gap-2">
+                <FileJson className="w-4 h-4 text-ana" />
+                {uiText('Veri Yedekleme & Aktarım', 'Data backup & transfer')}
+              </span>
+              <span className="font-mono text-[10px] text-metin-soluk">
+                JSON
+              </span>
+            </summary>
+
+            <div className="mt-2.5 space-y-2.5 text-xs px-1">
+              <p className="text-[11px] text-metin-soluk leading-snug">
+                {uiText(
+                  'Kayıtlı maçlar, FSRS açılış kartları, ders ilerlemesi, çalışmalar ve ayarlar tek bir JSON dosyasına aktarılır. Oturum anahtarları ve şifreler asla dahil edilmez.',
+                  'Exports saved games, FSRS opening cards, lesson progress, studies, and settings into one JSON file. Session tokens and credentials are never included.'
+                )}
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(backupBusy)}
+                  onClick={() => void handleExportBackup()}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-ana text-ana-ustu font-semibold hover:brightness-105 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {backupBusy === 'export'
+                    ? uiText('Hazırlanıyor...', 'Preparing...')
+                    : uiText('Yedeği İndir (.json)', 'Download backup (.json)')}
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-cizgi space-y-2">
+                <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={uiText('Geri yükleme modu', 'Restore mode')}>
+                  {(['merge', 'replace'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={backupMode === m}
+                      onClick={() => setBackupMode(m)}
+                      className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        backupMode === m
+                          ? 'bg-safran/20 border-safran/60 text-safran'
+                          : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {m === 'merge'
+                        ? uiText('Birleştirerek yükle', 'Merge with existing')
+                        : uiText('Üzerine yaz (değiştir)', 'Replace existing')}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  ref={backupInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => void handleImportBackupFile(e.target.files?.[0] ?? null)}
+                />
+                <button
+                  type="button"
+                  disabled={Boolean(backupBusy)}
+                  onClick={() => backupInputRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/60 font-semibold text-metin disabled:opacity-50"
+                >
+                  <Upload className="w-3.5 h-3.5 text-ana" />
+                  {backupBusy === 'import'
+                    ? uiText('Yükleniyor...', 'Restoring...')
+                    : uiText('Yedekten Geri Yükle', 'Restore from backup')}
+                </button>
+              </div>
+
+              {backupMessage && (
+                <div
+                  role="status"
+                  className={`text-[11px] p-2 rounded-lg border ${
+                    backupMessage.tone === 'ok'
+                      ? 'bg-ana/10 border-ana/40 text-ana'
+                      : 'bg-tehlike/10 border-tehlike/40 text-tehlike'
+                  }`}
+                >
+                  {backupMessage.text}
+                </div>
+              )}
+            </div>
+          </details>
 
           {/* Çevrimdışı Önbellek & Depolama */}
           <details

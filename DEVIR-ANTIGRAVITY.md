@@ -48,14 +48,23 @@ npm run typecheck
 npm test
 npm run build:web
 node scripts/verify-practical.mjs
+node scripts/verify-maia-onnx.mjs
 ```
 
 Yayın kontrolleri için `node scripts/check-production.mjs`, `python scripts/check-navigation.py` ve `python scripts/check-google-button.py` kullan. Bunlar gerçek hesap bilgisi gerektirmez.
 
+### 5.1.1 Güncellemesi ile Eklenenler
+
+- **Yerel Yedekleme & Geri Yükleme:** `SettingsModal` içinde kimlik doğrulama/Lichess anahtarlarını dışlayan JSON dışa/içe aktarım (`web/src/utils/backup.ts`, birleştir/değiştir modu).
+- **Görsel Tahta Düzenleyici:** `/analysis` içinde tembel yüklenen `BoardEditorModal.tsx` ve `boardEditor.ts` (FEN doğrulama, rok otomatik budama, bot/oda başlatma).
+- **Dallanan Varyant Ağacı & Çalışma Defteri:** `/analysis` içinde RAV, yorum, `$n`/sembol NAG destekli `variationTree.ts`, `VariationMoveTree.tsx` ve `StudyNotebookDrawer.tsx` (`web/src/storage/studies.ts`).
+- **Canlı Maç & Turnuva Geliştirmeleri:** Özel saat handikapı (`clockOdds`, derecesiz zorunlu), Arena/Team Battle **Berserk**, Kulüp Takım Savaşları (`team_battle`, `tournamentScoring.ts`), Simultane Gösteriler (`worker/src/hub/simuls.ts`, `SimulPanel.tsx`).
+- **Modülerleştirme & Doğrulama:** `LobbyHub.ts` (`1.680`), `ChessRoom.ts` (`1.001`), `useAuthAndSocial.ts` (`1.296`), `LichessPlayView.tsx` (`1.331`); `scripts/verify-maia-onnx.mjs` ve `scripts/practical-book.py --summary` eklendi. **137/137** birim ve **17/17** Worker E2E testi geçti.
+
 ### Sonraki ayrıntılı kontrol
 
-1. ONNX ve resmî 5M modeli aynı FEN, hamle geçmişi, renk ve Elo değerlerinde çalıştır. Yasal hamle sıralaması ve olasılık farklarını raporla.
-2. Ayrı bir diskli ortamda daha geniş tarih aralıklarıyla Elo tablosu oluştur. Örneklem uçlarında seçimlerin kararlılığını ölç. Yeni veri yayımlanırsa sürümlü dosya ve önbellek adlarını birlikte güncelle.
+1. ONNX ve resmî 5M modeli aynı FEN, hamle geçmişi, renk ve Elo değerlerinde çalıştır. Yasal hamle sıralaması ve olasılık farklarını raporla (`scripts/verify-maia-onnx.mjs` yerel bütünlük ve `maiaPolicy.ts` arayüzünü doğrular).
+2. Ayrı bir diskli ortamda daha geniş tarih aralıklarıyla Elo tablosu oluştur (`scripts/practical-book.py --summary` ile `1000`/`2200` kuyruk gözlemlerini karşılaştır). Örneklem uçlarında seçimlerin kararlılığını ölç. Yeni veri yayımlanırsa sürümlü dosya ve önbellek adlarını birlikte güncelle.
 3. Fiziksel Android cihazda bellek ve ilk Maia yükleme süresini, tablet ve yatay ekranlarda hamle girişini ölç. Kayıtlı hesap, parola e-postası ve gerçek OAuth testlerini ayrı tut.
 4. Konumsal oyun yolunu uzun, birden fazla kabul edilebilir plan içeren açıklamalı maçlarla genişlet. 80 teknik serisi üç oyuncu hamlesi veya oyun sonu ile sınırlı.
 

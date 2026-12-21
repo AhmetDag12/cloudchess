@@ -40,7 +40,12 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     author: 'cemoss17 (ONNX conversion)',
     get license() { return uiText("Model kartında lisans etiketi yok", "No license tag on model card"); },
     url: 'https://huggingface.co/cemoss17/maia3-onnx',
-    get note() { return uiText("UofTCSSLab/Maia3-5M modelinin ayrı ONNX dönüşümü (SHA-256 doğrulandı)", "Separate ONNX conversion of UofTCSSLab/Maia3-5M (SHA-256 verified)"); },
+    get note() {
+      return uiText(
+        "UofTCSSLab/Maia3-5M ONNX dönüşümü (22.550.022 bayt, SHA-256: f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804). Yukarı akış AGPL-3.0 sunucu kodu dağıtılmaz; tarayıcıda bağımsız ONNX çıkarımı çalışır (scripts/verify-maia-onnx.mjs).",
+        "UofTCSSLab/Maia3-5M ONNX conversion (22,550,022 bytes, SHA-256: f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804). Upstream AGPL-3.0 server code is not shipped; standalone browser ONNX inference runs locally (scripts/verify-maia-onnx.mjs)."
+      );
+    },
   },
   {
     name: 'ts-fsrs',
