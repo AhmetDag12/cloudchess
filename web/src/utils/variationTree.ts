@@ -372,6 +372,11 @@ function tokenizePgnBody(body: string): Token[] {
       i = j;
       continue;
     }
+    // Tolerate a stray comment terminator in pasted or previously saved PGN.
+    if (ch === '}') {
+      i++;
+      continue;
+    }
     let j = i;
     while (j < body.length && !/[\s(){};]/.test(body[j])) j++;
     const raw = body.slice(i, j);
@@ -569,10 +574,6 @@ export function serializeTreeToPgn(
   if (tree.rootChildren.length > 0) {
     const main = serializeLine(tree, tree.rootChildren[0], tree.initialFen, true);
     if (main) bodyParts.push(main);
-    for (const altId of tree.rootChildren.slice(1)) {
-      const alt = serializeLine(tree, altId, tree.initialFen, true);
-      if (alt) bodyParts.push(`(${alt})`);
-    }
   }
   const result = outHeaders.Result || '*';
   const movetext = bodyParts.length > 0 ? `${bodyParts.join(' ')} ${result}` : result;

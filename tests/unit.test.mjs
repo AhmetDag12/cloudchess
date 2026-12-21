@@ -4583,6 +4583,25 @@ test('boardEditor round-trips FEN, auto-prunes castling, and validates illegal s
   assert.ok(r4.errors.includes('opponent_king_in_check'));
 });
 
+test('PGN parsing skips unmatched closing braces without dropping later moves', () => {
+  const { tree } = parsePgnToTree('} 1. e4 {note}} e5}} 2. Nf3 *');
+  const main = getMainlineNodes(tree);
+  assert.deepEqual(main.map(n => n.san), ['e4', 'e5', 'Nf3']);
+  assert.equal(main[0].comment, 'note');
+});
+
+test('PGN round trips keep first-move alternatives only at the root', () => {
+  const pgn = '1. e4 (1. d4 d5) (1. c4 e5) e5 2. Nf3 Nc6 *';
+  const { tree } = parsePgnToTree(pgn);
+  const saved = serializeTreeToPgn(tree);
+  assert.equal(saved.match(/1\. d4/g)?.length, 1);
+  assert.equal(saved.match(/1\. c4/g)?.length, 1);
+  const { tree: loaded } = parsePgnToTree(saved);
+  assert.deepEqual(loaded.rootChildren.map(id => loaded.nodes[id].san), ['e4', 'd4', 'c4']);
+  assert.equal(Object.keys(loaded.nodes).length, 8);
+  assert.equal(serializeTreeToPgn(loaded), saved);
+});
+
 test('variationTree parses nested RAV/comments/NAGs, branches, promotes, deletes, and round-trips PGN', () => {
   const sample = '1. e4 $1 {strong center} e5 (1... c5 2. Nf3 (2. Nc3 Nc6) d6) 2. Nf3! Nc6 ± *';
   const { tree: parsed } = parsePgnToTree(sample);
