@@ -5028,3 +5028,38 @@ test('coverage excludes setup positions and limits the snapshot to 200 games and
   assert.equal(repertoireCoverage([setup],[],'both').total,0);
   assert.equal(repertoireCoverage([...Array(200).fill(setup),game],[],'both').eligible,0);
 });
+
+import { coverageEntry, coveragePractice } from '../web/src/utils/repertoireCoverage.ts';
+
+test('coverage saves only actual moves, including the root, and recalculates gaps and deviations', () => {
+  const games = ['1. d4 d5 2. c4','1. e4 e5 2. Nf3'].map(pgn => ({pgn,userColor:'w',result:'1-0'}));
+  const report = repertoireCoverage(games,[],'w');
+  const root = report.gaps[0];
+  assert.throws(() => coverageEntry(root,'c4'));
+  assert.throws(() => coverageEntry({...root,color:'b'},'d4'));
+  assert.throws(() => coverageEntry({...root,position:'invalid'},'d4'));
+  const card = coverageEntry(root,'d4');
+  assert.equal(card.uci,'d2d4');
+  assert.deepEqual(card.leadIn,[]);
+  const updated = repertoireCoverage(games,[card],'w');
+  assert.deepEqual([updated.matched,updated.different,updated.missing],[1,1,2]);
+  const alt = coverageEntry(updated.deviations[0],'e4');
+  assert.equal(repertoireCoverage(games,[card,alt],'w').matched,2);
+  const next = coverageEntry(updated.gaps[0],'c4');
+  assert.equal(next.leadIn.length,2);
+  assert.equal(new Chess(next.fenBefore).move(next.uci).after,next.fenAfter);
+});
+
+test('coverage practice accepts saved alternatives, preserves memory, skips gaps and caps the session', () => {
+  const games = ['1. e4 e5 2. Nf3 Nc6','1. e4 e6 2. d4 d5'].map(pgn => ({pgn,userColor:'b',result:'0-1'}));
+  const book = [...importPgnIntoRepertoire('1. e4 c5','b'), ...importPgnIntoRepertoire('1. e4 c6','b')];
+  book[0].memory = {reps:4};
+  const report = repertoireCoverage(games,book,'b');
+  const session = coveragePractice([...report.gaps,...report.deviations]);
+  assert.equal(session.length,1);
+  assert.equal(session[0].games,2);
+  assert.equal(session[0].played,'e5 / e6');
+  assert.deepEqual(session[0].targets.map(t => t.san),['c5','c6']);
+  assert.equal(session[0].targets[0].memory.reps,4);
+  assert.equal(coveragePractice(Array(12).fill(report.deviations[0])).length,10);
+});

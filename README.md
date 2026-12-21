@@ -8,6 +8,8 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 - **Açılışlar → Maçlarım → Repertuvar kapsamı** bölümünde, kendi açılış kararlarınızın yüzde kaçında en az bir kayıtlı hamleniz olduğunu görebilirsiniz.
 - Kayıtlı yanıtı olmayan konumlar ile kayıtlı seçeneklerden farklı oynadığınız konumlar ayrı listelenir. En sık karşılaştığınız konumları kendi renginizden açıp hamleleri karşılaştırabilirsiniz.
+- **Oynadığım hamleyi ekle** ile geçmiş maçlarınızdan bir yanıt seçip kaydedebilirsiniz. Kapsam oranı kayıttan sonra güncellenir.
+- **Farklı oynadım** bölümünden tek konumu veya en sık karşılaştığınız en fazla 10 konumu çalışabilirsiniz. Kayıtlı alternatiflerin tümü kabul edilir. Verdiğiniz yanıtlar tekrar takviminizi günceller.
 - Rapor son 200 kayıttaki tamamlanmış, standart başlangıçlı ve oyuncu rengi bilinen maçların ilk 12 hamlesini inceler. Aynı konum bir maçta bir kez sayılır.
 
 ## 5.4.0
@@ -48,7 +50,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **156/156**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **158/158**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

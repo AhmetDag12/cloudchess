@@ -449,6 +449,15 @@ export function OpeningsRepertoireView({
   const activeCard = review.card;
   const [practice, setPractice] = useState<PracticePosition[]>([]);
   const context = activeCard && practice.find(p => p.targets[0].normFenBefore === activeCard.normFenBefore);
+  const startGamePractice = (positions: PracticePosition[]) => {
+    if (!positions.length) return;
+    setPreviewCard(null);
+    setPendingPromo(null);
+    setPractice(positions);
+    review.start(positions.map(p => p.targets));
+    focusBoard();
+    setTab('review');
+  };
   const startDue = () => {
     setPractice([]);
     review.start(reviewQueue(repertoire, Date.now()));
@@ -1010,6 +1019,13 @@ export function OpeningsRepertoireView({
               {explorerSource === 'my_games' && (
                 <>
                   <RepertoireCoverage games={storedGames} entries={repertoire} side={playerSide} en={en}
+                    onStart={startGamePractice}
+                    onSave={async entry => {
+                      await putRepertoireEntries([entry]);
+                      const rows = await getAllRepertoire();
+                      if (!rows.some(r => r.id === entry.id)) throw new Error('Repertoire write failed');
+                      setRepertoire(rows);
+                    }}
                     onInspect={(moves, color) => {
                       setFlipped(color === 'b');
                       selectLine(moves, true);
@@ -1021,13 +1037,7 @@ export function OpeningsRepertoireView({
                     onSelectLine={selectLine}
                   />
                   <GamePractice games={storedGames} repertoire={repertoire} side={playerSide} en={en}
-                    onImport={onOpenImport} onStart={positions => {
-                      setPreviewCard(null);
-                      setPractice(positions);
-                      review.start(positions.map(p => p.targets));
-                      focusBoard();
-                      setTab('review');
-                    }} />
+                    onImport={onOpenImport} onStart={startGamePractice} />
                 </>
               )}
               {explorerLoading ? <div className="py-5 text-center text-xs text-metin-soluk">{t('insights.loading')}</div>

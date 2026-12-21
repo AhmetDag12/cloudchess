@@ -1,11 +1,14 @@
 import { Chess } from 'chess.js';
 import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 import { extractOpeningPlies } from './openingExplorer.ts';
+import { createRepertoireEntry } from './repertoire.ts';
+import type { PracticePosition } from './gamePractice.ts';
 import { normFen } from './pgnParser.ts';
 
 const start = normFen(new Chess().fen());
 
-interface Decision {
+export interface Decision {
+  targets: RepertoireEntry[];
   position: string;
   color: 'w' | 'b';
   line: string[];
@@ -16,11 +19,11 @@ interface Decision {
 
 // Count each decision once per game, even if the players repeat a position.
 export function repertoireCoverage(games: StoredGameRecord[], entries: RepertoireEntry[], side: 'w' | 'b' | 'both') {
-  const book = new Map<string, Map<string,string>>();
+  const book = new Map<string, Map<string,RepertoireEntry>>();
   for (const entry of entries) {
     const key = entry.color + '|' + entry.normFenBefore;
-    const options = book.get(key) ?? new Map<string,string>();
-    options.set(entry.uci, entry.san);
+    const options = book.get(key) ?? new Map<string,RepertoireEntry>();
+    options.set(entry.uci, entry);
     book.set(key, options);
   }
   let eligible = 0;
@@ -48,7 +51,7 @@ export function repertoireCoverage(games: StoredGameRecord[], entries: Repertoir
       else missing++;
       const row = decisions.get(key) ?? {
         position:move.normFen, color, line:moves.slice(0,i).map(m => m.san),
-        saved:[...(saved?.values() ?? [])], played:new Map<string,number>(), games:0
+        targets:[...(saved?.values() ?? [])], saved:[...(saved?.values() ?? [])].map(e => e.san), played:new Map<string,number>(), games:0
       };
       row.games++;
       row.played.set(move.san, (row.played.get(move.san) ?? 0) + 1);
@@ -59,4 +62,25 @@ export function repertoireCoverage(games: StoredGameRecord[], entries: Repertoir
   const rows = [...decisions.values()].sort((a,b) => b.games - a.games || a.line.length - b.line.length);
   return {eligible, matched, different, missing, total: matched + different + missing,
     gaps:rows.filter(r => !r.saved.length), deviations:rows.filter(r => r.saved.length)};
+}
+
+export function coveragePractice(rows: Decision[]): PracticePosition[] {
+  return rows.filter(row => row.targets.length > 0).slice(0,10).map(row => ({
+    targets:row.targets,
+    played:[...row.played.keys()].join(' / '),
+    games:row.games
+  }));
+}
+
+// Replay the actual path, including the empty line at White's first move.
+export function coverageEntry(row: Decision, san: string): RepertoireEntry {
+  if (!row.played.has(san)) throw new Error('Move absent from game sample');
+  const board = new Chess();
+  const leadIn = row.line.map(move => board.move(move, {strict:true}).before).slice(-2);
+  if (board.turn() !== row.color || normFen(board.fen()) !== row.position) {
+    throw new Error('Mismatched opening position');
+  }
+  const move = board.move(san, {strict:true});
+  return createRepertoireEntry({color:row.color, fenBefore:move.before, fenAfter:move.after,
+    uci:move.lan, san:move.san, leadIn});
 }
