@@ -4,6 +4,12 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.4.0 (geliştirme)
+
+- Günlük bulmacalarda ve taktik antrenmanında yanlış hamle yaptığınız, ipucu aldığınız veya çözümünü açtığınız son 50 farklı bulmaca kişisel tekrar listenize eklenir.
+- **Tekrara başla** ile sıradaki bulmacayı puansız oynayın. İlk denemede yardım almadan çözdükleriniz listeden çıkar. Zorlandıklarınız sona taşınır. Tekrarlar puanı, seriyi ve haftalık planı değiştirmez.
+- Liste tarayıcıda saklanır ve yerel yedekle taşınabilir. Bulmaca Fırtınası bu listeyi kullanmaz.
+
 ## 5.3.0
 
 - Koç, rengi belirlenmiş son 10 analizde en az iki farklı maçta tekrarlanan hataya göre çalışma önerir. 20 analiz varsa önceki 10 maçla karşılaştırır. Eşit sıklıkta önce en fazla artan hatayı, ardından maç başına en ağır örneklerin toplam kaybını dikkate alır. Öneriden kendi maçlarınızdaki ilgili konumlara geçebilirsiniz.
@@ -33,7 +39,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **148/148**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **150/150**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

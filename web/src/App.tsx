@@ -874,6 +874,8 @@ export default function App() {
 
           {screen.kind === 'puzzles' && (
             <PuzzleView
+              key={social.profile?.userId ?? 'guest'}
+              owner={social.profile?.userId ?? 'guest'}
               mode={screen.mode}
               onModeChange={mode => setScreen({ ...screen, mode })}
               initialTheme={screen.theme}

@@ -1,3 +1,4 @@
+import { readPuzzleQueue, updatePuzzleQueue } from '../utils/puzzleReview';
 import { pathTopics } from '../data/learningPath';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,6 +56,7 @@ const themeGroups = [
 ];
 
 interface PuzzleViewProps {
+  owner: string;
   mode: 'daily' | 'training' | 'storm';
   onModeChange: (mode: 'daily' | 'training' | 'storm') => void;
   initialTheme?: string;
@@ -68,6 +70,7 @@ interface PuzzleViewProps {
 type SolveStatus = 'loading' | 'intro' | 'playing' | 'wrong' | 'solved' | 'revealed';
 
 export function PuzzleView({
+  owner,
   mode,
   onModeChange: setMode,
   initialTheme,
@@ -105,11 +108,27 @@ export function PuzzleView({
   const [resetSig, setResetSig] = useState(0);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
+  const queueKey = 'cc_retry_v1.' + owner + '.puzzles';
+  const [queue, setQueue] = useState(() => {
+    try { return readPuzzleQueue(localStorage.getItem(queueKey)); } catch { return []; }
+  });
+  const [reviewing, setReviewing] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const updateQueue = useCallback((item: PuzzleItem, clean: boolean) => {
+    const next = updatePuzzleQueue(queue, item, clean);
+    if (next === queue) return;
+    setQueue(next);
+    try {
+      localStorage.setItem(queueKey, JSON.stringify(next));
+      setSaveFailed(false);
+    } catch { setSaveFailed(true); }
+  }, [queue, queueKey]);
   const usedHint = useRef(false);
-  const requestHint = () => {
+  const requestHint = useCallback(() => {
+    if (puzzle && !usedHint.current) updateQueue(puzzle, false);
     usedHint.current = true;
     setHintLevel((level) => level === 0 ? 1 : 2);
-  };
+  }, [puzzle, updateQueue]);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
   const timersRef = useRef<number[]>([]);
@@ -161,10 +180,17 @@ export function PuzzleView({
     }, 420);
   }, []);
 
+  const replay = useCallback((item: PuzzleItem) => {
+    abortRef.current?.abort();
+    setReviewing(true);
+    startPuzzle(item);
+  }, [startPuzzle]);
+
   const loadCurrent = useCallback(
     async (targetMode: 'daily' | 'training', targetTheme: string, targetDiff: PuzzleDifficulty) => {
       abortRef.current?.abort();
       clearTimers();
+      setReviewing(false);
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -226,6 +252,8 @@ export function PuzzleView({
     (success: boolean) => {
       if (!puzzle || scored) return;
       setScored(true);
+      updateQueue(puzzle, success && !usedHint.current);
+      if (reviewing) return;
       const { stats: nextStats, delta } = recordPuzzleOutcome(
         puzzle.id,
         puzzle.rating,
@@ -243,7 +271,7 @@ export function PuzzleView({
         onPuzzleSolved?.(puzzle.themes, activePlanDate);
       }
     },
-    [puzzle, scored, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
+    [puzzle, scored, updateQueue, reviewing, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
   );
 
   const commitMove = useCallback(
@@ -359,14 +387,22 @@ export function PuzzleView({
     }
   };
 
+  const nextReview = queue.find(item => item.id !== puzzle?.id) ?? queue[0];
   const handleNext = useCallback(() => {
+    if (reviewing && nextReview) {
+      replay(nextReview);
+      return;
+    }
     if (mode === 'daily') {
       setMode('training');
     } else {
       loadCurrent('training', theme, difficulty);
     }
-  }, [mode, theme, difficulty, loadCurrent, setMode]);
+  }, [mode, theme, difficulty, loadCurrent, setMode, reviewing, nextReview, replay]);
 
+  const nextLabel = reviewing && nextReview
+    ? (nextReview.id === puzzle?.id ? uiText('Tekrar dene', 'Try again') : uiText('Sıradaki tekrar', 'Next review'))
+    : mode === 'daily' ? uiText('Taktik Antrenmanına Geç', 'Practice tactics') : uiText('Sonraki Bulmaca', 'Next puzzle');
   const dailyDoneToday = stats.dailySolvedDate === todayIsoDate();
   const isInteractive = status === 'playing' || status === 'wrong';
 
@@ -393,7 +429,7 @@ export function PuzzleView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, isInteractive, status, handleNext]);
+  }, [mode, isInteractive, status, handleNext, requestHint]);
 
   const hintArrows = useMemo<DrawShape[]>(() => {
     if (!puzzle || hintLevel === 0) return [];
@@ -535,7 +571,29 @@ export function PuzzleView({
         <div className="space-y-3">
           {modeTabs}
 
-          {activePlanDate && (
+          {(queue.length > 0 || reviewing || saveFailed) && (
+            <section className="kart p-3 space-y-2 text-sm">
+              <h3 className="font-bold flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-ana" />
+                {en ? 'Puzzles to revisit' : 'Tekrar edilecek bulmacalar'} · {queue.length}
+              </h3>
+              <p role="status" className="text-xs text-metin-soluk">
+                {reviewing && queue.length === 0
+                  ? uiText('Tekrar listesini tamamladın.', 'You cleared your review list.')
+                  : uiText('Yanlış yaptığın veya yardım aldığın bulmacaları ilk denemede ipucusuz çözerek listeden çıkar. Tekrarlar puansızdır.',
+                    'Solve missed or assisted puzzles on the first try without hints to remove them. Reviews are unrated.')}
+              </p>
+              {saveFailed && <p role="alert" className="text-xs text-tehlike">
+                {en ? 'Review changes could not be saved on this device.' : 'Tekrar değişiklikleri bu cihaza kaydedilemedi.'}
+              </p>}
+              {reviewing ? <button className="min-h-10 font-semibold text-ana"
+                onClick={() => loadCurrent(mode, theme, difficulty)}>
+                {en ? 'Leave review' : 'Tekrardan çık'}
+              </button> : queue.length > 0 && <button className="rounded-lg px-3 min-h-10 bg-ana text-ana-ustu font-semibold"
+                onClick={() => replay(queue[0])}>{en ? 'Start review' : 'Tekrara başla'}</button>}
+            </section>
+          )}
+          {activePlanDate && !reviewing && (
             <div className="kart p-3 flex items-center justify-between gap-2 text-xs">
               <span>{en ? 'Weekly plan' : 'Haftalık plan'} · {activePlanDate}</span>
               <button type="button" className="font-bold text-ana" onClick={onBack}>
@@ -543,7 +601,7 @@ export function PuzzleView({
               </button>
             </div>
           )}
-          {mode === 'training' && <div className="kart p-3 text-sm space-y-2">
+          {mode === 'training' && !reviewing && <div className="kart p-3 text-sm space-y-2">
             <details>
               <summary className="cursor-pointer py-1 font-bold text-ana">{en?'Study path':'Çalışma yolu'} · {completed.length}/{pathTopics.length}</summary>
               <p className="text-xs text-metin-soluk my-2">{en?'Solve one puzzle without a hint for each topic.':'Her konu için bir bulmacayı ipucu almadan çöz.'}</p>
@@ -613,7 +671,7 @@ export function PuzzleView({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-ana font-semibold text-sm">
                   <CheckCircle2 className="w-4 h-4" />
-                  {hadMistake ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
+                  {hadMistake || usedHint.current ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
                 </div>
                 {ratingDelta !== null && (
                   <span
@@ -629,7 +687,7 @@ export function PuzzleView({
                 onClick={handleNext}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
               >
-                {mode === 'daily' ? uiText("Taktik Antrenmanına Geç", "Practice tactics") : uiText("Sonraki Bulmaca", "Next puzzle")}{' '}
+                {nextLabel}{' '}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -647,7 +705,7 @@ export function PuzzleView({
                 onClick={handleNext}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
               >
-                {uiText("Sonraki Bulmaca", "Next puzzle")} <ArrowRight className="w-4 h-4" />
+                {nextLabel} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           ) : null}
@@ -682,7 +740,7 @@ export function PuzzleView({
             </button>
             <button
               disabled={!puzzle || status === 'loading'}
-              onClick={() => puzzle && startPuzzle(puzzle)}
+              onClick={() => puzzle && (reviewing || scored || usedHint.current ? replay(puzzle) : startPuzzle(puzzle))}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
               <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText("Sıfırla", "Reset")}
@@ -697,7 +755,7 @@ export function PuzzleView({
           </div>
 
           {/* Taktik Filtreleri (Antrenman modunda) */}
-          {mode === 'training' && (
+          {mode === 'training' && !reviewing && (
             <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-metin">{uiText("Tema & Zorluk", "Theme and difficulty")}</span>

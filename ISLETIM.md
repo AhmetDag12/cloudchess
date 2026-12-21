@@ -1,4 +1,8 @@
-# CloudChess 5.3.0 işletim notları
+# CloudChess 5.4.0 işletim notları
+
+## 5.4.0 bulmaca tekrarı
+
+Tekrar listesi her kullanıcı ve misafir için ayrı tutulur. Yedek birleştirmede önce cihazdaki kayıtlar korunur, sonra yedekteki farklı bulmacalar 50 kayıt sınırına kadar eklenir. Başlangıç konumu ve devam hamleleri yüklenirken doğrulanır. Eski 5.1–5.3 yedeklerinde liste bulunmadığında cihazdaki liste korunur.
 
 ## 5.3.0 hata tekrarı
 

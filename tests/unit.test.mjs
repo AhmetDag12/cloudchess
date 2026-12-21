@@ -4902,3 +4902,40 @@ test('review filters before deduplication and prioritizes overdue positions befo
   assert.equal(retryPositions(games,'',12,{dueAt,now:10}).length,1);
   assert.deepEqual(retryPositions(games,'',12,{dueAt,now:9}),[]);
 });
+
+function reviewPuzzle(id) {
+  const board = new Chess();
+  const prevFen = board.fen();
+  board.move('e4');
+  return {id, rating:1400, themes:['opening'], prevFen, fen:board.fen(), lastMove:'e2e4',
+    solution:['e7e5','g1f3','b8c6'], source:'lichess-db', isDaily:true, pgn:'1. e4'};
+}
+
+test('puzzle reviews deduplicate, rotate and clear only clean solves without retaining game metadata', async () => {
+  const {updatePuzzleQueue,readPuzzleQueue} = await import('../web/src/utils/puzzleReview.ts');
+  let queue = [];
+  for (const id of ['one','two','one']) queue = updatePuzzleQueue(queue,reviewPuzzle(id),false);
+  assert.deepEqual(queue.map(p=>p.id),['two','one']);
+  assert.equal(queue[1].isDaily,undefined);
+  assert.equal(queue[1].pgn,undefined);
+  assert.deepEqual(readPuzzleQueue(JSON.stringify(queue)),queue);
+  assert.deepEqual(updatePuzzleQueue(queue,reviewPuzzle('one'),true),[queue[0]]);
+  for (let i=0;i<51;i++) queue=updatePuzzleQueue(queue,reviewPuzzle(String(i)),false);
+  assert.equal(queue.length,50);
+  assert.equal(queue[0].id,'1');
+});
+
+test('puzzle reviews reject corrupt setup and illegal continuations, merge backups by puzzle ID', async () => {
+  const {updatePuzzleQueue,validPuzzleQueue} = await import('../web/src/utils/puzzleReview.ts');
+  const [item] = updatePuzzleQueue([],reviewPuzzle('one'),false);
+  for (const change of [{fen:item.prevFen},{solution:['e7e5','g1f3']},{solution:['e7e5','g1f3','a8a1']},{id:'../bad'}]) {
+    assert.equal(validPuzzleQueue([{...item,...change}]),false);
+  }
+  const key = 'cc_retry_v1.current.puzzles';
+  const incoming = JSON.stringify([item,{...item,id:'two'}]);
+  const result = sanitizeBackupPayload({format:BACKUP_FORMAT,schemaVersion:BACKUP_SCHEMA_VERSION,
+    localStorage:{[key]:incoming},games:[],repertoire:[]});
+  assert.equal(result.ok,true);
+  const merged = mergeBackupLocalStorage({[key]:JSON.stringify([item])},result.data.localStorage,'merge');
+  assert.deepEqual(JSON.parse(merged[key]).map(p=>p.id),['one','two']);
+});
