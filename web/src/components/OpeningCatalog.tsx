@@ -3,7 +3,16 @@ import { ArrowRight, Search, X, Plus, CheckCircle2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { percent } from '../i18n/language';
 import type { ExplorerMoveItem } from '../utils/openingExplorer';
-import { familyOf, notation, openingIndex, resultWidths, scoreFor, searchLines } from '../utils/openingStudy';
+import {
+  familyOf,
+  isHiddenGem,
+  notation,
+  openingIndex,
+  openingStructureOf,
+  resultWidths,
+  scoreFor,
+  searchLines,
+} from '../utils/openingStudy';
 
 type Catalog = ReturnType<typeof openingIndex>;
 
@@ -57,13 +66,22 @@ export function OpeningCatalog({ index, onSelect, showQuick }: { showQuick: bool
 
 export function OpeningPlan({ eco, name }: { eco: string; name: string }) {
   const { lang } = useI18n();
+  const en = lang === 'en';
   const family = familyOf(name);
-  return <div className="rounded-xl border border-ana/25 bg-ana/5 p-3 text-xs leading-relaxed">
-    <div className="flex items-baseline gap-2">
-      <span className="font-mono font-bold text-ana">{eco}</span>
-      <strong>{lang === 'tr' && family ? name.replace(family[0], family[1]) : name}</strong>
+  const structure = openingStructureOf(name, en);
+  return <div className="rounded-xl border border-ana/25 bg-ana/5 p-3 text-xs leading-relaxed space-y-1">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex items-baseline gap-2 min-w-0">
+        <span className="font-mono font-bold text-ana">{eco}</span>
+        <strong>{!en && family ? name.replace(family[0], family[1]) : name}</strong>
+      </div>
+      {structure && (
+        <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-[10px] font-medium text-metin-soluk">
+          {structure}
+        </span>
+      )}
     </div>
-    {family && <p className="mt-1 text-metin-soluk">{family[lang === 'en' ? 3 : 2]}</p>}
+    {family && <p className="text-metin-soluk">{family[en ? 3 : 2]}</p>}
   </div>;
 }
 
@@ -80,13 +98,21 @@ interface MoveListProps {
 export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, preview }: MoveListProps) {
   const { lang, t } = useI18n();
   const en = lang === 'en';
-  const [sort, setSort] = useState('games');
+  const [sort, setSort] = useState<'games' | 'score' | 'gem'>('games');
   const eco = moves[0]?.source === 'offline_eco';
   const maxCount = Math.max(1,...moves.map(m => m.lineCount ?? 0));
+  const positionTotal = useMemo(() => moves.reduce((sum, m) => sum + m.total, 0), [moves]);
   const ordered = useMemo(() => {
     if (eco || sort === 'games') return moves;
+    if (sort === 'gem') {
+      return [...moves].sort((a, b) => {
+        const ga = Number(isHiddenGem(a, side, positionTotal));
+        const gb = Number(isHiddenGem(b, side, positionTotal));
+        return gb - ga || scoreFor(b, side) - scoreFor(a, side) || b.total - a.total;
+      });
+    }
     return [...moves].sort((a,b) => scoreFor(b,side) - scoreFor(a,side) || b.total - a.total);
-  },[moves,side,sort,eco]);
+  },[moves,side,sort,eco,positionTotal]);
   const sideName = t(side === 'w' ? 'lobby.white' : 'lobby.black');
   const number = new Intl.NumberFormat(en ? 'en-US' : 'tr-TR');
   return <div className="space-y-1.5">
@@ -94,9 +120,10 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
       <strong>{en ? `${sideName} to move` : (side === 'w' ? 'Beyaz oynar' : 'Siyah oynar')}</strong>
       {eco ? <span className="text-metin-soluk">{en ? 'ECO lines' : 'ECO varyantları'}</span> :
         <select className="bg-zemin rounded-lg p-2 border border-cizgi" aria-label={en ? 'Sort moves' : 'Hamleleri sırala'}
-          value={sort} onChange={e => setSort(e.target.value)}>
+          value={sort} onChange={e => setSort(e.target.value as 'games' | 'score' | 'gem')}>
           <option value="games">{en ? 'Most played' : 'En çok oynanan'}</option>
           <option value="score">{sideName} · {en ? 'Score' : 'Skor'}</option>
+          <option value="gem">{en ? 'Hidden gems' : 'Gizli silahlar'}</option>
         </select>}
     </div>
     {!eco && <p className="text-[11px] text-metin-soluk">{en
@@ -105,6 +132,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
     {ordered.map(m => {
       const inRep = saved.has(idPrefix + m.uci);
       const widths = resultWidths(m);
+      const gem = !eco && isHiddenGem(m, side, positionTotal);
       const detail = `${t('lobby.white')} ${m.white} · ${en ? 'Draw' : 'Beraberlik'} ${m.draws} · ${t('lobby.black')} ${m.black}`;
       return <div key={m.uci} className="study-move flex items-center gap-1.5 rounded-xl bg-zemin/70 border border-cizgi/60 hover:border-ana/60 px-2">
         <button type="button" onClick={() => play(m)} aria-label={en ? `Play ${m.san}` : `${m.san} oyna`}
@@ -117,8 +145,15 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
             {!!m.lineCount && <i aria-hidden="true" style={{width:(100*m.lineCount/maxCount)+"%"}}/>}
             <span className="font-mono tabular text-metin-soluk">{m.lineCount ? number.format(m.lineCount) : '—'}</span>
           </> : <span className="flex-1 min-w-0 space-y-1" title={detail}>
-            <span className="flex flex-wrap justify-between text-[11px] gap-1">
-              <span>{number.format(m.total)} {en ? (m.total === 1 ? 'game' : 'games') : 'maç'}</span>
+            <span className="flex flex-wrap justify-between items-center text-[11px] gap-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span>{number.format(m.total)} {en ? (m.total === 1 ? 'game' : 'games') : 'maç'}</span>
+                {gem && (
+                  <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold leading-none">
+                    {en ? 'Hidden gem' : 'Gizli silah'}
+                  </span>
+                )}
+              </span>
               <strong>{sideName} {percent(Math.round(scoreFor(m,side)*100))}</strong>
             </span>
             <span className="flex rounded overflow-hidden text-[10px] text-center font-mono" role="img" aria-label={detail}>
