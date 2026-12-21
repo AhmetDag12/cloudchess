@@ -2294,7 +2294,7 @@ test('16. Simul spawns clock-odds rooms, tracks live score updates, and finishes
   for (const board of started.boards) {
     assert.ok(board.roomCode);
     const challenger = board.challengerUserId === ch1.profile.userId ? ch1 : ch2;
-    const sh = await openRoomSocket(board.roomCode, host.auth);
+    let sh = await openRoomSocket(board.roomCode, host.auth);
     const sc = await openRoomSocket(board.roomCode, challenger.auth);
     try {
       assert.equal(sh.welcome.state.simulId, simulId);
@@ -2312,6 +2312,24 @@ test('16. Simul spawns clock-odds rooms, tracks live score updates, and finishes
       await sc.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
       sc.conn.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
       await sh.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+      if (board === started.boards[0]) {
+        // Switching boards closes the current host socket. Only the chess clock should run.
+        sh.conn.close();
+        const away = await sc.conn.waitFor(
+          (m) => m.type === 'state' && m.state.ply === 2 && !m.state.players.w.connected
+        );
+        assert.equal(away.state.disconnectedAt.w, undefined);
+        assert.equal(away.state.clockRunning, true);
+        const second = await openRoomSocket(started.boards[1].roomCode, host.auth);
+        try {
+          sh = await openRoomSocket(board.roomCode, host.auth);
+          assert.equal(sh.welcome.role, 'w');
+          assert.equal(sh.welcome.state.status, 'playing');
+          assert.equal(sh.welcome.state.ply, 2);
+        } finally {
+          second.conn.close();
+        }
+      }
       sc.conn.ws.send(JSON.stringify({ type: 'resign' }));
       await sh.conn.waitFor((m) => m.type === 'state' && m.state.status === 'finished');
     } finally {

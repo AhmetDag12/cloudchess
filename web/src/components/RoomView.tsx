@@ -273,7 +273,7 @@ export function RoomView({
   }, []);
 
   useEffect(() => {
-    if (state?.status !== 'playing' || state.ply >= 2) {
+    if (state?.status !== 'playing' || state.clockRunning || state.ply >= 2) {
       setAbortCountdown(null);
       return;
     }
@@ -286,7 +286,7 @@ export function RoomView({
     tick();
     const id = window.setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [state?.status, state?.ply, state?.serverNow, state?.turnStartedAt]);
+  }, [state?.status, state?.clockRunning, state?.ply, state?.serverNow, state?.turnStartedAt]);
 
   useEffect(() => {
     const count = state?.chat.length ?? 0;

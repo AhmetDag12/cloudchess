@@ -3572,6 +3572,14 @@ test('room clock, lag quota, and mating material helpers enforce server authorit
     serverElapsed: 0,
     clockRunning: false,
   });
+  // A host can be at another board even before making their first move.
+  for (const hostColor of ['w', 'b']) {
+    const simul = { ...baseRoom, simulId: 'exhibition', hostColor };
+    const ply = hostColor === 'w' ? 0 : 1;
+    assert.equal(computeLiveRemaining(simul, hostColor, ply, 41_000).remainingMs, 149_000);
+    const challenger = hostColor === 'w' ? 'b' : 'w';
+    assert.equal(computeLiveRemaining(simul, challenger, 1 - ply, 15_000).clockRunning, false);
+  }
   // From ply 2 onwards server elapsed is deducted accurately
   assert.deepEqual(computeLiveRemaining(baseRoom, 'w', 2, 12_500), {
     remainingMs: 177_500,

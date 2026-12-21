@@ -5,6 +5,11 @@ export function isCorrespondenceRoom(room: StoredRoom): boolean {
   return Boolean(room.timeControl.daysPerMove && room.timeControl.daysPerMove > 0);
 }
 
+// A simul host leaves each socket while visiting the other boards.
+export function isSimulHost(room: StoredRoom, side: Color): boolean {
+  return Boolean(room.simulId && room.hostColor === side);
+}
+
 export function computeLiveRemaining(
   room: StoredRoom,
   turn: Color,
@@ -16,7 +21,7 @@ export function computeLiveRemaining(
   clockRunning: boolean;
 } {
   const corr = isCorrespondenceRoom(room);
-  const clockRunning = room.status === 'playing' && (corr ? ply >= 1 : ply >= 2);
+  const clockRunning = room.status === 'playing' && (corr ? ply >= 1 : ply >= 2 || isSimulHost(room, turn));
 
   if (!clockRunning) {
     return { remainingMs: room.clocks[turn], serverElapsed: 0, clockRunning: false };

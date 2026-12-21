@@ -40,8 +40,9 @@ import { applyPgnHeaders, createFreshChess, hasMatingMaterial } from './room/pgn
 import {
   computeLagCompensation,
   computeLiveRemaining,
+  isSimulHost,
   isCorrespondenceRoom as isCorrespondenceRoomHelper,
-} from './room/clocks';
+} from './room/clocks.ts';
 import { isValidSquare, normalizePromotion, sanitizeChatText } from './room/validation';
 
 import { handleRoomWebSocketMessage, type ChessRoomHost } from './room/wsHandlers';
@@ -425,13 +426,11 @@ export class ChessRoom extends DurableObject<Env> {
       }
       const deltaMs = deltaSec * 1000;
       const now = Date.now();
-      const ply = this.chess.history().length;
-      const clockRunning = room.status === 'playing' && ply >= 2;
+      const live = this.getLiveRemaining(now);
       const turn = this.chess.turn() as Color;
 
-      if (clockRunning && side === turn) {
-        const live = this.getLiveRemaining(now).remainingMs;
-        const nextMs = Math.max(5_000, Math.min(7_200_000, live + deltaMs));
+      if (live.clockRunning && side === turn) {
+        const nextMs = Math.max(5_000, Math.min(7_200_000, live.remainingMs + deltaMs));
         room.turnStartClockMs = nextMs;
         room.turnStartedAt = now;
         room.clocks[side] = nextMs;
@@ -598,7 +597,7 @@ export class ChessRoom extends DurableObject<Env> {
 
     if (meta.role === 'w' || meta.role === 'b') {
       if (!this.isPlayerConnected(meta.role, ws)) {
-        if (room.status === 'playing' && !this.isCorrespondenceRoom(room)) {
+        if (room.status === 'playing' && !this.isCorrespondenceRoom(room) && !isSimulHost(room, meta.role)) {
           room.disconnectedAt[meta.role] = Date.now();
           await this.save();
           await this.scheduleNextAlarm();
@@ -658,9 +657,9 @@ export class ChessRoom extends DurableObject<Env> {
 
     if (room.status !== 'playing') return;
 
-    const ply = this.chess.history().length;
+    const live = this.getLiveRemaining(now);
 
-    if (!corr && ply < 2 && now >= room.turnStartedAt + FIRST_MOVE_ABORT_MS) {
+    if (!corr && !live.clockRunning && now >= room.turnStartedAt + FIRST_MOVE_ABORT_MS) {
       await this.finishGame('*', 'aborted');
       await this.save();
       await this.scheduleNextAlarm();
@@ -668,7 +667,6 @@ export class ChessRoom extends DurableObject<Env> {
       return;
     }
 
-    const live = this.getLiveRemaining(now);
     const turn = this.chess.turn() as Color;
     if (live.clockRunning && now >= room.turnStartedAt + room.turnStartClockMs + ALARM_LAG_BUFFER_MS) {
       room.clocks[turn] = 0;
@@ -866,7 +864,7 @@ export class ChessRoom extends DurableObject<Env> {
         candidates.push(room.createdAt + CORRESPONDENCE_WAITING_TTL_MS);
       }
     } else {
-      if (ply < 2) {
+      if (ply < 2 && !isSimulHost(room, this.chess.turn() as Color)) {
         candidates.push(room.turnStartedAt + FIRST_MOVE_ABORT_MS + 100);
       } else {
         candidates.push(room.turnStartedAt + room.turnStartClockMs + ALARM_LAG_BUFFER_MS);

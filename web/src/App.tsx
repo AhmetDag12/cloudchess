@@ -793,6 +793,7 @@ export default function App() {
         <Suspense fallback={<ScreenFallback />}>
           {screen.kind === 'room' && (
             <RoomView
+              key={screen.session.roomCode}
               session={screen.session}
               authToken={social.authToken}
               myUserId={social.profile?.userId}
@@ -817,7 +818,7 @@ export default function App() {
               }
               onOpenFullAnalysis={(ctx) => setScreen({ kind: 'analysis', ctx })}
               onEnterRoom={(roomCode, spectate) =>
-                setScreen({ kind: 'room', session: { roomCode, name: playerName, spectate } })
+                enterRoom({ roomCode, name: playerName, spectate })
               }
             />
           )}
