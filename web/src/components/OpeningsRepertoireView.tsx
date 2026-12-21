@@ -18,12 +18,15 @@ import {
   ChartNoAxesCombined,
   FlipHorizontal2,
   KeyRound,
+  Pencil,
   Plus,
   RotateCcw,
+  Search,
   Settings,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
@@ -35,6 +38,7 @@ import {
   getAllRepertoire,
   getAllStoredGames,
   putRepertoireEntries,
+  putRepertoireEntry,
   type RepertoireEntry,
   type StoredGameRecord,
 } from '../storage/idb';
@@ -51,10 +55,13 @@ import {
 } from '../utils/openingExplorer';
 import {
   createRepertoireEntry,
+  importMultiPgnIntoRepertoire,
   importPgnIntoRepertoire,
 } from '../utils/repertoire';
 import { downloadTextFile } from '../utils/annotatedPgn';
 import { exportRepertoireToPgn, summarizeRepertoireMaturity } from '../utils/repertoireStats';
+import { OpeningReportCard } from './openings/OpeningReportCard';
+import { RepertoireGapFinder } from './openings/RepertoireGapFinder';
 import { useOpeningReview } from '../hooks/useOpeningReview';
 import { reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
@@ -411,7 +418,7 @@ export function OpeningsRepertoireView({
   };
 
   const handleImportPgn = async () => {
-    const parsed = importPgnIntoRepertoire(pgnImportText, repColorFilter, 20);
+    const parsed = importMultiPgnIntoRepertoire(pgnImportText, repColorFilter, 20);
     if (parsed.length === 0) {
       setRepNotice(lang === 'en' ? 'Valid PGN moves not found.' : 'Geçerli PGN hamlesi bulunamadı.');
       return;
@@ -425,6 +432,10 @@ export function OpeningsRepertoireView({
         : `${parsed.length} kart içe aktarıldı (${added} yeni).`
     );
   };
+
+  const [repSearch, setRepSearch] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
 
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
@@ -450,6 +461,16 @@ export function OpeningsRepertoireView({
     () => repertoire.filter((r) => r.color === repColorFilter),
     [repertoire, repColorFilter]
   );
+  const visibleRepertoire = useMemo(() => {
+    const q = repSearch.trim().toLowerCase();
+    if (!q) return filteredRepertoire;
+    return filteredRepertoire.filter(
+      (item) =>
+        item.san.toLowerCase().includes(q) ||
+        (item.openingName?.toLowerCase().includes(q) ?? false) ||
+        (item.note?.toLowerCase().includes(q) ?? false)
+    );
+  }, [filteredRepertoire, repSearch]);
   const maturity = useMemo(
     () => summarizeRepertoireMaturity(repertoire, nowMs),
     [repertoire, nowMs]
@@ -974,14 +995,22 @@ export function OpeningsRepertoireView({
                 </div>
               )}
               {explorerSource === 'my_games' && (
-                <GamePractice games={storedGames} repertoire={repertoire} side={playerSide} en={en}
-                  onImport={onOpenImport} onStart={positions => {
-                    setPreviewCard(null);
-                    setPractice(positions);
-                    review.start(positions.map(p => p.targets));
-                    focusBoard();
-                    setTab('review');
-                  }} />
+                <>
+                  <OpeningReportCard
+                    games={storedGames}
+                    side={playerSide}
+                    en={en}
+                    onSelectLine={selectLine}
+                  />
+                  <GamePractice games={storedGames} repertoire={repertoire} side={playerSide} en={en}
+                    onImport={onOpenImport} onStart={positions => {
+                      setPreviewCard(null);
+                      setPractice(positions);
+                      review.start(positions.map(p => p.targets));
+                      focusBoard();
+                      setTab('review');
+                    }} />
+                </>
               )}
               {explorerLoading ? <div className="py-5 text-center text-xs text-metin-soluk">{t('insights.loading')}</div>
                 : loadError ? <div role="alert" className="text-xs space-y-2">
@@ -1153,75 +1182,196 @@ export function OpeningsRepertoireView({
                 </div>
               )}
 
+              {filteredRepertoire.length > 0 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={repSearch}
+                    onChange={(e) => setRepSearch(e.target.value)}
+                    aria-label={en ? 'Search repertoire cards' : 'Repertuvar kartlarında ara'}
+                    placeholder={en ? 'Filter by move, opening or note…' : 'Hamle, açılış veya not ara…'}
+                    className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                  />
+                  {repSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setRepSearch('')}
+                      aria-label={en ? 'Clear search' : 'Aramayı temizle'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-metin-soluk hover:text-metin"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {filteredRepertoire.length > 0 ? (
-                <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
-                  {filteredRepertoire.map((item) => {
-                    const isDue = item.dueAt <= nowMs;
-                    const isPreview = previewCard?.id === item.id;
-                    return (
-                      <div
-                        key={item.id}
-                        className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
-                          isPreview
-                            ? 'bg-ana/10 border-ana'
-                            : 'bg-zemin border-cizgi hover:border-ana/40'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPreviewCard((cur) => (cur?.id === item.id ? null : item));
-                            setFlipped(item.color === 'b');
-                          }}
-                          className="min-w-0 flex-1 text-left"
+                visibleRepertoire.length > 0 ? (
+                  <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                    {visibleRepertoire.map((item) => {
+                      const isDue = item.dueAt <= nowMs;
+                      const isPreview = previewCard?.id === item.id;
+                      const isEditing = editingNoteId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`p-2 rounded-xl border space-y-1.5 transition-colors ${
+                            isPreview
+                              ? 'bg-ana/10 border-ana'
+                              : 'bg-zemin border-cizgi hover:border-ana/40'
+                          }`}
                         >
-                          <div className="font-mono font-bold text-metin flex items-center gap-2">
-                            <span>{item.san}</span>
-                            {isDue ? (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-safran/20 text-safran">
-                                {t('openings.dueNow')}
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-metin-soluk">
-                                {dueDate(item.dueAt)}
-                              </span>
-                            )}
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPreviewCard((cur) => (cur?.id === item.id ? null : item));
+                                setFlipped(item.color === 'b');
+                              }}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <div className="font-mono font-bold text-metin flex items-center gap-2">
+                                <span>{item.san}</span>
+                                {isDue ? (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-safran/20 text-safran">
+                                    {t('openings.dueNow')}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-metin-soluk">
+                                    {dueDate(item.dueAt)}
+                                  </span>
+                                )}
+                              </div>
+                              {item.openingName && (
+                                <div className="text-[11px] text-metin-soluk truncate">
+                                  {item.openingName}
+                                </div>
+                              )}
+                              {item.note && !isEditing && (
+                                <div className="text-[10px] text-ana/90 italic truncate mt-0.5">
+                                  {item.note}
+                                </div>
+                              )}
+                            </button>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isEditing) {
+                                    setEditingNoteId(null);
+                                  } else {
+                                    setEditingNoteId(item.id);
+                                    setNoteDraft(item.note ?? '');
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg text-metin-soluk hover:text-ana"
+                                aria-label={en ? 'Edit note' : 'Not düzenle'}
+                                title={en ? 'Edit note' : 'Not düzenle'}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await deleteRepertoireEntry(item.id);
+                                  setPreviewCard((cur) => (cur?.id === item.id ? null : cur));
+                                  await reloadRepertoire();
+                                }}
+                                className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike"
+                                aria-label={t('openings.deleteCard')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                          {item.openingName && (
-                            <div className="text-[11px] text-metin-soluk truncate">
-                              {item.openingName}
+                          {isEditing && (
+                            <div className="flex items-center gap-1.5 pt-1 border-t border-cizgi">
+                              <input
+                                type="text"
+                                value={noteDraft}
+                                onChange={(e) => setNoteDraft(e.target.value)}
+                                placeholder={en ? 'Short reminder for this move…' : 'Bu hamle için kısa not…'}
+                                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana"
+                                onKeyDown={async (e) => {
+                                  if (e.key === 'Escape') setEditingNoteId(null);
+                                  if (e.key === 'Enter') {
+                                    const trimmed = noteDraft.trim();
+                                    await putRepertoireEntry({
+                                      ...item,
+                                      note: trimmed || undefined,
+                                      updatedAt: Date.now(),
+                                    });
+                                    setEditingNoteId(null);
+                                    await reloadRepertoire();
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const trimmed = noteDraft.trim();
+                                  await putRepertoireEntry({
+                                    ...item,
+                                    note: trimmed || undefined,
+                                    updatedAt: Date.now(),
+                                  });
+                                  setEditingNoteId(null);
+                                  await reloadRepertoire();
+                                }}
+                                className="px-2 py-1 rounded-lg bg-ana text-ana-ustu text-[10px] font-semibold"
+                              >
+                                {en ? 'Save' : 'Kaydet'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteId(null)}
+                                className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-[10px] text-metin-soluk"
+                              >
+                                {en ? 'Cancel' : 'İptal'}
+                              </button>
                             </div>
                           )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteRepertoireEntry(item.id);
-                            setPreviewCard((cur) => (cur?.id === item.id ? null : cur));
-                            await reloadRepertoire();
-                          }}
-                          className="p-1.5 rounded-lg text-metin-soluk hover:text-tehlike"
-                          aria-label={t('openings.deleteCard')}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-metin-soluk py-3 text-center">
+                    {en ? 'No cards match your search.' : 'Aramayla eşleşen kart yok.'}
+                  </p>
+                )
               ) : (
                 <p className="text-metin-soluk py-3 text-center">{t('openings.emptyRepertoire')}</p>
               )}
+
+              <RepertoireGapFinder
+                entries={repertoire}
+                side={repColorFilter}
+                filters={filters}
+                en={en}
+                onJumpToLine={(lineStr) => {
+                  selectLine(lineStr);
+                  setTab('explorer');
+                  setExplorerSource('sample');
+                  focusBoard();
+                }}
+              />
 
               <div className="pt-2 border-t border-cizgi space-y-2">
                 <label className="font-semibold text-metin flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5 text-ana" /> {t('openings.importPgnTitle')}
                 </label>
+                <p className="text-[10px] text-metin-soluk">
+                  {en
+                    ? 'Supports multiple PGN games, nested (...) variations and { notes }.'
+                    : 'Çoklu PGN oyunlarını, parantezli (...) alt varyantları ve { notları } destekler.'}
+                </p>
                 <textarea
                   value={pgnImportText}
                   onChange={(e) => setPgnImportText(e.target.value)}
                   rows={3}
-                  placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4..."
+                  placeholder="1. e4 c5 2. Nf3 (2. Nc3 Nc6) 2... d6 3. d4 cxd4..."
                   className="w-full p-2 rounded-xl bg-zemin border border-cizgi font-mono text-[11px]"
                 />
                 <button

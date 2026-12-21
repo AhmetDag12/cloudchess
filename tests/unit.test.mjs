@@ -4193,6 +4193,186 @@ test('historyFilter filters by query/source/result/analysis/brilliant, summarize
   assert.deepEqual(p.history(), ['e4', 'e5', 'Nf3', 'Nc6']);
 });
 
+test('positionSummary builds legal null-move FENs and detects hanging pieces, bishop pair, pawns and king status', async () => {
+  const { buildNullMoveFen, summarizePosition } = await import(
+    '../web/src/utils/positionSummary.ts'
+  );
+  // Start position
+  const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const nullFen = buildNullMoveFen(startFen);
+  assert.ok(nullFen && nullFen.includes(' b KQkq - '));
+
+  // Black king in check -> buildNullMoveFen returns null
+  const inCheckFen = 'rnbqkbnr/ppppp1pp/8/5p1Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2';
+  assert.equal(buildNullMoveFen(inCheckFen), null);
+
+  // En passant cleared & fullmove incremented when flipping b -> w
+  const afterE4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+  const flipped = buildNullMoveFen(afterE4);
+  assert.ok(flipped && flipped.endsWith(' w KQkq - 0 2'));
+
+  // Position with hanging knight on e5, castled white king, passed d-pawn, isolated a-pawn, doubled f-pawns
+  const testFen = 'r3k3/8/8/4n3/3P4/5P2/5P1P/5RK1 w - - 0 20';
+  const s = summarizePosition(testFen);
+  assert.equal(s.kingStatus.w, 'castled');
+  assert.equal(s.kingStatus.b, 'center');
+  assert.equal(s.pawns.w.doubled, 1);
+  assert.ok(s.pawns.w.passed.includes('d4'));
+  assert.ok(s.pawns.w.isolated.includes('d4'));
+  assert.equal(s.bishopPair.w, false);
+  // Material: White has R+4P=9, Black has R+N=8 -> +1
+  assert.equal(s.materialDiff, 1);
+
+  // Hanging piece detection: undefended knight on e5 attacked by white rook on e1
+  const hangFen = '4k3/8/8/4n3/8/8/8/4R1K1 w - - 0 1';
+  const sh = summarizePosition(hangFen);
+  assert.ok(sh.hanging.b.includes('e5'));
+});
+
+test('timeStats computes spent time, averages, longest thinks and fast mistakes from PGN clocks', async () => {
+  const { computeMoveTimeStats } = await import('../web/src/utils/timeStats.ts');
+  const pgn = '1. e4 { [%clk 0:03:00] } e5 { [%clk 0:03:00] } 2. Nf3 { [%clk 0:02:58] } Nc6 { [%clk 0:02:40] } 3. Qh5 { [%clk 0:02:56] } Nf6 { [%clk 0:02:10] }';
+  const mk = (ply, color, san, classification) => ({ ply, color, san, classification });
+  const moves = [
+    mk(1, 'w', 'e4', 'Book'),
+    mk(2, 'b', 'e5', 'Book'),
+    mk(3, 'w', 'Nf3', 'Good'),
+    mk(4, 'b', 'Nc6', 'Good'),
+    mk(5, 'w', 'Qh5', 'Blunder'),
+    mk(6, 'b', 'Nf6', 'Best'),
+  ];
+  const stats = computeMoveTimeStats(pgn, moves);
+  assert.ok(stats);
+  assert.equal(stats.avgSpent.w, 2);
+  assert.equal(stats.avgSpent.b, 25);
+  assert.equal(stats.longestMoves[0].san, 'Nf6');
+  assert.equal(stats.longestMoves[0].spentSec, 30);
+  assert.equal(stats.fastMistakes.length, 1);
+  assert.equal(stats.fastMistakes[0].san, 'Qh5');
+
+  // Missing clock data -> null
+  assert.equal(computeMoveTimeStats('1. e4 e5 2. Nf3 Nc6', moves.slice(0, 4)), null);
+});
+
+test('openingStudy includes >= 30 families, pawn structures and hidden gem detection', async () => {
+  const { openingFamilyCount, openingStructureOf, isHiddenGem } = await import(
+    '../web/src/utils/openingStudy.ts'
+  );
+  assert.ok(openingFamilyCount() >= 30);
+  assert.ok(openingStructureOf('Sicilian Defense: Najdorf', false));
+  assert.ok(openingStructureOf('Grünfeld Defense: Exchange', true));
+  assert.ok(openingStructureOf('Slav Defense', false));
+
+  assert.equal(
+    isHiddenGem({ white: 60, draws: 10, black: 30, total: 100 }, 'w', 1000),
+    true
+  );
+  // Too popular (> 18%) -> not a hidden gem
+  assert.equal(
+    isHiddenGem({ white: 300, draws: 50, black: 50, total: 400 }, 'w', 1000),
+    false
+  );
+  // Too few games -> not a hidden gem
+  assert.equal(
+    isHiddenGem({ white: 15, draws: 0, black: 0, total: 15 }, 'w', 1000),
+    false
+  );
+});
+
+test('openingReport aggregates W/D/L, score percentage, opening accuracy and sample lines', async () => {
+  const { computeOpeningReport } = await import('../web/src/utils/openingReport.ts');
+  const games = [
+    {
+      id: '1', source: 'cloudchess', date: '2026-12-01', result: '1-0', userColor: 'w',
+      opening: 'C50 Italian Game', eco: 'C50', pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 1-0',
+      analysisSummary: { phaseAccuracy: { opening: { w: 90 } } },
+    },
+    {
+      id: '2', source: 'cloudchess', date: '2026-12-02', result: '1-0', userColor: 'w',
+      opening: 'C50 Italian Game', eco: 'C50', pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0',
+      analysisSummary: { phaseAccuracy: { opening: { w: 80 } } },
+    },
+    {
+      id: '3', source: 'cloudchess', date: '2026-12-03', result: '0-1', userColor: 'w',
+      opening: 'B20 Sicilian Defense', eco: 'B20', pgn: '1. e4 c5 2. Nf3 0-1',
+    },
+    {
+      id: '4', source: 'cloudchess', date: '2026-12-04', result: '0-1', userColor: 'w',
+      opening: 'B20 Sicilian Defense', eco: 'B20', pgn: '1. e4 c5 2. Nc3 0-1',
+    },
+  ];
+  const rep = computeOpeningReport(games, 'w');
+  assert.equal(rep.totalGames, 4);
+  assert.equal(rep.rows.length, 2);
+  assert.equal(rep.strongest[0].eco, 'C50');
+  assert.equal(rep.strongest[0].scorePct, 100);
+  assert.equal(rep.strongest[0].avgOpeningAcc, 85);
+  assert.equal(rep.struggling[0].eco, 'B20');
+  assert.equal(rep.struggling[0].scorePct, 0);
+  assert.ok(rep.strongest[0].sampleLine.startsWith('e4 e5'));
+});
+
+test('repertoireGaps finds the most frequent unanswered opponent moves in best-first order', async () => {
+  const { findRepertoireGaps } = await import('../web/src/utils/repertoireGaps.ts');
+  const { createRepertoireEntry } = await import('../web/src/utils/repertoire.ts');
+  const b = new Chess();
+  const m1 = b.move('e4');
+  const entries = [
+    createRepertoireEntry({
+      color: 'w', fenBefore: m1.before, uci: 'e2e4', san: 'e4', fenAfter: m1.after,
+    }),
+  ];
+
+  const afterE4 = m1.after;
+  const { gaps, scannedPositions } = await findRepertoireGaps({
+    entries,
+    side: 'w',
+    maxDepth: 4,
+    queryMoves: async (fen) => {
+      if (fen.split(' ', 4).join(' ') === afterE4.split(' ', 4).join(' ')) {
+        return [
+          { san: 'e5', uci: 'e7e5', white: 250, draws: 100, black: 250, total: 600, source: 'sample' },
+          { san: 'c5', uci: 'c7c5', white: 150, draws: 50, black: 200, total: 400, source: 'sample' },
+        ];
+      }
+      return [];
+    },
+  });
+  assert.equal(scannedPositions, 1);
+  assert.equal(gaps.length, 2);
+  assert.equal(gaps[0].opponentMoveSan, 'e5');
+  assert.equal(gaps[0].oneInGames, 2); // 1 / 0.6 = 1.67 -> round 2
+  assert.equal(gaps[1].opponentMoveSan, 'c5');
+  assert.deepEqual(gaps[0].lineSans, ['e4', 'e5']);
+});
+
+test('importMultiPgnIntoRepertoire parses multiple games, nested variations and comments', async () => {
+  const { importMultiPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+  const raw = `[Event "Study 1"]
+[Opening "Sicilian"]
+
+1. e4 { main center } c5 2. Nf3 (2. Nc3 Nc6 3. g3) 2... d6 3. d4 cxd4 *
+
+[Event "Study 2"]
+[Opening "French"]
+
+1. e4 e6 2. d4 d5 (2... Nf6 3. e5) 3. Nc3 *`;
+
+  const whiteCards = importMultiPgnIntoRepertoire(raw, 'w', 10);
+  const sans = new Set(whiteCards.map((c) => c.san));
+  assert.ok(sans.has('e4'));
+  assert.ok(sans.has('Nf3'));
+  assert.ok(sans.has('Nc3'));
+  assert.ok(sans.has('g3'));
+  assert.ok(sans.has('d4'));
+  assert.ok(sans.has('e5'));
+  const e4Card = whiteCards.find((c) => c.san === 'e4');
+  assert.equal(e4Card?.note, 'main center');
+  // Deduplicated: only one e4 card from the starting position
+  assert.equal(whiteCards.filter((c) => c.san === 'e4').length, 1);
+});
+
+
 
 
 

@@ -217,3 +217,155 @@ export function findPrepDeviation(
 
   return null;
 }
+
+function splitPgnGames(raw: string): string[] {
+  const clean = raw.trim();
+  if (!clean) return [];
+  const chunks = clean.split(/(?:\r?\n){2,}(?=\[Event\s)/);
+  if (chunks.length > 1) return chunks.map((c) => c.trim()).filter(Boolean);
+  return [clean];
+}
+
+function parseSinglePgnWithVariations(
+  chunk: string,
+  color: 'w' | 'b',
+  maxPlies: number,
+  openingName?: string,
+  nowMs = Date.now()
+): RepertoireEntry[] {
+  const headers: Record<string, string> = {};
+  const headerRe = /^\[([A-Za-z0-9_]+)\s+"([^"]*)"\]\s*$/gm;
+  let hm: RegExpExecArray | null;
+  while ((hm = headerRe.exec(chunk)) !== null) {
+    headers[hm[1]] = hm[2];
+  }
+  const startFen = headers.FEN;
+  const lineOpening = openingName || headers.Opening || undefined;
+  const body = chunk.replace(/^\[[^\]]*\]\s*$/gm, ' ');
+
+  const tokenRe = /\{([^}]*)\}|;([^\r\n]*)|\((?=)|\)(?=)|\$\d+|\d+\.+|1-0|0-1|1\/2-1\/2|\*|[^\s(){}]+/g;
+  const out: RepertoireEntry[] = [];
+  const stack: Array<{ fen: string; prevFen: string; ply: number }> = [];
+
+  let board: Chess;
+  try {
+    board = startFen ? new Chess(startFen) : new Chess();
+  } catch {
+    return [];
+  }
+  let prevFen = board.fen();
+  let ply = 0;
+  let lastEntryIndex = -1;
+  let tm: RegExpExecArray | null;
+
+  while ((tm = tokenRe.exec(body)) !== null) {
+    const tok = tm[0];
+    if (tm[1] !== undefined) {
+      // Attach comment text to the student's immediately preceding move when available.
+      const note = tm[1].replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+      if (note && lastEntryIndex >= 0 && out[lastEntryIndex] && !out[lastEntryIndex].note) {
+        out[lastEntryIndex] = { ...out[lastEntryIndex], note };
+      }
+      continue;
+    }
+    if (tm[2] !== undefined) continue;
+    if (tok === '(') {
+      // Start variation from the position BEFORE the last move played.
+      stack.push({ fen: board.fen(), prevFen, ply });
+      try {
+        board = new Chess(prevFen);
+        ply = Math.max(0, ply - 1);
+      } catch {
+        // keep current board on error
+      }
+      lastEntryIndex = -1;
+      continue;
+    }
+    if (tok === ')') {
+      const saved = stack.pop();
+      if (saved) {
+        try {
+          board = new Chess(saved.fen);
+          prevFen = saved.prevFen;
+          ply = saved.ply;
+        } catch {
+          // ignore
+        }
+      }
+      lastEntryIndex = -1;
+      continue;
+    }
+    if (tok.startsWith('$') || /^\d+\.+$/.test(tok) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
+      continue;
+    }
+
+    // Attempt SAN move (allowing optional trailing !/? annotations)
+    const san = tok.replace(/[!?]+$/, '');
+    if (!san) continue;
+    if (ply >= maxPlies) {
+      // Keep scanning in case a ')' returns to a shallower branch.
+      lastEntryIndex = -1;
+      continue;
+    }
+    try {
+      const beforeFen = board.fen();
+      const moved = board.move(san, { strict: true });
+      if (!moved) {
+        lastEntryIndex = -1;
+        continue;
+      }
+      prevFen = beforeFen;
+      ply += 1;
+      if (moved.color === color) {
+        out.push(
+          createRepertoireEntry({
+            color,
+            fenBefore: beforeFen,
+            uci: `${moved.from}${moved.to}${moved.promotion ?? ''}`,
+            san: moved.san,
+            fenAfter: moved.after,
+            openingName: lineOpening,
+            nowMs,
+          })
+        );
+        lastEntryIndex = out.length - 1;
+      } else {
+        lastEntryIndex = -1;
+      }
+    } catch {
+      lastEntryIndex = -1;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Parses single or multi-game PGN pastes including nested `(...)` variations
+ * and move comments into deduplicated repertoire cards for `color`.
+ */
+export function importMultiPgnIntoRepertoire(
+  rawPgn: string,
+  color: 'w' | 'b',
+  maxPlies = 20,
+  openingName?: string,
+  nowMs = Date.now()
+): RepertoireEntry[] {
+  const games = splitPgnGames(rawPgn);
+  if (games.length === 0) return [];
+
+  const dedup = new Map<string, RepertoireEntry>();
+  for (const chunk of games) {
+    const parsed = parseSinglePgnWithVariations(chunk, color, maxPlies, openingName, nowMs);
+    for (const entry of parsed) {
+      const existing = dedup.get(entry.id);
+      if (!existing) {
+        dedup.set(entry.id, entry);
+      } else if (!existing.note && entry.note) {
+        dedup.set(entry.id, { ...existing, note: entry.note });
+      }
+    }
+  }
+  return Array.from(dedup.values());
+}
+
