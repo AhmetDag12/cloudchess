@@ -48,3 +48,7 @@ An internet connection is required for account access, live play, remote databas
 Droid-ify reads signed F-Droid repositories. A standalone APK or GitHub download URL is insufficient as a repository URL. To operate your own feed, follow the [F-Droid repository guide](https://f-droid.org/en/docs/Setup_an_F-Droid_App_Repo/). Keep the repository signing key separate from the APK signing key. Put the signed APK into the repository's `repo/` directory, add localized metadata from [fastlane](../fastlane/metadata/android), generate and sign the index with `fdroid update`, then publish the public repository directory over HTTPS. Share the repository URL and its **index certificate fingerprint**. Keep private keys, passwords, backups and configuration files offline.
 
 An independent feed does not imply inclusion in F-Droid's official catalog. Review dependencies and licensing and follow [F-Droid's inclusion policy](https://f-droid.org/en/docs/Inclusion_Policy/) before submitting to that catalog.
+
+## Troubleshooting startup
+
+The APK relies on a functioning Android System WebView. If the first screen is still empty after 20 seconds, the app displays native controls to wait, retry or open CloudChess in the default browser. On Android 8 or later the same controls are available when Android reports a renderer crash. Update Android System WebView before retrying. Browser storage is separate and opening the website requires a network connection.

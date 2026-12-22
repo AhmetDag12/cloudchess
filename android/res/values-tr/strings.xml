@@ -2,4 +2,7 @@
     <string name="file_error">Dosya açılamadı veya kaydedilemedi.</string>
     <string name="saved">Dosya kaydedildi</string>
     <string name="browser_error">Tarayıcı bulunamadı.</string>
+    <string name="recovery">CloudChess geç açılıyor. Bekleyebilir, tekrar deneyebilir veya siteyi açabilirsin. Sorun devam ederse Android System WebView güncellemelerini kontrol et.</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="browser">Tarayıcıda aç</string>
 </resources>

@@ -7,6 +7,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.ImageView;
 import android.webkit.*;
 import android.widget.Toast;
 import java.io.*;
@@ -21,6 +28,64 @@ public final class MainActivity extends Activity {
     private static final int OPEN = 1;
     static final int SAVE = 2;
     private WebView view;
+    private FrameLayout layout;
+    private View recovery;
+    private boolean ready;
+    private final Runnable timeout = () -> {
+        if (!ready) showRecovery();
+    };
+
+    // Never depend on the renderer itself to draw a recovery message.
+    private void showRecovery() {
+        if (isFinishing() || isDestroyed() || recovery != null) return;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setBackgroundColor(0xff101b19);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad, pad, pad, pad);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        panel.addView(icon, pad * 3, pad * 3);
+        TextView message = new TextView(this);
+        message.setGravity(Gravity.CENTER);
+        message.setText(R.string.recovery);
+        message.setTextSize(16);
+        message.setTextColor(0xfff0f6ef);
+        message.setPadding(0, pad, 0, pad);
+        panel.addView(message);
+        Button retry = new Button(this);
+        retry.setText(R.string.retry);
+        retry.setOnClickListener(v -> {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+        });
+        panel.addView(retry);
+        Button browser = new Button(this);
+        browser.setText(R.string.browser);
+        browser.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ORIGIN + "/"))); }
+            catch (ActivityNotFoundException error) { toast(R.string.browser_error); }
+        });
+        panel.addView(browser);
+        recovery = panel;
+        layout.addView(panel, -1, -1);
+    }
+
+    private void awaitContent(WebView current) {
+        if (view != current || ready || isDestroyed()) return;
+        current.evaluateJavascript("Boolean(document.querySelector('#root > *'))", result -> {
+            if (view != current || isDestroyed()) return;
+            if ("true".equals(result)) {
+                ready = true;
+                layout.removeCallbacks(timeout);
+                if (recovery != null) layout.removeView(recovery);
+                recovery = null;
+            } else {
+                current.postDelayed(() -> awaitContent(current), 1000);
+            }
+        });
+    }
     private ValueCallback<Uri[]> picker;
     private Exports exports;
     private String csp;
@@ -36,10 +101,7 @@ public final class MainActivity extends Activity {
             csp = input.readLine();
         } catch (IOException error) { throw new IllegalStateException(error); }
 
-        view = new WebView(this);
-        view.setBackgroundColor(0xff101b19);
-        android.widget.FrameLayout layout = new android.widget.FrameLayout(this);
-        layout.addView(view);
+        layout = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 35) {
             layout.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
@@ -49,6 +111,11 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(layout);
+        try { view = new WebView(this); }
+        catch (RuntimeException missingProvider) { showRecovery(); return; }
+        view.setBackgroundColor(0xff101b19);
+        layout.addView(view);
+        layout.postDelayed(timeout, 20000);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -81,8 +148,20 @@ public final class MainActivity extends Activity {
                 return asset(path.substring(1));
             }
 
+            @Override public boolean onRenderProcessGone(WebView web, RenderProcessGoneDetail detail) {
+                if (web != view) return true;
+                layout.removeCallbacks(timeout);
+                if (exports != null) { exports.close(); exports = null; }
+                layout.removeView(web);
+                view = null;
+                web.destroy();
+                showRecovery();
+                return true;
+            }
+
             @Override public void onPageFinished(WebView web, String url) {
-                if (!local(Uri.parse(url))) return;
+                if (view != web || !local(Uri.parse(url))) return;
+                awaitContent(web);
                 if (exports != null) exports.close();
                 exports = new Exports(MainActivity.this, web, Uri.parse(ORIGIN));
             }
@@ -141,16 +220,21 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (view.canGoBack()) view.goBack();
+        if (view != null && recovery == null && view.canGoBack()) view.goBack();
         else super.onBackPressed();
     }
-    @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); view.saveState(state); }
-    @Override protected void onPause() { view.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); view.onResume(); }
+    @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); if (view != null) view.saveState(state); }
+    @Override protected void onPause() { if (view != null) view.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (view != null) view.onResume(); }
     @Override protected void onDestroy() {
         if (picker != null) picker.onReceiveValue(null);
         if (exports != null) exports.close();
-        view.destroy();
+        layout.removeCallbacks(timeout);
+        if (view != null) {
+            layout.removeView(view);
+            view.destroy();
+            view = null;
+        }
         super.onDestroy();
     }
 }

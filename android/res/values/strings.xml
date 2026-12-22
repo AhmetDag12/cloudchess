@@ -9,4 +9,7 @@
         <item name="android:navigationBarColor">#101b19</item>
         <item name="android:statusBarColor">#101b19</item>
     </style>
+    <string name="recovery">CloudChess is taking longer to open. You can wait, retry or open the website. Check for Android System WebView updates if this continues.</string>
+    <string name="retry">Retry</string>
+    <string name="browser">Open in browser</string>
 </resources>
