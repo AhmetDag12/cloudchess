@@ -36,6 +36,78 @@ function randomSquare(exclude?: string): string {
   return 'e4';
 }
 
+function RoundClock({ running, endAt, orientation, target, nextTarget, onFinish }: {
+  running: boolean;
+  endAt: number;
+  orientation: 'white' | 'black';
+  target: string;
+  nextTarget: string;
+  onFinish: () => void;
+}) {
+  const [timeLeftMs, setTimeLeftMs] = useState(ROUND_SECONDS * 1000);
+  useEffect(() => {
+    if (!running) return;
+    setTimeLeftMs(ROUND_SECONDS * 1000);
+    let lastBeepSec = 6;
+
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, endAt - performance.now());
+      setTimeLeftMs(rem);
+      const sec = Math.ceil(rem / 1000);
+      if (sec <= 5 && sec > 0 && sec < lastBeepSec) {
+        lastBeepSec = sec;
+        soundEngine.play('tick');
+      }
+      if (rem <= 0) {
+        clearInterval(id);
+        onFinish();
+      }
+    }, 100);
+
+    return () => clearInterval(id);
+  }, [running, endAt, onFinish]);
+
+  const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
+
+  return (
+    <div className="w-[var(--stage-board)] space-y-1.5">
+      <div className="flex items-center justify-between text-xs px-1 gap-2">
+        <span className="text-metin-soluk shrink-0">
+          <span className="hidden sm:inline">{uiText("Bakış:", "View")} </span>
+          <strong className="text-metin">
+            {orientation === 'white' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
+          </strong>
+        </span>
+        {running && (
+          <div className="flex items-center gap-2 font-mono tabular">
+            <span aria-live="polite" aria-atomic="true" className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
+              {uiText("Hedef:", "Target")} {target}
+            </span>
+            <span className="text-[11px] text-metin-soluk">
+              {uiText("Sonraki:", "Next")} <strong className="text-metin">{nextTarget}</strong>
+            </span>
+          </div>
+        )}
+        <span
+          className={`inline-flex items-center gap-1 font-mono font-bold tabular shrink-0 ${
+            running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
+          }`}
+        >
+          <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
+        </span>
+      </div>
+      <div className="w-full h-1.5 rounded-full bg-yuzey overflow-hidden border border-cizgi">
+        <div
+          className={`h-full origin-left transition-transform duration-75 ${
+            timeLeftMs < 6000 ? 'bg-tehlike' : 'bg-ana'
+          }`}
+          style={{ transform: `scaleX(${pctLeft / 100})` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerProps) {
   const settings = useSettings();
   const themeSwatch =
@@ -47,7 +119,6 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [timeLeftMs, setTimeLeftMs] = useState(ROUND_SECONDS * 1000);
   const [target, setTarget] = useState<string>('e4');
   const [nextTarget, setNextTarget] = useState<string>('d5');
   const [hits, setHits] = useState(0);
@@ -81,38 +152,19 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     setFlash(null);
     setIsNewRecord(false);
     setFinished(false);
-    setTimeLeftMs(ROUND_SECONDS * 1000);
     deadline.current = performance.now() + ROUND_SECONDS * 1000;
     setRunning(true);
     soundEngine.play('gameStart');
   }, [mode, pickOrientation]);
 
-  useEffect(() => {
-    if (!running) return;
-    const endAt = deadline.current;
-    let lastBeepSec = 6;
-
-    const id = window.setInterval(() => {
-      const rem = Math.max(0, endAt - performance.now());
-      setTimeLeftMs(rem);
-      const sec = Math.ceil(rem / 1000);
-      if (sec <= 5 && sec > 0 && sec < lastBeepSec) {
-        lastBeepSec = sec;
-        soundEngine.play('tick');
-      }
-      if (rem <= 0) {
-        clearInterval(id);
-        setRunning(false);
-        setFinished(true);
-        const res = recordCoordScore(modeRef.current, hitsRef.current);
-        setBest(res.best);
-        setIsNewRecord(res.isNewRecord);
-        soundEngine.play(res.isNewRecord ? 'victory' : 'gameEnd');
-      }
-    }, 100);
-
-    return () => clearInterval(id);
-  }, [running]);
+  const finishRound = useCallback(() => {
+    setRunning(false);
+    setFinished(true);
+    const res = recordCoordScore(modeRef.current, hitsRef.current);
+    setBest(res.best);
+    setIsNewRecord(res.isNewRecord);
+    soundEngine.play(res.isNewRecord ? 'victory' : 'gameEnd');
+  }, []);
 
   const handleSquareClick = (sq: string) => {
     if (!running || performance.now() >= deadline.current) return;
@@ -138,8 +190,6 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const displayFiles = orientation === 'white' ? FILES : [...FILES].reverse();
   const totalClicks = hits + misses;
   const accuracy = totalClicks > 0 ? Math.round((hits / totalClicks) * 100) : 0;
-  const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
-
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
@@ -168,41 +218,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
         <div className="board-stage board-stage-compact mx-auto w-fit flex flex-col items-center gap-2">
           {/* Süre ve hedef çubuğu */}
-          <div className="w-[var(--stage-board)] space-y-1.5">
-            <div className="flex items-center justify-between text-xs px-1 gap-2">
-              <span className="text-metin-soluk shrink-0">
-                <span className="hidden sm:inline">{uiText("Bakış:", "View")} </span>
-                <strong className="text-metin">
-                  {orientation === 'white' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
-                </strong>
-              </span>
-              {running && (
-                <div className="flex items-center gap-2 font-mono tabular">
-                  <span aria-live="polite" aria-atomic="true" className="px-2 py-0.5 rounded bg-ana text-ana-ustu font-bold text-xs">
-                    {uiText("Hedef:", "Target")} {target}
-                  </span>
-                  <span className="text-[11px] text-metin-soluk">
-                    {uiText("Sonraki:", "Next")} <strong className="text-metin">{nextTarget}</strong>
-                  </span>
-                </div>
-              )}
-              <span
-                className={`inline-flex items-center gap-1 font-mono font-bold tabular shrink-0 ${
-                  running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
-                }`}
-              >
-                <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-yuzey overflow-hidden border border-cizgi">
-              <div
-                className={`h-full transition-all duration-75 ${
-                  timeLeftMs < 6000 ? 'bg-tehlike' : 'bg-ana'
-                }`}
-                style={{ width: `${pctLeft}%` }}
-              />
-            </div>
-          </div>
+          <RoundClock running={running} endAt={deadline.current} orientation={orientation}
+            target={target} nextTarget={nextTarget} onFinish={finishRound} />
 
           {/* 8x8 Tahta */}
           <div className="relative aspect-square w-[var(--stage-board)] rounded-[10px] overflow-hidden select-none board-shell">

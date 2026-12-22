@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abort.ts';
 import { Chess } from 'chess.js';
 import type { EngineEval } from '../engine/stockfish';
 import type { ExplorerMoveItem } from './openingExplorer.ts';
@@ -81,7 +82,7 @@ export async function buildBranches(
   const paths: BranchStep[][] = [];
   let limited = false;
   while (queue.length) {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     const {fen,path} = queue.shift()!;
     const key = normFen(fen);
     const turn = new Chess(fen).turn();
@@ -96,7 +97,7 @@ export async function buildBranches(
         if (turn === side && moves.some(m => m.total >= 15)) {
           progress(seen.size);
           const choice = practicalChoice(moves, side, await evaluate(fen));
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           if (choice) choices = [choice];
         } else if (turn !== side) {
           choices = moves.filter(m => m.total >= 15 && m.total / total >= 0.05);

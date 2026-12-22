@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abort.ts';
 import type { StoredGameRecord } from '../storage/idb';
 import { parseMultiPgn } from './pgnParser.ts';
 
@@ -7,7 +8,7 @@ export async function parsePgnAsync(
   signal: AbortSignal,
   onProgress: (percent: number) => void
 ): Promise<StoredGameRecord[]> {
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   if (text.length <= 128 || typeof Worker === 'undefined') {
     return parseMultiPgn(text, { focusUsername, onProgress });
   }

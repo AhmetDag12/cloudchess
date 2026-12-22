@@ -1,3 +1,5 @@
+import { extractOpeningPlies } from './openingPaths.ts';
+import { timeoutSignal } from './abort.ts';
 import type { BookFilters } from './practicalBook.ts';
 import { cloudAnalysisEnabled } from './cloudEval.ts';
 import { Chess } from 'chess.js';
@@ -171,7 +173,7 @@ export async function queryLichessExplorer(
   try {
     const res = await fetch(url, {
       redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+      signal: timeoutSignal(12000, signal),
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${bearer}`,
@@ -231,47 +233,7 @@ export async function queryLichessExplorer(
   }
 }
 
-interface OpeningPly {
-  fen: string;
-  normFen: string;
-  uci: string;
-  san: string;
-  color: 'w' | 'b';
-}
-
-const myGamesPathCache = new Map<string, OpeningPly[]>();
-
-export function extractOpeningPlies(g: StoredGameRecord): OpeningPly[] {
-  if (!g.pgn) return [];
-  const key = (g.initialFen || '') + '|' + g.pgn;
-  const cached = myGamesPathCache.get(key);
-  if (cached) return cached;
-
-  const list: OpeningPly[] = [];
-  try {
-    const chess = new Chess();
-    chess.loadPgn(g.pgn);
-    const history = chess.history({ verbose: true }).slice(0, 24);
-    // Only replay if the saved setup overrides the PGN starting position.
-    const replay = g.initialFen && g.initialFen !== history[0]?.before
-      ? new Chess(g.initialFen) : null;
-    for (const h of history) {
-      list.push({
-        fen: replay?.fen() ?? h.before,
-        normFen: normFen(replay?.fen() ?? h.before),
-        uci: h.lan,
-        san: h.san,
-        color: h.color,
-      });
-      replay?.move(h);
-    }
-  } catch {
-    list.length = 0;
-  }
-  if (myGamesPathCache.size >= 256) myGamesPathCache.delete(myGamesPathCache.keys().next().value!);
-  myGamesPathCache.set(key, list);
-  return list;
-}
+export { extractOpeningPlies } from './openingPaths.ts';
 
 type ColorFilter = 'w' | 'b' | 'both';
 type MoveCounts = Pick<ExplorerMoveItem, 'uci' | 'san' | 'white' | 'draws' | 'black'>;

@@ -1,3 +1,4 @@
+import { timeoutSignal } from '../utils/abort.ts';
 import { localizeResult } from '../i18n/serverMessages';
 import { uiText } from '../i18n/language.ts';
 import { useRef, useState } from 'react';
@@ -37,7 +38,7 @@ export function Recovery({ token, onReset }: { token?: string; onReset?: (name: 
       setBusy(true);
       try {
         const response = await fetch(getWorkerApiUrl() + '/api/auth/recovery', {
-          method: 'POST', signal: AbortSignal.timeout(30000),
+          method: 'POST', signal: timeoutSignal(30000),
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
           body: JSON.stringify({loginName: String(data.get('loginName')).trim(), password: data.get('password'),
             ...(!token && {code: String(data.get('code')).trim()})}),

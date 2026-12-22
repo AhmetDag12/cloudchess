@@ -15,7 +15,7 @@ const base64 = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 export async function startGoogle(clientId: string, mode: AuthMode, userId?: string) {
-  const state = 'ccg-' + crypto.randomUUID();
+  const state = 'ccg-' + base64(crypto.getRandomValues(new Uint8Array(24)));
   const verifier = base64(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   sessionStorage.setItem(pendingKey, JSON.stringify({ state, verifier, mode, userId, time: Date.now() }));

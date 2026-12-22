@@ -1,3 +1,4 @@
+import { prepareOpeningPaths } from '../utils/prepareOpeningPaths';
 import { MoveNote } from './MoveNote';
 import { OpeningDecisions } from './OpeningDecisions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -172,7 +173,7 @@ export function OpeningsRepertoireView({
   const [explorerLoading, setExplorerLoading] = useState(false);
   const [tokenVersion, setTokenVersion] = useState(0);
   const [patInput, setPatInput] = useState(() => getSavedExplorerToken());
-  const [storedGames, setStoredGames] = useState<StoredGameRecord[]>([]);
+  const [storedGames, setStoredGames] = useState<StoredGameRecord[] | null>(null);
 
   // Repertuvar & FSRS
   const [repertoire, setRepertoire] = useState<RepertoireEntry[]>([]);
@@ -192,11 +193,15 @@ export function OpeningsRepertoireView({
   }, [reloadRepertoire]);
 
   useEffect(() => {
-    if (explorerSource !== 'my_games') return;
-    let active = true;
-    getAllStoredGames(200).then(games => { if (active) setStoredGames(games); });
-    return () => { active = false; };
-  }, [explorerSource, libraryVersion]);
+    setStoredGames(null);
+    if (explorerSource !== 'my_games' || tab !== 'explorer') return;
+    const controller = new AbortController();
+    void getAllStoredGames(200).then(async games => {
+      await prepareOpeningPaths(games, controller.signal);
+      if (!controller.signal.aborted) setStoredGames(games);
+    });
+    return () => controller.abort();
+  }, [explorerSource, libraryVersion, tab]);
 
 
   // Kasif sorgusu
@@ -236,6 +241,7 @@ export function OpeningsRepertoireView({
     }
 
     if (explorerSource === 'my_games') {
+      if (!storedGames) return;
       const res = queryMyGamesExplorer(currentFen, storedGames, playerSide);
       setExplorerMoves(res.moves);
       setExplorerOpening(null);
@@ -1030,7 +1036,7 @@ export function OpeningsRepertoireView({
                   <p>{en ? 'Compare the first 12 moves of completed games with your repertoire. Up to 200 records from this device.' : 'Tamamlanan maçların ilk 12 hamlesini repertuvarınla karşılaştır. Bu cihazdaki son 200 kayıt kullanılır.'}</p>
                 </div>
               )}
-              {explorerSource === 'my_games' && (
+              {explorerSource === 'my_games' && storedGames && (
                 <>
                   <RepertoireCoverage games={storedGames} entries={repertoire} side={playerSide} en={en}
                     onStart={startGamePractice}

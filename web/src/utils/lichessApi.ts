@@ -167,7 +167,7 @@ export function parseLichessPuzzle(
 }
 
 let indexPromise: Promise<PuzzleDbIndex | null> | null = null;
-const bucketCache = new Map<string, RawPuzzleTuple[]>();
+const bucketCache = new Map<string, Promise<RawPuzzleTuple[]>>();
 let dailyCache: { dateKey: string; item: PuzzleItem } | null = null;
 
 export async function loadPuzzleIndex(): Promise<PuzzleDbIndex | null> {
@@ -175,9 +175,16 @@ export async function loadPuzzleIndex(): Promise<PuzzleDbIndex | null> {
     indexPromise = fetch('/puzzles/index.json')
       .then(async (res) => {
         if (!res.ok) return null;
-        return (await res.json()) as PuzzleDbIndex;
+        const index = (await res.json()) as PuzzleDbIndex;
+        return Array.isArray(index?.themes) && Array.isArray(index.buckets) && index.buckets.length
+          ? index : null;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then(index => {
+        // A temporary failure must not disable local training until a reload.
+        if (!index) indexPromise = null;
+        return index;
+      });
   }
   return indexPromise;
 }
@@ -185,15 +192,20 @@ export async function loadPuzzleIndex(): Promise<PuzzleDbIndex | null> {
 async function loadPuzzleBucket(bucketId: string): Promise<RawPuzzleTuple[]> {
   const cached = bucketCache.get(bucketId);
   if (cached) return cached;
-  try {
-    const res = await fetch(`/puzzles/${bucketId}.json`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as RawPuzzleTuple[];
-    bucketCache.set(bucketId, data);
-    return data;
-  } catch {
-    return [];
-  }
+  // Training, Storm and the daily card may request the same bucket concurrently.
+  const pending = fetch(`/puzzles/${bucketId}.json`)
+    .then(async res => {
+      if (!res.ok) return [];
+      const rows: RawPuzzleTuple[] = await res.json();
+      return Array.isArray(rows) ? rows : [];
+    })
+    .catch(() => [])
+    .then(rows => {
+      if (!rows.length) bucketCache.delete(bucketId);
+      return rows;
+    });
+  bucketCache.set(bucketId, pending);
+  return pending;
 }
 
 function decodeTuple(

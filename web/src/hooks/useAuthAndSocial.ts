@@ -1,3 +1,4 @@
+import { timeoutSignal } from '../utils/abort.ts';
 import { localizeResult, serverMessage } from '../i18n/serverMessages.ts';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import type { SystemAction, SystemResponse } from '../../../shared/system';
@@ -521,7 +522,7 @@ export function useAuthAndSocial() {
           ...(tsToken ? { 'X-Turnstile-Token': tsToken } : {}),
           ...(link ? { Authorization: 'Bearer ' + authToken } : {}),
         },
-        signal: AbortSignal.timeout(30_000),
+        signal: timeoutSignal(30_000),
         body: JSON.stringify({ ...form, link, supportsRecovery: true }),
       });
       if ([502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('application/json'))
@@ -1088,7 +1089,7 @@ export function useAuthAndSocial() {
       if (!authToken) return { ok: false, error: uiText("Önce CloudChess hesabı ile oturum açmalısın.", "Sign in to CloudChess first.") };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/link`, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+          method: 'POST', redirect: 'error', signal: timeoutSignal(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
@@ -1120,7 +1121,7 @@ export function useAuthAndSocial() {
     if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
     try {
       const res = await fetch(`${apiUrl}/api/lichess/unlink`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+        method: 'POST', redirect: 'error', signal: timeoutSignal(15000),
         headers: {
           Authorization: `Bearer ${authToken}`,
         },
@@ -1145,7 +1146,7 @@ export function useAuthAndSocial() {
       if (!authToken) return { ok: false, error: uiText("Oturum gerekli.", "Sign in first.") };
       try {
         const res = await fetch(`${apiUrl}/api/lichess/session`, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+          method: 'POST', redirect: 'error', signal: timeoutSignal(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
@@ -1175,7 +1176,7 @@ export function useAuthAndSocial() {
       }
       try {
         const res = await fetch(`${apiUrl}/api/lichess/claim-game`, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+          method: 'POST', redirect: 'error', signal: timeoutSignal(15000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,

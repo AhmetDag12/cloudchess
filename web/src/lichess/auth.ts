@@ -1,3 +1,4 @@
+import { timeoutSignal } from '../utils/abort.ts';
 import { uiText } from '../i18n/language.ts';
 export const LICHESS_HOST = 'https://lichess.org';
 export const LICHESS_CLIENT_ID = 'CloudChess';
@@ -190,7 +191,7 @@ export async function fetchLichessAccount(accessToken: string, signal?: AbortSig
   if (!/^[\x21-\x7e]{1,512}$/.test(accessToken)) throw new Error('LICHESS_UNAUTHORIZED');
   const res = await fetch(`${LICHESS_HOST}/api/account`, {
     redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+    signal: timeoutSignal(12000, signal),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
@@ -261,7 +262,7 @@ export async function completeLichessOAuthCallback(
   form.set('client_id', LICHESS_CLIENT_ID);
 
   const res = await fetch(`${LICHESS_HOST}/api/token`, {
-    method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000),
+    method: 'POST', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: timeoutSignal(15000),
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       Accept: 'application/json',
@@ -316,7 +317,7 @@ export async function disconnectLichessSession(session: LichessSession | null): 
   if (session?.authMethod === 'oauth' && session.accessToken) {
     try {
       await fetch(`${LICHESS_HOST}/api/token`, {
-        method: 'DELETE', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
+        method: 'DELETE', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: timeoutSignal(8000),
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
         },

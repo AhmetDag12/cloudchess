@@ -229,7 +229,7 @@ export default function App() {
   const [lichessNotice, setLichessNotice] = useState<string | null>(null);
   const [activeLichessGame, setActiveLichessGame] = useState(false);
 
-  const [historyList, setHistoryList] = useState<SavedGame[]>(() => getGameHistory());
+  const [historyList, setHistoryList] = useState<SavedGame[]>([]);
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());

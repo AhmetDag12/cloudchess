@@ -728,7 +728,7 @@ export function AdminPanelModal({
       aria-modal="true"
       aria-label={uiText("Süper Yönetici Merkezi", "Super admin center")}
     >
-      <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-metin">
+      <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl h-[92vh] supports-[height:100dvh]:h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-metin">
         {/* Başlık */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi bg-zemin/40">
           <div className="flex items-center gap-2.5 min-w-0">

@@ -1,3 +1,4 @@
+import { timeoutSignal } from './abort.ts';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict } from '../hooks/useOpening.ts';
@@ -99,7 +100,7 @@ export async function importLichessGames(
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(url, { headers, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-    signal: opts?.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000) });
+    signal: timeoutSignal(45000, opts?.signal) });
   if (res.status === 404) throw new Error((isEnglish() ? `Lichess user not found — ${cleanUser}` : `Lichess kullanıcısı bulunamadı: ${cleanUser}`));
   if (res.status === 429) throw new Error(uiText("Lichess istek sınırı aşıldı, biraz bekleyin.", "Lichess rate limit reached. Please wait."));
   if (!res.ok) throw new Error((isEnglish() ? `Lichess API error (${res.status})` : `Lichess API hatası (${res.status})`));

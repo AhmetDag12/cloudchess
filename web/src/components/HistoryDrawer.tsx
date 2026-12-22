@@ -192,7 +192,7 @@ export function HistoryDrawer({
 
         {/* Arama ve filtre şeridi */}
         {mergedList.length > 0 && (
-          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs max-h-[44dvh] overflow-y-auto">
+          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs max-h-[44vh] supports-[height:100dvh]:max-h-[44dvh] overflow-y-auto">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input

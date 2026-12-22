@@ -1,9 +1,21 @@
 /* Foreground accents are independent of filled controls. */
 :root {
-  --ink-green: light-dark(#29633c,#a6e590);
-  --ink-gold: light-dark(#885209,#f6c977);
-  --ink-red: light-dark(#a72925,#ff9892);
+  --ink-green: #29633c;
+  --ink-gold: #885209;
+  --ink-red: #a72925;
   --lift: 0 4px 16px color-mix(in srgb,var(--metin) 4%,transparent);
+}
+[data-tema='koyu'] {
+  --ink-green: #a6e590;
+  --ink-gold: #f6c977;
+  --ink-red: #ff9892;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema]) {
+    --ink-green: #a6e590;
+    --ink-gold: #f6c977;
+    --ink-red: #ff9892;
+  }
 }
 .text-ana { color:var(--ink-green) }
 .text-safran { color:var(--ink-gold) }
@@ -37,7 +49,7 @@
 .rail-nav [data-group] + [data-group] { margin-top:14px }
 .rail-nav [data-group] > div { color:var(--metin-soluk); font-size:11px; letter-spacing:.12em; margin:0 0 4px; line-height:16px }
 .rail-nav button {
-  height:clamp(32px,calc((100dvh - 360px) / 14),46px);
+  height:clamp(32px,calc((var(--viewport-height) - 360px) / 14),46px);
   margin:0;
   border-radius:10px;
   color:var(--metin);
@@ -68,11 +80,11 @@
   .app-rail > button { height:50px }
   .rail-nav { padding-block:7px }
   .rail-nav [data-group] + [data-group] { margin-top:6px }
-  .rail-nav button { height:clamp(30px,calc((100dvh - 299px) / 14),36px); padding-block:4px }
+  .rail-nav button { height:clamp(30px,calc((var(--viewport-height) - 299px) / 14),36px); padding-block:4px }
   .rail-tools { padding-block:6px }
   .rail-tools button { min-height:32px }
 }
-.app-drawer { max-height:94dvh; padding-inline:16px }
+.app-drawer { max-height:94vh; max-height:94dvh; padding-inline:16px }
 .app-drawer > * { margin-bottom:12px }
 .app-drawer .drawer-brand { position:sticky; top:-10px; z-index:1; padding-block:5px; background:var(--yuzey) }
 .drawer-brand button { width:44px; height:44px; display:grid; place-items:center }
@@ -175,7 +187,7 @@
 @media(min-width:1100px) and (min-height:800px){
   .bot-match:not(.zen-layout) { max-width:1120px; gap:22px; padding:20px }
   .bot-match:not(.zen-layout) .board-stage:not(.board-stage-controls) {
-    --stage-board:min(640px,calc(100dvh - 248px),calc(100vw - 665px));
+    --stage-board:min(640px,calc(var(--viewport-height) - 248px),calc(100vw - 665px));
   }
 }
 @media(max-width:1023px){

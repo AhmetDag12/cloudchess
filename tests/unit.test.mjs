@@ -5063,3 +5063,75 @@ test('coverage practice accepts saved alternatives, preserves memory, skips gaps
   assert.equal(session[0].targets[0].memory.reps,4);
   assert.equal(coveragePractice(Array(12).fill(report.deviations[0])).length,10);
 });
+
+test('Older browsers retain timeouts and cancellation without native AbortSignal helpers', async (t) => {
+  const { combineSignals, throwIfAborted, timeoutSignal } = await import('../web/src/utils/abort.ts');
+  for (const name of ['any', 'timeout']) {
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, name);
+    Object.defineProperty(AbortSignal, name, { configurable: true, value: undefined });
+    t.after(() => Object.defineProperty(AbortSignal, name, original));
+  }
+  const first = new AbortController();
+  const second = new AbortController();
+  const combined = combineSignals(first.signal, second.signal);
+  second.abort();
+  assert.throws(() => throwIfAborted(combined), { name: 'AbortError' });
+  assert.equal(first.signal.aborted, false);
+  const timeout = timeoutSignal(5000, first.signal);
+  first.abort();
+  assert.equal(timeout.aborted, true);
+  assert.equal(timeoutSignal(1, first.signal), first.signal);
+  const expired = timeoutSignal(2);
+  await new Promise(resolve => expired.addEventListener('abort', resolve, { once: true }));
+  assert.throws(() => throwIfAborted(expired), { name: 'TimeoutError' });
+});
+
+test('My Games shares a validated opening path across reports, skips duplicates and rejects broken games', async () => {
+  const { openingPath, missingOpeningPaths, parseOpeningPath, rememberOpeningPaths } =
+    await import('../web/src/utils/openingPaths.ts');
+  const game = { pgn: '[Event "Shared path"]\n\n1. c4 e5 2. Nc3 Nf6 3. g3 d5 4. cxd5 Nxd5 5. Bg2', result: '1-0' };
+  const unique = missingOpeningPaths([game, { ...game }, { pgn: '1. c3', result: '*' }]);
+  assert.equal(unique.length, 1);
+  const parsed = unique.map(parseOpeningPath);
+  rememberOpeningPaths(unique, parsed);
+  assert.equal(openingPath(game), parsed[0]);
+  assert.equal(openingPath(game).moves.length, 9);
+  assert.equal(openingPath(game).sampleLine, 'c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5');
+  assert.deepEqual(missingOpeningPaths([game]), []);
+  assert.deepEqual(openingPath({ pgn: '1. e4 e5 2. Ke8' }).moves, []);
+  assert.equal(openingPath({ ...game, initialFen: new Chess().fen() }).sampleLine, '');
+});
+
+test('Opening preparation respects cancellation and works without module workers', async () => {
+  const { prepareOpeningPaths } = await import('../web/src/utils/prepareOpeningPaths.ts');
+  const { missingOpeningPaths } = await import('../web/src/utils/openingPaths.ts');
+  const games = [{ pgn: '[Event "No worker"]\n\n1. d4 d5 2. Bf4', result: '1-0' }];
+  const cancel = new AbortController();
+  cancel.abort();
+  await prepareOpeningPaths(games, cancel.signal);
+  assert.equal(missingOpeningPaths(games).length, 1);
+  await prepareOpeningPaths(games, new AbortController().signal);
+  assert.deepEqual(missingOpeningPaths(games), []);
+});
+
+test('Training retries the index after an outage and shares overlapping bucket requests', async t => {
+  const { fetchNextPuzzle, loadPuzzleIndex } = await import('../web/src/utils/lichessApi.ts?reconnect');
+  let indexes = 0;
+  let buckets = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/puzzles/index.json') {
+      if (++indexes === 1) throw new TypeError('Offline');
+      return { ok: true, json: async () => ({ themes: ['fork'], buckets: [
+        { id: 'test', min: 1000, max: 2000, themeCounts: { fork: 1 } },
+      ] }) };
+    }
+    buckets++;
+    return { ok: true, json: async () => [['test', 1500, new Chess().fen(), 'e2e4 e7e5', [0], 10]] };
+  });
+  assert.equal(await loadPuzzleIndex(), null);
+  const request = () => fetchNextPuzzle('fork', 'normal', new Set(), 1500);
+  const rows = await Promise.all([request(), request()]);
+  assert.deepEqual(rows.map(row => row.id), ['test', 'test']);
+  assert.equal(indexes, 2);
+  assert.equal(buckets, 1);
+});

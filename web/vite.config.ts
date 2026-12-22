@@ -103,7 +103,7 @@ export default defineConfig({
         // Keep local play and training available offline. Online-only screens
         // and large installation artwork need not block service worker activation.
         globPatterns: [
-          'index.html', 'assets/*.{js,css}', 'favicon.ico', 'icon-192.png',
+          'index.html', 'assets/*.{js,css}', 'favicon.ico', 'favicon-16.png', 'favicon-32.png', 'icon-192.png',
           'icon.svg', 'art/lobby/*.svg', 'registerSW.js',
         ],
         globIgnores: [

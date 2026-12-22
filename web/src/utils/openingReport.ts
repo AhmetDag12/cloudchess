@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { openingPath } from './openingPaths.ts';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
 export interface OpeningReportRow {
@@ -19,18 +19,6 @@ export interface OpeningReportSummary {
   rows: OpeningReportRow[];
   strongest: OpeningReportRow[];
   struggling: OpeningReportRow[];
-}
-
-function extractSampleLine(pgn: string, initialFen?: string): string {
-  if (!pgn || initialFen) return '';
-  try {
-    const c = new Chess();
-    c.loadPgn(pgn);
-    if (c.getHeaders().FEN) return '';
-    return c.history().slice(0, 8).join(' ');
-  } catch {
-    return '';
-  }
 }
 
 /**
@@ -107,7 +95,7 @@ export function computeOpeningReport(
       row.accCount += 1;
     }
     if (!row.sampleLine) {
-      row.sampleLine = extractSampleLine(g.pgn, g.initialFen);
+      row.sampleLine = openingPath(g).sampleLine;
     }
   }
 

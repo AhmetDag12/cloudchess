@@ -31,6 +31,23 @@
   unicode-range: U+011E-011F, U+0130, U+015E-015F;
 }
 
+/* Use the platform fonts before the first layout on constrained connections. */
+:root.lite {
+  --font-display: system-ui, sans-serif;
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+}
+
+/* An unsupported unit in a custom property would invalidate the entire board width. */
+:root { --viewport-height: 100vh; }
+@supports (height: 100dvh) {
+  :root { --viewport-height: 100dvh; }
+}
+@supports not (height: 100dvh) {
+  .min-h-dvh { min-height: 100vh; }
+  .app-rail { height: 100vh; }
+}
+
 /* Açık tema */
 :root {
   --zemin: #eff3ee;
@@ -395,61 +412,61 @@ body {
 @media (min-width: 1024px) {
   .board-stage,
   .board-stage-eval {
-    --stage-board: min(520px, calc(100dvh - 236px), calc(100vw - 640px));
+    --stage-board: min(520px, calc(var(--viewport-height) - 236px), calc(100vw - 640px));
   }
   .board-stage-compact,
   .board-stage-compact.board-stage-eval {
-    --stage-board: min(550px, calc(100dvh - 184px), calc(100vw - 600px));
+    --stage-board: min(550px, calc(var(--viewport-height) - 184px), calc(100vw - 600px));
   }
   .zen-layout .board-stage,
   .zen-layout .board-stage-eval {
-    --stage-board: min(580px, calc(100dvh - 172px), calc(100vw - 48px));
+    --stage-board: min(580px, calc(var(--viewport-height) - 172px), calc(100vw - 48px));
   }
 }
 
 /* Tahta altında hamle ileri/geri çubuğu varken hem tahta hem kontroller tek ekrana sığar */
 .board-stage-controls {
-  --stage-board: clamp(240px, min(calc(100vw - 24px), calc(100dvh - 300px)), 500px);
+  --stage-board: clamp(240px, min(calc(100vw - 24px), calc(var(--viewport-height) - 300px)), 500px);
 }
 .board-stage-controls.board-stage-eval {
-  --stage-board: clamp(240px, min(calc(100vw - 56px), calc(100dvh - 310px)), 492px);
+  --stage-board: clamp(240px, min(calc(100vw - 56px), calc(var(--viewport-height) - 310px)), 492px);
 }
 @media (min-width: 768px) {
   .board-stage-controls {
-    --stage-board: clamp(260px, min(calc(100vw - 116px), calc(100dvh - 280px)), 500px);
+    --stage-board: clamp(260px, min(calc(100vw - 116px), calc(var(--viewport-height) - 280px)), 500px);
   }
   .board-stage-controls.board-stage-eval {
-    --stage-board: clamp(260px, min(calc(100vw - 148px), calc(100dvh - 288px)), 492px);
+    --stage-board: clamp(260px, min(calc(100vw - 148px), calc(var(--viewport-height) - 288px)), 492px);
   }
 }
 @media (min-width: 1024px) {
   .board-stage-controls,
   .board-stage-controls.board-stage-eval {
-    --stage-board: clamp(280px, min(calc(100dvh - 300px), calc(100vw - 620px)), 500px);
+    --stage-board: clamp(280px, min(calc(var(--viewport-height) - 300px), calc(100vw - 620px)), 500px);
   }
 }
 
 /* Yatay telefon / kısa ekranlar: tahta ve kontroller dikey olarak taşmaz */
 @media (orientation: landscape) and (max-height: 560px) {
   .board-stage {
-    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(100dvh - 112px)), 420px);
+    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(var(--viewport-height) - 112px)), 420px);
   }
   .board-stage-eval {
-    --stage-board: clamp(200px, min(calc(100vw - 152px), calc(100dvh - 120px)), 412px);
+    --stage-board: clamp(200px, min(calc(100vw - 152px), calc(var(--viewport-height) - 120px)), 412px);
   }
   .board-stage-compact,
   .board-stage-compact.board-stage-eval {
-    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(100dvh - 96px)), 430px);
+    --stage-board: clamp(200px, min(calc(100vw - 120px), calc(var(--viewport-height) - 96px)), 430px);
   }
   .board-stage-controls {
-    --stage-board: clamp(190px, min(calc(100vw - 120px), calc(100dvh - 144px)), 400px);
+    --stage-board: clamp(190px, min(calc(100vw - 120px), calc(var(--viewport-height) - 144px)), 400px);
   }
   .board-stage-controls.board-stage-eval {
-    --stage-board: clamp(190px, min(calc(100vw - 152px), calc(100dvh - 152px)), 392px);
+    --stage-board: clamp(190px, min(calc(100vw - 152px), calc(var(--viewport-height) - 152px)), 392px);
   }
   .zen-layout .board-stage,
   .zen-layout .board-stage-eval {
-    --stage-board: clamp(210px, min(calc(100vw - 48px), calc(100dvh - 76px)), 440px);
+    --stage-board: clamp(210px, min(calc(100vw - 48px), calc(var(--viewport-height) - 76px)), 440px);
   }
 }
 
@@ -509,6 +526,7 @@ body {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+.lite .match-confirm::backdrop { backdrop-filter: none; }
 .lite .board-shell { box-shadow: 0 0 0 1px var(--cizgi); }
 .lite .saat-nabiz, .lite .animate-pulse { animation: none; }
 .lite .lobby-extras {

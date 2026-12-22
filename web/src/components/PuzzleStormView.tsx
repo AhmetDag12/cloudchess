@@ -73,6 +73,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   const seenIdsRef = useRef<Set<string>>(new Set());
   const nextPuzzlePromiseRef = useRef<Promise<PuzzleItem | null> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const deadline = useRef(0);
   const timerRef = useRef<number | null>(null);
   const stepTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -93,7 +94,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
     abortRef.current?.abort();
     abortRef.current = null;
     if (timerRef.current !== null) {
-      clearInterval(timerRef.current);
+      clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     if (stepTimerRef.current !== null) {
@@ -114,7 +115,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
 
   const finishRun = useCallback(() => {
     if (timerRef.current !== null) {
-      clearInterval(timerRef.current);
+      clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     if (stepTimerRef.current !== null) {
@@ -226,15 +227,15 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
     setLoadError(null);
     setPhase('playing');
 
-    timerRef.current = window.setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          finishRun();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    // Delayed ticks (busy device or background tab) must not extend the round.
+    deadline.current = performance.now() + STORM_SECONDS * 1000;
+    const tick = () => {
+      const remaining = deadline.current - performance.now();
+      setTimeLeft(Math.max(0, Math.ceil(remaining / 1000)));
+      if (remaining <= 0) finishRun();
+      else timerRef.current = window.setTimeout(tick, (remaining % 1000) || 1000);
+    };
+    timerRef.current = window.setTimeout(tick, 1000);
 
     loadNextPuzzle(0);
   }, [clearAsyncHandles, finishRun, loadNextPuzzle]);
@@ -247,6 +248,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   const commitMove = useCallback(
     (from: string, to: string, promotion?: PromotionPiece) => {
       if (phase !== 'playing' || !puzzle || transitioningRef.current || loadingPuzzle) return;
+      if (performance.now() >= deadline.current) return finishRun();
       const expected = puzzle.solution[stepIdx];
       if (!expected) return;
 

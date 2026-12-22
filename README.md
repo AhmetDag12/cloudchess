@@ -4,7 +4,10 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
-## 5.5.0 (geliştirme)
+## 5.5.0
+
+- Düşük donanım veya veri tasarrufu modunda sistem yazı tipleri kullanılır. Stockfish önbelleği cihaz kapasitesine göre 8, 16 veya 32 MB olur.
+- Maçlarım ekranı açılış hamlelerini arka planda hazırlar. Koordinat sayacı tahtadan bağımsız çalışır. Fırtına süresi, geciken ekran güncellemelerinde de geçen süreye göre hesaplanır.
 
 - [Arayüz ve erişilebilirlik](TASARIM.md) güncellemesiyle ana menü, hızlı maç ayarları ve maç kontrolleri yenilendi. Bot maçında yeniden başlatma ve terk etme için onay istenir.
 - Taktik bulmacalarında ipucu, çözüm, sıfırlama ve analiz düğmeleri istatistiklerden önce gelir. Analiz araçlarına mobilde metin etiketleri eklendi.
@@ -54,7 +57,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **158/158**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **162/162**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

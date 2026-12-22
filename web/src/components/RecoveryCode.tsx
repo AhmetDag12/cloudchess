@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
-import { copyToClipboard } from '../utils/chessHelpers';
+import { copyToClipboard } from '../utils/clipboard';
 
 export function RecoveryCode({ code }: { code: string }) {
   const [notice, setNotice] = useState('');

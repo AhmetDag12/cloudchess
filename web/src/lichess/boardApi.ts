@@ -1,3 +1,4 @@
+import { combineSignals, throwIfAborted, timeoutSignal } from '../utils/abort.ts';
 import { LICHESS_HOST } from './auth.ts';
 
 export class LichessApiError extends Error {
@@ -177,7 +178,7 @@ async function lichessJson<T>(
 
   const res = await fetch(`${LICHESS_HOST}${path}`, {
     ...init, ...privateRequest, headers,
-    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+    signal: timeoutSignal(12000, init.signal),
   });
   if (!res.ok) {
     throw new LichessApiError(await parseLichessError(res), res.status, res.headers.get('Retry-After'));
@@ -199,7 +200,7 @@ export async function streamNdjson<T>(
     throw new Error('Invalid Lichess API destination');
   }
   const controller = new AbortController();
-  const combined = AbortSignal.any([signal, controller.signal]);
+  const combined = combineSignals(signal, controller.signal);
   const resetIdle = () => setTimeout(() => controller.abort(), 45000);
   let timer = resetIdle();
   try {
@@ -211,7 +212,7 @@ export async function streamNdjson<T>(
       throw new LichessApiError(await parseLichessError(res), res.status, res.headers.get('Retry-After'));
     }
     if (!res.body) throw new Error('Empty Lichess stream');
-    combined.throwIfAborted();
+    throwIfAborted(combined);
     onOpen?.();
     await readNdjson(res.body, onEvent, combined, () => {
       clearTimeout(timer);
@@ -239,15 +240,15 @@ export async function readNdjson<T>(
   }
   try {
     for (;;) {
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       const { value, done } = await reader.read();
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       if (done) break;
       onData?.();
       buffer += decoder.decode(value, { stream: true });
       let start = 0;
       for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n', start)) {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         flush(buffer.slice(start, nl));
         start = nl + 1;
       }
@@ -516,12 +517,11 @@ export async function fetchRecentLichessGames(
   signal?: AbortSignal
 ): Promise<LichessRecentGame[]> {
   const games: LichessRecentGame[] = [];
-  const timeout = AbortSignal.timeout(20000);
   await streamNdjson<LichessRecentGame>(
     `${LICHESS_HOST}/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&opening=true&clocks=false&evals=false`,
     accessToken,
     g => { if (g.id && games.length < max) games.push(g); },
-    signal ? AbortSignal.any([signal, timeout]) : timeout
+    timeoutSignal(20000, signal)
   );
   return games;
 }

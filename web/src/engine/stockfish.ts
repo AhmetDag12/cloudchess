@@ -78,7 +78,10 @@ export class StockfishClient {
         this.worker = new Worker(url);
         await this.sendAndWait('uci', 'uciok', signal);
         this.worker.postMessage('setoption name Threads value 1');
-        this.worker.postMessage('setoption name Hash value 32');
+        const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+        const hashMb = memory ? (memory <= 2 ? 8 : memory <= 4 ? 16 : 32)
+          : navigator.hardwareConcurrency <= 4 ? 16 : 32;
+        this.worker.postMessage(`setoption name Hash value ${hashMb}`);
         this.worker.postMessage('setoption name Skill Level value 20');
         await this.sendAndWait('isready', 'readyok', signal);
         this.currentSkill = 20;
@@ -253,7 +256,7 @@ export class StockfishClient {
   /**
    * UCI araması çalıştırır. İptal sinyali geldiğinde WASM worker'ı öldürmek yerine
    * UCI 'stop' komutu gönderir ve 'bestmove' gelene kadar kuyruğu temiz tutar;
-   * böylece sıcak WASM örneği ve 32 MB Hash tablosu korunur.
+   * böylece sıcak WASM örneği ve Hash tablosu korunur.
    */
   private runSearch(fen: string, depth: number, signal?: AbortSignal): Promise<EngineEval> {
     return new Promise((resolve, reject) => {

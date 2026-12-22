@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abort.ts';
 import { Chess } from 'chess.js';
 import type { EngineEval } from '../engine/stockfish';
 import type { ExplorerMoveItem } from './openingExplorer.ts';
@@ -121,7 +122,7 @@ export async function queryPracticalSample(
     }
   }
   const book = await loadPracticalBook();
-  signal?.throwIfAborted();
+  throwIfAborted(signal);
   return { dates: book.dates, moves: sampleMoves(book, fen, filters) };
 }
 
@@ -140,7 +141,7 @@ export async function queryPracticalEval(
     }
   }
   const archive = await loadArchive();
-  signal?.throwIfAborted();
+  throwIfAborted(signal);
   return archivedEval(archive, fen);
 }
 
@@ -164,7 +165,7 @@ export async function queryPracticalSummary(
     }
   }
   const [book, archive] = await Promise.all([loadPracticalBook(), loadArchive()]);
-  signal?.throwIfAborted();
+  throwIfAborted(signal);
   const moves = sampleMoves(book, fen, filters);
   const evaluation = archivedEval(archive, fen);
   const turn = fen.split(' ')[1] as 'w' | 'b';
@@ -187,7 +188,7 @@ export async function buildPracticalBranches(
   let limited = false;
 
   while (queue.length) {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     const { fen, path } = queue.shift()!;
     const key = normFen(fen);
     const turn = new Chess(fen).turn();
@@ -200,14 +201,14 @@ export async function buildPracticalBranches(
       } else {
         seen.add(key);
         const { moves } = await queryPracticalSample(fen, filters, signal);
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         total = moves.reduce((sum, m) => sum + m.total, 0);
         if (turn === side && moves.some((m) => m.total >= 15)) {
           progress(seen.size);
           const archived = await queryPracticalEval(fen, signal);
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           const ev = archived ?? (await evaluateLocal(fen));
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           const choice = practicalChoice(moves, side, ev);
           if (choice) choices = [choice];
         } else if (turn !== side) {
