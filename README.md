@@ -1,87 +1,83 @@
 # CloudChess
 
-Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-3 ONNX tabanlı modern, tam özellikli çevrimiçi ve çevrimdışı satranç platformu.
+[Play online](https://cloudchess.online) · [Android build](android/README.md) · [Türkçe](docs/tr/README.md) · [License](LICENSE)
 
-**Canlı Site:** https://cloudchess.online
+CloudChess is a chess app for playing, reviewing games and practicing positions from your own games. It runs in a browser and as an Android app. Both clients support English and Turkish.
 
-## 5.5.0
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-play.png" alt="Quick match settings" width="23%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-openings.png" alt="Opening explorer" width="23%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-puzzles.png" alt="Tactical puzzle" width="23%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-bots.png" alt="Bot selection" width="23%">
+</p>
 
-- Düşük donanım veya veri tasarrufu modunda sistem yazı tipleri kullanılır. Stockfish önbelleği cihaz kapasitesine göre 8, 16 veya 32 MB olur.
-- Maçlarım ekranı açılış hamlelerini arka planda hazırlar. Koordinat sayacı tahtadan bağımsız çalışır. Fırtına süresi, geciken ekran güncellemelerinde de geçen süreye göre hesaplanır.
+## Start playing
 
-- [Arayüz ve erişilebilirlik](TASARIM.md) güncellemesiyle ana menü, hızlı maç ayarları ve maç kontrolleri yenilendi. Bot maçında yeniden başlatma ve terk etme için onay istenir.
-- Taktik bulmacalarında ipucu, çözüm, sıfırlama ve analiz düğmeleri istatistiklerden önce gelir. Analiz araçlarına mobilde metin etiketleri eklendi.
-- Odalarda rakip bekleyen ve canlı maçları ayrı görebilir, kulüpleri ad veya etiketle arayabilirsiniz. Analiz ve İçgörüler ekranlarında ilgili araçlar sekmelere ayrıldı.
-- Maçlarım grafiğinde repertuvarla eşleşen, farklı oynanan ve kayıtlı yanıtı olmayan kararların sayılarını karşılaştırabilirsiniz.
-- **Açılışlar → Maçlarım → Repertuvar kapsamı** bölümünde, kendi açılış kararlarınızın yüzde kaçında en az bir kayıtlı hamleniz olduğunu görebilirsiniz.
-- Kayıtlı yanıtı olmayan konumlar ile kayıtlı seçeneklerden farklı oynadığınız konumlar ayrı listelenir. En sık karşılaştığınız konumları kendi renginizden açıp hamleleri karşılaştırabilirsiniz.
-- **Oynadığım hamleyi ekle** ile geçmiş maçlarınızdan bir yanıt seçip kaydedebilirsiniz. Kapsam oranı kayıttan sonra güncellenir.
-- **Farklı oynadım** bölümünden tek konumu veya en sık karşılaştığınız en fazla 10 konumu çalışabilirsiniz. Kayıtlı alternatiflerin tümü kabul edilir. Verdiğiniz yanıtlar tekrar takviminizi günceller.
-- Rapor son 200 kayıttaki tamamlanmış, standart başlangıçlı ve oyuncu rengi bilinen maçların ilk 12 hamlesini inceler. Aynı konum bir maçta bir kez sayılır.
+| Goal | Where to start |
+| --- | --- |
+| Play a person | [Find a match](https://cloudchess.online), share a private room or [browse open games](https://cloudchess.online/open). Try Chess960, correspondence chess and time odds. |
+| Play a bot | [Choose a bot](https://cloudchess.online/bot), your color and optional piece odds. Maia runs locally after its model loads. Stockfish provides the fallback. |
+| Improve a move | [Open the analysis board](https://cloudchess.online/analysis), paste a PGN or FEN, compare variations and save a study. |
+| Practice an opening | In [Openings](https://cloudchess.online/openings), choose **My Games** to find gaps, save alternatives and practice replies. |
+| Train | [Solve puzzles](https://cloudchess.online/puzzles/training), [try Storm](https://cloudchess.online/puzzles/storm) or [study lessons](https://cloudchess.online/lessons). |
+| Plan a week | [Insights](https://cloudchess.online/insights) groups recurring mistakes and suggests practice from analyzed games. |
+| Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
-## 5.4.0
+## What's new in 5.5.0
 
-- Taktik antrenmanında **Tema & Zorluk → Otomatik** seçeneği, her temada son sekiz farklı bulmacanın ilk denemesine bakar. İlk dört sonuçtan sonra ipucusuz başarı oranı %75 ve üzerindeyse hedef puanınıza 125 ekler, %37,5 ve altındaysa 125 çıkarır. Diğer durumlarda mevcut puanınızı hedefler. Hedef 700–2600 aralığında kalır.
-- Otomatik seçim daha önce görmediğiniz bulmacalara öncelik verir. Günlük bulmacalar, manuel zorluklar ve puansız tekrarlar otomatik modun başarı hesabına girmez.
+The repertoire report compares the first 12 moves of up to 200 recent game records. It counts decisions in completed games with a standard start and a known player color. Each position counts once per game. Coverage measures whether you saved a reply, even if you played a different move. Add a played reply directly from the report or practice up to ten frequent deviations.
 
-- Günlük bulmacalarda ve taktik antrenmanında yanlış hamle yaptığınız, ipucu aldığınız veya çözümünü açtığınız son 50 farklı bulmaca kişisel tekrar listenize eklenir.
-- **Tekrara başla** ile sıradaki bulmacayı puansız oynayın. İlk denemede yardım almadan çözdükleriniz listeden çıkar. Zorlandıklarınız sona taşınır. Tekrarlar puanı, seriyi ve haftalık planı değiştirmez.
-- Liste tarayıcıda saklanır ve yerel yedekle taşınabilir. Bulmaca Fırtınası bu listeyi kullanmaz.
+The app now prepares these moves in a background worker, reduces the Stockfish hash table on smaller devices and uses system fonts in low-resource mode. The Android build bundles puzzles, lessons, opening data and Stockfish. See the [release notes](CHANGELOG.md) for earlier versions.
 
-## 5.3.0
+## Data and privacy
 
-- Koç, rengi belirlenmiş son 10 analizde en az iki farklı maçta tekrarlanan hataya göre çalışma önerir. 20 analiz varsa önceki 10 maçla karşılaştırır. Eşit sıklıkta önce en fazla artan hatayı, ardından maç başına en ağır örneklerin toplam kaybını dikkate alır. Öneriden kendi maçlarınızdaki ilgili konumlara geçebilirsiniz.
-- Hata antrenmanında serbest çalışmaya ek olarak zamanı gelen konumlar en uzun süredir bekleyenden başlayarak 12’şer konumluk gruplarla çalışılabilir. Sonuç, sonraki konuma geçerken kaydedilir.
-- 20 konumsal derste iki plandan birini seçip rakibin yanıtlarına karşı üç hamle oynayın. Devam hamlelerinde ilk ipucu taşı, ikincisi hamleyi gösterir. Farklı bir devamı oynadığınız konumdan analiz edebilirsiniz. Planları karşılaştırmak dersi tamamlamaz. Önceden tamamlanan dersler korunur.
+Local games, studies and training progress live in browser or app storage. The website and Android app have separate storage. Export a JSON backup before moving devices, clearing site data or uninstalling the app. Import it from Settings after selecting the intended account. Keep the file private.
 
-## 5.2.0
+Multiplayer, account services, live TV and online databases need a connection. CloudChess uses Cloudflare Workers and Durable Objects for online play. Online features can also contact Lichess and Chess.com. See [account setup and operations](docs/OPERATIONS.md) and [third-party notices](THIRD_PARTY_LICENSES.md).
 
-- Çalışma defterleri cihazdaki IndexedDB veritabanına taşınır. Açılan veya kaydedilen bölümün düzenlemeleri otomatik kaydedilir. Defter açıkken son silme işlemi geri alınabilir.
-- Maç geçmişinde tüm arşiv aranabilir. Yerel tarihe göre süzülmüş sonuçlar 25 maçlık sayfalarda gösterilir. PGN indirme bütün eşleşmeleri içerir.
-- Yerel yedekler tüm maçları, defterleri, açılış favorilerini ve skorlarını, çalışılan tuzakları, yarım kalan dersi ve etkin kullanıcının hata tekrarlarını içerir.
-- Haftalık plandan başlatılan çalışmalarda ipucusuz çözümler seçilen güne yazılır.
-- Simultane ev sahibi, sırası gelen masaları ve kalan süreleri görebilir. Sonraki masa düğmesi önce ev sahibinin hamlesini bekleyen en az süreli masayı seçer.
+## Development
 
-## Öne Çıkan Özellikler
+Use Node.js 22.18+ or 24 and npm. A fresh build needs network access for dependencies and missing chess assets.
 
-- **Açık ve koyu temalar + TR/EN dil desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
-- **Gelişmiş Tipografi, Hissiyat ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/montserrat`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), dokunsal titreşim, `<10s` sakin saat nabzı, `prefers-reduced-motion` desteği, **`K` kısayoluyla SAN/UCI klavye hamle girişi** (`KeyboardMoveInput.tsx`) ve `aria-live` anonsları.
-- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
-- **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), **Yerel Veri Yedekleme & Geri Yükleme** (gizli anahtarları dışlayan JSON dışa/içe aktarım), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.
-- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, **Stockfish WASM** analizi, **Görsel Tahta Düzenleyici** (`BoardEditorModal.tsx`), **Dallanan Varyant Ağacı (RAV/NAG/yorum) & Yerel Çalışma Defteri** (`StudyNotebookDrawer.tsx`), **Kilit Anlar** & **PNG/SVG maç paylaşım kartları** (`/api/share/board.svg`), Lichess bulmacaları + **Günlük Seri** + **10 Başarım Rozeti**, Hata Antrenörü, Koordinat Hızı ve Canlı TV.
-- **PWA & Tek Tıkla Davet:** `vite-plugin-pwa` + `push-sw.js`, WebP hero önbellekleme, çevrimdışı bot/analiz ve tek tıkla kopyalanabilir veya WhatsApp üzerinden paylaşılabilir davet bağlantıları.
-
-## Proje Yapısı
-
-- `web/` — React 18, TypeScript, Tailwind CSS v4, Chessground ve PWA ön yüzü (`web/public/_headers` CSP ve önbellek kuralları dahil).
-- `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
-- `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
-- `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **162/162**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
-
-## Geliştirme, Güvenlik Kontrolü ve Test
-
-```bash
-# Güvenlik & CSP politika lint kontrolü
-npm run lint
-
-# Tüm çalışma alanı TypeScript kontrolü
-npm run typecheck
-
-# Birim testleri ve Wrangler Worker güvenlik E2E testleri
-npm test
-
-# Web üretim derlemesi (PWA dahil)
-npm run build:web
-
-# Yönetici sırrını Cloudflare Worker Secret olarak güncelleme
-cd worker && npx wrangler secret put ADMIN_ACCOUNT_CODES
-
-# Yerel geliştirme
-npm --workspace=worker run dev
-npm --workspace=web run dev
+```sh
+npm ci
+node scripts/ensure-web-assets.mjs
+npm run dev:web
 ```
 
-## Lisanslar
+In another terminal run `npm --workspace=worker run dev` for the local API. Keep local credentials in the ignored `worker/.dev.vars` file. The deployed client uses its own origin for HTTP and WebSocket connections.
 
-Üçüncü taraf bileşen, motor, taş seti, bulmaca verisi ve yazı tipi lisansları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasında ve uygulama içi **Hakkında & Lisanslar** penceresinde (`AboutLicensesModal.tsx`) belgelenmiştir.
+| Directory | Contents |
+| --- | --- |
+| [web](web) | React, TypeScript, Chessground, Tailwind CSS, Web Workers and the PWA |
+| [android](android) | Android activity, offline assets, document picker and APK build |
+| [worker](worker) | Cloudflare API, matchmaking, chess rooms and tournament services |
+| [shared](shared) | Protocol, chess variants and time controls |
+| [scripts](scripts) | Asset generation, performance checks and browser tests |
+| [tests](tests) | Unit tests and local Worker integration tests |
+
+### Verify changes
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build:web
+node scripts/verify-practical.mjs
+node scripts/verify-maia-onnx.mjs
+```
+
+For browser checks, install Python Playwright and Chromium. Start `npm --workspace=web run preview -- --host 127.0.0.1 --port 4173 --strictPort`, then run the following in another terminal.
+
+```sh
+export BASE=http://127.0.0.1:4173
+python scripts/check-navigation.py
+python scripts/check-maia.py
+python scripts/check-responsive-offline.py
+```
+
+Read the [Android instructions](android/README.md) to build, verify or sign an APK. [Design and performance](docs/DESIGN.md) describes the mobile checks and their limitations.
+
+## License
+
+CloudChess is distributed under the [GNU GPL v3](LICENSE). Individual engines, datasets, piece sets and fonts have [separate terms and credits](THIRD_PARTY_LICENSES.md).

@@ -18,6 +18,8 @@ export function AccountAccess({ userId, onAuthenticate }: {
   const [visible, setVisible] = useState(false);
   const [google, setGoogle] = useState<{ clientId: string; redirect?: boolean }>();
   useEffect(() => {
+    // Google Identity does not permit embedded Android user agents.
+    if (import.meta.env.MODE === 'android') return;
     const controller = new AbortController();
     fetch(getWorkerApiUrl() + '/api/auth/google', { signal: controller.signal })
       .then(res => res.json()).then(data => setGoogle(data.clientId ? data : undefined)).catch(() => {});

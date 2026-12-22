@@ -77,7 +77,9 @@ export function LichessConnectScreen({
 
         <section className="kart connect-card">
           <CategoryIntro scene="knight" label="Lichess Board API" heading={t('lichess.connectIntroTitle')}/>
-          <p>{t('lichess.connectIntroDesc')}</p>
+          {import.meta.env.MODE === 'android' ?
+            <p>{lang === 'en' ? 'Use a personal Lichess token to connect on Android.' : 'Android’de bağlanmak için kişisel Lichess anahtarını kullan.'}</p>
+            : <><p>{t('lichess.connectIntroDesc')}</p>
           <button
             type="button"
             onClick={() =>
@@ -93,7 +95,7 @@ export function LichessConnectScreen({
           >
             <StudioMenuIcon name="lichess" active className="w-4 h-4 shrink-0" />
             {t('lichess.connectOAuth')}
-          </button>
+          </button></>}
 
           <ul className="space-y-2 text-xs text-metin-soluk">
             <li className="flex items-start gap-2">
@@ -110,7 +112,7 @@ export function LichessConnectScreen({
             </li>
           </ul>
 
-          <details className="pt-2 border-t border-cizgi">
+          <details open={import.meta.env.MODE === 'android' || undefined} className="pt-2 border-t border-cizgi">
             <summary className="text-xs font-semibold text-metin-soluk hover:text-metin cursor-pointer select-none inline-flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5" />
               {t('lichess.tokenSummary')}

@@ -1,36 +1,38 @@
-# CloudChess — Üçüncü Taraf Açık Kaynak Lisansları ve Atıflar
+# Third-party software, data and credits
 
-CloudChess projesi, Stockfish ve Chessground bileşenleri nedeniyle **GNU General Public License v3.0 (GPL-3.0)** altında dağıtılmaktadır. Tam lisans metni için kök dizindeki [LICENSE](LICENSE) dosyasına bakınız.
+CloudChess is distributed under the [GNU General Public License v3.0](LICENSE). The following components and datasets retain their respective licenses.
 
-## 1. Motorlar, Yapay Zeka ve Tahta Bileşenleri
+## Chess engines, boards and training
 
-| Bileşen | Yazar / Kurum | Lisans | Kaynak |
+| Component | Author / organization | License | Source |
 | :--- | :--- | :--- | :--- |
 | **Stockfish (WASM)** | Stockfish Developers | GPL-3.0 | https://github.com/official-stockfish/Stockfish |
 | **Chessground** | Lichess (`@lichess-org/chessground`) | GPL-3.0 | https://github.com/lichess-org/chessground |
-| **Maia-3 referans kodu** | CSSLab | AGPL-3.0 | https://github.com/CSSLab/maia3/blob/main/LICENSE |
+| **Maia-3 reference implementation** | CSSLab | AGPL-3.0 | https://github.com/CSSLab/maia3/blob/main/LICENSE |
 | **maia3-js** | Cem Unuvar | MIT | https://www.npmjs.com/package/maia3-js |
-| **Maia-3 5M ONNX ağırlıkları** | cemoss17 (`web/public/models/maia3_5m.onnx`, 22.550.022 bayt, SHA-256: `f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`) | Model kartında ayrı bir lisans etiketi bulunmuyor | https://huggingface.co/cemoss17/maia3-onnx |
+| **Maia-3 5M ONNX weights** | cemoss17 (`web/public/models/maia3_5m.onnx`, 22.550.022 bytes, SHA-256: `f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`) | The model card has no separate license label | https://huggingface.co/cemoss17/maia3-onnx |
 | **ts-fsrs** | Open Spaced Repetition | MIT | https://github.com/open-spaced-repetition/ts-fsrs |
 | **ONNX Runtime Web** | Microsoft Corporation | MIT | https://onnxruntime.ai/ |
 | **chess.js** | Jeff Hlywa | BSD-2-Clause | https://github.com/jhlywa/chess.js |
 
-> **Maia-3 şeffaflık ve doğrulama notu:** CloudChess, yukarı akış AGPL-3.0 `CSSLab/maia3` sunucu kodunu dağıtmaz; yalnızca tarayıcı içinde bağımsız **ONNX Runtime Web** çıkarımı çalıştırır. Yerel `web/public/models/maia3_5m.onnx` dosyasının boyutu (`22,550,022` bayt), SHA-256 özeti (`f7bd01b3e41dceb5e93eb9f4c61e9c4db8b35411effd1d8c984b006cd74bb804`) ve `maiaPolicy.ts` arayüz uyumluluğu `node scripts/verify-maia-onnx.mjs` komutuyla doğrulanır.
+The [Stockfish.js port](https://github.com/nmrugg/stockfish.js) supplies the single-threaded WebAssembly build. The npm lockfile records the version. The [CloudChess repository](https://github.com/AhmetDag12/cloudchess) includes the app sources and build instructions.
 
-## 2. Açık Veritabanları
+The client uses ONNX Runtime Web for inference. The upstream AGPL server is separate. Run `node scripts/verify-maia-onnx.mjs` to check model size, digest and compatibility. The Android package excludes the ONNX weights. The app requests them on demand from CloudChess and checks the pinned digest before use.
 
-| Veri Seti | Kaynak | Lisans |
+## Open datasets
+
+| Dataset | Source | License |
 | :--- | :--- | :--- |
-| **Lichess değerlendirmeleri ve standart maç arşivleri** | https://database.lichess.org/ | CC0 1.0 Universal |
-| **Lichess Açık Bulmaca Veritabanı** (12.000 doğrulanmış bulmaca) | https://database.lichess.org/#puzzles | CC0 1.0 Universal |
-| **Lichess Satranç Açılışları (ECO)** | https://github.com/lichess-org/chess-openings | CC0 1.0 Universal |
-| **Lichess Canlı TV / Açılış Kaşifi / Syzygy API** | https://lichess.org/api | AGPL-3.0 / Açık API |
+| **Lichess evaluations and standard game archives** | https://database.lichess.org/ | CC0 1.0 Universal |
+| **Lichess puzzle database** (12,000 validated puzzles) | https://database.lichess.org/#puzzles | CC0 1.0 Universal |
+| **Lichess chess openings (ECO)** | https://github.com/lichess-org/chess-openings | CC0 1.0 Universal |
+| **Lichess TV / Opening Explorer / Syzygy API** | https://lichess.org/api | AGPL-3.0 / public API |
 
-## 3. Satranç Taş Setleri (`web/public/pieces/`)
+## Chess piece sets (`web/public/pieces/`)
 
-Kaynak: https://github.com/lichess-org/lila/tree/master/public/piece
+Source: https://github.com/lichess-org/lila/tree/master/public/piece
 
-- **cburnett** (`@lichess-org/chessground` varsayılan) — Colin M.L. Burnett — **GPLv2+**
+- **cburnett** (`@lichess-org/chessground` default) — Colin M.L. Burnett — **GPLv2+**
 - **merida** — Armando Hernandez Marroquin — **GPLv2+**
 - **chessnut** — Alexis Luengas — **Apache-2.0**
 - **fantasy** — Maurizio Monge — **MIT**
@@ -40,7 +42,7 @@ Kaynak: https://github.com/lichess-org/lila/tree/master/public/piece
 - **rhosgfx** — RhosGFX — **CC0 1.0**
 - **shapes** — flugsio — **CC BY-SA 4.0**
 
-## 4. Arayüz, Yazı Tipleri & Derleme Araçları
+## Interface, fonts and build tools
 
 - **React & React DOM** — Meta Platforms, Inc. — **MIT**
 - **Tailwind CSS** — Tailwind Labs, Inc. — **MIT**

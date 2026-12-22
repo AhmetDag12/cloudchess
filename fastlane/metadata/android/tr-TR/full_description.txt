@@ -1,0 +1,7 @@
+Hızlı bir maça başla, hatalarını incele veya kendi açılış repertuvarından bir konumu çalış. CloudChess Türkçe ve İngilizce kullanılabilir.
+
+Stockfish, satranç bulmacaları, dersler ve açılış veritabanı uygulamaya dahildir. Çevrimdışı çalışabilir, varyantları inceleyebilir, çalışma defteri tutabilir ve PGN dosyalarını içe veya dışa aktarabilirsin.
+
+Arkadaşlarına meydan okumak, canlı maçları izlemek veya turnuvalara katılmak için internete bağlan. Maia gerektiğinde ayrı bir model indirir. Lichess bağlantısı kişisel anahtarla, CloudChess oturum açma işlemi kullanıcı adı ve şifreyle çalışır.
+
+Güncel Android System WebView gereklidir. Uygulamaya kaydettiğin veriler tarayıcıdan ayrıdır. Uygulamayı kaldırmadan önce yedeğini dışa aktar.

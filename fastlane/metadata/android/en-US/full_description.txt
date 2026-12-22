@@ -1,0 +1,7 @@
+Play a quick game, review a mistake or practice a position from your own opening repertoire. CloudChess supports English and Turkish.
+
+The installed app includes Stockfish, chess puzzles, lessons and an opening database. Practice offline, explore variations, keep study notebooks and import or export PGN files. You can back up local progress to a file you choose.
+
+Connect to CloudChess to challenge friends, watch live games or enter tournaments. Maia downloads a separate model when needed. Lichess integration uses a personal token. CloudChess accounts in the Android app use a username and password.
+
+Requires an up-to-date Android System WebView. Local progress is separate from browser storage. Export a backup before uninstalling.

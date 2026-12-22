@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">CloudChess</string>
+    <string name="file_error">Could not open or save the file.</string>
+    <string name="saved">File saved</string>
+    <string name="browser_error">No browser is available.</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101b19</item>
+        <item name="android:colorAccent">#9adc82</item>
+        <item name="android:navigationBarColor">#101b19</item>
+        <item name="android:statusBarColor">#101b19</item>
+    </style>
+</resources>

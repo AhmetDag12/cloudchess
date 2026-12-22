@@ -7,7 +7,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(import.meta.env.MODE === 'android');
 
   const isIos =
     typeof navigator !== 'undefined' &&
@@ -15,6 +15,7 @@ export function usePwaInstall() {
     !(window as unknown as { MSStream?: unknown }).MSStream;
 
   useEffect(() => {
+    if (import.meta.env.MODE === 'android') return;
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;

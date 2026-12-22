@@ -1,0 +1,1 @@
+First Android package. Review repertoire coverage, practice saved alternatives and filter waiting or live games. The app bundles local analysis and training assets, reduces memory use on smaller devices and supports Android document imports and exports.

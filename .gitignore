@@ -12,3 +12,13 @@ web/public/models/
 web/public/ort/
 web/public/stockfish/
 web/public/openings.json
+# Android outputs and private release material
+android/build/
+android/local.properties
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pass

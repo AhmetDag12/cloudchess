@@ -1,0 +1,87 @@
+# CloudChess
+
+Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-3 ONNX tabanlı modern, tam özellikli çevrimiçi ve çevrimdışı satranç platformu.
+
+**Canlı Site:** https://cloudchess.online
+
+## 5.5.0
+
+- Düşük donanım veya veri tasarrufu modunda sistem yazı tipleri kullanılır. Stockfish önbelleği cihaz kapasitesine göre 8, 16 veya 32 MB olur.
+- Maçlarım ekranı açılış hamlelerini arka planda hazırlar. Koordinat sayacı tahtadan bağımsız çalışır. Fırtına süresi, geciken ekran güncellemelerinde de geçen süreye göre hesaplanır.
+
+- [Arayüz ve erişilebilirlik](../../TASARIM.md) güncellemesiyle ana menü, hızlı maç ayarları ve maç kontrolleri yenilendi. Bot maçında yeniden başlatma ve terk etme için onay istenir.
+- Taktik bulmacalarında ipucu, çözüm, sıfırlama ve analiz düğmeleri istatistiklerden önce gelir. Analiz araçlarına mobilde metin etiketleri eklendi.
+- Odalarda rakip bekleyen ve canlı maçları ayrı görebilir, kulüpleri ad veya etiketle arayabilirsiniz. Analiz ve İçgörüler ekranlarında ilgili araçlar sekmelere ayrıldı.
+- Maçlarım grafiğinde repertuvarla eşleşen, farklı oynanan ve kayıtlı yanıtı olmayan kararların sayılarını karşılaştırabilirsiniz.
+- **Açılışlar → Maçlarım → Repertuvar kapsamı** bölümünde, kendi açılış kararlarınızın yüzde kaçında en az bir kayıtlı hamleniz olduğunu görebilirsiniz.
+- Kayıtlı yanıtı olmayan konumlar ile kayıtlı seçeneklerden farklı oynadığınız konumlar ayrı listelenir. En sık karşılaştığınız konumları kendi renginizden açıp hamleleri karşılaştırabilirsiniz.
+- **Oynadığım hamleyi ekle** ile geçmiş maçlarınızdan bir yanıt seçip kaydedebilirsiniz. Kapsam oranı kayıttan sonra güncellenir.
+- **Farklı oynadım** bölümünden tek konumu veya en sık karşılaştığınız en fazla 10 konumu çalışabilirsiniz. Kayıtlı alternatiflerin tümü kabul edilir. Verdiğiniz yanıtlar tekrar takviminizi günceller.
+- Rapor son 200 kayıttaki tamamlanmış, standart başlangıçlı ve oyuncu rengi bilinen maçların ilk 12 hamlesini inceler. Aynı konum bir maçta bir kez sayılır.
+
+## 5.4.0
+
+- Taktik antrenmanında **Tema & Zorluk → Otomatik** seçeneği, her temada son sekiz farklı bulmacanın ilk denemesine bakar. İlk dört sonuçtan sonra ipucusuz başarı oranı %75 ve üzerindeyse hedef puanınıza 125 ekler, %37,5 ve altındaysa 125 çıkarır. Diğer durumlarda mevcut puanınızı hedefler. Hedef 700–2600 aralığında kalır.
+- Otomatik seçim daha önce görmediğiniz bulmacalara öncelik verir. Günlük bulmacalar, manuel zorluklar ve puansız tekrarlar otomatik modun başarı hesabına girmez.
+
+- Günlük bulmacalarda ve taktik antrenmanında yanlış hamle yaptığınız, ipucu aldığınız veya çözümünü açtığınız son 50 farklı bulmaca kişisel tekrar listenize eklenir.
+- **Tekrara başla** ile sıradaki bulmacayı puansız oynayın. İlk denemede yardım almadan çözdükleriniz listeden çıkar. Zorlandıklarınız sona taşınır. Tekrarlar puanı, seriyi ve haftalık planı değiştirmez.
+- Liste tarayıcıda saklanır ve yerel yedekle taşınabilir. Bulmaca Fırtınası bu listeyi kullanmaz.
+
+## 5.3.0
+
+- Koç, rengi belirlenmiş son 10 analizde en az iki farklı maçta tekrarlanan hataya göre çalışma önerir. 20 analiz varsa önceki 10 maçla karşılaştırır. Eşit sıklıkta önce en fazla artan hatayı, ardından maç başına en ağır örneklerin toplam kaybını dikkate alır. Öneriden kendi maçlarınızdaki ilgili konumlara geçebilirsiniz.
+- Hata antrenmanında serbest çalışmaya ek olarak zamanı gelen konumlar en uzun süredir bekleyenden başlayarak 12’şer konumluk gruplarla çalışılabilir. Sonuç, sonraki konuma geçerken kaydedilir.
+- 20 konumsal derste iki plandan birini seçip rakibin yanıtlarına karşı üç hamle oynayın. Devam hamlelerinde ilk ipucu taşı, ikincisi hamleyi gösterir. Farklı bir devamı oynadığınız konumdan analiz edebilirsiniz. Planları karşılaştırmak dersi tamamlamaz. Önceden tamamlanan dersler korunur.
+
+## 5.2.0
+
+- Çalışma defterleri cihazdaki IndexedDB veritabanına taşınır. Açılan veya kaydedilen bölümün düzenlemeleri otomatik kaydedilir. Defter açıkken son silme işlemi geri alınabilir.
+- Maç geçmişinde tüm arşiv aranabilir. Yerel tarihe göre süzülmüş sonuçlar 25 maçlık sayfalarda gösterilir. PGN indirme bütün eşleşmeleri içerir.
+- Yerel yedekler tüm maçları, defterleri, açılış favorilerini ve skorlarını, çalışılan tuzakları, yarım kalan dersi ve etkin kullanıcının hata tekrarlarını içerir.
+- Haftalık plandan başlatılan çalışmalarda ipucusuz çözümler seçilen güne yazılır.
+- Simultane ev sahibi, sırası gelen masaları ve kalan süreleri görebilir. Sonraki masa düğmesi önce ev sahibinin hamlesini bekleyen en az süreli masayı seçer.
+
+## Öne Çıkan Özellikler
+
+- **Açık ve koyu temalar + TR/EN dil desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
+- **Gelişmiş Tipografi, Hissiyat ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/montserrat`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), dokunsal titreşim, `<10s` sakin saat nabzı, `prefers-reduced-motion` desteği, **`K` kısayoluyla SAN/UCI klavye hamle girişi** (`KeyboardMoveInput.tsx`) ve `aria-live` anonsları.
+- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
+- **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), **Yerel Veri Yedekleme & Geri Yükleme** (gizli anahtarları dışlayan JSON dışa/içe aktarım), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.
+- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, **Stockfish WASM** analizi, **Görsel Tahta Düzenleyici** (`BoardEditorModal.tsx`), **Dallanan Varyant Ağacı (RAV/NAG/yorum) & Yerel Çalışma Defteri** (`StudyNotebookDrawer.tsx`), **Kilit Anlar** & **PNG/SVG maç paylaşım kartları** (`/api/share/board.svg`), Lichess bulmacaları + **Günlük Seri** + **10 Başarım Rozeti**, Hata Antrenörü, Koordinat Hızı ve Canlı TV.
+- **PWA & Tek Tıkla Davet:** `vite-plugin-pwa` + `push-sw.js`, WebP hero önbellekleme, çevrimdışı bot/analiz ve tek tıkla kopyalanabilir veya WhatsApp üzerinden paylaşılabilir davet bağlantıları.
+
+## Proje Yapısı
+
+- `web/` — React 18, TypeScript, Tailwind CSS v4, Chessground ve PWA ön yüzü (`web/public/_headers` CSP ve önbellek kuralları dahil).
+- `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
+- `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
+- `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
+- `tests/` — Birim testleri (`unit.test.mjs`, **162/162**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+
+## Geliştirme, Güvenlik Kontrolü ve Test
+
+```bash
+# Güvenlik & CSP politika lint kontrolü
+npm run lint
+
+# Tüm çalışma alanı TypeScript kontrolü
+npm run typecheck
+
+# Birim testleri ve Wrangler Worker güvenlik E2E testleri
+npm test
+
+# Web üretim derlemesi (PWA dahil)
+npm run build:web
+
+# Yönetici sırrını Cloudflare Worker Secret olarak güncelleme
+cd worker && npx wrangler secret put ADMIN_ACCOUNT_CODES
+
+# Yerel geliştirme
+npm --workspace=worker run dev
+npm --workspace=web run dev
+```
+
+## Lisanslar
+
+Üçüncü taraf bileşen, motor, taş seti, bulmaca verisi ve yazı tipi lisansları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasında ve uygulama içi **Hakkında & Lisanslar** penceresinde (`AboutLicensesModal.tsx`) belgelenmiştir.

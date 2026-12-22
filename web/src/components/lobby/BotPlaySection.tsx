@@ -231,7 +231,10 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
   </div>
   <div className="bot-info border-t border-cizgi pt-3 text-xs text-metin-soluk">
     <StudyArt scene="bot"/>
-    {lang === 'en' ? 'Maia runs in your browser. Review your game with Stockfish afterwards.'
+    {import.meta.env.MODE === 'android' ? (lang === 'en'
+      ? 'Maia downloads a 22 MB model when needed. Offline games use Stockfish.'
+      : 'Maia gerektiğinde 22 MB model indirir. Çevrimdışı maçlarda Stockfish kullanılır.')
+      : lang === 'en' ? 'Maia runs in your browser. Review your game with Stockfish afterwards.'
       : 'Maia tarayıcında çalışır. Maç bitince Stockfish ile analiz yapabilirsin.'}
     <div>
       {!saveData && (
@@ -248,6 +251,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
           {maiaPreload === 'ready' ? (lang === 'en' ? 'Maia ready' : 'Maia hazır')
             : maiaPreload === 'loading' ? (lang === 'en' ? 'Loading Maia…' : 'Maia yükleniyor…')
             : maiaPreload === 'failed' ? (lang === 'en' ? 'Retry loading Maia' : 'Maia yüklenemedi, tekrar dene')
+            : import.meta.env.MODE === 'android' ? (lang === 'en' ? 'Load Maia' : 'Maia’yı yükle')
             : lang === 'en' ? 'Preload Maia (~37 MB)' : 'Maia’yı önceden yükle (~37 MB)'}
         </button>
       )}

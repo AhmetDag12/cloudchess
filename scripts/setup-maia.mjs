@@ -57,7 +57,7 @@ async function ensureOrtWasm() {
 }
 
 async function main() {
-  await ensureModel();
+  if (!process.argv.includes('--runtime-only')) await ensureModel();
   await ensureOrtWasm();
 }
 
