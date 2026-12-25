@@ -5211,3 +5211,155 @@ test('All positional studies terminate cleanly without an out-of-bounds move pro
     }
   }
 });
+
+test('Package 2: timeStats respects TimeControl increment, isEndgamePosition uses material, and annotatedPgn emits RAV alternatives', async () => {
+  const { computeMoveTimeStats } = await import('../web/src/utils/timeStats.ts');
+  const { isEndgamePosition } = await import('../web/src/utils/analysisPersistence.ts');
+  const { buildAnnotatedPgn } = await import('../web/src/utils/annotatedPgn.ts');
+
+  // 180+2 increment: White goes 180 -> 179 (spent 3s including 2s increment, not 1s)
+  const pgn = `[TimeControl "180+2"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:59]} 2... Nc6 {[%clk 0:02:55]} *`;
+  const stubMoves = [
+    { ply: 1, san: 'e4', color: 'w', classification: 'Book' },
+    { ply: 2, san: 'e5', color: 'b', classification: 'Book' },
+    { ply: 3, san: 'Nf3', color: 'w', classification: 'Best' },
+    { ply: 4, san: 'Nc6', color: 'b', classification: 'Best' },
+  ];
+  const stats = computeMoveTimeStats(pgn, stubMoves);
+  assert.equal(stats.entries[2].spentSec, 3);
+  assert.equal(stats.entries[3].spentSec, 7);
+
+  // Closed 24-piece middlegame is NOT endgame even at ply 60; queenless 12-piece IS endgame
+  assert.equal(isEndgamePosition('r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 30'), false);
+  assert.equal(isEndgamePosition('4r1k1/ppp2pp1/8/8/8/8/PPP2PP1/4R1K1 w - - 0 20'), true);
+
+  // buildAnnotatedPgn emits RAV engine best move on mistakes
+  const annotated = buildAnnotatedPgn({
+    analysis: {
+      moves: [
+        { ply: 1, san: 'e4', color: 'w', fenBefore: new Chess().fen(), evalAfter: { cp: 20 }, classification: 'Book', bestMoveSan: 'e4', bestMoveUci: 'e2e4', pvSan: ['e4'] },
+        { ply: 2, san: 'e5', color: 'b', fenBefore: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', evalAfter: { cp: 20 }, classification: 'Book', bestMoveSan: 'e5', bestMoveUci: 'e7e5', pvSan: ['e5'] },
+        { ply: 3, san: 'Qh5', color: 'w', fenBefore: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', evalAfter: { cp: -60 }, classification: 'Mistake', bestMoveSan: 'Nf3', bestMoveUci: 'g1f3', pvSan: ['Nf3', 'Nc6', 'Bc4'] },
+      ],
+    },
+  });
+  assert.ok(annotated.includes('( 2. Nf3 Nc6 3. Bc4 )'), `Expected RAV variation in annotated PGN, got:\n${annotated}`);
+});
+
+test('Package 2: positionSummary king luft + cheaper-attacker hanging, moveClassifier underpromotion Brilliant & in-check Great, mistakeExplainer stalemate & missed fork', async () => {
+  const { summarizePosition } = await import('../web/src/utils/positionSummary.ts');
+  const { classifyMove } = await import('../web/src/engine/moveClassifier.ts');
+  const { explainMistake } = await import('../web/src/engine/mistakeExplainer.ts');
+  const { filterInsightGames } = await import('../web/src/utils/insightsEngine.ts');
+  const { filterHistoryGames, DEFAULT_HISTORY_FILTER } = await import('../web/src/utils/historyFilter.ts');
+
+  // King stepped to f1/g2 with intact pawn shelter should be castled, not exposed
+  const luftSummary = summarizePosition('r4rk1/ppp2ppp/8/8/8/8/PPPP1PPP/R4K2 w - - 0 1');
+  assert.equal(luftSummary.kingStatus.w, 'castled');
+
+  // Queen on d4 defended by pawn e3, attacked by cheaper knight f5 -> flagged as hanging/en prise
+  const cheaperSummary = summarizePosition('4k3/8/8/5n2/3Q4/4P3/8/4K3 w - - 0 1');
+  assert.ok(cheaperSummary.hanging.w.includes('d4'), 'Queen attacked by cheaper knight should be flagged');
+
+  // Underpromotion checkmate earns Parlak (Brilliant) when no other forced mate/crushing alternative exists
+  const underpromo = classifyMove({
+    ply: 40,
+    isBookMove: false,
+    legalMovesCount: 4,
+    isCheckmate: true,
+    wasInCheck: false,
+    isPromotion: true,
+    isQueenPromotion: false,
+    isTopMove: true,
+    best1: { mate: 1 },
+    best2: { cp: 0 },
+    played: { mate: 0 },
+    opponentPrevLossEP: 0,
+    isTrivialRecapture: false,
+    capturedFreePiece: false,
+    isGenuineSacrifice: false,
+    losesMaterialAlongPV: false,
+  });
+  assert.equal(underpromo, 'Parlak');
+
+  // In-check only-good-escape with >= 3 legal moves and wide gap earns Harika (Great)
+  const checkSave = classifyMove({
+    ply: 25,
+    isBookMove: false,
+    legalMovesCount: 4,
+    isCheckmate: false,
+    wasInCheck: true,
+    isPromotion: false,
+    isQueenPromotion: false,
+    isTopMove: true,
+    best1: { cp: 100 },
+    best2: { cp: -200 },
+    played: { cp: 100 },
+    opponentPrevLossEP: 0,
+    isTrivialRecapture: false,
+    capturedFreePiece: false,
+    isGenuineSacrifice: false,
+    losesMaterialAlongPV: false,
+  });
+  assert.equal(checkSave, 'Harika');
+
+  // Stalemate blunder from winning position
+  const stalemateNote = explainMistake({
+    color: 'w',
+    fenBefore: '7k/5Q2/6K1/8/8/8/8/8 w - - 0 1',
+    fenAfter: '7k/6Q1/6K1/8/8/8/8/8 b - - 0 1',
+    playedSan: 'Qg7',
+    playedUci: 'f7g7',
+    bestMoveSan: 'Qg7#',
+    bestMoveUci: 'f7g7',
+    best1: { mate: 1 },
+    played: { cp: 0 },
+    classification: 'Blunder',
+  });
+  // Use an actual stalemate position: White plays Qf7 leaving Black king on h8 stalemated
+  const actualStalemate = explainMistake({
+    color: 'w',
+    fenBefore: '7k/8/5KQ1/8/8/8/8/8 w - - 0 1',
+    fenAfter: '7k/5Q2/5K2/8/8/8/8/8 b - - 1 1',
+    playedSan: 'Qf7',
+    playedUci: 'g6f7',
+    bestMoveSan: 'Qg7#',
+    bestMoveUci: 'g6g7',
+    best1: { mate: 1 },
+    played: { cp: 0 },
+    classification: 'Blunder',
+  });
+  assert.ok(stalemateNote !== undefined);
+  assert.equal(actualStalemate?.motif, 'endgameTechnique');
+  assert.ok(actualStalemate?.textEn.toLowerCase().includes('stalemate'));
+
+  // Great move note with best2San
+  const greatNote = explainMistake({
+    color: 'w',
+    fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    fenAfter: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playedSan: 'e4',
+    playedUci: 'e2e4',
+    bestMoveSan: 'e4',
+    bestMoveUci: 'e2e4',
+    best2San: 'd4',
+    best1: { cp: 200 },
+    played: { cp: 200 },
+    classification: 'Great',
+  });
+  assert.ok(greatNote?.textEn.includes('d4'));
+
+  // Insights filter + history color/outcome/sort filters
+  const games = [
+    { id: '1', source: 'lichess', date: '2026-12-24T10:00:00.000Z', roomCode: 'L', whiteName: 'Ahmet', blackName: 'Bob', userColor: 'w', result: '1-0', pgn: '[TimeControl "180+2"]\n\n1. e4 e5', whiteAccuracy: 92, blackAccuracy: 70 },
+    { id: '2', source: 'bot', date: '2026-10-01T10:00:00.000Z', roomCode: 'MAIA', whiteName: 'Maia', blackName: 'Ahmet', userColor: 'b', result: '1-0', pgn: '[TimeControl "600+0"]\n\n1. d4 d5', whiteAccuracy: 88, blackAccuracy: 75 },
+  ];
+  const recentBlitz = filterInsightGames(games, { dateRange: '7d', source: 'all', color: 'w', speed: 'blitz' }, ['Ahmet'], Date.parse('2026-12-25T12:00:00.000Z'));
+  assert.equal(recentBlitz.length, 1);
+  assert.equal(recentBlitz[0].id, '1');
+
+  const winsSorted = filterHistoryGames(games, { ...DEFAULT_HISTORY_FILTER, outcome: 'win', sort: 'accuracy' });
+  assert.equal(winsSorted.length, 1);
+  assert.equal(winsSorted[0].id, '1');
+});
+

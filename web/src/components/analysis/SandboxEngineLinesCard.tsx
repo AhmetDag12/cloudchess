@@ -13,6 +13,7 @@ interface SandboxEngineLinesCardProps {
   onForceLocal: () => void;
   onToggleCloud: () => void;
   onPlayMove: (from: string, to: string, promo?: PromotionPiece) => void;
+  onPlayLine?: (ucis: string[]) => void;
 }
 
 export function SandboxEngineLinesCard({
@@ -25,6 +26,7 @@ export function SandboxEngineLinesCard({
   onForceLocal,
   onToggleCloud,
   onPlayMove,
+  onPlayLine,
 }: SandboxEngineLinesCardProps) {
   const candidateLines =
     liveEval?.lines && liveEval.lines.length > 0
@@ -140,32 +142,67 @@ export function SandboxEngineLinesCard({
               (line.mate !== undefined && line.mate > 0) ||
               (line.cp !== undefined && line.cp >= 0);
             return (
-              <button
+              <div
                 key={`${line.multipv}-${firstUci || idx}`}
-                type="button"
-                disabled={!firstUci || firstUci.length < 4}
-                onClick={() => {
-                  if (!firstUci || firstUci.length < 4) return;
-                  onPlayMove(
-                    firstUci.slice(0, 2),
-                    firstUci.slice(2, 4),
-                    firstUci.length > 4 ? (firstUci[4] as PromotionPiece) : undefined
-                  );
-                }}
-                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-zemin/70 hover:bg-yuzey-2 border border-cizgi/70 hover:border-ana/50 text-left text-[11px] transition-colors disabled:opacity-50"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg bg-zemin/70 border border-cizgi/70 text-left text-[11px]"
               >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${dotClasses[idx] ?? 'bg-safran'}`} />
-                <span
-                  className={`font-mono font-bold tabular w-12 shrink-0 ${
-                    isPositive ? 'text-ana' : 'text-safran'
-                  }`}
+                <button
+                  type="button"
+                  disabled={!firstUci || firstUci.length < 4}
+                  onClick={() => {
+                    if (!firstUci || firstUci.length < 4) return;
+                    onPlayMove(
+                      firstUci.slice(0, 2),
+                      firstUci.slice(2, 4),
+                      firstUci.length > 4 ? (firstUci[4] as PromotionPiece) : undefined
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 shrink-0 hover:opacity-85 disabled:opacity-50"
+                  title={en ? 'Play top move' : 'İlk hamleyi oyna'}
                 >
-                  {scoreText}
-                </span>
-                <span className="font-mono text-metin min-w-0 break-words flex-1">
-                  {sanMoves.join(' ') || firstUci}
-                </span>
-              </button>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${dotClasses[idx] ?? 'bg-safran'}`} />
+                  <span
+                    className={`font-mono font-bold tabular w-12 text-left ${
+                      isPositive ? 'text-ana' : 'text-safran'
+                    }`}
+                  >
+                    {scoreText}
+                  </span>
+                </button>
+                <div className="font-mono text-metin min-w-0 flex flex-wrap gap-x-1 gap-y-0.5 flex-1">
+                  {sanMoves.length > 0 ? (
+                    sanMoves.map((san, moveIdx) => (
+                      <button
+                        key={`${moveIdx}-${san}`}
+                        type="button"
+                        onClick={() => {
+                          const prefix = line.pvUci.slice(0, moveIdx + 1);
+                          if (onPlayLine && prefix.length > 1) {
+                            onPlayLine(prefix);
+                          } else if (prefix[0] && prefix[0].length >= 4) {
+                            const u = prefix[0];
+                            onPlayMove(
+                              u.slice(0, 2),
+                              u.slice(2, 4),
+                              u.length > 4 ? (u[4] as PromotionPiece) : undefined
+                            );
+                          }
+                        }}
+                        className="px-1 rounded hover:bg-ana/15 hover:text-ana transition-colors"
+                        title={
+                          moveIdx === 0
+                            ? (en ? 'Play this move' : 'Bu hamleyi oyna')
+                            : (en ? 'Play line up to here as variation' : 'Bu hamleye kadar varyasyon olarak oyna')
+                        }
+                      >
+                        {san}
+                      </button>
+                    ))
+                  ) : (
+                    <span>{firstUci}</span>
+                  )}
+                </div>
+              </div>
             );
           })}
         </div>

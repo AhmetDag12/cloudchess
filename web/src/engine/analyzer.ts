@@ -73,6 +73,8 @@ export interface AnalyzedMove {
   winAfterWhite: number;
   bestMoveUci: string;
   bestMoveSan: string;
+  best2San?: string;
+  best2Eval?: NormalizedEval;
   pvSan: string[];
   winDrop: number;
   cpLoss: number;
@@ -196,12 +198,20 @@ function countNonKingPieces(fen: string): number {
   return count;
 }
 
-function buildPlyVolatilityWeights(allMoves: AnalyzedMove[]): number[] {
+export function isEndgameFen(fen: string): boolean {
+  const board = fen.split(' ')[0];
+  const pieces = countNonKingPieces(fen);
+  if (pieces <= 10) return true;
+  const hasQueens = board.includes('Q') || board.includes('q');
+  return !hasQueens && pieces <= 12;
+}
+
+function buildPlyVolatilityWeights(allMoves: AnalyzedMove[], initialWinWhite = 50): number[] {
   const n = allMoves.length;
   if (n === 0) return [];
   const windowSize = Math.max(2, Math.min(8, Math.ceil(n / 10)));
-  // winSeries[0] = başlangıç (50%), winSeries[i+1] = i. hamle sonrası Beyaz kazanma %
-  const winSeries = [50, ...allMoves.map((m) => m.winAfterWhite)];
+  // winSeries[0] = başlangıç (initialEval kazanma %), winSeries[i+1] = i. hamle sonrası Beyaz kazanma %
+  const winSeries = [initialWinWhite, ...allMoves.map((m) => m.winAfterWhite)];
   const weights: number[] = [];
 
   for (let i = 0; i < n; i++) {
@@ -281,7 +291,8 @@ export async function analyzePgn(
   depth = 12,
   signal?: AbortSignal,
   explicitInitialFen?: string,
-  allowCloud = cloudAnalysisEnabled()
+  allowCloud = cloudAnalysisEnabled(),
+  sharedClient?: StockfishClient
 ): Promise<GameAnalysis> {
   const source = new Chess();
   if (pgn) {
@@ -308,7 +319,7 @@ export async function analyzePgn(
 
   onProgress?.(0, history.length);
   const openingsDict = await loadOpeningsDict();
-  const sf = new StockfishClient();
+  const sf = sharedClient ?? new StockfishClient();
 
   try {
     const replay = initialFen ? new Chess(initialFen) : new Chess();
@@ -515,6 +526,9 @@ export async function analyzePgn(
 
       prevDeltaEP = deltaEP;
 
+      const best2Uci = best2Line?.pvUci?.[0] || '';
+      const best2San = best2Uci ? uciLineToSan(fenBefore, [best2Uci])[0] : undefined;
+
       const explanation = explainMistake({
         fenBefore,
         fenAfter,
@@ -527,6 +541,7 @@ export async function analyzePgn(
         afterPvUci: after.pvUci,
         best1,
         ...(best2 !== undefined ? { best2 } : {}),
+        ...(best2San ? { best2San } : {}),
         played,
         classification,
         seeLossOnTarget,
@@ -555,6 +570,8 @@ export async function analyzePgn(
         winAfterWhite,
         bestMoveUci,
         bestMoveSan,
+        ...(best2San ? { best2San } : {}),
+        ...(best2 !== undefined ? { best2Eval: best2 } : {}),
         pvSan,
         winDrop,
         cpLoss,
@@ -567,7 +584,8 @@ export async function analyzePgn(
 
     const whiteMoves = moves.filter((m) => m.color === 'w');
     const blackMoves = moves.filter((m) => m.color === 'b');
-    const plyWeights = buildPlyVolatilityWeights(moves);
+    const initialWinWhite = evals[0] ? evalToWinPercent(evals[0]) : 50;
+    const plyWeights = buildPlyVolatilityWeights(moves, initialWinWhite);
 
     const whiteAccuracy = computeLichessGameAccuracy(moves, plyWeights, 'w');
     const blackAccuracy = computeLichessGameAccuracy(moves, plyWeights, 'b');
@@ -590,7 +608,7 @@ export async function analyzePgn(
       const pieces = countNonKingPieces(m.fenBefore);
       if (m.ply <= 20 && pieces > 16) {
         phaseBuckets.opening[m.color].push(m);
-      } else if (pieces <= 10 || m.ply > 56) {
+      } else if (isEndgameFen(m.fenBefore)) {
         phaseBuckets.endgame[m.color].push(m);
       } else {
         phaseBuckets.middlegame[m.color].push(m);
@@ -642,6 +660,6 @@ export async function analyzePgn(
       bestMove,
     };
   } finally {
-    sf.terminate();
+    if (!sharedClient) sf.terminate();
   }
 }

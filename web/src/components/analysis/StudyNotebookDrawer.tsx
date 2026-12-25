@@ -1,6 +1,6 @@
 import { autosaveChapter, editStudy, loadStudies } from '../../storage/idb';
 import { useEffect, useState } from 'react';
-import { BookMarked, Download, FolderPlus, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookMarked, Check, Download, FolderPlus, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
   exportStudyToPgn,
@@ -8,6 +8,17 @@ import {
   type StudyChapter,
   type StudyRecord,
 } from '../../storage/studies';
+
+function countChapterPlies(pgn: string): number {
+  const clean = pgn
+    .replace(/^\[[^\]]*\]\s*$/gm, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\([^()]*\)/g, ' ');
+  return clean
+    .split(/\s+/)
+    .filter((tok) => tok && !/^\d+\.+$/.test(tok) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok) && !/^\$\d+$/.test(tok))
+    .length;
+}
 
 interface StudyNotebookDrawerProps {
   open: boolean;
@@ -34,6 +45,9 @@ export function StudyNotebookDrawer({
   const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
   const [newStudyTitle, setNewStudyTitle] = useState('');
   const [newChapterTitle, setNewChapterTitle] = useState('');
+  const [renamingStudy, setRenamingStudy] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmOverwriteId, setConfirmOverwriteId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -52,10 +66,11 @@ export function StudyNotebookDrawer({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -86,6 +101,16 @@ export function StudyNotebookDrawer({
       id, en ? 'Study created.' : 'Defter oluşturuldu.', () => setNewStudyTitle(''));
   };
 
+  const handleRenameStudy = () => {
+    const title = renameDraft.trim();
+    if (!activeStudy || !title) {
+      setRenamingStudy(false);
+      return;
+    }
+    void commit(() => editStudy(activeStudy.id, (s) => (s ? { ...s, title, updatedAt: Date.now() } : null)),
+      activeStudy.id, en ? 'Study renamed.' : 'Defter adı güncellendi.', () => setRenamingStudy(false));
+  };
+
   const handleDeleteStudy = (id: string) => {
     if (!activeStudy) return;
     void commit(() => editStudy(id, () => null), null, en ? 'Study deleted.' : 'Defter silindi.', () => {
@@ -111,9 +136,27 @@ export function StudyNotebookDrawer({
   };
 
   const handleOverwriteChapter = (ch: StudyChapter) => {
-    if (!activeStudy || !window.confirm(en ? 'Replace this chapter with the current analysis?' : 'Bu bölüm mevcut analizle değiştirilsin mi?')) return;
+    if (!activeStudy) return;
+    if (confirmOverwriteId !== ch.id) {
+      setConfirmOverwriteId(ch.id);
+      return;
+    }
+    setConfirmOverwriteId(null);
     void commit(() => autosaveChapter(activeStudy.id, ch.id, currentAnnotatedPgn, currentInitialFen),
       activeStudy.id, en ? 'Chapter updated.' : 'Bölüm güncellendi.', () => onTrack(activeStudy.id, ch));
+  };
+
+  const handleMoveChapter = (idx: number, delta: -1 | 1) => {
+    if (!activeStudy) return;
+    const target = idx + delta;
+    if (target < 0 || target >= activeStudy.chapters.length) return;
+    void commit(() => editStudy(activeStudy.id, (study) => {
+      if (!study) throw new Error('Missing study');
+      const next = [...study.chapters];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return { ...study, chapters: next, updatedAt: Date.now() };
+    }), activeStudy.id, en ? 'Chapter order updated.' : 'Bölüm sırası güncellendi.', () => {});
   };
 
   const handleDeleteChapter = (chapter: StudyChapter) => {
@@ -234,7 +277,44 @@ export function StudyNotebookDrawer({
               {activeStudy && (
                 <div className="rounded-xl border border-cizgi bg-zemin/50 p-3 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-bold text-sm text-metin truncate">{activeStudy.title}</h3>
+                    {renamingStudy ? (
+                      <div className="flex-1 flex items-center gap-1 min-w-0">
+                        <input
+                          type="text"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleRenameStudy();
+                            if (e.key === 'Escape') setRenamingStudy(false);
+                          }}
+                          aria-label={en ? 'Study title' : 'Defter adı'}
+                          className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-yuzey border border-ana text-xs text-metin"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRenameStudy}
+                          aria-label={en ? 'Save title' : 'Adı kaydet'}
+                          className="p-1.5 rounded-lg bg-ana text-ana-ustu"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h3 className="font-bold text-sm text-metin truncate">{activeStudy.title}</h3>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameDraft(activeStudy.title);
+                            setRenamingStudy(true);
+                          }}
+                          aria-label={en ? 'Rename study' : 'Defter adını düzenle'}
+                          className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2 shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
@@ -280,50 +360,85 @@ export function StudyNotebookDrawer({
                         {en ? 'No chapters saved yet.' : 'Bu defterde henüz bölüm yok.'}
                       </p>
                     ) : (
-                      activeStudy.chapters.map((ch) => (
-                        <div
-                          key={ch.id}
-                          className="p-2.5 rounded-xl bg-yuzey border border-cizgi flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-semibold text-metin truncate">{ch.title}</div>
-                            <div className="text-[10px] text-metin-soluk">
-                              {new Date(ch.updatedAt).toLocaleDateString(en ? 'en-US' : 'tr-TR')}
+                      activeStudy.chapters.map((ch, idx) => {
+                        const plies = countChapterPlies(ch.pgn);
+                        const confirmingOverwrite = confirmOverwriteId === ch.id;
+                        return (
+                          <div
+                            key={ch.id}
+                            className="p-2.5 rounded-xl bg-yuzey border border-cizgi flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-metin truncate">{ch.title}</div>
+                              <div className="text-[10px] text-metin-soluk flex items-center gap-1.5">
+                                <span>{new Date(ch.updatedAt).toLocaleDateString(en ? 'en-US' : 'tr-TR')}</span>
+                                {plies > 0 && (
+                                  <span className="font-mono">
+                                    · {Math.ceil(plies / 2)} {en ? 'moves' : 'hamle'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {activeStudy.chapters.length > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0 || busy}
+                                    onClick={() => handleMoveChapter(idx, -1)}
+                                    aria-label={en ? 'Move chapter up' : 'Bölümü yukarı taşı'}
+                                    className="p-1 rounded-lg border border-cizgi text-metin-soluk hover:text-metin disabled:opacity-30"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === activeStudy.chapters.length - 1 || busy}
+                                    onClick={() => handleMoveChapter(idx, 1)}
+                                    aria-label={en ? 'Move chapter down' : 'Bölümü aşağı taşı'}
+                                    className="p-1 rounded-lg border border-cizgi text-metin-soluk hover:text-metin disabled:opacity-30"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onLoadChapter(ch);
+                                  onTrack(activeStudy.id, ch);
+                                  onClose();
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold"
+                              >
+                                <Upload className="w-3 h-3" />
+                                {en ? 'Load' : 'Aç'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOverwriteChapter(ch)}
+                                title={en ? 'Overwrite with current analysis' : 'Mevcut analizle güncelle'}
+                                aria-label={en ? 'Update chapter' : 'Bölümü güncelle'}
+                                className={`px-1.5 py-1 rounded-lg border text-[10px] font-semibold transition-colors ${
+                                  confirmingOverwrite
+                                    ? 'bg-safran border-safran text-safran-ustu'
+                                    : 'border-cizgi text-metin-soluk hover:text-ana hover:border-ana/50'
+                                }`}
+                              >
+                                {confirmingOverwrite ? (en ? 'Confirm?' : 'Onayla?') : <Save className="w-3.5 h-3.5" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteChapter(ch)}
+                                aria-label={en ? 'Delete chapter' : 'Bölümü sil'}
+                                className="p-1.5 rounded-lg border border-cizgi text-metin-soluk hover:text-tehlike hover:border-tehlike/50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onLoadChapter(ch);
-                                onTrack(activeStudy.id, ch);
-                                onClose();
-                              }}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold"
-                            >
-                              <Upload className="w-3 h-3" />
-                              {en ? 'Load' : 'Aç'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOverwriteChapter(ch)}
-                              title={en ? 'Overwrite with current analysis' : 'Mevcut analizle güncelle'}
-                              aria-label={en ? 'Update chapter' : 'Bölümü güncelle'}
-                              className="p-1.5 rounded-lg border border-cizgi text-metin-soluk hover:text-ana hover:border-ana/50"
-                            >
-                              <Save className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteChapter(ch)}
-                              aria-label={en ? 'Delete chapter' : 'Bölümü sil'}
-                              className="p-1.5 rounded-lg border border-cizgi text-metin-soluk hover:text-tehlike hover:border-tehlike/50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>

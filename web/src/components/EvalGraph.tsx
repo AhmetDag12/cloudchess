@@ -6,6 +6,7 @@ import { MoveBadge } from './MoveBadge';
 interface EvalGraphProps {
   moves: AnalyzedMove[];
   selectedPly: number;
+  initialWinWhite?: number;
   onSelectPly: (ply: number) => void;
 }
 
@@ -28,7 +29,7 @@ const MARKER_META: Partial<Record<MoveClass, { color: string; r: number; symbol:
 
 const LEGEND_ORDER: MoveClass[] = ['Brilliant', 'Great', 'Mistake', 'Miss', 'Blunder'];
 
-export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
+export function EvalGraph({ moves, selectedPly, initialWinWhite, onSelectPly }: EvalGraphProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const en = isEnglish();
 
@@ -46,7 +47,11 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
 
   const W = 400;
   const H = 96;
-  const points = [50, ...moves.map((m) => m.winAfterWhite)];
+  const startWin =
+    typeof initialWinWhite === 'number' && Number.isFinite(initialWinWhite)
+      ? initialWinWhite
+      : (moves[0]?.winBeforeWhite ?? 50);
+  const points = [startWin, ...moves.map((m) => m.winAfterWhite)];
   const total = points.length - 1;
 
   const xOf = (ply: number) => (total <= 0 ? 0 : (ply / total) * W);
@@ -94,7 +99,7 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
               )}
             </>
           ) : (
-            uiText("Başlangıç (0.0)", "Start (0.0)")
+            uiText("Başlangıç", "Start")
           )}
         </span>
       </div>
@@ -107,7 +112,7 @@ export function EvalGraph({ moves, selectedPly, onSelectPly }: EvalGraphProps) {
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={activePly}
-        className="w-full h-24 rounded-lg overflow-hidden bg-[#1a2029] cursor-pointer select-none border border-cizgi focus:outline-none focus:ring-2 focus:ring-ana/60"
+        className="w-full h-24 rounded-lg overflow-hidden bg-yuzey-2 cursor-pointer select-none border border-cizgi focus:outline-none focus:ring-2 focus:ring-ana/60"
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft') {
             e.preventDefault();

@@ -24,6 +24,15 @@ const MISTAKE_SEVERITY: Partial<Record<MoveClass, number>> = {
   Mistake: 1,
 };
 
+function parsePgnIncrementSec(pgn: string): number {
+  const m = pgn.match(/\[TimeControl\s+"([^"]+)"\]/);
+  if (!m) return 0;
+  const parts = m[1].split('+');
+  if (parts.length < 2) return 0;
+  const inc = Number(parts[1]);
+  return Number.isFinite(inc) && inc > 0 && inc <= 600 ? inc : 0;
+}
+
 /**
  * Computes per-move thinking time, averages, longest thinks, and fast mistakes
  * (errors made in <= 5s with >= 30s remaining) from PGN `[%clk ...]` annotations.
@@ -37,6 +46,7 @@ export function computeMoveTimeStats(
   const numericCount = clocks.filter((v): v is number => typeof v === 'number').length;
   if (numericCount < 2) return null;
 
+  const incSec = parsePgnIncrementSec(pgn);
   const prevClock: { w?: number; b?: number } = {};
   const entries: MoveTimeEntry[] = [];
   const fastMistakes: MoveTimeEntry[] = [];
@@ -50,7 +60,7 @@ export function computeMoveTimeStats(
     if (typeof clk !== 'number') continue;
 
     const prior = prevClock[m.color];
-    const spentSec = prior !== undefined ? Math.max(0, prior - clk) : 0;
+    const spentSec = prior !== undefined ? Math.max(0, prior + incSec - clk) : 0;
     prevClock[m.color] = clk;
 
     const entry: MoveTimeEntry = {

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { analyzePgn } from '../engine/analyzer';
+import { StockfishClient } from '../engine/stockfish';
 import { useI18n } from '../i18n';
 import { loadLichessSession } from '../lichess/auth';
 import {
@@ -69,6 +70,8 @@ export function ImportGamesModal({
     () => localStorage.getItem(LS_CHESSCOM_USER) || ''
   );
   const [maxGames, setMaxGames] = useState(30);
+  const [batchDepth, setBatchDepth] = useState<10 | 12 | 14>(10);
+  const [batchCount, setBatchCount] = useState<10 | 25 | 50>(10);
   const [pgnText, setPgnText] = useState('');
   const [pgnPlayerName, setPgnPlayerName] = useState('');
 
@@ -98,7 +101,7 @@ export function ImportGamesModal({
       return;
     }
     let active = true;
-    getAllStoredGames(40).then((rows) => {
+    getAllStoredGames(100).then((rows) => {
       if (active && isOpenRef.current) setGames(rows);
     });
     return () => {
@@ -125,7 +128,7 @@ export function ImportGamesModal({
         : 'Maçlar kaydedilemedi. Tarayıcı depolama izinlerini ve boş alanı kontrol edin.');
       return;
     }
-    const all = await getAllStoredGames(60);
+    const all = await getAllStoredGames(100);
     if (signal?.aborted || !isOpenRef.current) return;
     setGames(all);
     onGamesImported();
@@ -232,7 +235,8 @@ export function ImportGamesModal({
     reader.readAsText(file);
   };
 
-  const unanalyzedTargets = games.filter((g) => !g.analysisSummary && g.pgn).slice(0, 10);
+  const allUnanalyzed = games.filter((g) => !g.analysisSummary && g.pgn);
+  const unanalyzedTargets = allUnanalyzed.slice(0, batchCount);
 
   const handleBatchAnalyze = async () => {
     if (unanalyzedTargets.length === 0 || batchProgress) return;
@@ -242,44 +246,51 @@ export function ImportGamesModal({
     setError(null);
 
     const targets = [...unanalyzedTargets];
-    for (let i = 0; i < targets.length; i++) {
-      if (ctrl.signal.aborted || !isOpenRef.current) break;
-      const g = targets[i];
-      setBatchProgress({
-        gameIdx: i + 1,
-        totalGames: targets.length,
-        moveCur: 0,
-        moveTotal: 1,
-      });
-      try {
-        const res = await analyzePgn(
-          g.pgn,
-          (cur, total) => {
-            if (!ctrl.signal.aborted && isOpenRef.current) {
-              setBatchProgress({
-                gameIdx: i + 1,
-                totalGames: targets.length,
-                moveCur: cur,
-                moveTotal: Math.max(1, total),
-              });
-            }
-          },
-          10,
-          ctrl.signal,
-          g.initialFen
-        );
+    const sharedSf = new StockfishClient();
+    try {
+      for (let i = 0; i < targets.length; i++) {
         if (ctrl.signal.aborted || !isOpenRef.current) break;
-        const summary = buildPersistedAnalysisSummary(res, g.pgn, 10);
-        await updateStoredGameAnalysis(g.id, summary, g);
-      } catch (err) {
-        if (ctrl.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) break;
+        const g = targets[i];
+        setBatchProgress({
+          gameIdx: i + 1,
+          totalGames: targets.length,
+          moveCur: 0,
+          moveTotal: 1,
+        });
+        try {
+          const res = await analyzePgn(
+            g.pgn,
+            (cur, total) => {
+              if (!ctrl.signal.aborted && isOpenRef.current) {
+                setBatchProgress({
+                  gameIdx: i + 1,
+                  totalGames: targets.length,
+                  moveCur: cur,
+                  moveTotal: Math.max(1, total),
+                });
+              }
+            },
+            batchDepth,
+            ctrl.signal,
+            g.initialFen,
+            undefined,
+            sharedSf
+          );
+          if (ctrl.signal.aborted || !isOpenRef.current) break;
+          const summary = buildPersistedAnalysisSummary(res, g.pgn, batchDepth);
+          await updateStoredGameAnalysis(g.id, summary, { ...g, cachedAnalysis: res });
+        } catch (err) {
+          if (ctrl.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) break;
+        }
       }
+    } finally {
+      sharedSf.terminate();
     }
 
     if (batchAbortRef.current === ctrl) batchAbortRef.current = null;
     if (!isOpenRef.current) return;
     setBatchProgress(null);
-    const refreshed = await getAllStoredGames(60);
+    const refreshed = await getAllStoredGames(100);
     if (!isOpenRef.current) return;
     setGames(refreshed);
     onGamesImported();
@@ -499,19 +510,19 @@ export function ImportGamesModal({
           )}
 
           {/* Toplu Stockfish Analizi */}
-          {unanalyzedTargets.length > 0 && (
-            <div className="p-3 rounded-xl bg-safran/10 border border-safran/40 space-y-2">
+          {allUnanalyzed.length > 0 && (
+            <div className="p-3 rounded-xl bg-safran/10 border border-safran/40 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-semibold text-metin">
                     {lang === 'en'
-                      ? `Games ready for Stockfish analysis · ${unanalyzedTargets.length}`
-                      : `${unanalyzedTargets.length} maç Stockfish zayıf nokta taraması bekliyor`}
+                      ? `Games ready for Stockfish analysis · ${allUnanalyzed.length}`
+                      : `${allUnanalyzed.length} maç Stockfish zayıf nokta taraması bekliyor`}
                   </div>
                   <div className="text-[11px] text-metin-soluk">
                     {lang === 'en'
-                      ? 'Runs in-browser at depth 10 and saves mistake motifs locally.'
-                      : 'Tarayıcıda 10 derinlikte analiz eder ve hata temalarını kalıcı kaydeder.'}
+                      ? `Runs in-browser at depth ${batchDepth} using one shared engine instance and caches results locally.`
+                      : `Tek paylaşımlı Stockfish örneğiyle ${batchDepth} derinlikte tarar ve sonuçları yerel önbelleğe kaydeder.`}
                   </div>
                 </div>
                 {batchProgress ? (
@@ -523,16 +534,38 @@ export function ImportGamesModal({
                     {lang === 'en' ? 'Cancel' : 'İptal'}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleBatchAnalyze}
-                    className="px-3.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-bold inline-flex items-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {lang === 'en'
-                      ? `Analyze games (${unanalyzedTargets.length})`
-                      : `Son ${unanalyzedTargets.length} Maçı Analiz Et`}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label={lang === 'en' ? 'Batch depth' : 'Tarama derinliği'}
+                      value={batchDepth}
+                      onChange={(e) => setBatchDepth(Number(e.target.value) as 10 | 12 | 14)}
+                      className="px-2 py-1.5 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+                    >
+                      <option value={10}>{lang === 'en' ? 'Depth 10 (Fast)' : 'Derinlik 10 (Hızlı)'}</option>
+                      <option value={12}>{lang === 'en' ? 'Depth 12 (Balanced)' : 'Derinlik 12 (Dengeli)'}</option>
+                      <option value={14}>{lang === 'en' ? 'Depth 14 (Deep)' : 'Derinlik 14 (Derin)'}</option>
+                    </select>
+                    <select
+                      aria-label={lang === 'en' ? 'Games to scan' : 'Taranacak maç sayısı'}
+                      value={batchCount}
+                      onChange={(e) => setBatchCount(Number(e.target.value) as 10 | 25 | 50)}
+                      className="px-2 py-1.5 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+                    >
+                      <option value={10}>10 {lang === 'en' ? 'games' : 'maç'}</option>
+                      <option value={25}>25 {lang === 'en' ? 'games' : 'maç'}</option>
+                      <option value={50}>50 {lang === 'en' ? 'games' : 'maç'}</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleBatchAnalyze}
+                      className="px-3.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-bold inline-flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {lang === 'en'
+                        ? `Analyze (${unanalyzedTargets.length})`
+                        : `${unanalyzedTargets.length} Maçı Analiz Et`}
+                    </button>
+                  </div>
                 )}
               </div>
               {batchProgress && (

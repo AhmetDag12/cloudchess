@@ -1,6 +1,6 @@
 import { STUDIES_STORAGE_KEY, mergeStudies, parseStudies, type StudyRecord } from './studies.ts';
 import { uiText } from '../i18n/language.ts';
-import type { MoveClass, PhaseAccuracy } from '../engine/analyzer';
+import type { GameAnalysis, MoveClass, PhaseAccuracy } from '../engine/analyzer';
 import type { SavedGame } from './history';
 
 export type GameSource = 'cloudchess' | 'bot' | 'lichess' | 'chesscom' | 'pgn';
@@ -12,6 +12,9 @@ export interface PersistedMistakeRecord {
   classification: MoveClass;
   motif?: string;
   puzzleTheme?: string;
+  textTr?: string;
+  textEn?: string;
+  refutationSan?: string;
   winDrop: number;
   cpLoss: number;
   clockSec?: number;
@@ -67,6 +70,7 @@ export interface StoredGameRecord extends SavedGame {
   timeControl?: string;
   eco?: string;
   analysisSummary?: PersistedAnalysisSummary;
+  cachedAnalysis?: GameAnalysis;
 }
 
 export interface RepertoireEntry {
@@ -363,6 +367,7 @@ export async function updateStoredGameAnalysis(
           ? `${summary.openingEco} ${summary.openingName}`
           : ''),
       analysisSummary: summary,
+      ...(fallbackMeta?.cachedAnalysis ? { cachedAnalysis: fallbackMeta.cachedAnalysis } : {}),
     };
     store.put(indexedGame(next));
     await txDone(tx);

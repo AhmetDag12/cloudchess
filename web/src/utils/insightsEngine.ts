@@ -32,6 +32,7 @@ export interface OpeningInsightStat {
   losses: number;
   winRate: number;
   avgAccuracy: number | null;
+  sampleGameId?: string;
 }
 
 export interface TimePressureInsight {
@@ -61,9 +62,20 @@ export interface BestMomentHighlight {
   opening?: string;
 }
 
+export type InsightDateRange = 'all' | '7d' | '30d' | '90d';
+export type InsightSpeedFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical';
+
+export interface InsightFilterState {
+  dateRange: InsightDateRange;
+  source: 'all' | StoredGameRecord['source'];
+  color: 'all' | 'w' | 'b';
+  speed: InsightSpeedFilter;
+}
+
 export interface PersonalInsightsReport {
   totalGames: number;
   analyzedGames: number;
+  deepAnalyzedGames: number;
   unanalyzedGames: number;
   avgAccuracy: number | null;
   accuracyTrend: AccuracyTrendPoint[];
@@ -100,6 +112,10 @@ export interface WeeklyPuzzlePlan {
 }
 
 const WEEKLY_PLAN_KEY = 'cloudchess_weekly_plan_v1';
+function weeklyPlanKey(owner?: string): string {
+  const clean = (owner || '').trim();
+  return clean && clean !== 'guest' ? `${WEEKLY_PLAN_KEY}.${clean}` : WEEKLY_PLAN_KEY;
+}
 const FALLBACK_THEMES = [
   'fork',
   'pin',
@@ -158,6 +174,54 @@ function splitOpeningLabel(g: StoredGameRecord): { eco: string; name: string } {
   return { eco: g.eco || '', name: raw };
 }
 
+export function inferGameSpeed(g: StoredGameRecord): InsightSpeedFilter | null {
+  const m = g.pgn?.match(/\[TimeControl\s+"([^"]+)"\]/i);
+  const raw = m?.[1]?.trim();
+  if (!raw || raw === '-' || raw === '?') return null;
+  const parts = raw.split('+');
+  const base = Number(parts[0]);
+  const inc = Number(parts[1] || 0);
+  if (!Number.isFinite(base) || base <= 0) return null;
+  const est = base + inc * 40;
+  if (est < 180) return 'bullet';
+  if (est < 480) return 'blitz';
+  if (est < 1500) return 'rapid';
+  return 'classical';
+}
+
+export function filterInsightGames(
+  games: StoredGameRecord[],
+  filter: InsightFilterState,
+  userNames: string[] = [],
+  now = Date.now()
+): StoredGameRecord[] {
+  const normalizedNames = new Set(userNames.map((n) => n.trim().toLowerCase()).filter(Boolean));
+  const cutoffMs =
+    filter.dateRange === '7d'
+      ? now - 7 * 86400_000
+      : filter.dateRange === '30d'
+        ? now - 30 * 86400_000
+        : filter.dateRange === '90d'
+          ? now - 90 * 86400_000
+          : -Infinity;
+
+  return games.filter((g) => {
+    if (cutoffMs > -Infinity) {
+      const ts = Date.parse(g.date);
+      if (!Number.isFinite(ts) || ts < cutoffMs) return false;
+    }
+    if (filter.source !== 'all' && g.source !== filter.source) return false;
+    if (filter.color !== 'all') {
+      const color = resolveUserColor(g, normalizedNames);
+      if (color !== filter.color) return false;
+    }
+    if (filter.speed !== 'all') {
+      if (inferGameSpeed(g) !== filter.speed) return false;
+    }
+    return true;
+  });
+}
+
 export function computePersonalInsights(
   games: StoredGameRecord[],
   userNames: string[] = []
@@ -175,6 +239,7 @@ export function computePersonalInsights(
 
   let totalGames = 0;
   let analyzedGames = 0;
+  let deepAnalyzedGames = 0;
   let accSum = 0;
   let accCount = 0;
   const trend: AccuracyTrendPoint[] = [];
@@ -217,6 +282,7 @@ export function computePersonalInsights(
     losses: number;
     accSum: number;
     accCount: number;
+    sampleGameId?: string;
   };
   const openingsWhiteMap = new Map<string, OpeningAccBucket>();
   const openingsBlackMap = new Map<string, OpeningAccBucket>();
@@ -244,7 +310,9 @@ export function computePersonalInsights(
         ? (summary?.whiteAccuracy ?? g.whiteAccuracy)
         : (summary?.blackAccuracy ?? g.blackAccuracy);
 
-    const hasAnalysis = Boolean(summary) || typeof playerAcc === 'number';
+    const hasDeep = Boolean(summary);
+    const hasAnalysis = hasDeep || typeof playerAcc === 'number';
+    if (hasDeep) deepAnalyzedGames++;
     if (hasAnalysis) analyzedGames++;
 
     if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
@@ -337,18 +405,21 @@ export function computePersonalInsights(
     const op = splitOpeningLabel(g);
     if (op.name) {
       const targetMap = color === 'w' ? openingsWhiteMap : openingsBlackMap;
-      const key = `${op.eco}|${op.name}`;
+      const normName = op.name.trim().toLowerCase().replace(/\s+/g, ' ');
+      const key = `${op.eco.trim().toUpperCase()}|${normName}`;
       const bucket = targetMap.get(key) ?? {
-        name: op.name,
-        eco: op.eco,
+        name: op.name.trim(),
+        eco: op.eco.trim().toUpperCase(),
         games: 0,
         wins: 0,
         draws: 0,
         losses: 0,
         accSum: 0,
         accCount: 0,
+        sampleGameId: g.id,
       };
       bucket.games++;
+      bucket.sampleGameId = g.id;
       const res = outcomeForColor(g.result, color);
       if (res === 'win') bucket.wins++;
       else if (res === 'draw') bucket.draws++;
@@ -419,6 +490,7 @@ export function computePersonalInsights(
         losses: o.losses,
         winRate: Math.round(((o.wins + o.draws * 0.5) / Math.max(1, o.games)) * 100),
         avgAccuracy: o.accCount > 0 ? Number((o.accSum / o.accCount).toFixed(1)) : null,
+        sampleGameId: o.sampleGameId,
       }))
       .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
 
@@ -435,7 +507,8 @@ export function computePersonalInsights(
   return {
     totalGames,
     analyzedGames,
-    unanalyzedGames: Math.max(0, totalGames - analyzedGames),
+    deepAnalyzedGames,
+    unanalyzedGames: Math.max(0, totalGames - deepAnalyzedGames),
     avgAccuracy: accCount > 0 ? Number((accSum / accCount).toFixed(1)) : null,
     accuracyTrend: trend.slice(-20),
     phaseSamples: {opening:phaseAcc.opening.count, middlegame:phaseAcc.middlegame.count, endgame:phaseAcc.endgame.count},
@@ -517,19 +590,26 @@ export function buildWeeklyPuzzlePlan(
   };
 }
 
-function saveWeeklyPlan(plan: WeeklyPuzzlePlan): void {
+function saveWeeklyPlan(plan: WeeklyPuzzlePlan, owner?: string): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(WEEKLY_PLAN_KEY, JSON.stringify(plan));
+    localStorage.setItem(weeklyPlanKey(owner), JSON.stringify(plan));
   } catch {
     // ignore
   }
 }
 
-export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport): WeeklyPuzzlePlan {
+export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport, owner?: string): WeeklyPuzzlePlan {
   try {
     if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(WEEKLY_PLAN_KEY);
+      const scopedKey = weeklyPlanKey(owner);
+      let raw = localStorage.getItem(scopedKey);
+      if (!raw && scopedKey !== WEEKLY_PLAN_KEY) {
+        raw = localStorage.getItem(WEEKLY_PLAN_KEY);
+        if (raw) {
+          localStorage.setItem(scopedKey, raw);
+        }
+      }
       if (raw) {
         const parsed = JSON.parse(raw) as WeeklyPuzzlePlan;
         if (parsed && Array.isArray(parsed.days) && parsed.days.length === 7) {
@@ -543,7 +623,7 @@ export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport): Weekly
                   const old = parsed.days[i];
                   return old.dateIso < today || old.completedCount > 0 ? old : day;
                 });
-                saveWeeklyPlan(next);
+                saveWeeklyPlan(next, owner);
                 return next;
               }
             }
@@ -556,20 +636,25 @@ export function loadOrCreateWeeklyPlan(insights: PersonalInsightsReport): Weekly
     // ignore
   }
   const fresh = buildWeeklyPuzzlePlan(insights);
-  saveWeeklyPlan(fresh);
+  saveWeeklyPlan(fresh, owner);
   return fresh;
 }
 
-export function regenerateWeeklyPlan(insights: PersonalInsightsReport): WeeklyPuzzlePlan {
+export function regenerateWeeklyPlan(insights: PersonalInsightsReport, owner?: string): WeeklyPuzzlePlan {
   const fresh = buildWeeklyPuzzlePlan(insights);
-  saveWeeklyPlan(fresh);
+  saveWeeklyPlan(fresh, owner);
   return fresh;
 }
 
-export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[], dateIso = todayLocalIso()): WeeklyPuzzlePlan | null {
+export function recordWeeklyPlanPuzzleSolved(
+  puzzleThemes: string[],
+  dateIso = todayLocalIso(),
+  owner?: string
+): WeeklyPuzzlePlan | null {
   try {
     if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(WEEKLY_PLAN_KEY);
+    const scopedKey = weeklyPlanKey(owner);
+    const raw = localStorage.getItem(scopedKey) ?? (scopedKey !== WEEKLY_PLAN_KEY ? localStorage.getItem(WEEKLY_PLAN_KEY) : null);
     if (!raw) return null;
     const plan = JSON.parse(raw) as WeeklyPuzzlePlan;
     if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
@@ -577,7 +662,7 @@ export function recordWeeklyPlanPuzzleSolved(puzzleThemes: string[], dateIso = t
     const day = plan.days.find((d) => d.dateIso === dateIso);
     if (day && day.completedCount < day.targetCount && puzzleThemes.includes(day.theme)) {
       day.completedCount += 1;
-      saveWeeklyPlan(plan);
+      saveWeeklyPlan(plan, owner);
     }
     return plan;
   } catch {

@@ -7,12 +7,34 @@ interface RetryFilter {
   now?: number;
 }
 
+interface RetrySourceMeta {
+  sourceGameId?: string;
+  sourcePgn?: string;
+  sourceInitialFen?: string;
+  sourceWhite?: string;
+  sourceBlack?: string;
+  sourceResult?: string;
+  sourceOpponent?: string;
+  sourceDate?: string;
+}
+
 export function retryPositions(games: StoredGameRecord[], phase: string, limit = 12, filter: RetryFilter = {}) {
   const now = filter.now ?? Date.now();
-  const seen = new Map<string, PersistedMistakeRecord & { count: number }>();
+  const seen = new Map<string, PersistedMistakeRecord & RetrySourceMeta & { count: number }>();
   const counts = new Map<string, number>();
   for (const game of games) {
     const inGame = new Set<string>();
+    const oppName = game.userColor === 'w' ? game.blackName : game.whiteName;
+    const meta: RetrySourceMeta = {
+      sourceGameId: game.id,
+      sourcePgn: game.pgn,
+      sourceInitialFen: game.initialFen,
+      sourceWhite: game.whiteName,
+      sourceBlack: game.blackName,
+      sourceResult: game.result,
+      sourceOpponent: oppName,
+      sourceDate: game.date,
+    };
     for (const m of game.analysisSummary?.mistakes ?? []) {
       if (m.color !== game.userColor || !m.bestMoveUci || !m.fenBefore || (phase && m.phase !== phase)) continue;
       if (filter.motif && m.motif !== filter.motif) continue;
@@ -22,7 +44,8 @@ export function retryPositions(games: StoredGameRecord[], phase: string, limit =
       inGame.add(key);
       const old = seen.get(key);
       const count = (old?.count ?? 0) + 1;
-      seen.set(key, { ...(old && old.winDrop > m.winDrop ? old : m), count });
+      const keepOld = Boolean(old && old.winDrop > m.winDrop);
+      seen.set(key, { ...(keepOld ? old! : { ...m, ...meta }), count });
       if (m.motif) counts.set(m.motif, (counts.get(m.motif) ?? 0) + 1);
     }
   }

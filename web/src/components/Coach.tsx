@@ -61,9 +61,22 @@ function Exercise({move:m, jump, attempt, update}: {
 }) {
   const {answer = '', show = false, retry = false} = attempt ?? {};
   const choices = useMemo(() => {
-    const legal = new Chess(m.fenBefore).moves();
-    return [...new Set([m.bestMoveSan, m.san, ...legal])].filter(Boolean).slice(0,3).sort();
-  }, [m.fenBefore, m.bestMoveSan, m.san]);
+    const board = new Chess(m.fenBefore);
+    const verbose = board.moves({ verbose: true });
+    // Prefer engine's 2nd best move, then captures/checks/piece moves over arbitrary alphabetical moves.
+    const ranked = verbose
+      .map((mv) => {
+        let score = 0;
+        if (mv.captured) score += 3;
+        if (mv.san.includes('+')) score += 2;
+        if (mv.piece !== 'p' && mv.piece !== 'k') score += 1;
+        return { san: mv.san, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.san);
+    const pool = [m.bestMoveSan, m.san, m.best2San, ...ranked].filter(Boolean) as string[];
+    return [...new Set(pool)].slice(0, 3).sort();
+  }, [m.fenBefore, m.bestMoveSan, m.best2San, m.san]);
   return <>
     <p>{uiText("Hamle", "Move")} {Math.ceil(m.ply/2)} · {m.color === 'w' ? uiText("beyaz", "White") : uiText("siyah", "Black")} {uiText("oynuyor. En güçlü devam yolu hangisi?", "to move. What is the strongest continuation?")}</p>
     <div className="flex gap-2 flex-wrap">

@@ -62,6 +62,8 @@ export class StockfishClient {
   private ready = false;
   private initPromise: Promise<void> | null = null;
   private currentSkill = 20;
+  private currentLimitStrength = false;
+  private currentElo: number | null = null;
   private currentMultiPv = 1;
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -85,6 +87,8 @@ export class StockfishClient {
         this.worker.postMessage('setoption name Skill Level value 20');
         await this.sendAndWait('isready', 'readyok', signal);
         this.currentSkill = 20;
+        this.currentLimitStrength = false;
+        this.currentElo = null;
         this.currentMultiPv = 1;
         this.ready = true;
       } catch (e) {
@@ -136,10 +140,33 @@ export class StockfishClient {
     });
   }
 
-  private setSkill(skill: number) {
-    if (!this.worker || this.currentSkill === skill) return;
-    this.worker.postMessage(`setoption name Skill Level value ${skill}`);
-    this.currentSkill = skill;
+  private setSkill(skill: number, eloTarget?: number) {
+    if (!this.worker) return;
+    if (typeof eloTarget === 'number' && eloTarget >= 1320) {
+      const clampedElo = Math.max(1320, Math.min(2850, Math.round(eloTarget)));
+      if (!this.currentLimitStrength) {
+        this.worker.postMessage('setoption name UCI_LimitStrength value true');
+        this.currentLimitStrength = true;
+      }
+      if (this.currentElo !== clampedElo) {
+        this.worker.postMessage(`setoption name UCI_Elo value ${clampedElo}`);
+        this.currentElo = clampedElo;
+      }
+      if (this.currentSkill !== 20) {
+        this.worker.postMessage('setoption name Skill Level value 20');
+        this.currentSkill = 20;
+      }
+      return;
+    }
+    if (this.currentLimitStrength) {
+      this.worker.postMessage('setoption name UCI_LimitStrength value false');
+      this.currentLimitStrength = false;
+      this.currentElo = null;
+    }
+    if (this.currentSkill !== skill) {
+      this.worker.postMessage(`setoption name Skill Level value ${skill}`);
+      this.currentSkill = skill;
+    }
   }
 
   private setMultiPv(count: number) {
@@ -231,7 +258,8 @@ export class StockfishClient {
   async getBotMove(
     fen: string,
     difficulty: BotDifficulty,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    eloTarget?: number
   ): Promise<string> {
     if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
@@ -241,9 +269,25 @@ export class StockfishClient {
         await this.init(signal);
       }
       const cfg = BOT_LEVELS.find((b) => b.id === difficulty) ?? BOT_LEVELS[2];
-      this.setSkill(cfg.skill);
+      const depth =
+        typeof eloTarget === 'number'
+          ? eloTarget <= 1000
+            ? 3
+            : eloTarget <= 1400
+              ? 6
+              : eloTarget <= 1800
+                ? 9
+                : eloTarget <= 2200
+                  ? 11
+                  : 13
+          : cfg.depth;
+      const fallbackSkill =
+        typeof eloTarget === 'number' && eloTarget < 1320
+          ? Math.max(0, Math.min(5, Math.round((eloTarget - 700) / 130)))
+          : cfg.skill;
+      this.setSkill(fallbackSkill, eloTarget);
       this.setMultiPv(1);
-      return this.runSearch(fen, cfg.depth, signal);
+      return this.runSearch(fen, depth, signal);
     });
 
     if (ev.bestMove) return ev.bestMove;
@@ -269,8 +313,13 @@ export class StockfishClient {
       const latest: EngineEval = { bestMove: '', pvUci: [], depth: 0, cp: 0 };
       let hasExactScore = false;
       let aborted = false;
+      let abortWatchdog: ReturnType<typeof setTimeout> | null = null;
 
       const cleanup = () => {
+        if (abortWatchdog) {
+          clearTimeout(abortWatchdog);
+          abortWatchdog = null;
+        }
         worker.removeEventListener('message', onMsg);
         worker.removeEventListener('error', onErr);
         signal?.removeEventListener('abort', onAbort);
@@ -342,6 +391,11 @@ export class StockfishClient {
         aborted = true;
         try {
           worker.postMessage('stop');
+          abortWatchdog = setTimeout(() => {
+            cleanup();
+            this.terminate();
+            reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
+          }, 3000);
         } catch {
           cleanup();
           reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
@@ -374,6 +428,7 @@ export class StockfishClient {
       let topDepth = 0;
       let aborted = false;
       let lastNotify = 0;
+      let abortWatchdog: ReturnType<typeof setTimeout> | null = null;
 
       const buildSnapshot = (bestOverride?: string): EngineEval => {
         const sorted = Array.from(linesMap.values())
@@ -393,6 +448,10 @@ export class StockfishClient {
       };
 
       const cleanup = () => {
+        if (abortWatchdog) {
+          clearTimeout(abortWatchdog);
+          abortWatchdog = null;
+        }
         worker.removeEventListener('message', onMsg);
         worker.removeEventListener('error', onErr);
         signal?.removeEventListener('abort', onAbort);
@@ -465,6 +524,11 @@ export class StockfishClient {
         aborted = true;
         try {
           worker.postMessage('stop');
+          abortWatchdog = setTimeout(() => {
+            cleanup();
+            this.terminate();
+            reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
+          }, 3000);
         } catch {
           cleanup();
           reject(new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError'));
@@ -485,6 +549,8 @@ export class StockfishClient {
     this.ready = false;
     this.initPromise = null;
     this.currentSkill = 20;
+    this.currentLimitStrength = false;
+    this.currentElo = null;
     this.currentMultiPv = 1;
   }
 }

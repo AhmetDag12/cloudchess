@@ -44,6 +44,7 @@ export interface ExplainMistakeInput {
   afterPvUci: string[];
   best1: NormalizedEval;
   best2?: NormalizedEval;
+  best2San?: string;
   played: NormalizedEval;
   classification: MoveClass;
   seeLossOnTarget: number;
@@ -366,21 +367,23 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
   }
 
   if (input.classification === 'Great') {
-    const continuationUci = input.afterPvUci[0] || undefined;
+    const continuationUci = input.afterPvUci?.[0] || undefined;
     const continuationSan = continuationUci ? uciToSanSafe(input.fenAfter, continuationUci) : '';
     const isSave =
       input.best2 !== undefined &&
       evalToEP(input.best2) < 0.35 &&
       evalToEP(input.played) >= 0.42;
+    const altTr = input.best2San ? ` (${input.best2San} belirgin dezavantaj veriyordu)` : '';
+    const altEn = input.best2San ? ` (${input.best2San} gave away a clear edge)` : '';
     return {
       motif: 'greatMove',
       puzzleTheme: isSave ? 'defensiveMove' : 'crushing',
       textTr: isSave
-        ? `${input.playedSan} konumu kurtaran tek güçlü savunma hamlesiydi; alternatifler belirgin kayba gidiyordu.`
-        : `${input.playedSan} diğer seçeneklerden açık ara üstün olan tek kazanç hamlesiydi.`,
+        ? `${input.playedSan} konumu kurtaran tek güçlü savunma hamlesiydi${altTr}.`
+        : `${input.playedSan} diğer seçeneklerden açık ara üstün olan tek hamleydi${altTr}.`,
       textEn: isSave
-        ? `${input.playedSan} was the only strong defensive move keeping the position intact; alternatives were losing.`
-        : `${input.playedSan} was the standout move, far stronger than every alternative.`,
+        ? `${input.playedSan} was the only strong defensive move keeping the position intact${altEn}.`
+        : `${input.playedSan} was the standout move, far stronger than alternatives${altEn}.`,
       ...(continuationUci ? { refutationUci: continuationUci } : {}),
       ...(continuationSan ? { refutationSan: continuationSan } : {}),
       ...(destSq ? { targetSquares: [destSq] } : {}),
@@ -396,11 +399,32 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
     return undefined;
   }
 
-  const refutationUci = input.afterPvUci[0] || undefined;
+  const refutationUci = input.afterPvUci?.[0] || undefined;
   const refutationSan = refutationUci ? uciToSanSafe(input.fenAfter, refutationUci) : '';
   const refPrefixTr = refutationSan ? `Rakip ${refutationSan} ile` : 'Rakip';
   const refPrefixEn = refutationSan ? `With ${refutationSan}, opponent` : 'Opponent';
   const oppColor: 'w' | 'b' = input.color === 'w' ? 'b' : 'w';
+
+  // 0. Kazanc konumda pat gafi
+  try {
+    const afterBoard = new Chess(input.fenAfter);
+    if (afterBoard.isStalemate() && evalToEP(input.best1) >= 0.7) {
+      const bestLabel = input.bestMoveSan || input.bestMoveUci;
+      return {
+        motif: 'endgameTechnique',
+        puzzleTheme: 'endgame',
+        textTr: bestLabel
+          ? `${input.playedSan} kazanç konumda pat verdi — ${bestLabel} kazancı koruyordu.`
+          : `${input.playedSan} kazanç konumda pat verdi.`,
+        textEn: bestLabel
+          ? `${input.playedSan} threw away a win into stalemate — ${bestLabel} kept the win.`
+          : `${input.playedSan} threw away a winning position into stalemate.`,
+        ...(input.bestMoveUci.length >= 4 ? { targetSquares: [input.bestMoveUci.slice(2, 4)] } : {}),
+      };
+    }
+  } catch {
+    // ignore
+  }
 
   // 1. Kacirilan zorunlu mat
   if (
@@ -497,6 +521,17 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
       });
       if (refMove) {
         const destSq = refMove.to;
+        const forkerVal = PIECE_VAL[refMove.piece];
+        const attackersOnForker = cAfterRef.attackers(destSq, input.color);
+        const defendersOfForker = cAfterRef.attackers(destSq, oppColor);
+        const forkerEasilyTaken =
+          !cAfterRef.inCheck() &&
+          attackersOnForker.length > 0 &&
+          (defendersOfForker.length === 0 ||
+            attackersOnForker.some((sq) => {
+              const ap = cAfterRef.get(sq);
+              return ap && PIECE_VAL[ap.type] < forkerVal;
+            }));
         const attackedSquares = getAttackedSquaresByPiece(
           cAfterRef,
           destSq,
@@ -506,14 +541,16 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
         const valuableAttacked = attackedSquares
           .map((sq) => {
             const p = cAfterRef.get(sq);
-            return p && p.color === input.color && PIECE_VAL[p.type] >= 3
-              ? { sq, piece: p.type, val: PIECE_VAL[p.type] }
-              : null;
+            if (!p || p.color !== input.color || PIECE_VAL[p.type] < 3) return null;
+            const isKing = p.type === 'k';
+            const undef = !cAfterRef.isAttacked(sq, input.color);
+            if (!isKing && !undef && PIECE_VAL[p.type] <= forkerVal) return null;
+            return { sq, piece: p.type, val: PIECE_VAL[p.type] };
           })
           .filter((x): x is { sq: Square; piece: PieceSymbol; val: number } => x !== null)
           .sort((a, b) => b.val - a.val);
 
-        if (valuableAttacked.length >= 2) {
+        if (!forkerEasilyTaken && valuableAttacked.length >= 2) {
           const [t1, t2] = valuableAttacked;
           return {
             motif: 'fork',
@@ -670,12 +707,116 @@ export function explainMistake(input: ExplainMistakeInput): MoveExplanation | un
     }
   }
 
-  // 7. Kacirilan taktik kazanc
+  // 7. Kacirilan taktik kazanc (beforePvUci[0] uzerinde catal, acarak sah, acmaz, sis taramasi)
   if (
     input.classification === 'Miss' ||
     (input.matBest1PV >= input.matBefore + 2 && input.matPlayedPV <= input.matBefore)
   ) {
     const bestLabel = input.bestMoveSan || input.bestMoveUci;
+    const bestUci = input.beforePvUci[0] || input.bestMoveUci;
+    if (bestUci && bestUci.length >= 4 && bestLabel) {
+      try {
+        const cBest = new Chess(input.fenBefore);
+        const bm = cBest.move({
+          from: bestUci.slice(0, 2),
+          to: bestUci.slice(2, 4),
+          ...(bestUci[4] ? { promotion: bestUci[4] as 'q' | 'r' | 'b' | 'n' } : {}),
+        });
+        if (bm) {
+          const bDest = bm.to;
+          const bAtt = getAttackedSquaresByPiece(cBest, bDest, bm.piece, input.color);
+          const bForkTargets = bAtt
+            .map((sq) => {
+              const p = cBest.get(sq);
+              if (!p || p.color !== oppColor || PIECE_VAL[p.type] < 3) return null;
+              const isKing = p.type === 'k';
+              const undef = !cBest.isAttacked(sq, oppColor);
+              if (!isKing && !undef && PIECE_VAL[p.type] <= PIECE_VAL[bm.piece]) return null;
+              return { sq, piece: p.type, val: PIECE_VAL[p.type] };
+            })
+            .filter((x): x is { sq: Square; piece: PieceSymbol; val: number } => x !== null)
+            .sort((a, b) => b.val - a.val);
+
+          if (bForkTargets.length >= 2) {
+            const [t1, t2] = bForkTargets;
+            return {
+              motif: 'fork',
+              puzzleTheme: 'fork',
+              textTr: `${bestLabel} ile rakibin ${PIECE_NAME_TR[t1.piece]} ve ${PIECE_NAME_TR[t2.piece]} çatala alabilirdin.`,
+              textEn: `${bestLabel} would have forked the opponent's ${PIECE_NAME_EN[t1.piece]} and ${PIECE_NAME_EN[t2.piece]}.`,
+              ...(refutationUci ? { refutationUci } : {}),
+              ...(refutationSan ? { refutationSan } : {}),
+              targetSquares: [t1.sq, t2.sq],
+            };
+          }
+
+          if (cBest.inCheck()) {
+            const oppKingSq = findKingSquare(cBest, oppColor);
+            if (oppKingSq && !bAtt.includes(oppKingSq)) {
+              return {
+                motif: 'missedTactic',
+                puzzleTheme: 'discoveredCheck',
+                textTr: `${bestLabel} ile güçlü bir açarak şah fırsatını kaçırdın.`,
+                textEn: `You missed a strong discovered check with ${bestLabel}.`,
+                ...(refutationUci ? { refutationUci } : {}),
+                ...(refutationSan ? { refutationSan } : {}),
+                targetSquares: [bDest, oppKingSq],
+              };
+            }
+          }
+
+          const bDirs = getSliderDirs(bm.piece);
+          if (bDirs.length > 0) {
+            const orig = sqToCoords(bDest);
+            if (orig) {
+              for (const [df, dr] of bDirs) {
+                let f = orig.f + df;
+                let r = orig.r + dr;
+                let first: { sq: Square; piece: PieceSymbol; val: number } | null = null;
+                while (f >= 0 && f <= 7 && r >= 0 && r <= 7) {
+                  const sq = coordsToSq(f, r)!;
+                  const occ = cBest.get(sq);
+                  if (occ) {
+                    if (occ.color === input.color) break;
+                    const val = PIECE_VAL[occ.type];
+                    if (!first) first = { sq, piece: occ.type, val };
+                    else {
+                      if (first.val > val && val >= 3) {
+                        return {
+                          motif: 'skewer',
+                          puzzleTheme: 'skewer',
+                          textTr: `${bestLabel} ile rakibin ${PIECE_NOM_TR[first.piece]} ve ${PIECE_NOM_TR[occ.type]} şişleyebilirdin.`,
+                          textEn: `${bestLabel} would have skewered the ${PIECE_NAME_EN[first.piece]} and ${PIECE_NAME_EN[occ.type]}.`,
+                          ...(refutationUci ? { refutationUci } : {}),
+                          ...(refutationSan ? { refutationSan } : {}),
+                          targetSquares: [first.sq, sq],
+                        };
+                      }
+                      if (first.val < val && val >= 5) {
+                        return {
+                          motif: 'pin',
+                          puzzleTheme: 'pin',
+                          textTr: `${bestLabel} ile rakibin ${PIECE_NAME_TR[first.piece]} ${PIECE_NOM_TR[occ.type]} önüne açmaza alabilirdin.`,
+                          textEn: `${bestLabel} would have pinned the ${PIECE_NAME_EN[first.piece]} to the ${PIECE_NAME_EN[occ.type]}.`,
+                          ...(refutationUci ? { refutationUci } : {}),
+                          ...(refutationSan ? { refutationSan } : {}),
+                          targetSquares: [first.sq, sq],
+                        };
+                      }
+                      break;
+                    }
+                  }
+                  f += df;
+                  r += dr;
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // yoksay
+      }
+    }
     return {
       motif: 'missedTactic',
       puzzleTheme: 'short',

@@ -28,7 +28,7 @@ import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLi
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
-import { autosaveChapter, putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
+import { autosaveChapter, getStoredGame, putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
 import type { UserSettings } from '../storage/settings';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { importPgnIntoRepertoire } from '../utils/repertoire';
@@ -102,6 +102,7 @@ export interface ReviewContext {
   openingLabel?: string;
   autoAnalyze?: boolean;
   initialPly?: number;
+  initialAnalysis?: GameAnalysis;
 }
 
 interface AnalysisSandboxViewProps {
@@ -191,13 +192,18 @@ export function AnalysisSandboxView({
     if (!tracked || !changed) return;
     let active = true;
     setSaveState('saving');
-    void autosaveChapter(tracked.studyId, tracked.chapterId, chapterPgn, tree.initialFen)
-      .then(() => { if (active) setSaveState('saved'); })
-      .catch(() => { if (active) setSaveState('failed'); });
-    return () => { active = false; };
+    const timer = window.setTimeout(() => {
+      void autosaveChapter(tracked.studyId, tracked.chapterId, chapterPgn, tree.initialFen)
+        .then(() => { if (active) setSaveState('saved'); })
+        .catch(() => { if (active) setSaveState('failed'); });
+    }, 400);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [tracked, tree, chapterPgn]);
 
-  const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
+  const [analysis, setAnalysis] = useState<GameAnalysis | null>(() => initial?.initialAnalysis ?? null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -205,8 +211,9 @@ export function AnalysisSandboxView({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
 
-  // Canlı tek-konum değerlendirmesi (serbest varyant gezerken)
+  // Canlı tek-konum değerlendirmesi (serbest varyant gezerken veya analiz üstünde isteğe bağlı MultiPV)
   const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
+  const [showLiveDuringAnalysis, setShowLiveDuringAnalysis] = useState(false);
   const [multiPvCount, setMultiPvCount] = useState<1 | 3>(3);
   const [cloudEnabled, setCloudEnabled] = useState(cloudAnalysisEnabled);
   const [forceLocal, setForceLocal] = useState(false);
@@ -359,6 +366,7 @@ export function AnalysisSandboxView({
       userColor: side,
       result: review.result || '*',
       opening: opening ? `${opening.eco} ${opening.name}` : review.openingLabel,
+      cachedAnalysis: res,
     });
     onHistoryUpdated?.();
   };
@@ -422,18 +430,35 @@ export function AnalysisSandboxView({
     }
   };
 
-  // İlk açılışta autoAnalyze istenmişse başlat
+  // İlk açılışta elde analiz varsa anında göster, yoksa IDB önbelleğinden yükle, yoksa autoAnalyze çalıştır
   useEffect(() => {
-    if (review.autoAnalyze && pgn) {
+    let cancelled = false;
+    const targetPly =
+      typeof review.initialPly === 'number' && review.initialPly >= 0
+        ? Math.min(review.initialPly, replay.moves.length)
+        : replay.moves.length;
+
+    if (initial?.initialAnalysis) {
+      setSelectedPly(targetPly);
+    } else if (review.id && pgn) {
+      void getStoredGame(review.id).then((stored) => {
+        if (cancelled) return;
+        if (stored?.cachedAnalysis && stored.cachedAnalysis.moves.length === replay.moves.length) {
+          setAnalysis(stored.cachedAnalysis);
+          setSelectedPly(targetPly);
+        } else if (review.autoAnalyze) {
+          void runFullAnalysis();
+        } else {
+          setSelectedPly(targetPly);
+        }
+      });
+    } else if (review.autoAnalyze && pgn) {
       void runFullAnalysis();
     } else {
-      setSelectedPly(
-        typeof review.initialPly === 'number' && review.initialPly >= 0
-          ? Math.min(review.initialPly, replay.moves.length)
-          : replay.moves.length
-      );
+      setSelectedPly(targetPly);
     }
     return () => {
+      cancelled = true;
       abortAnalysisRef.current?.abort();
       liveAbortRef.current?.abort();
       liveSfRef.current?.terminate();
@@ -448,9 +473,9 @@ export function AnalysisSandboxView({
     setRepertoireNotice(null);
   }, [currentFen]);
 
-  // Analiz yoksa veya yan varyanttaysak mevcut konum için Lichess Cloud Eval + yerel Stockfish MultiPV çalıştır
+  // Analiz yoksa, yan varyanttaysak veya kullanıcı analiz üstünde canlı MultiPV açtıysa çalıştır
   useEffect(() => {
-    if (showMainlineAnalysis || analyzing || mistakeTrainerOpen) return;
+    if ((showMainlineAnalysis && !showLiveDuringAnalysis) || analyzing || mistakeTrainerOpen) return;
     liveAbortRef.current?.abort();
     const controller = new AbortController();
     liveAbortRef.current = controller;
@@ -487,6 +512,7 @@ export function AnalysisSandboxView({
   }, [
     currentFen,
     showMainlineAnalysis,
+    showLiveDuringAnalysis,
     analyzing,
     mistakeTrainerOpen,
     multiPvCount,
@@ -1203,7 +1229,24 @@ export function AnalysisSandboxView({
               )}
 
               {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
-              {!showMainlineAnalysis && !analyzing && (
+              {showMainlineAnalysis && !analyzing && (
+                <button
+                  type="button"
+                  onClick={() => setShowLiveDuringAnalysis((v) => !v)}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
+                  aria-expanded={showLiveDuringAnalysis}
+                >
+                  <span>
+                    {en
+                      ? 'Live Engine Lines (MultiPV / Deeper)'
+                      : 'Canlı Motor Hatları (MultiPV / Daha Derin)'}
+                  </span>
+                  <span className="text-[11px] font-mono text-ana">
+                    {showLiveDuringAnalysis ? (en ? 'Hide' : 'Gizle') : (en ? 'Show' : 'Aç')}
+                  </span>
+                </button>
+              )}
+              {(!showMainlineAnalysis || showLiveDuringAnalysis) && !analyzing && (
                 <SandboxEngineLinesCard
                   en={en}
                   currentFen={currentFen}
@@ -1219,6 +1262,7 @@ export function AnalysisSandboxView({
                     setCloudEnabled(!cloudEnabled);
                   }}
                   onPlayMove={applySandboxMove}
+                  onPlayLine={applySandboxLine}
                 />
               )}
 
@@ -1332,6 +1376,9 @@ export function AnalysisSandboxView({
                 pgn: getMainlinePgn(parsed.tree),
                 initialFen:
                   parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
+                whiteName: parsed.headers.White,
+                blackName: parsed.headers.Black,
+                result: parsed.headers.Result,
                 openingLabel: ch.title,
                 userColor: null,
               });

@@ -19,8 +19,11 @@ import {
   hasActiveHistoryFilter,
   summarizeHistoryCounts,
   type HistoryAnalysisFilter,
+  type HistoryColorFilter,
   type HistoryFilterState,
+  type HistoryOutcomeFilter,
   type HistoryResultFilter,
+  type HistorySortMode,
 } from '../utils/historyFilter';
 import { StudioMenuIcon } from './MenuIcons';
 
@@ -60,9 +63,13 @@ export function HistoryDrawer({
   const [filter, setFilter] = useState<HistoryFilterState>(DEFAULT_HISTORY_FILTER);
   const [page, setPage] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmClearAll(false);
+      return;
+    }
     let active = true;
     getAllStoredGames(null).then((rows) => {
       if (active) setIdbGames(rows);
@@ -149,13 +156,13 @@ export function HistoryDrawer({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md bg-zemin border-l border-cizgi h-full flex flex-col"
       >
-        <div className="flex items-center justify-between p-4 border-b border-cizgi bg-yuzey">
-          <div className="flex items-center gap-2 font-semibold text-metin">
-            <History className="w-4 h-4 text-ana" />
-            {t('history.title')} ({mergedList.length})
+        <div className="flex items-center justify-between p-4 border-b border-cizgi bg-yuzey gap-2">
+          <div className="flex items-center gap-2 font-semibold text-metin min-w-0 truncate">
+            <History className="w-4 h-4 text-ana shrink-0" />
+            <span className="truncate">{t('history.title')} ({mergedList.length})</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            {onOpenImport && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenImport && !confirmClearAll && (
               <button
                 type="button"
                 onClick={() => {
@@ -169,18 +176,40 @@ export function HistoryDrawer({
               </button>
             )}
             {mergedList.length > 0 && (
-              <button
-                onClick={() => {
-                  setIdbGames([]);
-                  setFilter(DEFAULT_HISTORY_FILTER);
-                  onClearAll();
-                }}
-                className="text-[11px] px-2 py-1 rounded-lg bg-tehlike/15 hover:bg-tehlike/25 text-tehlike border border-tehlike/40"
-              >
-                {t('history.clearAll')}
-              </button>
+              confirmClearAll ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmClearAll(false);
+                      setIdbGames([]);
+                      setFilter(DEFAULT_HISTORY_FILTER);
+                      onClearAll();
+                    }}
+                    className="text-[11px] px-2 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-semibold"
+                  >
+                    {en ? 'Confirm clear' : 'Evet, temizle'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="text-[11px] px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk"
+                  >
+                    {en ? 'Cancel' : 'Vazgeç'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="text-[11px] px-2 py-1 rounded-lg bg-tehlike/15 hover:bg-tehlike/25 text-tehlike border border-tehlike/40"
+                >
+                  {t('history.clearAll')}
+                </button>
+              )
             )}
             <button
+              type="button"
               onClick={onClose}
               aria-label={en ? 'Close history' : 'Geçmişi kapat'}
               className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
@@ -192,7 +221,7 @@ export function HistoryDrawer({
 
         {/* Arama ve filtre şeridi */}
         {mergedList.length > 0 && (
-          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs max-h-[44vh] supports-[height:100dvh]:max-h-[44dvh] overflow-y-auto">
+          <div className="p-3 border-b border-cizgi bg-yuzey/60 space-y-2 text-xs max-h-[48vh] supports-[height:100dvh]:max-h-[48dvh] overflow-y-auto">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-metin-soluk absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -280,6 +309,46 @@ export function HistoryDrawer({
                   {en ? 'Brilliant (!!)' : 'Parlak (!!)'}
                   {counts.brilliantGames > 0 ? ` (${counts.brilliantGames})` : ''}
                 </option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <select
+                value={filter.myColor ?? 'all'}
+                aria-label={en ? 'My side' : 'Tarafım'}
+                onChange={(e) =>
+                  setFilter((f) => ({ ...f, myColor: e.target.value as HistoryColorFilter }))
+                }
+                className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+              >
+                <option value="all">{en ? 'Any color' : 'Tüm renkler'}</option>
+                <option value="w">{en ? 'As White' : 'Beyazla'}</option>
+                <option value="b">{en ? 'As Black' : 'Siyahla'}</option>
+              </select>
+              <select
+                value={filter.outcome ?? 'all'}
+                aria-label={en ? 'My outcome' : 'Kişisel sonuç'}
+                onChange={(e) =>
+                  setFilter((f) => ({ ...f, outcome: e.target.value as HistoryOutcomeFilter }))
+                }
+                className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+              >
+                <option value="all">{en ? 'W/D/L: All' : 'Sonuç: Tümü'}</option>
+                <option value="win">{en ? 'Wins' : 'Galibiyet'}</option>
+                <option value="draw">{en ? 'Draws' : 'Berabere'}</option>
+                <option value="loss">{en ? 'Losses' : 'Mağlubiyet'}</option>
+              </select>
+              <select
+                value={filter.sort ?? 'newest'}
+                aria-label={en ? 'Sort games' : 'Sırala'}
+                onChange={(e) =>
+                  setFilter((f) => ({ ...f, sort: e.target.value as HistorySortMode }))
+                }
+                className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
+              >
+                <option value="newest">{en ? 'Newest' : 'En yeni'}</option>
+                <option value="oldest">{en ? 'Oldest' : 'En eski'}</option>
+                <option value="accuracy">{en ? 'Best accuracy' : 'En yüksek doğruluk'}</option>
               </select>
             </div>
 
@@ -417,12 +486,12 @@ export function HistoryDrawer({
                   {(brilliantCount > 0 || greatCount > 0 || blunderCount > 0) && (
                     <div className="flex flex-wrap gap-1 font-mono text-[10px]">
                       {brilliantCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-teal-500/15 border border-teal-500/40 text-metin font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/40 text-ana font-semibold">
                           !! {brilliantCount}
                         </span>
                       )}
                       {greatCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-metin font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-bilgi/15 border border-bilgi/40 text-metin font-semibold">
                           ! {greatCount}
                         </span>
                       )}

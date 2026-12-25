@@ -10,8 +10,10 @@ import type { AnalyzedMove, GameAnalysis } from '../engine/analyzer';
 import { useI18n } from '../i18n';
 import type { BoardTheme } from '../storage/settings';
 import { isLegalPromotion } from '../utils/chessHelpers';
+import { themeLabelTr } from '../utils/lichessApi';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { MoveBadge } from './MoveBadge';
 import { PromotionModal } from './PromotionModal';
 
@@ -189,18 +191,18 @@ export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeT
           {showHint && status !== 'solved' && !showSolution && current.explanation && (
             <div className="p-2.5 rounded-xl bg-yuzey-2 border border-safran/40 text-safran">
               {lang === 'en' ? 'Tactical Hint' : 'Taktik İpucu'}:{' '}
-              <strong>{current.explanation.puzzleTheme}</strong>
+              <strong>{themeLabelTr(current.explanation.puzzleTheme)}</strong>
             </div>
           )}
 
           {status === 'wrong' && (
-            <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike">
+            <div role="status" className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike">
               {en ? 'Try a better move or ask for a hint.' : 'Bu en iyi hamle değil. Tekrar dene veya ipucu al!'}
             </div>
           )}
 
           {status === 'solved' && (
-            <div className="p-3 rounded-xl bg-ana/15 border border-ana/40 text-ana space-y-1">
+            <div role="status" className="p-3 rounded-xl bg-ana/15 border border-ana/40 text-ana space-y-1">
               <div className="flex items-center gap-1.5 font-bold">
                 <CheckCircle2 className="w-4 h-4" /> {en ? 'Correct move' : 'Doğru hamle'} · {solved?.san}
               </div>
@@ -235,8 +237,17 @@ export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeT
             </div>
           )}
 
+          {status !== 'solved' && !pendingPromo && (
+            <KeyboardMoveInput
+              key={`${index}-${current.ply}`}
+              fen={current.fenBefore}
+              onPlayMove={(from, to, promo) => commitMove(from, to, promo)}
+            />
+          )}
+
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
+              type="button"
               onClick={() => setShowHint(true)}
               disabled={status === 'solved'}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
@@ -244,6 +255,7 @@ export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeT
               <HelpCircle className="w-3.5 h-3.5 text-ana" /> {en ? 'Hint' : 'İpucu'}
             </button>
             <button
+              type="button"
               onClick={() => setShowSolution(true)}
               disabled={status === 'solved'}
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-40 text-metin font-medium transition-colors"
@@ -255,6 +267,7 @@ export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeT
           <div className="flex gap-2 pt-1">
             {status === 'wrong' && (
               <button
+                type="button"
                 onClick={() => {
                   setStatus('solving');
                   setResetSig((n) => n + 1);
@@ -265,6 +278,7 @@ export function MistakeTrainer({ analysis, theme, onClose, userColor }: MistakeT
               </button>
             )}
             <button
+              type="button"
               onClick={nextPuzzle}
               className="flex-1 py-2 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
             >

@@ -3,7 +3,7 @@ import { Coach } from './Coach';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useState } from 'react';
 import { BarChart3, FileSpreadsheet, Sparkles } from 'lucide-react';
-import type { GameAnalysis } from '../engine/analyzer';
+import { evalToWinPercent, type GameAnalysis } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { AnalysisPanel } from './AnalysisPanel';
@@ -46,6 +46,7 @@ export function PostGameAnalysisSection({
   const [tab, setTab] = useState<'moves' | 'report'>('moves');
 
   const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
+  const initialWinWhite = analysis.initialEval ? evalToWinPercent(analysis.initialEval) : undefined;
 
   return (
     <div className="space-y-2.5">
@@ -54,7 +55,7 @@ export function PostGameAnalysisSection({
       <div className="kart px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="inline-flex items-center gap-1.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-sm bg-slate-100 border border-slate-400 shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-zemin border border-metin-soluk shrink-0" />
             <span className="text-metin-soluk truncate max-w-[90px]">{whiteName}</span>
             <span className="font-mono font-bold text-metin tabular">
               {percent(analysis.whiteAccuracy)}
@@ -62,7 +63,7 @@ export function PostGameAnalysisSection({
           </div>
           <span className="text-cizgi">•</span>
           <div className="inline-flex items-center gap-1.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-sm bg-slate-950 border border-slate-500 shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-metin border border-cizgi shrink-0" />
             <span className="text-metin-soluk truncate max-w-[90px]">{blackName}</span>
             <span className="font-mono font-bold text-metin tabular">
               {percent(analysis.blackAccuracy)}
@@ -128,6 +129,7 @@ export function PostGameAnalysisSection({
           <EvalGraph
             moves={analysis.moves}
             selectedPly={selectedPly}
+            initialWinWhite={initialWinWhite}
             onSelectPly={onSelectPly}
           />
           <TimeGraph

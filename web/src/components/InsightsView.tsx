@@ -20,9 +20,13 @@ import { reviewNames } from '../utils/reviewNames';
 import { getAllStoredGames, type StoredGameRecord } from '../storage/idb';
 import {
   computePersonalInsights,
+  filterInsightGames,
   loadOrCreateWeeklyPlan,
   resolveUserColor,
   regenerateWeeklyPlan,
+  type InsightDateRange,
+  type InsightFilterState,
+  type InsightSpeedFilter,
   type WeeklyPuzzlePlan,
 } from '../utils/insightsEngine';
 import { MOVE_CLASSES } from '../engine/analyzer';
@@ -42,6 +46,13 @@ interface InsightsViewProps {
   onOpenOpenings?: () => void;
   onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
 }
+
+const DEFAULT_INSIGHT_FILTER: InsightFilterState = {
+  dateRange: 'all',
+  source: 'all',
+  color: 'all',
+  speed: 'all',
+};
 
 const MOTIF_LABELS_EN: Record<string, string> = {
   missedMate: 'Missed Mate',
@@ -90,6 +101,7 @@ export function InsightsView({
   const [games, setGames] = useState<StoredGameRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSide, setOpeningSide] = useState<'w' | 'b' | null>(null);
+  const [filter, setFilter] = useState<InsightFilterState>(DEFAULT_INSIGHT_FILTER);
 
   useEffect(() => {
     let active = true;
@@ -107,21 +119,42 @@ export function InsightsView({
   }, [libraryVersion]);
 
   const userNames = useMemo(() => reviewNames(profile), [profile]);
+  const ownerId = profile?.userId ?? 'guest';
 
-  const insights = useMemo(() => computePersonalInsights(games, userNames), [games, userNames]);
+  const hasFilter =
+    filter.dateRange !== 'all' ||
+    filter.source !== 'all' ||
+    filter.color !== 'all' ||
+    filter.speed !== 'all';
+
+  const filteredGames = useMemo(
+    () => (hasFilter ? filterInsightGames(games, filter, userNames) : games),
+    [games, filter, userNames, hasFilter]
+  );
+
+  const unfilteredInsights = useMemo(
+    () => computePersonalInsights(games, userNames),
+    [games, userNames]
+  );
+  const insights = useMemo(
+    () => (hasFilter ? computePersonalInsights(filteredGames, userNames) : unfilteredInsights),
+    [filteredGames, userNames, hasFilter, unfilteredInsights]
+  );
 
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPuzzlePlan | null>(null);
 
   useEffect(() => {
-    if (!loading && insights.totalGames > 0) setWeeklyPlan(loadOrCreateWeeklyPlan(insights));
-  }, [insights, loading]);
+    if (!loading && unfilteredInsights.totalGames > 0) {
+      setWeeklyPlan(loadOrCreateWeeklyPlan(unfilteredInsights, ownerId));
+    }
+  }, [unfilteredInsights, loading, ownerId]);
 
   const gameById = useMemo(() => {
     const map = new Map<string, StoredGameRecord>();
     const names = new Set(userNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
-    for (const g of games) map.set(g.id, { ...g, userColor: resolveUserColor(g, names) });
+    for (const g of filteredGames) map.set(g.id, { ...g, userColor: resolveUserColor(g, names) });
     return map;
-  }, [games, userNames]);
+  }, [filteredGames, userNames]);
 
   const phaseLabel = (phase: 'opening' | 'middlegame' | 'endgame') => {
     if (lang === 'en') {
@@ -205,7 +238,7 @@ export function InsightsView({
           <div className="kart p-6 text-center text-xs text-metin-soluk">
             {t('insights.loading')}
           </div>
-        ) : insights.totalGames === 0 ? (
+        ) : unfilteredInsights.totalGames === 0 ? (
           <div className="insights-start kart">
             <CategoryIntro scene="review" label={t('nav.insights')} heading={games.length
               ? uiText('Oynadığın tarafı seç', 'Choose your side') : t('insights.emptyTitle')}/>
@@ -234,13 +267,90 @@ export function InsightsView({
                 ['openings', uiText('Açılışlar', 'Openings')],
                 ['week', uiText('Planım', 'My plan')],
               ] as const).map(([id, label]) => (
-                <button key={id} aria-pressed={report === id} onClick={() => setReport(id)}>{label}</button>
+                <button key={id} type="button" aria-pressed={report === id} onClick={() => setReport(id)}>{label}</button>
               ))}
             </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <select
+                aria-label={lang === 'en' ? 'Date range' : 'Tarih aralığı'}
+                value={filter.dateRange}
+                onChange={(e) => setFilter((f) => ({ ...f, dateRange: e.target.value as InsightDateRange }))}
+                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+              >
+                <option value="all">{lang === 'en' ? 'All time' : 'Tüm zamanlar'}</option>
+                <option value="7d">{lang === 'en' ? 'Last 7 days' : 'Son 7 gün'}</option>
+                <option value="30d">{lang === 'en' ? 'Last 30 days' : 'Son 30 gün'}</option>
+                <option value="90d">{lang === 'en' ? 'Last 90 days' : 'Son 90 gün'}</option>
+              </select>
+              <select
+                aria-label={lang === 'en' ? 'Source' : 'Kaynak'}
+                value={filter.source}
+                onChange={(e) => setFilter((f) => ({ ...f, source: e.target.value as InsightFilterState['source'] }))}
+                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+              >
+                <option value="all">{lang === 'en' ? 'All sources' : 'Tüm kaynaklar'}</option>
+                <option value="cloudchess">CloudChess</option>
+                <option value="bot">Maia</option>
+                <option value="lichess">Lichess</option>
+                <option value="chesscom">Chess.com</option>
+                <option value="pgn">PGN</option>
+              </select>
+              <select
+                aria-label={lang === 'en' ? 'Color' : 'Renk'}
+                value={filter.color}
+                onChange={(e) => setFilter((f) => ({ ...f, color: e.target.value as InsightFilterState['color'] }))}
+                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+              >
+                <option value="all">{lang === 'en' ? 'Both colors' : 'Her iki renk'}</option>
+                <option value="w">{t('lobby.white')}</option>
+                <option value="b">{t('lobby.black')}</option>
+              </select>
+              <select
+                aria-label={lang === 'en' ? 'Time control' : 'Tempo'}
+                value={filter.speed}
+                onChange={(e) => setFilter((f) => ({ ...f, speed: e.target.value as InsightSpeedFilter }))}
+                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+              >
+                <option value="all">{lang === 'en' ? 'All speeds' : 'Tüm tempolar'}</option>
+                <option value="bullet">Bullet</option>
+                <option value="blitz">Blitz</option>
+                <option value="rapid">Rapid</option>
+                <option value="classical">{lang === 'en' ? 'Classical' : 'Klasik'}</option>
+              </select>
+              {hasFilter && (
+                <button
+                  type="button"
+                  onClick={() => setFilter(DEFAULT_INSIGHT_FILTER)}
+                  className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin text-xs font-semibold"
+                >
+                  {lang === 'en' ? 'Reset' : 'Sıfırla'}
+                </button>
+              )}
+            </div>
+
             <section hidden={report !== 'overview'} className="space-y-4">
-            {insights.analyzedGames > 0 && <RetryPositions key={profile?.userId ?? 'guest'} owner={profile?.userId ?? 'guest'} initialActive={initialRetryOpen}
-              analyze={(initialFen,userColor)=>onAnalyzeGame({pgn:'',initialFen,userColor}, true)} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
-            {insights.unanalyzedGames > 0 && insights.analyzedGames === 0 && (
+            {insights.deepAnalyzedGames > 0 && <RetryPositions key={ownerId} owner={ownerId} initialActive={initialRetryOpen}
+              analyze={(target) => {
+                const rec = target.gameId ? gameById.get(target.gameId) : undefined;
+                if (target.pgn || rec?.pgn) {
+                  onAnalyzeGame({
+                    id: target.gameId ?? rec?.id,
+                    pgn: target.pgn ?? rec?.pgn ?? '',
+                    initialFen: target.initialFen ?? rec?.initialFen,
+                    userColor: target.color,
+                    whiteName: target.whiteName ?? rec?.whiteName,
+                    blackName: target.blackName ?? rec?.blackName,
+                    result: target.result ?? rec?.result,
+                    openingLabel: rec?.opening,
+                    initialPly: target.initialPly,
+                    autoAnalyze: false,
+                  }, true);
+                } else {
+                  onAnalyzeGame({ pgn: '', initialFen: target.fen, userColor: target.color }, true);
+                }
+              }} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
+            {insights.unanalyzedGames > 0 && (
               <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="text-metin">
                   <strong>{insights.unanalyzedGames}</strong> {t('insights.unanalyzedBanner')}
@@ -266,7 +376,12 @@ export function InsightsView({
               <div className="kart p-3.5 space-y-1">
                 <div className="text-[11px] text-metin-soluk">{t('insights.kpiAnalyzed')}</div>
                 <div className="text-xl font-extrabold font-mono text-ana tabular">
-                  {insights.analyzedGames}
+                  {insights.deepAnalyzedGames}
+                  {insights.analyzedGames > insights.deepAnalyzedGames && (
+                    <span className="text-[11px] font-normal text-metin-soluk ml-1">
+                      (+{insights.analyzedGames - insights.deepAnalyzedGames})
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="kart p-3.5 space-y-1">
@@ -702,33 +817,64 @@ export function InsightsView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cizgi/60">
-                      {openingList.slice(0, 8).map((op) => (
-                        <tr key={`${op.eco}-${op.name}`}>
-                          <td className="py-2 pr-2 font-medium text-metin">
-                            {op.eco ? (
-                              <span className="font-mono text-[10px] text-safran mr-1.5">
-                                {op.eco}
-                              </span>
-                            ) : null}
-                            {op.name}
-                          </td>
-                          <td className="py-2 px-2 text-right font-mono">{op.games}</td>
-                          <td className="py-2 px-2 text-right font-mono text-[11px] text-metin-soluk">
-                            {op.wins}/{op.draws}/{op.losses}
-                          </td>
-                          <td className="py-2 px-2 text-right font-mono font-bold text-ana">
-                            {percent(op.winRate)}
-                          </td>
-                          <td className="py-2 pl-2 text-right font-mono text-metin-soluk">
-                            {op.avgAccuracy !== null ? percent(op.avgAccuracy) : '—'}
-                          </td>
-                        </tr>
-                      ))}
+                      {openingList.slice(0, 12).map((op) => {
+                        const sample = op.sampleGameId ? gameById.get(op.sampleGameId) : undefined;
+                        return (
+                          <tr
+                            key={`${op.eco}-${op.name}`}
+                            className={sample ? 'hover:bg-yuzey-2/60 transition-colors cursor-pointer' : ''}
+                            onClick={() => {
+                              if (!sample) return;
+                              onAnalyzeGame({
+                                id: sample.id,
+                                userColor: sample.userColor,
+                                pgn: sample.pgn,
+                                initialFen: sample.initialFen,
+                                result: sample.result,
+                                whiteName: sample.whiteName,
+                                blackName: sample.blackName,
+                                openingLabel: sample.opening,
+                                autoAnalyze: !sample.analysisSummary,
+                              });
+                            }}
+                          >
+                            <td className="py-2 pr-2 font-medium text-metin">
+                              {op.eco ? (
+                                <span className="font-mono text-[10px] text-safran mr-1.5">
+                                  {op.eco}
+                                </span>
+                              ) : null}
+                              <span>{op.name}</span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono">{op.games}</td>
+                            <td className="py-2 px-2 text-right font-mono text-[11px] text-metin-soluk">
+                              {op.wins}/{op.draws}/{op.losses}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono font-bold text-ana">
+                              {percent(op.winRate)}
+                            </td>
+                            <td className="py-2 pl-2 text-right font-mono text-metin-soluk">
+                              {op.avgAccuracy !== null ? percent(op.avgAccuracy) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               ) : (
                 <p className="text-xs text-metin-soluk py-2">{t('insights.noOpeningData')}</p>
+              )}
+              {onOpenOpenings && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={onOpenOpenings}
+                    className="text-xs font-semibold text-ana hover:underline"
+                  >
+                    {lang === 'en' ? 'Explore repertoire & openings →' : 'Açılış repertuvarına git →'}
+                  </button>
+                </div>
               )}
             </div>
 
@@ -744,7 +890,7 @@ export function InsightsView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setWeeklyPlan(regenerateWeeklyPlan(insights))}
+                  onClick={() => setWeeklyPlan(regenerateWeeklyPlan(unfilteredInsights, ownerId))}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-medium text-metin-soluk hover:text-metin"
                 >
                   <RefreshCw className="w-3 h-3" /> {t('insights.regeneratePlan')}
@@ -775,9 +921,7 @@ export function InsightsView({
                           <span>{day.dateIso.slice(5)}</span>
                         </div>
                         <div className="font-bold text-metin truncate">
-                          {lang === 'en'
-                            ? MOTIF_LABELS_EN[day.theme] || day.theme
-                            : themeLabelTr(day.theme)}
+                          {themeLabelTr(day.theme)}
                         </div>
                       </div>
 

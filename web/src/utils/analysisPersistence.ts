@@ -6,7 +6,7 @@ import type {
   PersistedMistakeRecord,
   TimePressureStats,
 } from '../storage/idb';
-import { extractPgnClockSeconds } from './pgnClocks';
+import { extractPgnClockSeconds } from './pgnClocks.ts';
 
 function countNonKingPieces(fen: string): number {
   const board = fen.split(' ')[0];
@@ -17,10 +17,18 @@ function countNonKingPieces(fen: string): number {
   return count;
 }
 
+export function isEndgamePosition(fen: string): boolean {
+  const board = fen.split(' ')[0];
+  const pieces = countNonKingPieces(fen);
+  if (pieces <= 10) return true;
+  const hasQueens = board.includes('Q') || board.includes('q');
+  return !hasQueens && pieces <= 12;
+}
+
 function movePhase(ply: number, fenBefore: string): 'opening' | 'middlegame' | 'endgame' {
   const pieces = countNonKingPieces(fenBefore);
   if (ply <= 20 && pieces > 16) return 'opening';
-  if (pieces <= 10 || ply > 56) return 'endgame';
+  if (isEndgamePosition(fenBefore)) return 'endgame';
   return 'middlegame';
 }
 
@@ -87,6 +95,9 @@ export function buildPersistedAnalysisSummary(
         classification: m.classification,
         ...(exp?.motif ? { motif: exp.motif } : {}),
         ...(exp?.puzzleTheme ? { puzzleTheme: exp.puzzleTheme } : {}),
+        ...(exp?.textTr ? { textTr: exp.textTr } : {}),
+        ...(exp?.textEn ? { textEn: exp.textEn } : {}),
+        ...(exp?.refutationSan ? { refutationSan: exp.refutationSan } : {}),
         winDrop: m.winDrop,
         cpLoss: m.cpLoss,
         ...(clk !== undefined ? { clockSec: clk } : {}),

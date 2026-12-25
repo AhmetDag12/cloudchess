@@ -896,7 +896,7 @@ export default function App() {
               onAnalyzePosition={handleAnalyzeFen}
               onPuzzleSolved={(themes, planDate) => {
                 void import('./utils/insightsEngine').then((m) =>
-                  m.recordWeeklyPlanPuzzleSolved(themes, planDate)
+                  m.recordWeeklyPlanPuzzleSolved(themes, planDate, social.profile?.userId)
                 );
               }}
             />

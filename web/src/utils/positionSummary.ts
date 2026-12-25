@@ -111,6 +111,7 @@ function evaluateKingStatus(
 ): KingStatus {
   if (!king) return 'exposed';
   const homeRank = color === 'w' ? 1 : 8;
+  const luftRank = color === 'w' ? 2 : 7;
   const shieldRanks = color === 'w' ? [2, 3] : [6, 7];
 
   const hasPawnOnFile = ownPawns.some((p) => p.fileIdx === king.fileIdx);
@@ -118,9 +119,11 @@ function evaluateKingStatus(
     (p) => Math.abs(p.fileIdx - king.fileIdx) <= 1 && shieldRanks.includes(p.rank)
   ).length;
 
-  const isKingsideCorner = king.fileIdx >= 6 && king.rank === homeRank;
-  const isQueensideCorner = king.fileIdx <= 2 && king.rank === homeRank;
-  if ((isKingsideCorner || isQueensideCorner) && adjacentShield >= 2) {
+  const isKingsideShelter =
+    king.fileIdx >= 5 && (king.rank === homeRank || king.rank === luftRank);
+  const isQueensideShelter =
+    king.fileIdx <= 2 && (king.rank === homeRank || king.rank === luftRank);
+  if ((isKingsideShelter || isQueensideShelter) && adjacentShield >= 2) {
     return 'castled';
   }
   if ((king.fileIdx === 3 || king.fileIdx === 4) && king.rank === homeRank) {
@@ -171,7 +174,14 @@ export function summarizePosition(fen: string): PositionSummary {
         const attackedBy = chess.attackers(sq, opp);
         if (attackedBy.length > 0) {
           const defendedBy = chess.attackers(sq, color);
-          if (defendedBy.length === 0) {
+          let minAttackerVal = Infinity;
+          for (const aSq of attackedBy) {
+            const ap = chess.get(aSq);
+            const av = ap ? (PIECE_VALUES[ap.type] ?? 10) : 10;
+            if (av < minAttackerVal) minAttackerVal = av;
+          }
+          // Undefended, or attacked by a strictly cheaper piece, or outnumbered with no cheaper defender
+          if (defendedBy.length === 0 || minAttackerVal < val) {
             hanging[color].push(sq);
           }
         }

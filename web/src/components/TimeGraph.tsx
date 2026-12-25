@@ -71,7 +71,7 @@ export function TimeGraph({ pgn, moves, selectedPly, onSelectPly }: TimeGraphPro
         aria-valuemin={0}
         aria-valuemax={totalPlies}
         aria-valuenow={Math.min(totalPlies, Math.max(0, selectedPly))}
-        className="w-full h-20 rounded-lg overflow-hidden bg-[#1a2029] cursor-pointer select-none border border-cizgi focus:outline-none focus:ring-2 focus:ring-ana/60"
+        className="w-full h-20 rounded-lg overflow-hidden bg-yuzey-2 cursor-pointer select-none border border-cizgi focus:outline-none focus:ring-2 focus:ring-ana/60"
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft') {
             e.preventDefault();

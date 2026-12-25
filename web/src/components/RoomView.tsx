@@ -1195,6 +1195,7 @@ export function RoomView({
                               blackName: state.players.b?.handle || state.players.b?.name,
                               openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
                               autoAnalyze: false,
+                              initialAnalysis: analysis,
                             })
                         : undefined
                     }

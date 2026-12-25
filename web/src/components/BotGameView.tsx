@@ -899,6 +899,7 @@ export function BotGameView({
                         blackName,
                         openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
                         autoAnalyze: !analysis,
+                        initialAnalysis: analysis ?? undefined,
                       })
                     }
                     className="w-full min-h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
@@ -935,6 +936,7 @@ export function BotGameView({
                           blackName,
                           openingLabel: opening ? `${opening.eco} ${opening.name}` : undefined,
                           autoAnalyze: false,
+                          initialAnalysis: analysis,
                         })
                     : undefined
                 }

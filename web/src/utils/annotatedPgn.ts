@@ -147,10 +147,45 @@ export function buildAnnotatedPgn(opts: BuildAnnotatedPgnOptions): string {
         needBlackNumber = true;
       }
     }
+    const isMistakeMove =
+      m.classification === 'Inaccuracy' ||
+      m.classification === 'Mistake' ||
+      m.classification === 'Miss' ||
+      m.classification === 'Blunder';
+    if (includeComments && isMistakeMove && m.bestMoveSan && m.bestMoveSan !== m.san) {
+      const ravNum = m.color === 'w' ? moveNumber : moveNumber - 1;
+      const ravPrefix = m.color === 'w' ? `${ravNum}.` : `${ravNum}...`;
+      const ravLine =
+        m.pvSan && m.pvSan.length > 1 && m.pvSan[0] === m.bestMoveSan
+          ? formatRavLine(m.pvSan.slice(0, 4), ravNum, m.color)
+          : `${ravPrefix} ${m.bestMoveSan}`;
+      tokens.push(`( ${ravLine} )`);
+      if (m.color === 'w') {
+        needBlackNumber = true;
+      }
+    }
   }
 
   tokens.push(resultToken);
   return `${headers.join('\n')}\n\n${tokens.join(' ')}`;
+}
+
+function formatRavLine(sans: string[], startMoveNum: number, startColor: 'w' | 'b'): string {
+  const out: string[] = [];
+  let num = startMoveNum;
+  let color = startColor;
+  for (let i = 0; i < sans.length; i++) {
+    const san = sans[i];
+    if (color === 'w') {
+      out.push(`${num}. ${san}`);
+      color = 'b';
+    } else {
+      out.push(i === 0 ? `${num}... ${san}` : san);
+      num += 1;
+      color = 'w';
+    }
+  }
+  return out.join(' ');
 }
 
 /** Triggers a browser file download for generated text/PGN content. */

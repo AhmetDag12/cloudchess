@@ -152,8 +152,21 @@ export interface MoveContext {
 }
 
 export function classifyMove(c: MoveContext): MoveClass {
-  // 1. Doğrudan şah-mat (PV1 farklı mat-1 olsa bile)
-  if (c.isCheckmate) return 'En İyi';
+  // 1. Doğrudan şah-mat (alt terfi matı başka zorunlu mat yoksa Parlak sayılabilir)
+  if (c.isCheckmate) {
+    const altAlreadyMating = c.best2?.mate !== undefined && c.best2.mate > 0;
+    const altAlreadyCrushing = c.best2 !== undefined && evalToEP(c.best2) >= T.brilliant.maxAltEp;
+    if (
+      c.isPromotion &&
+      !c.isQueenPromotion &&
+      c.best2 !== undefined &&
+      !altAlreadyMating &&
+      !altAlreadyCrushing
+    ) {
+      return 'Parlak';
+    }
+    return 'En İyi';
+  }
 
   const ep1 = evalToEP(c.best1);
   const epAfter = evalToEP(c.played);
@@ -205,9 +218,11 @@ export function classifyMove(c: MoveContext): MoveClass {
   }
 
   // 6. Harika (!) — Tek iyi hamle / savunma kurtarışları (gap >= 0.12, epAfter >= 0.40)
+  //    Şah altındayken en az 3 yasal kaçış arasında açık farkla tek kurtaran hamle (gap >= 0.15) de Harika sayılır.
+  const checkSaveOk = !c.wasInCheck || (c.legalMovesCount >= 3 && gap >= 0.15);
   const passesGreatGate =
     c.isTopMove &&
-    !c.wasInCheck &&
+    checkSaveOk &&
     !c.isQueenPromotion &&
     c.best2 !== undefined &&
     !isAlreadyWinning(c.best2);
