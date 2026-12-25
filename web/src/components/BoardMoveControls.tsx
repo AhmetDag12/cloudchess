@@ -17,6 +17,16 @@ interface BoardMoveControlsProps {
   analyzedMove?: AnalyzedMove;
   criticalPlies?: number[];
   onSelectPly: (ply: number) => void;
+  /** Optional variation-aware overrides so stepping inside a side branch stays on that branch */
+  activeMoveSan?: string;
+  totalPliesOverride?: number;
+  isVariation?: boolean;
+  canPrev?: boolean;
+  canNext?: boolean;
+  onFirst?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onLast?: () => void;
 }
 
 export function BoardMoveControls({
@@ -26,9 +36,20 @@ export function BoardMoveControls({
   analyzedMove,
   criticalPlies,
   onSelectPly,
+  activeMoveSan,
+  totalPliesOverride,
+  isVariation = false,
+  canPrev,
+  canNext,
+  onFirst,
+  onPrev,
+  onNext,
+  onLast,
 }: BoardMoveControlsProps) {
   const { t, lang } = useI18n();
-  const maxPly = moves.length;
+  const maxPly = totalPliesOverride ?? moves.length;
+  const prevEnabled = canPrev ?? activePly > 0;
+  const nextEnabled = canNext ?? activePly < maxPly;
 
   const jumpCritical = (dir: 'prev' | 'next') => {
     if (!criticalPlies || criticalPlies.length === 0) return;
@@ -47,16 +68,16 @@ export function BoardMoveControls({
   };
 
   let moveLabel = t('analysis.startPos');
-  if (activePly > 0 && moves[activePly - 1]) {
-    const san = moves[activePly - 1];
+  const shownSan = activeMoveSan || (activePly > 0 ? moves[activePly - 1] : '');
+  if (activePly > 0 && shownSan) {
     if (startTurn === 'b') {
       const moveNum = Math.floor(activePly / 2) + 1;
       const isBlackMove = activePly % 2 === 1;
-      moveLabel = `${moveNum}${isBlackMove ? '...' : '.'} ${san}`;
+      moveLabel = `${moveNum}${isBlackMove ? '...' : '.'} ${shownSan}`;
     } else {
       const moveNum = Math.ceil(activePly / 2);
       const isWhiteMove = activePly % 2 === 1;
-      moveLabel = `${moveNum}${isWhiteMove ? '.' : '...'} ${san}`;
+      moveLabel = `${moveNum}${isWhiteMove ? '.' : '...'} ${shownSan}`;
     }
   }
 
@@ -72,8 +93,8 @@ export function BoardMoveControls({
         <button
           id="btn-analysis-first"
           type="button"
-          disabled={activePly <= 0}
-          onClick={() => onSelectPly(0)}
+          disabled={!prevEnabled}
+          onClick={() => (onFirst ? onFirst() : onSelectPly(0))}
           className="h-9 min-w-[38px] sm:min-w-[42px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 active:scale-95 disabled:opacity-35 transition-all flex items-center justify-center text-metin touch-manipulation"
           aria-label={t('moves.first')}
           title={t('moves.first')}
@@ -83,8 +104,8 @@ export function BoardMoveControls({
         <button
           id="btn-analysis-prev"
           type="button"
-          disabled={activePly <= 0}
-          onClick={() => onSelectPly(Math.max(0, activePly - 1))}
+          disabled={!prevEnabled}
+          onClick={() => (onPrev ? onPrev() : onSelectPly(Math.max(0, activePly - 1)))}
           className="h-9 min-w-[38px] sm:min-w-[42px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 active:scale-95 disabled:opacity-35 transition-all flex items-center justify-center text-metin touch-manipulation"
           aria-label={t('moves.prev')}
           title={t('moves.prev')}
@@ -94,6 +115,11 @@ export function BoardMoveControls({
 
         <div className="flex-1 min-w-0 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0 px-0.5 text-xs">
           {analyzedMove && <MoveBadge classification={analyzedMove.classification} size="xs" />}
+          {isVariation && (
+            <span className="px-1.5 py-0.5 rounded bg-safran/20 border border-safran/40 text-safran text-[10px] font-semibold shrink-0">
+              {lang === 'en' ? 'Var' : 'Varyant'}
+            </span>
+          )}
           <span className="font-mono font-bold text-metin text-center break-words min-w-0">{moveLabel}</span>
           <span className="font-mono text-[10px] text-metin-soluk tabular shrink-0">
             {activePly}/{maxPly}
@@ -103,8 +129,8 @@ export function BoardMoveControls({
         <button
           id="btn-analysis-next"
           type="button"
-          disabled={activePly >= maxPly}
-          onClick={() => onSelectPly(Math.min(maxPly, activePly + 1))}
+          disabled={!nextEnabled}
+          onClick={() => (onNext ? onNext() : onSelectPly(Math.min(maxPly, activePly + 1)))}
           className="h-9 min-w-[38px] sm:min-w-[42px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 active:scale-95 disabled:opacity-35 transition-all flex items-center justify-center text-metin touch-manipulation"
           aria-label={t('moves.next')}
           title={t('moves.next')}
@@ -114,8 +140,8 @@ export function BoardMoveControls({
         <button
           id="btn-analysis-last"
           type="button"
-          disabled={activePly >= maxPly}
-          onClick={() => onSelectPly(maxPly)}
+          disabled={!nextEnabled}
+          onClick={() => (onLast ? onLast() : onSelectPly(maxPly))}
           className="h-9 min-w-[38px] sm:min-w-[42px] rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 active:scale-95 disabled:opacity-35 transition-all flex items-center justify-center text-metin touch-manipulation"
           aria-label={t('moves.last')}
           title={t('moves.last')}

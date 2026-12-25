@@ -1,4 +1,4 @@
-import { BarChart3, RotateCcw } from 'lucide-react';
+import { BarChart3, RotateCcw, Trophy } from 'lucide-react';
 import type { Role, RoomStatePayload } from '../../../../shared/protocol';
 import { isEnglish, uiText } from '../../i18n/language.ts';
 import type { GameAnalysis } from '../../engine/analyzer';
@@ -17,6 +17,7 @@ interface RoomFinishedCardProps {
   lang: string;
   onRunAnalysis: () => void;
   onRematch: () => void;
+  onOpenTournament?: (tournamentId: string) => void;
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
 
@@ -32,8 +33,14 @@ export function RoomFinishedCard({
   lang,
   onRunAnalysis,
   onRematch,
+  onOpenTournament,
   onOpenFullAnalysis,
 }: RoomFinishedCardProps) {
+  const isEventRoom = Boolean(state.tournamentId || state.simulId);
+  const showTournamentReturn = Boolean(state.tournamentId && onOpenTournament);
+  const showRematch = role !== 'spectator' && !isEventRoom;
+  const hasSecondaryAction = showTournamentReturn || showRematch;
+
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl p-3.5 space-y-2.5">
       <div className="flex items-center justify-between text-sm">
@@ -46,8 +53,9 @@ export function RoomFinishedCard({
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid gap-2 ${hasSecondaryAction ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <button
+          type="button"
           disabled={Boolean(analyzing) || totalPlies === 0}
           onClick={onRunAnalysis}
           className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-50 text-xs font-semibold text-ana-ustu"
@@ -62,8 +70,20 @@ export function RoomFinishedCard({
               : uiText('Stockfish Analiz', 'Stockfish analysis')}
         </button>
 
-        {role !== 'spectator' && (
+        {showTournamentReturn && state.tournamentId && onOpenTournament && (
           <button
+            type="button"
+            onClick={() => onOpenTournament(state.tournamentId!)}
+            className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
+          >
+            <Trophy className="w-4 h-4" />
+            {uiText('Turnuvaya Dön', 'Back to tournament')}
+          </button>
+        )}
+
+        {showRematch && (
+          <button
+            type="button"
             onClick={onRematch}
             className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-xs font-semibold text-safran-ustu"
           >
@@ -72,7 +92,7 @@ export function RoomFinishedCard({
               ? uiText('Rematch Kabul Et', 'Accept rematch')
               : state.rematchOfferedBy === role
                 ? uiText('Rakip Bekleniyor...', 'Waiting for opponent…')
-                : 'Rematch'}
+                : uiText('Rövanş', 'Rematch')}
           </button>
         )}
       </div>

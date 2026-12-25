@@ -8,6 +8,18 @@ export function drillAnswers(id:string, moves:string[]) {
   return techniqueTree[id]?.[moves.join(' ')];
 }
 
+export function drillStepCount(id: string): number {
+  const tree = techniqueTree[id];
+  if (!tree) return 3;
+  let maxSteps = 1;
+  for (const k of Object.keys(tree)) {
+    const plyCount = k ? k.split(' ').length : 0;
+    const stepNum = Math.floor(plyCount / 2) + 1;
+    if (stepNum > maxSteps) maxSteps = stepNum;
+  }
+  return Math.max(1, maxSteps);
+}
+
 const key = 'cloudchess_lesson_session_v1';
 
 export function restoreLesson(raw: string | null) {

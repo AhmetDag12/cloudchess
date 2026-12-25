@@ -758,6 +758,10 @@ export async function handleRoomWebSocketMessage(
 
   if (msg.type === 'offer_takeback' && room.status === 'playing') {
     if (!host.recordWsAction(ws, 'offer_takeback', 4, 10_000)) return;
+    if (room.tournamentId || room.simulId) {
+      sendError(ws, 'Turnuva ve simül maçlarında hamle geri alma kapalıdır.');
+      return;
+    }
     if (host.chess.history().length === 0) return;
     room.takebackOfferedBy = room.takebackOfferedBy === meta.role ? undefined : meta.role;
     await host.save();
@@ -775,6 +779,10 @@ export async function handleRoomWebSocketMessage(
   }
 
   if (msg.type === 'accept_takeback' && room.status === 'playing') {
+    if (room.tournamentId || room.simulId) {
+      sendError(ws, 'Turnuva ve simül maçlarında hamle geri alma kapalıdır.');
+      return;
+    }
     if (room.takebackOfferedBy && room.takebackOfferedBy !== meta.role) {
       const now = Date.now();
       const live = host.getLiveRemaining(now);
@@ -801,6 +809,9 @@ export async function handleRoomWebSocketMessage(
 
       await host.save();
       await host.scheduleNextAlarm();
+      if (host.isCorrespondenceRoom(room)) {
+        host.ctx.waitUntil(host.pushCorrespondenceSync(false, true));
+      }
       host.broadcastState();
     }
     return;
@@ -808,6 +819,10 @@ export async function handleRoomWebSocketMessage(
 
   if (msg.type === 'give_time' && room.status === 'playing') {
     if (!host.recordWsAction(ws, 'give_time', 4, 10_000)) return;
+    if (host.isCorrespondenceRoom(room)) {
+      sendError(ws, 'Yazışmalı maçlarda +15 sn süre ekleme kullanılamaz.');
+      return;
+    }
     const rawSec = Number(msg.seconds ?? 15);
     const safeSec = Number.isFinite(rawSec) ? rawSec : 15;
     const addMs = Math.max(5_000, Math.min(60_000, Math.round(safeSec * 1000)));
@@ -830,6 +845,10 @@ export async function handleRoomWebSocketMessage(
 
   if (msg.type === 'rematch' && room.status === 'finished') {
     if (!host.recordWsAction(ws, 'rematch', 4, 10_000)) return;
+    if (room.tournamentId || room.simulId) {
+      sendError(ws, 'Turnuva ve simül maçlarında rövanş oynanamaz.');
+      return;
+    }
     const oppColor: Color = meta.role === 'w' ? 'b' : 'w';
     if (room.rematchOfferedBy && room.rematchOfferedBy !== meta.role) {
       if (!host.isPlayerConnected(oppColor)) {
@@ -844,6 +863,9 @@ export async function handleRoomWebSocketMessage(
       const prevB = room.tokens.b;
       room.tokens = { w: prevB, b: prevW };
       room.hostColor = room.hostColor === 'w' ? 'b' : 'w';
+      if (room.expectedPlayers) {
+        room.expectedPlayers = { w: room.expectedPlayers.b, b: room.expectedPlayers.w };
+      }
 
       for (const sock of host.ctx.getWebSockets()) {
         try {
@@ -873,6 +895,7 @@ export async function handleRoomWebSocketMessage(
       room.rematchOfferedBy = undefined;
       room.berserk = undefined;
       room.disconnectedAt = {};
+      room.moveDurationsMs = { w: [], b: [] };
       if (room.clockOdds) {
         room.clockOdds = { w: room.clockOdds.b, b: room.clockOdds.w };
         room.clocks = { w: room.clockOdds.w, b: room.clockOdds.b };

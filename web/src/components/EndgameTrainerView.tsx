@@ -1,5 +1,5 @@
 import { StudyArt } from './StudyArt';
-import { drillAnswers, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
+import { drillAnswers, drillStepCount, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
 import { endgameRoots } from '../data/endgameRoots';
 import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { lessonGuide } from '../utils/positionGuide';
@@ -495,6 +495,7 @@ export function EndgameTrainerView({
         shortcutRef.current.hint();
       } else if (key === 'z' && shortcutRef.current.canUndo) {
         e.preventDefault();
+        e.stopPropagation();
         shortcutRef.current.undo();
       } else if (key === 'r') {
         e.preventDefault();
@@ -547,6 +548,10 @@ export function EndgameTrainerView({
   const title = en ? lesson.titleEn : lesson.titleTr;
   const color = lesson.playerColor === 'w' ? t('lobby.white') : t('lobby.black');
   const completedCount = progressSummary.done;
+  const drillTotalSteps = useMemo(
+    () => (lesson.line ? drillStepCount(lesson.id) : 3),
+    [lesson.id, lesson.line]
+  );
 
   const handlePickRecommended = () => {
     const picked = pickRecommendedEndgameLesson(ENDGAME_LESSONS, progress.completedIds, lesson.id);
@@ -658,11 +663,20 @@ export function EndgameTrainerView({
             <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
               onClick={() => listRef.current?.scrollIntoView({block:'start'})}>{en ? 'Lessons' : 'Dersler'} ↓</button>
           </div>
-          {lesson.line && <div className="flex items-center gap-2 text-xs text-ana font-bold">
-            <span>{en ? 'Your moves' : 'Hamlelerin'}</span>
-            {[1,2,3].map(n=><span key={n} className={'h-2 flex-1 rounded-full '+(n<=userMovesMade-Number(Boolean(blunderWarning))?'bg-ana':'bg-cizgi')}/>)}
-            <span>{userMovesMade-Number(Boolean(blunderWarning))} / 3</span>
-          </div>}
+          {lesson.line && (() => {
+            const doneSteps = status === 'completed'
+              ? drillTotalSteps
+              : Math.min(drillTotalSteps, Math.max(0, userMovesMade - Number(Boolean(blunderWarning))));
+            return (
+              <div className="flex items-center gap-2 text-xs text-ana font-bold">
+                <span>{en ? 'Your moves' : 'Hamlelerin'}</span>
+                {Array.from({ length: drillTotalSteps }, (_, idx) => idx + 1).map((n) => (
+                  <span key={n} className={'h-2 flex-1 rounded-full ' + (n <= doneSteps ? 'bg-ana' : 'bg-cizgi')} />
+                ))}
+                <span>{doneSteps} / {drillTotalSteps}</span>
+              </div>
+            );
+          })()}
           <BoardStage
             compact
             board={

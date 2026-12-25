@@ -65,14 +65,16 @@ import {
   addMoveToTree,
   createVariationTree,
   deleteVariation,
+  extractMainlineUcisFromPgn,
   getMainlineNodes,
   getMainlinePgn,
+  getMainlineUcis,
   getNodeFen,
   getNodeIdAtMainlinePly,
   getPathToNode,
   isNodeOnMainline,
   parsePgnToTree,
-  promoteVariation,
+  promoteVariationToMainline,
   serializeTreeToPgn,
   setNodeComment,
   STANDARD_START_FEN,
@@ -223,13 +225,51 @@ export function AnalysisSandboxView({
 
   const mainlineNodes = useMemo(() => getMainlineNodes(tree), [tree]);
   const mainlinePgn = useMemo(() => getMainlinePgn(tree), [tree]);
+  const mainlineUcis = useMemo(() => getMainlineUcis(tree), [tree]);
+  const originalMainlineUcis = useMemo(
+    () => extractMainlineUcisFromPgn(review.pgn, review.initialFen),
+    [review.pgn, review.initialFen]
+  );
+  const isMainlineUnmodified = useMemo(() => {
+    if (!review.pgn || !originalMainlineUcis) return false;
+    if (mainlineUcis.length !== originalMainlineUcis.length) return false;
+    return mainlineUcis.every((u, idx) => u === originalMainlineUcis[idx]);
+  }, [review.pgn, originalMainlineUcis, mainlineUcis]);
   const effectivePgn = mainlinePgn || pgn;
+  const pgnWithClocks = isMainlineUnmodified && review.pgn ? review.pgn : effectivePgn;
   const pathNodes = useMemo(() => getPathToNode(tree, activeNodeId), [tree, activeNodeId]);
   const onMainline = useMemo(() => isNodeOnMainline(tree, activeNodeId), [tree, activeNodeId]);
   const pathFens = useMemo(
     () => [tree.initialFen, ...pathNodes.map((n) => n.fenAfter)],
     [tree.initialFen, pathNodes]
   );
+
+  const branchNav = useMemo(() => {
+    const activeNode = activeNodeId === 'root' ? undefined : tree.nodes[activeNodeId];
+    const prevId: string | 'root' = activeNode ? activeNode.parentId : 'root';
+    const nextId: string | null =
+      activeNodeId === 'root'
+        ? (tree.rootChildren[0] ?? null)
+        : (activeNode?.children[0] ?? null);
+    let tailId: string | 'root' = activeNodeId;
+    let tailDepth = pathNodes.length;
+    let guard = 0;
+    while (guard++ < 600) {
+      const children =
+        tailId === 'root' ? tree.rootChildren : (tree.nodes[tailId]?.children ?? []);
+      if (children.length === 0) break;
+      tailId = children[0];
+      tailDepth += 1;
+    }
+    return {
+      prevId,
+      nextId,
+      tailId,
+      branchTotalPlies: tailDepth,
+      canPrev: activeNodeId !== 'root',
+      canNext: nextId !== null,
+    };
+  }, [tree, activeNodeId, pathNodes.length]);
 
   const opening = useOpening(effectivePgn);
   const replay = useMemo(
@@ -292,10 +332,11 @@ export function AnalysisSandboxView({
     tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen;
 
   const persistAnalysis = async (res: GameAnalysis, side: ReviewContext['userColor']) => {
-    const isOriginalUnmodified = Boolean(review.id && effectivePgn === review.pgn);
+    const isOriginalUnmodified = Boolean(review.id && isMainlineUnmodified);
+    const persistedPgn = pgnWithClocks;
     const summary = buildPersistedAnalysisSummary(
       res,
-      effectivePgn,
+      persistedPgn,
       analysisDepthRef.current,
       opening
     );
@@ -311,7 +352,7 @@ export function AnalysisSandboxView({
       : (sandboxId.current ??= `SANDBOX_${Date.now()}`);
     await updateStoredGameAnalysis(id, summary, {
       ...(!isOriginalUnmodified ? { source: 'pgn' } : {}),
-      pgn: effectivePgn,
+      pgn: persistedPgn,
       initialFen: effectiveInitialFen,
       whiteName,
       blackName,
@@ -335,7 +376,7 @@ export function AnalysisSandboxView({
 
     try {
       const res = await analyzePgn(
-        effectivePgn,
+        pgnWithClocks,
         (cur, total) => setAnalyzing({ cur, total }),
         settings.analysisDepth,
         controller.signal,
@@ -350,7 +391,7 @@ export function AnalysisSandboxView({
           : res.moves.length
       );
       void persistAnalysis(res, userColor);
-      const isOriginalUnmodified = Boolean(review.id && effectivePgn === review.pgn);
+      const isOriginalUnmodified = Boolean(review.id && isMainlineUnmodified);
       if (
         cloudEnabled &&
         cloudAnalysisEnabled() &&
@@ -683,11 +724,11 @@ export function AnalysisSandboxView({
   };
 
   const handlePromoteVariation = (nodeId: string) => {
-    setTreeState((prev) => {
-      const nextTree = promoteVariation(prev.tree, nodeId);
-      setAnalysis(null);
-      return { ...prev, tree: nextTree };
-    });
+    setTreeState((prev) => ({
+      ...prev,
+      tree: promoteVariationToMainline(prev.tree, nodeId),
+    }));
+    setAnalysis(null);
   };
 
   const handleDeleteVariation = (nodeId: string) => {
@@ -1019,6 +1060,19 @@ export function AnalysisSandboxView({
                   analyzedMove={selectedAnalyzedMove}
                   criticalPlies={criticalPlies}
                   onSelectPly={setSelectedPly}
+                  activeMoveSan={activeSan}
+                  totalPliesOverride={onMainline ? totalPlies : branchNav.branchTotalPlies}
+                  isVariation={!onMainline}
+                  canPrev={branchNav.canPrev}
+                  canNext={branchNav.canNext}
+                  onFirst={() => setTreeState((prev) => ({ ...prev, activeNodeId: 'root' }))}
+                  onPrev={() => setTreeState((prev) => ({ ...prev, activeNodeId: branchNav.prevId }))}
+                  onNext={() => {
+                    if (branchNav.nextId) {
+                      setTreeState((prev) => ({ ...prev, activeNodeId: branchNav.nextId! }));
+                    }
+                  }}
+                  onLast={() => setTreeState((prev) => ({ ...prev, activeNodeId: branchNav.tailId }))}
                 />
               }
             />
@@ -1181,7 +1235,7 @@ export function AnalysisSandboxView({
                   userColor={userColor}
                   analysis={analysis}
                   selectedPly={clampedPly}
-                  pgn={effectivePgn}
+                  pgn={pgnWithClocks}
                   opening={opening}
                   result={review.result}
                   whiteName={whiteName}

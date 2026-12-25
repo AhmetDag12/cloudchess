@@ -173,12 +173,14 @@ export function RoomHeader({
             </button>
           </>
         )}
-        <ShareInviteActions
-          roomCode={roomCode}
-          timeControl={state?.timeControl}
-          compact
-          onNotice={onShowToast}
-        />
+        {(!state || state.status === 'waiting') && (
+          <ShareInviteActions
+            roomCode={roomCode}
+            timeControl={state?.timeControl}
+            compact
+            onNotice={onShowToast}
+          />
+        )}
         <button
           onClick={onFlip}
           className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"

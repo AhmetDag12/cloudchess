@@ -5135,3 +5135,79 @@ test('Training retries the index after an outage and shares overlapping bucket r
   assert.equal(indexes, 2);
   assert.equal(buckets, 1);
 });
+
+test('All 73 puzzle themes in web/public/puzzles/index.json have TR and EN labels', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const idx = JSON.parse(readFileSync(join(process.cwd(), 'web/public/puzzles/index.json'), 'utf8'));
+  const { PUZZLE_THEME_LABELS, themeLabelTr } = await import('../web/src/utils/lichessApi.ts');
+  const { selectLanguage } = await import('../web/src/i18n/language.ts');
+  for (const lang of ['tr', 'en']) {
+    selectLanguage(lang);
+    for (const theme of idx.themes) {
+      assert.ok(theme in PUZZLE_THEME_LABELS, `Missing PUZZLE_THEME_LABELS entry for ${theme}`);
+      const label = themeLabelTr(theme);
+      assert.ok(label && label.trim().length > 0, `Empty label for ${theme} (${lang})`);
+      if (theme !== 'zugzwang') {
+        assert.notEqual(label, theme, `Unlocalized raw key returned for ${theme} (${lang})`);
+      }
+    }
+  }
+  selectLanguage('tr');
+});
+
+test('variationTree extractMainlineUcisFromPgn ignores clocks/headers and promoteVariationToMainline promotes deeply nested lines', async () => {
+  const {
+    parsePgnToTree,
+    getMainlineUcis,
+    extractMainlineUcisFromPgn,
+    addLineToTree,
+    promoteVariationToMainline,
+    isNodeOnMainline,
+  } = await import('../web/src/utils/variationTree.ts');
+  const clockedPgn = `[Event "Rated"]\n[White "A"]\n[Black "B"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:58]} 2... Nc6 {[%clk 0:02:57]} *`;
+  const parsed = parsePgnToTree(clockedPgn);
+  assert.deepEqual(getMainlineUcis(parsed.tree), extractMainlineUcisFromPgn(clockedPgn));
+  assert.deepEqual(getMainlineUcis(parsed.tree), ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+
+  // Create a nested variation 2 plies deep and promote all the way to mainline
+  const v1 = addLineToTree(parsed.tree, 'root', ['d2d4', 'd7d5', 'c2c4']);
+  const d4Id = v1.tree.rootChildren[1];
+  const v2 = addLineToTree(v1.tree, d4Id, ['g8f6', 'c2c4']);
+  assert.equal(isNodeOnMainline(v2.tree, v2.nodeId), false);
+  const promoted = promoteVariationToMainline(v2.tree, v2.nodeId);
+  assert.equal(isNodeOnMainline(promoted, v2.nodeId), true);
+  assert.deepEqual(getMainlineUcis(promoted), ['d2d4', 'g8f6', 'c2c4']);
+});
+
+test('All positional studies terminate cleanly without an out-of-bounds move prompt', async () => {
+  const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
+  for (const study of POSITIONAL_STUDIES) {
+    assert.ok(study.plans.length >= 2, `${study.id} should have at least 2 plans`);
+    for (const plan of study.plans) {
+      const c = new Chess(study.fen);
+      assert.ok(c.move(plan.uci), `${study.id} invalid root move ${plan.uci}`);
+      for (const u of plan.followUp) {
+        assert.ok(c.move(u), `${study.id} invalid followUp move ${u}`);
+      }
+      const maxPly = 1 + plan.followUp.length;
+      const totalUserSteps = Math.floor(plan.followUp.length / 2) + 1;
+      // Simulate user playing every expected move (ply 0, 2, 4, ...)
+      let ply = 0;
+      let steps = 0;
+      while (steps < 10) {
+        steps++;
+        if (ply === 0) {
+          if (!plan.followUp[1]) break;
+          ply = 2;
+        } else {
+          assert.ok(plan.followUp[ply - 1], `${study.id} expected move missing at ply ${ply}`);
+          const nextUserExpected = plan.followUp[ply + 1];
+          if (!nextUserExpected || ply + 2 >= maxPly) break;
+          ply += 2;
+        }
+      }
+      assert.equal(steps, totalUserSteps, `${study.id} should complete in ${totalUserSteps} user moves`);
+    }
+  }
+});

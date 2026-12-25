@@ -2411,3 +2411,36 @@ test('17. Custom Time Odds enforces unrated, exposes clockOdds in state & /api/r
     s2.conn.close();
   }
 });
+
+test('18. Correspondence rooms reject give_time without clamping multi-day clocks to 2 hours', async () => {
+  const u1 = await registerE2eUser('CorrGtA', '192.0.2.81');
+  const u2 = await registerE2eUser('CorrGtB', '192.0.2.82');
+  const createRes = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: { ...u1.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      colorPref: 'w',
+      daysPerMove: 1,
+      isPublic: false,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const { roomCode } = await createRes.json();
+
+  const s1 = await openRoomSocket(roomCode, u1.auth);
+  const s2 = await openRoomSocket(roomCode, u2.auth);
+  try {
+    const started = await s1.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing');
+    assert.ok(started.state.clocks.b >= 80_000_000, 'Black should start with ~1 day clock');
+    s1.conn.ws.send(JSON.stringify({ type: 'give_time', seconds: 15 }));
+    const errMsg = await s1.conn.waitFor((m) => m.type === 'error');
+    assert.match(errMsg.message, /Yazışmalı/i);
+    // Verify clock was NOT clamped down to 7_200_000 (2h)
+    s1.conn.ws.send(JSON.stringify({ type: 'move', from: 'e2', to: 'e4' }));
+    const afterMove = await s1.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+    assert.ok(afterMove.state.clocks.b > 7_200_000, 'Correspondence clock must stay > 2 hours');
+  } finally {
+    s1.conn.close();
+    s2.conn.close();
+  }
+});

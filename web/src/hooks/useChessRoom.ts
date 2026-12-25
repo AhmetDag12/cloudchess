@@ -129,10 +129,16 @@ export function useChessRoom(
   const nameRef = useRef(name);
   nameRef.current = name;
 
-  const send = useCallback((msg: ClientMessage) => {
+  const send = useCallback((msg: ClientMessage): boolean => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
+      return true;
     }
+    return false;
+  }, []);
+
+  const clearError = useCallback(() => {
+    setError(null);
   }, []);
 
   const retryNow = useCallback(() => {
@@ -334,5 +340,5 @@ export function useChessRoom(
     };
   }, [roomCode, spectate]);
 
-  return { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, retryNow };
+  return { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, clearError, retryNow };
 }

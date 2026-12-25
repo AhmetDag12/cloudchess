@@ -134,10 +134,18 @@ export function PuzzleView({
     } catch { setSaveFailed(true); }
   }, [queue, queueKey]);
   const usedHint = useRef(false);
+  const usedArrowHint = useRef(false);
+  const [assistedSolve, setAssistedSolve] = useState(false);
   const requestHint = useCallback(() => {
-    if (puzzle && !usedHint.current) updateQueue(puzzle, false);
-    usedHint.current = true;
-    setHintLevel((level) => level === 0 ? 1 : 2);
+    setHintLevel((level) => {
+      const next = level === 0 ? 1 : 2;
+      if (next >= 2) {
+        if (puzzle && !usedArrowHint.current) updateQueue(puzzle, false);
+        usedArrowHint.current = true;
+      }
+      usedHint.current = true;
+      return next;
+    });
   }, [puzzle, updateQueue]);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -171,6 +179,8 @@ export function PuzzleView({
     setHadMistake(false);
     setScored(false);
     usedHint.current = false;
+    usedArrowHint.current = false;
+    setAssistedSolve(false);
     setRatingDelta(null);
     setHintLevel(0);
     setPendingPromo(null);
@@ -273,16 +283,23 @@ export function PuzzleView({
     (success: boolean) => {
       if (!puzzle || scored) return;
       setScored(true);
-      updateQueue(puzzle, success && !usedHint.current);
+      const arrowAssisted = success && usedArrowHint.current;
+      const cleanSolve = success && !usedArrowHint.current;
+      updateQueue(puzzle, cleanSolve);
       if (reviewing) return;
       if (mode === 'training' && difficulty === 'auto' && !puzzle.isDaily &&
           (theme === 'mix' || puzzle.themes.includes(theme))) {
-        const next = recordAttempt(history, {theme, id:puzzle.id, clean:success && !usedHint.current});
+        const next = recordAttempt(history, {theme, id:puzzle.id, clean:cleanSolve});
         setHistory(next);
         try {
           localStorage.setItem(historyKey, JSON.stringify(next));
           setHistoryError(false);
         } catch { setHistoryError(true); }
+      }
+      if (arrowAssisted) {
+        setAssistedSolve(true);
+        setRatingDelta(0);
+        return;
       }
       const { stats: nextStats, delta } = recordPuzzleOutcome(
         puzzle.id,
@@ -292,7 +309,7 @@ export function PuzzleView({
       );
       setStats(nextStats);
       setRatingDelta(delta);
-      if (success && !usedHint.current) {
+      if (cleanSolve) {
         if (mode === 'training' && topic && puzzle.themes.includes(theme) && !completed.includes(theme)) {
           const next = [...completed,theme];
           setCompleted(next);
@@ -617,9 +634,17 @@ export function PuzzleView({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-ana font-semibold text-sm">
                   <CheckCircle2 className="w-4 h-4" />
-                  {hadMistake || usedHint.current ? uiText("Tamamlandı!", "Completed!") : uiText("Kusursuz Çözüm!", "Perfect solve!")}
+                  {assistedSolve
+                    ? uiText("Yardımlı Çözüm", "Assisted solve")
+                    : hadMistake || usedHint.current
+                      ? uiText("Tamamlandı!", "Completed!")
+                      : uiText("Kusursuz Çözüm!", "Perfect solve!")}
                 </div>
-                {ratingDelta !== null && (
+                {assistedSolve ? (
+                  <span className="font-mono text-[11px] text-metin-soluk">
+                    {uiText("ELO değişmedi", "ELO unchanged")}
+                  </span>
+                ) : ratingDelta !== null && (
                   <span
                     className={`font-mono text-xs font-bold ${
                       ratingDelta >= 0 ? 'text-ana' : 'text-tehlike'

@@ -1,5 +1,5 @@
 import { StudyArt } from './StudyArt';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -141,8 +141,17 @@ export function PositionalStudyPanel({
   const currentFen = planSequence ? planSequence.fens[clampedPly] : study.fen;
   const currentLastMove = planSequence ? planSequence.lastMoves[clampedPly] : undefined;
   const expected = practicing ? activePlan?.followUp[clampedPly - 1] : undefined;
-  const playable = selectedPlanIdx === null || practicing;
+  const totalUserSteps = activePlan ? Math.floor(activePlan.followUp.length / 2) + 1 : 3;
+  const replyTimerRef = useRef<number | null>(null);
+  const [replyPending, setReplyPending] = useState(false);
+  const playable = (selectedPlanIdx === null || practicing) && !replyPending;
   const orientation = study.playerColor === 'w' ? 'white' : 'black';
+
+  useEffect(() => {
+    return () => {
+      if (replyTimerRef.current !== null) window.clearTimeout(replyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!planSequence || practicing) return;
@@ -161,7 +170,16 @@ export function PositionalStudyPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [planSequence, maxPly, practicing]);
 
+  const clearReplyTimer = () => {
+    if (replyTimerRef.current !== null) {
+      window.clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+    setReplyPending(false);
+  };
+
   const selectStudy = (target: PositionalStudy) => {
+    clearReplyTimer();
     setStudyId(target.id);
     setPracticing(false);
     setSelectedPlanIdx(null);
@@ -173,6 +191,7 @@ export function PositionalStudyPanel({
   };
 
   const revealPlan = (idx: number, markComplete = false) => {
+    clearReplyTimer();
     setSelectedPlanIdx(idx);
     setPracticing(false);
     setStepPly(markComplete ? maxPly : 1);
@@ -189,26 +208,48 @@ export function PositionalStudyPanel({
     }
   };
 
+  const scheduleOpponentReply = (afterUserPly: number, afterReplyPly: number) => {
+    clearReplyTimer();
+    setStepPly(afterUserPly);
+    setReplyPending(true);
+    replyTimerRef.current = window.setTimeout(() => {
+      replyTimerRef.current = null;
+      setReplyPending(false);
+      setStepPly(afterReplyPly);
+      soundEngine.play('move');
+    }, 320);
+  };
+
   const commitMove = (from: string, to: string, promo?: PromotionPiece) => {
     if (!playable) return;
     try {
       const board = new Chess(currentFen);
       const played = board.move({ from, to, ...(promo ? { promotion: promo } : {}) });
       const matchIdx = study.plans.findIndex((p) => p.uci === played.lan);
-      if (practicing && selectedPlanIdx !== null && played.lan === expected) {
-        if (clampedPly + 1 === maxPly) {
-          revealPlan(selectedPlanIdx, true);
-        } else {
-          setStepPly(clampedPly + 2);
-          setHintLevel(0);
-          setWrongMove(null);
-        }
-      } else if (!practicing && matchIdx >= 0) {
-        setSelectedPlanIdx(matchIdx);
-        setPracticing(true);
-        setStepPly(2);
+      if (practicing && selectedPlanIdx !== null && activePlan && played.lan === expected) {
+        soundEngine.playForMove(played, board.isCheck());
         setHintLevel(0);
         setWrongMove(null);
+        // After user plays at clampedPly (0, 2, 4...), the opponent reply is at followUp[clampedPly]
+        // and the next user prompt would be at followUp[clampedPly + 1].
+        const nextUserExpected = activePlan.followUp[clampedPly + 1];
+        if (!nextUserExpected || clampedPly + 2 >= maxPly) {
+          revealPlan(selectedPlanIdx, true);
+        } else {
+          scheduleOpponentReply(clampedPly + 1, clampedPly + 2);
+        }
+      } else if (!practicing && matchIdx >= 0) {
+        soundEngine.playForMove(played, board.isCheck());
+        const chosen = study.plans[matchIdx];
+        setSelectedPlanIdx(matchIdx);
+        setHintLevel(0);
+        setWrongMove(null);
+        if (!chosen.followUp[1]) {
+          revealPlan(matchIdx, true);
+        } else {
+          setPracticing(true);
+          scheduleOpponentReply(1, 2);
+        }
       } else {
         soundEngine.play('wrong');
         setWrongMove({ san: played.san, pgn: board.pgn() });
@@ -313,8 +354,11 @@ export function PositionalStudyPanel({
 
         {practicing && activePlan && planSequence && (
           <p role="status" className="text-sm text-ana font-semibold">
-            {en ? activePlan.labelEn : activePlan.labelTr} · {planSequence.sans[clampedPly - 1]} ·
-            {en ? ' Your move ' : ' Sıra sende '}{clampedPly / 2 + 1}/3
+            {en ? activePlan.labelEn : activePlan.labelTr}
+            {clampedPly > 0 && planSequence.sans[clampedPly - 1] ? ` · ${planSequence.sans[clampedPly - 1]}` : ''} ·{' '}
+            {replyPending
+              ? (en ? 'Opponent replying…' : 'Rakip yanıtlıyor…')
+              : `${en ? 'Your move ' : 'Sıra sende '}${Math.min(totalUserSteps, Math.floor(clampedPly / 2) + 1)}/${totalUserSteps}`}
           </p>
         )}
         {planSequence && !practicing ? (

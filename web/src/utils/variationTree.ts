@@ -156,6 +156,20 @@ export function getMainlinePgn(tree: VariationTree): string {
   return c.pgn();
 }
 
+export function getMainlineUcis(tree: VariationTree): string[] {
+  return getMainlineNodes(tree).map((n) => n.uci);
+}
+
+export function extractMainlineUcisFromPgn(pgn: string | undefined, initialFen?: string): string[] | null {
+  if (!pgn || !pgn.trim()) return null;
+  try {
+    const parsed = parsePgnToTree(pgn, initialFen);
+    return getMainlineUcis(parsed.tree);
+  } catch {
+    return null;
+  }
+}
+
 export function addMoveToTree(
   tree: VariationTree,
   parentId: string | 'root',
@@ -238,6 +252,18 @@ export function promoteVariation(tree: VariationTree, nodeId: string): Variation
   const siblings = getChildrenIds(tree, targetParent);
   const reordered = [targetChild, ...siblings.filter((id) => id !== targetChild)];
   return withChildrenIds(tree, targetParent, reordered);
+}
+
+export function promoteVariationToMainline(tree: VariationTree, nodeId: string): VariationTree {
+  if (!tree.nodes[nodeId]) return tree;
+  let next = tree;
+  let guard = 0;
+  while (!isNodeOnMainline(next, nodeId) && guard++ < 64) {
+    const promoted = promoteVariation(next, nodeId);
+    if (promoted === next) break;
+    next = promoted;
+  }
+  return next;
 }
 
 export function deleteVariation(

@@ -126,6 +126,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [flash, setFlash] = useState<{ sq: string; ok: boolean } | null>(null);
   const [best, setBest] = useState<CoordinateBest>(() => loadCoordBest());
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [assistedRun, setAssistedRun] = useState(false);
 
   const hitsRef = useRef(0);
   const deadline = useRef(0);
@@ -133,6 +134,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const helperUsedRef = useRef(false);
+  if (running && showHelperCoords) helperUsedRef.current = true;
 
   const pickOrientation = useCallback((m: keyof CoordinateBest): 'white' | 'black' => {
     if (m === 'random') return Math.random() < 0.5 ? 'white' : 'black';
@@ -151,15 +154,23 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     setMisses(0);
     setFlash(null);
     setIsNewRecord(false);
+    setAssistedRun(showHelperCoords);
+    helperUsedRef.current = showHelperCoords;
     setFinished(false);
     deadline.current = performance.now() + ROUND_SECONDS * 1000;
     setRunning(true);
     soundEngine.play('gameStart');
-  }, [mode, pickOrientation]);
+  }, [mode, pickOrientation, showHelperCoords]);
 
   const finishRound = useCallback(() => {
     setRunning(false);
     setFinished(true);
+    if (helperUsedRef.current) {
+      setAssistedRun(true);
+      setIsNewRecord(false);
+      soundEngine.play('gameEnd');
+      return;
+    }
     const res = recordCoordScore(modeRef.current, hitsRef.current);
     setBest(res.best);
     setIsNewRecord(res.isNewRecord);
@@ -291,9 +302,14 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       <div className="font-mono text-4xl font-extrabold text-ana">
                         {hits} <span className="text-base font-normal text-metin-soluk">{uiText("kare", "squares")}</span>
                       </div>
-                      {isNewRecord && (
+                      {isNewRecord && !assistedRun && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/20 text-ana text-xs font-semibold">
                           <Trophy className="w-3.5 h-3.5" /> {uiText("Yeni Kişisel Rekor!", "New personal best!")}
+                        </div>
+                      )}
+                      {assistedRun && (
+                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-yuzey-2 border border-cizgi text-metin-soluk text-[11px] font-medium">
+                          {uiText("Alıştırma (yardımcı koordinatlar açık — rekor kaydedilmedi)", "Practice (helper labels on — best unchanged)")}
                         </div>
                       )}
                       <div className="text-xs text-metin-soluk">

@@ -93,6 +93,7 @@ interface RoomViewProps {
   }) => Promise<{ ok: boolean; error?: string }>;
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
   onEnterRoom?: (roomCode: string, spectate: boolean) => void;
+  onOpenTournament?: (tournamentId: string) => void;
 }
 
 export function RoomView({
@@ -115,9 +116,10 @@ export function RoomView({
   onAdminModerateUser,
   onOpenFullAnalysis,
   onEnterRoom,
+  onOpenTournament,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
-  const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, retryNow } = useChessRoom(
+  const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, clearError, retryNow } = useChessRoom(
     session.roomCode,
     session.name,
     session.spectate,
@@ -137,6 +139,9 @@ export function RoomView({
     handle?: string;
   } | null>(null);
   const [viewPly, setViewPly] = useState<number | null>(null);
+  const viewPlyRef = useRef<number | null>(null);
+  viewPlyRef.current = viewPly;
+  const resignTimerRef = useRef<number | null>(null);
   const [activeTab, setActiveTab] = useState<'moves' | 'chat' | 'analysis'>('moves');
   const [unreadChat, setUnreadChat] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -150,6 +155,14 @@ export function RoomView({
   const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(undefined);
   const [peeking, setPeeking] = useState(false);
   const [premoveQueued, setPremoveQueued] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (resignTimerRef.current !== null) {
+        window.clearTimeout(resignTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!premoveQueued) return;
@@ -333,7 +346,11 @@ export function RoomView({
     ) {
       soundEngine.play('gameStart');
     } else if (state.ply > prevPlyRef.current && state.pgn) {
-      setViewPly(null);
+      const wasAtLive = viewPlyRef.current === null || viewPlyRef.current === prevPlyRef.current;
+      const isNowMyTurn = role !== 'spectator' && state.turn === role;
+      if (wasAtLive || isNowMyTurn) {
+        setViewPly(null);
+      }
       const lastSan = replay.moves[replay.moves.length - 1];
       if (lastSan) soundEngine.playForMove({ san: lastSan });
       else soundEngine.play('move');
@@ -433,13 +450,23 @@ export function RoomView({
     }
   };
 
+  const sendMoveOrReset = useCallback(
+    (msg: { type: 'move'; from: string; to: string; promotion?: PromotionPiece }) => {
+      if (!send(msg)) {
+        setBoardResetSignal((n) => n + 1);
+        showToast(uiText('Bağlantı yenileniyor — hamle gönderilemedi.', 'Reconnecting — move was not sent.'));
+      }
+    },
+    [send, showToast]
+  );
+
   const handleBoardMove = useCallback(
     (from: string, to: string, isPremove: boolean) => {
       if (!state) return;
 
       if (isLegalPromotion(state.fen, from, to)) {
         if (isPremove && settings.autoQueenPremove) {
-          send({ type: 'move', from, to, promotion: 'q' });
+          sendMoveOrReset({ type: 'move', from, to, promotion: 'q' });
         } else {
           setPendingPromo({ from, to });
         }
@@ -449,17 +476,17 @@ export function RoomView({
       const probe = new Chess(state.fen);
       try {
         probe.move({ from, to });
-        send({ type: 'move', from, to });
+        sendMoveOrReset({ type: 'move', from, to });
       } catch {
         setBoardResetSignal((n) => n + 1);
       }
     },
-    [state, settings.autoQueenPremove, send]
+    [state, settings.autoQueenPremove, sendMoveOrReset]
   );
 
   const confirmPromotion = (piece: PromotionPiece) => {
     if (!pendingPromo) return;
-    send({
+    sendMoveOrReset({
       type: 'move',
       from: pendingPromo.from,
       to: pendingPromo.to,
@@ -480,8 +507,16 @@ export function RoomView({
     }
     if (settings.confirmResign && !resignConfirm) {
       setResignConfirm(true);
-      window.setTimeout(() => setResignConfirm(false), 4000);
+      if (resignTimerRef.current !== null) window.clearTimeout(resignTimerRef.current);
+      resignTimerRef.current = window.setTimeout(() => {
+        resignTimerRef.current = null;
+        setResignConfirm(false);
+      }, 4000);
       return;
+    }
+    if (resignTimerRef.current !== null) {
+      window.clearTimeout(resignTimerRef.current);
+      resignTimerRef.current = null;
     }
     setResignConfirm(false);
     send({ type: 'resign' });
@@ -655,7 +690,20 @@ export function RoomView({
         </div>
       )}
       {error && (
-        <div className="bg-tehlike text-tehlike-ustu text-center text-xs py-1 font-medium">{error}</div>
+        <div
+          role="alert"
+          className="bg-tehlike text-tehlike-ustu text-center text-xs py-1 px-3 font-medium flex items-center justify-center gap-2"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={clearError}
+            aria-label={uiText('Hata mesajını kapat', 'Dismiss error')}
+            className="px-1.5 py-0.5 rounded bg-tehlike-ustu/15 hover:bg-tehlike-ustu/25 text-tehlike-ustu text-[11px] font-bold leading-none"
+          >
+            ×
+          </button>
+        </div>
       )}
 
       {mistakeTrainerOpen && analysis ? (
@@ -879,17 +927,20 @@ export function RoomView({
             {state?.takebackOfferedBy &&
               state.takebackOfferedBy !== role &&
               role !== 'spectator' &&
-              state.status === 'playing' && (
+              state.status === 'playing' &&
+              !(state.tournamentId || state.simulId) && (
                 <div className="p-3 rounded-xl bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] flex items-center justify-between text-xs">
                   <span className="font-medium text-metin">{uiText("Rakip hamle geri almak istiyor.", "Your opponent requested a takeback.")}</span>
                   <div className="flex gap-1.5">
                     <button
+                      type="button"
                       onClick={() => send({ type: 'accept_takeback' })}
-                      className="px-2.5 py-1 rounded-lg bg-bilgi hover:opacity-90 text-white font-semibold"
+                      className="px-2.5 py-1 rounded-lg bg-ana hover:bg-ana-hover text-ana-ustu font-semibold"
                     >
                       {uiText("Onayla", "Confirm")}
                     </button>
                     <button
+                      type="button"
                       onClick={() => send({ type: 'decline_takeback' })}
                       className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
                     >
@@ -899,7 +950,7 @@ export function RoomView({
                 </div>
               )}
 
-            {/* Oyun içi aksiyonlar (Tüm maçlarda açık) */}
+            {/* Oyun içi aksiyonlar (Turnuva/simülde geri alma, yazışmalıda +15s kapalı) */}
             {state?.status === 'playing' &&
               role !== 'spectator' &&
               state.allowBerserk &&
@@ -915,55 +966,74 @@ export function RoomView({
                 </button>
               )}
 
-            {state?.status === 'playing' && role !== 'spectator' && (
-              <div className="match-actions grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                <button
-                  disabled={state.ply === 0}
-                  onClick={() => send({ type: 'offer_takeback' })}
-                  className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium disabled:opacity-40 transition-colors ${
-                    state.takebackOfferedBy === role
-                      ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-metin font-semibold'
-                      : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
-                  }`}
-                  title={uiText("Son hamleyi geri almayı teklif et", "Request a takeback")}
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  {state.takebackOfferedBy === role ? uiText("İptal Et", "Cancel") : uiText("Geri Al", "Take back")}
-                </button>
+            {state?.status === 'playing' && role !== 'spectator' && (() => {
+              const isEventRoom = Boolean(state.tournamentId || state.simulId);
+              const isCorrespondence = Boolean(state.timeControl.daysPerMove && state.timeControl.daysPerMove > 0);
+              const actionCount = 2 + (!isEventRoom ? 1 : 0) + (!isCorrespondence ? 1 : 0);
+              const gridCols =
+                actionCount === 4
+                  ? 'grid-cols-2 sm:grid-cols-4'
+                  : actionCount === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-2';
+              return (
+                <div className={`match-actions grid ${gridCols} gap-1.5`}>
+                  {!isEventRoom && (
+                    <button
+                      type="button"
+                      disabled={state.ply === 0}
+                      onClick={() => send({ type: 'offer_takeback' })}
+                      className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium disabled:opacity-40 transition-colors ${
+                        state.takebackOfferedBy === role
+                          ? 'bg-[var(--bilgi-yuzey)] border-[var(--bilgi-cizgi)] text-metin font-semibold'
+                          : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
+                      }`}
+                      title={uiText("Son hamleyi geri almayı teklif et", "Request a takeback")}
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      {state.takebackOfferedBy === role ? uiText("İptal Et", "Cancel") : uiText("Geri Al", "Take back")}
+                    </button>
+                  )}
 
-                <button
-                  onClick={() => send({ type: 'give_time', seconds: 15 })}
-                  className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium text-metin"
-                  title={uiText("Rakibe +15 saniye süre ekle", "Give your opponent 15 seconds")}
-                >
-                  <PlusCircle className="w-3.5 h-3.5 text-ana" /> +15s
-                </button>
+                  {!isCorrespondence && (
+                    <button
+                      type="button"
+                      onClick={() => send({ type: 'give_time', seconds: 15 })}
+                      className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 text-xs font-medium text-metin"
+                      title={uiText("Rakibe +15 saniye süre ekle", "Give your opponent 15 seconds")}
+                    >
+                      <PlusCircle className="w-3.5 h-3.5 text-ana" /> +15s
+                    </button>
+                  )}
 
-                <button
-                  onClick={() => send({ type: 'offer_draw' })}
-                  className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium transition-colors ${
-                    state.drawOfferedBy === role
-                      ? 'bg-safran/25 border-safran/55 text-metin font-semibold'
-                      : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
-                  }`}
-                >
-                  <Handshake className="w-3.5 h-3.5" />
-                  {state.drawOfferedBy === role ? uiText("Teklifi Çek", "Withdraw offer") : uiText("Berabere", "Draw")}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => send({ type: 'offer_draw' })}
+                    className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-medium transition-colors ${
+                      state.drawOfferedBy === role
+                        ? 'bg-safran/25 border-safran/55 text-metin font-semibold'
+                        : 'bg-yuzey border-cizgi hover:bg-yuzey-2 text-metin'
+                    }`}
+                  >
+                    <Handshake className="w-3.5 h-3.5" />
+                    {state.drawOfferedBy === role ? uiText("Teklifi Çek", "Withdraw offer") : uiText("Berabere", "Draw")}
+                  </button>
 
-                <button
-                  onClick={handleResignClick}
-                  className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-semibold transition-colors ${
-                    resignConfirm
-                      ? 'bg-tehlike border-tehlike text-tehlike-ustu'
-                      : 'bg-tehlike/15 border-tehlike/40 hover:bg-tehlike/25 text-tehlike'
-                  }`}
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  {(state.ply ?? 0) < 2 ? uiText("İptal Et", "Cancel") : resignConfirm ? uiText("Emin misin?", "Are you sure?") : uiText("Terk Et", "Resign")}
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={handleResignClick}
+                    className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-xs font-semibold transition-colors ${
+                      resignConfirm
+                        ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                        : 'bg-tehlike/15 border-tehlike/40 hover:bg-tehlike/25 text-tehlike'
+                    }`}
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    {(state.ply ?? 0) < 2 ? uiText("İptal Et", "Cancel") : resignConfirm ? uiText("Emin misin?", "Are you sure?") : uiText("Terk Et", "Resign")}
+                  </button>
+                </div>
+              );
+            })()}
 
             {state?.status === 'playing' && role !== 'spectator' && (
               <KeyboardMoveInput
@@ -971,7 +1041,7 @@ export function RoomView({
                 disabled={!(isViewingLive && state.turn === role)}
                 inputRef={moveInputRef}
                 onPlayMove={(from, to, promotion) =>
-                  send({ type: 'move', from, to, ...(promotion ? { promotion } : {}) })
+                  sendMoveOrReset({ type: 'move', from, to, ...(promotion ? { promotion } : {}) })
                 }
               />
             )}
@@ -1000,6 +1070,7 @@ export function RoomView({
                   lang={lang}
                   onRunAnalysis={runAnalysis}
                   onRematch={() => send({ type: 'rematch' })}
+                  onOpenTournament={onOpenTournament}
                   onOpenFullAnalysis={onOpenFullAnalysis}
                 />
                 {activePly > 0 && replay.moves[activePly - 1] && (

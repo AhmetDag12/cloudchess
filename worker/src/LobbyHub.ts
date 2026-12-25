@@ -112,6 +112,7 @@ export class LobbyHub extends DurableObject<Env> {
   private openRoomsCache: Record<string, OpenRoomListing> | null = null;
   private siteConfigCache: SiteConfig | null = null;
   private adminStatsCache: { ts: number; stats: AdminDashboardStats } | null = null;
+  private recentQueueMatch = new Map<string, { opponentId: string; at: number }>();
 
   private setUserCache(user: StoredUser): void {
     if (this.userCache.has(user.userId)) {
@@ -792,6 +793,7 @@ export class LobbyHub extends DurableObject<Env> {
         );
       }
       this.broadcastAll({ type: 'queue_counts', counts }, exclude);
+      await this.scheduleHubAlarm(queue);
       return;
     }
 
@@ -802,6 +804,7 @@ export class LobbyHub extends DurableObject<Env> {
     }
 
     const now = Date.now();
+    const REPEAT_WINDOW_MS = 5 * 60_000;
     const matchedIds = new Set<string>();
     const pairs: Array<[QueueEntry, QueueEntry]> = [];
 
@@ -810,8 +813,9 @@ export class LobbyHub extends DurableObject<Env> {
       if (matchedIds.has(a.userId)) continue;
       const winA = getQueueWindow(now - a.joinedAt);
       const aBlocked = blockedByUser.get(a.userId);
+      const aRecent = this.recentQueueMatch.get(a.userId);
       let bestIdx = -1;
-      let bestDiff = Infinity;
+      let bestScore = Infinity;
 
       for (let j = i + 1; j < queue.length; j++) {
         const b = queue[j];
@@ -828,9 +832,16 @@ export class LobbyHub extends DurableObject<Env> {
         const winB = getQueueWindow(now - b.joinedAt);
         const allowed = Math.max(winA, winB);
         const diff = Math.abs(a.rating - b.rating);
-        if (diff <= allowed && diff < bestDiff) {
-          bestDiff = diff;
-          bestIdx = j;
+        if (diff <= allowed) {
+          const bRecent = this.recentQueueMatch.get(b.userId);
+          const isRecentRepeat =
+            (aRecent && aRecent.opponentId === b.userId && now - aRecent.at < REPEAT_WINDOW_MS) ||
+            (bRecent && bRecent.opponentId === a.userId && now - bRecent.at < REPEAT_WINDOW_MS);
+          const score = diff + (isRecentRepeat ? 250 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestIdx = j;
+          }
         }
       }
 
@@ -850,7 +861,10 @@ export class LobbyHub extends DurableObject<Env> {
     const online = this.getOnlineMap(exclude);
 
     for (const [a, b] of pairs) {
-      const uA = await this.getUser(a.userId);
+      const aIsWhite = Math.random() < 0.5;
+      const whiteEntry = aIsWhite ? a : b;
+      const blackEntry = aIsWhite ? b : a;
+      const uWhite = await this.getUser(whiteEntry.userId);
       let roomCode = '';
       for (let attempt = 0; attempt < 5; attempt++) {
         const candidate = generateCode(6);
@@ -858,12 +872,13 @@ export class LobbyHub extends DurableObject<Env> {
         const res = await stub.initRoom({
           roomCode: candidate,
           timeControl: a.timeControl,
-          colorPref: 'random',
+          colorPref: 'w',
           isPublic: false,
-          hostName: uA?.username || 'Oyuncu',
-          hostHandle: uA?.handle,
-          hostTitle: uA?.title,
-          hostRating: uA?.rating.rating,
+          hostName: uWhite?.username || 'Oyuncu',
+          hostHandle: uWhite?.handle,
+          hostTitle: uWhite?.title,
+          hostRating: uWhite?.rating.rating,
+          expectedPlayers: { w: whiteEntry.userId, b: blackEntry.userId },
         });
         if (res.ok) {
           roomCode = candidate;
@@ -872,6 +887,13 @@ export class LobbyHub extends DurableObject<Env> {
       }
 
       if (roomCode) {
+        this.recentQueueMatch.set(a.userId, { opponentId: b.userId, at: now });
+        this.recentQueueMatch.set(b.userId, { opponentId: a.userId, at: now });
+        if (this.recentQueueMatch.size > 500) {
+          for (const [uid, rec] of this.recentQueueMatch) {
+            if (now - rec.at >= REPEAT_WINDOW_MS) this.recentQueueMatch.delete(uid);
+          }
+        }
         this.broadcastToUsers(
           [a.userId, b.userId],
           { type: 'match_found', roomCode, timeControl: a.timeControl },
@@ -899,7 +921,7 @@ export class LobbyHub extends DurableObject<Env> {
       );
     }
 
-    await this.scheduleHubAlarm(remaining.length);
+    await this.scheduleHubAlarm(remaining);
   }
 
   async alarm() {
@@ -1425,15 +1447,18 @@ export class LobbyHub extends DurableObject<Env> {
     return tournamentsHub.toTournamentSummary(this.tournamentsHost(), t);
   }
 
-  private async scheduleHubAlarm(explicitQueueLen?: number): Promise<void> {
+  private async scheduleHubAlarm(explicitQueue?: QueueEntry[] | number): Promise<void> {
     const now = Date.now();
     const candidates: number[] = [];
 
-    if (explicitQueueLen !== undefined) {
-      if (explicitQueueLen >= 2) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
+    if (typeof explicitQueue === 'number') {
+      if (explicitQueue >= 1) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
     } else {
-      const { queue } = await this.getPrunedQueue();
-      if (queue.length >= 2) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
+      const queue = explicitQueue ?? (await this.getPrunedQueue()).queue;
+      const needsQueueTick =
+        queue.length >= 2 ||
+        (queue.length === 1 && Number.isFinite(getQueueWindow(now - queue[0].joinedAt)));
+      if (needsQueueTick) candidates.push(now + QUEUE_ALARM_INTERVAL_MS);
     }
 
     const tournaments = await this.getTournamentsList();

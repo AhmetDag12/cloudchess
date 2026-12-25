@@ -20,7 +20,7 @@ import { RecoveryDialog } from './components/RecoveryCode';
 import { useAuthAndSocial } from './hooks/useAuthAndSocial';
 import { getWorkerApiUrl } from './hooks/useChessRoom';
 import { usePwaInstall } from './hooks/usePwaInstall';
-import { useI18n } from './i18n';
+import { getStoredLang, useI18n } from './i18n';
 import {
   clearPendingLichessOAuth,
   completeLichessOAuthCallback,
@@ -196,7 +196,7 @@ function getInitialRouteState(): { screen: ActiveScreen; lobbySection: LobbySect
 }
 
 export default function App() {
-  const { lang } = useI18n();
+  const { lang, setLang } = useI18n();
   const social = useAuthAndSocial();
   const pwa = usePwaInstall();
 
@@ -378,6 +378,7 @@ export default function App() {
         return;
       }
       if (
+        e.defaultPrevented ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
@@ -389,7 +390,13 @@ export default function App() {
       if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
-      } else if (e.key === 'z' || e.key === 'Z') {
+      } else if (
+        (e.key === 'z' || e.key === 'Z') &&
+        (screen.kind === 'room' ||
+          screen.kind === 'bot' ||
+          screen.kind === 'lichess' ||
+          screen.kind === 'analysis')
+      ) {
         toggleZenMode();
       } else if (e.key === 'm' || e.key === 'M') {
         toggleMute();
@@ -397,7 +404,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleZenMode, toggleMute]);
+  }, [toggleZenMode, toggleMute, screen.kind]);
 
   const enterRoom = useCallback((cfg: SessionConfig) => {
     setLobbyNotice(null);
@@ -820,6 +827,10 @@ export default function App() {
               onEnterRoom={(roomCode, spectate) =>
                 enterRoom({ roomCode, name: playerName, spectate })
               }
+              onOpenTournament={(tid) => {
+                window.history.replaceState({}, '', '/tournaments');
+                setScreen({ kind: 'tournaments', tournamentId: tid });
+              }}
             />
           )}
 
@@ -874,7 +885,7 @@ export default function App() {
 
           {screen.kind === 'puzzles' && (
             <PuzzleView
-              key={social.profile?.userId ?? 'guest'}
+              key={`${social.profile?.userId ?? 'guest'}-${libraryVersion}`}
               owner={social.profile?.userId ?? 'guest'}
               mode={screen.mode}
               onModeChange={mode => setScreen({ ...screen, mode })}
@@ -893,6 +904,7 @@ export default function App() {
 
           {screen.kind === 'coordinates' && (
             <CoordinateTrainer
+              key={libraryVersion}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -933,6 +945,7 @@ export default function App() {
 
           {screen.kind === 'lessons' && (
             <EndgameTrainerView
+              key={libraryVersion}
               initialTab={screen.initialTab}
               initialPositionalId={screen.positionalId}
               onAnalyze={(initialFen, pgn, userColor, source) => setScreen({
@@ -1182,6 +1195,12 @@ export default function App() {
             backupOwner={social.profile?.userId}
             onBackupRestored={() => {
               updateSettings(loadSettings());
+              const nextTema = temayiOku();
+              setTema(nextTema);
+              temayiUygula(nextTema);
+              setLang(getStoredLang());
+              soundEngine.reload();
+              setMuted(soundEngine.isMuted());
               setHistoryList(getGameHistory());
               setLibraryVersion((v) => v + 1);
             }}

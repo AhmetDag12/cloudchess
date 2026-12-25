@@ -146,6 +146,17 @@ class SoundEngine {
     }
   }
 
+  reload() {
+    this.muted = lsGet(LS_MUTED) === '1';
+    const t = lsGet(LS_THEME) as SoundTheme | null;
+    this.theme = t && t in PROFILES ? t : 'wood';
+    const v = Number(lsGet(LS_VOLUME));
+    this.volume = Number.isFinite(v) && lsGet(LS_VOLUME) !== null ? Math.max(0, Math.min(1, v)) : 0.8;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.01);
+    }
+  }
+
   isMuted() {
     return this.muted;
   }
