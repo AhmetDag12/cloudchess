@@ -94,7 +94,8 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
   const turn = fen.split(' ')[1] as 'w'|'b';
   const [progress,setProgress] = useState<number|null>(null);
   const [result,setResult] = useState<Awaited<ReturnType<typeof buildPracticalBranches>>>();
-  const [error,setError] = useState(false);
+  const [errorKind,setErrorKind] = useState<'none' | 'timeout' | 'engine'>('none');
+  const [minOppShare,setMinOppShare] = useState<number>(0.05);
   const [saved,setSaved] = useState<number|null>(null);
   const [saving,setSaving] = useState(false);
   const controller = useRef<AbortController|null>(null);
@@ -102,7 +103,7 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
   const busy = progress !== null;
   function clear() {
     setResult(undefined);
-    setError(false);
+    setErrorKind('none');
     setSaved(null);
   }
   async function generate() {
@@ -112,7 +113,7 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
     controller.current = abort;
     const engine = new StockfishClient();
     const signal = abort.signal;
-    const deadline = window.setTimeout(()=>{ setError(true); abort.abort(); },60000);
+    const deadline = window.setTimeout(()=>{ setErrorKind('timeout'); abort.abort(); },60000);
     try {
       const tree = await buildPracticalBranches(fen,filters,side,depth,
         async pos => {
@@ -125,10 +126,10 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
             evaluations.set(key,ev);
           }
           return ev;
-        }, signal,setProgress);
+        }, signal,setProgress, minOppShare);
       if (!abort.signal.aborted) setResult(tree);
     } catch {
-      if (!abort.signal.aborted) setError(true);
+      if (!abort.signal.aborted) setErrorKind('engine');
     } finally {
       window.clearTimeout(deadline);
       engine.terminate();
@@ -149,7 +150,13 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
       <p>{en?'Win = 1, draw = ½. Scores follow your rating and speed filters.':'Galibiyet 1, beraberlik ½ puan. Skor seçtiğin Elo ve tempoya göre hesaplanır.'}</p>
       <div className="flex gap-2 flex-wrap text-xs text-metin-soluk">{evaluation.lines?.map(l=>{
         const move=candidates.find(m=>m.uci===l.pvUci[0]);
-        return move && <span key={move.uci}>{move.san} · {Math.abs(l.cp!-evaluation.cp!)} cp</span>;
+        if (!move) return null;
+        const label = l.mate !== undefined
+          ? `M${Math.abs(l.mate)}`
+          : typeof l.cp === 'number' && typeof evaluation.cp === 'number'
+            ? `${Math.abs(l.cp - evaluation.cp)} cp`
+            : '—';
+        return <span key={move.uci}>{move.san} · {label}</span>;
       })}</div>
       <p className="text-metin-soluk">{en?'Gap to the best engine move':'En iyi motor hamlesinden fark'}</p>
     </div>}
@@ -165,16 +172,24 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
         onChange={e => {setDepth(Number(e.target.value)); clear();}}>
         {[4,6,8,12,16].map(n => <option key={n} value={n}>{n} {en ? 'plies' : 'yarım hamle'}</option>)}
       </select>
-      <button className="flex-1 px-3 py-2 bg-ana text-ana-ustu font-bold rounded-lg" disabled={saving}
+      <select className="rounded-lg p-2 bg-yuzey-2" disabled={busy || saving}
+        aria-label={en ? 'Opponent reply threshold' : 'Rakip yanıt eşiği'} value={minOppShare}
+        onChange={e => {setMinOppShare(Number(e.target.value)); clear();}}>
+        <option value={0.1}>{en ? '≥ 10% replies' : '≥ %10 yanıtlar'}</option>
+        <option value={0.05}>{en ? '≥ 5% replies' : '≥ %5 yanıtlar'}</option>
+        <option value={0.03}>{en ? '≥ 3% replies' : '≥ %3 yanıtlar'}</option>
+      </select>
+      <button type="button" className="flex-1 px-3 py-2 bg-ana text-ana-ustu font-bold rounded-lg" disabled={saving}
         onClick={() => busy ? controller.current?.abort() : void generate()}>
         {busy ? (en ? 'Cancel' : 'İptal') : (en ? 'Build tree' : 'Ağacı oluştur')}
       </button>
     </div>
     <p className="text-metin-soluk leading-relaxed">{en
-      ? 'Each move needs 15 games and opponent replies need a 5% share. We use the Lichess evaluation archive or local Stockfish and select the highest scoring candidate within half a pawn of the best.'
-      : 'Her hamle için en az 15 maç gerekir. Rakibin en az %5 sıklıkla oynadığı yanıtlar alınır. Lichess değerlendirme arşivi veya yerel Stockfish kullanılır. En iyi hamleden en fazla yarım piyon geride kalanlar arasından maç skoru en yüksek olanı önerir.'}</p>
+      ? `Each move needs 15 games and opponent replies need a ${Math.round(minOppShare * 100)}% share. We use the Lichess evaluation archive or local Stockfish and select the highest scoring candidate within half a pawn of the best.`
+      : `Her hamle için en az 15 maç gerekir. Rakibin en az %${Math.round(minOppShare * 100)} sıklıkla oynadığı yanıtlar alınır. Lichess değerlendirme arşivi veya yerel Stockfish kullanılır. En iyi hamleden en fazla yarım piyon geride kalanlar arasından maç skoru en yüksek olanı önerir.`}</p>
     {busy && <p role="status" className="text-ana">{en ? 'Checking positions' : 'Konumlar inceleniyor'} · {progress}</p>}
-    {error && <p role="alert">{en ? 'Stockfish unavailable. Try a shorter line or reconnect.' : 'Stockfish çalışmadı. Daha kısa bir varyant seç veya bağlantını kontrol et.'}</p>}
+    {errorKind === 'timeout' && <p role="alert" className="text-safran">{en ? 'Tree search timed out after 60s. Try a shallower depth or higher reply threshold.' : 'Varyant ağacı 60 saniyede tamamlanamadı. Daha düşük derinlik veya daha yüksek yanıt eşiği seç.'}</p>}
+    {errorKind === 'engine' && <p role="alert" className="text-tehlike">{en ? 'Stockfish unavailable. Try a shorter line or reconnect.' : 'Stockfish çalışmadı. Daha kısa bir varyant seç veya bağlantını kontrol et.'}</p>}
     {result && (count ? <>
       <div className="flex justify-between items-center flex-wrap gap-2">
         <strong>{en ? 'Lines' : 'Varyantlar'} · {result.paths.length}</strong>

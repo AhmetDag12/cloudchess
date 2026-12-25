@@ -16,11 +16,19 @@ export async function loadOpeningsDict(): Promise<Record<string, OpeningInfo>> {
   if (cache) return cache;
   if (!inflight) {
     inflight = fetch('/openings.json')
-      .then(async (res) => (res.ok ? ((await res.json()) as Record<string, OpeningInfo>) : {}))
-      .catch(() => ({}))
-      .then((dict) => {
-        cache = dict;
-        return dict;
+      .then(async (res) => {
+        if (!res.ok) throw new Error('openings.json unavailable');
+        const dict = (await res.json()) as Record<string, OpeningInfo>;
+        if (dict && Object.keys(dict).length > 0) {
+          cache = dict;
+        } else {
+          inflight = null;
+        }
+        return dict ?? {};
+      })
+      .catch(() => {
+        inflight = null;
+        return {};
       });
   }
   return inflight;

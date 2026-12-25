@@ -4175,11 +4175,11 @@ test('repertoireStats computes FSRS maturity buckets and exports valid PGN', asy
 
   const pgn = exportRepertoireToPgn([eNew, eLearning, eMature], { color: 'w' });
   const chunks = pgn.split(/\n\n(?=\[Event )/);
-  assert.equal(chunks.length, 2);
+  assert.equal(chunks.length, 1);
   for (const chunk of chunks) {
     const parser = new Chess();
     parser.loadPgn(chunk);
-    assert.ok(parser.history().length >= 1);
+    assert.ok(parser.history().length >= 3);
   }
   assert.ok(pgn.includes('Main (line)'));
 });
@@ -4415,7 +4415,7 @@ test('importMultiPgnIntoRepertoire parses multiple games, nested variations and 
   assert.equal(whiteCards.filter((c) => c.san === 'e4').length, 1);
 });
 
-test('starterLines group filters partition all 24 curated opening lines and openingNotes has 90 bilingual entries', async () => {
+test('starterLines group filters partition all 24 curated opening lines and openingNotes has 154 bilingual entries', async () => {
   const {
     classifyStarterGroup,
     filterStarterLines,
@@ -4436,7 +4436,7 @@ test('starterLines group filters partition all 24 curated opening lines and open
   for (const row of filterStarterLines('other')) assert.equal(classifyStarterGroup(row[4]), 'other');
 
   const noteKeys = Object.keys(openingNotes);
-  assert.equal(noteKeys.length, 90);
+  assert.equal(noteKeys.length, 154);
   for (const key of noteKeys) {
     const [, tr, en] = openingNotes[key];
     assert.ok(tr.length > 20 && en.length > 20, `Short openingNote for ${key}`);
@@ -5362,4 +5362,74 @@ test('Package 2: positionSummary king luft + cheaper-attacker hanging, moveClass
   assert.equal(winsSorted.length, 1);
   assert.equal(winsSorted[0].id, '1');
 });
+
+test('Package 3: repertoire PGN export bridges opponent replies into connected multi-move RAV trees', async () => {
+  const { exportRepertoireToPgn } = await import('../web/src/utils/repertoireStats.ts');
+  const { importMultiPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+  const dict = {
+    'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -': {
+      eco: 'C40',
+      name: "King's Knight Opening",
+    },
+  };
+  const pgnIn = '1. e4 e5 (1... c5 2. Nf3 d6 3. d4) 2. Nf3 Nc6 3. Bb5 *';
+  const imported = importMultiPgnIntoRepertoire(pgnIn, 'w', 0, undefined, Date.now(), dict);
+  assert.ok(imported.length >= 4, `Expected >= 4 entries, got ${imported.length}`);
+  // Variation branch (1... c5 2. Nf3) preserves 2-ply leadIn FENs
+  const sicilianNf3 = imported.find((e) => e.san === 'Nf3' && e.fenBefore.includes('/2p5/'));
+  assert.ok(sicilianNf3 && (sicilianNf3.leadIn?.length ?? 0) === 2, 'Variation entry preserves 2-ply leadIn FENs');
+  // Opening dictionary auto-names matching positions
+  const named = imported.find((e) => e.openingName?.includes("King's Knight"));
+  assert.ok(named, 'importMultiPgnIntoRepertoire auto-fills openingName from dict');
+
+  // Re-exporting produces connected multi-move PGN with RAV branch rather than 4 detached [FEN] puzzles
+  const exported = exportRepertoireToPgn(imported, { color: 'w' });
+  assert.ok(exported.includes('1. e4'), `Expected mainline e4, got:\n${exported}`);
+  assert.ok(exported.includes('2. Nf3') && exported.includes('3. Bb5'), `Expected bridged moves, got:\n${exported}`);
+  assert.ok(exported.includes('c5') && exported.includes('('), `Expected RAV variation, got:\n${exported}`);
+  assert.equal((exported.match(/\[Event /g) || []).length, 1, 'Root moves grouped into a single PGN tree');
+});
+
+test('Package 3: 34 traps synced with coachReplies, 100% curated starterLines notes, and 20 positional studies', async () => {
+  const { traps } = await import('../web/src/data/openingTraps.ts');
+  const { decisions } = await import('../web/src/data/coachReplies.ts');
+  const { starterLines } = await import('../web/src/utils/openingWorkout.ts');
+  const { openingNotes } = await import('../web/src/data/openingNotes.ts');
+  const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
+
+  assert.ok(traps.length >= 34, `Expected >= 34 traps, got ${traps.length}`);
+  assert.equal(Object.keys(decisions).length, traps.length);
+
+  // Every move in all 24 starterLines has a curated TR/EN note in openingNotes.ts
+  let missingNotes = 0;
+  for (const row of starterLines) {
+    const b = new Chess();
+    for (const san of row[4].split(/\s+/).filter(Boolean)) {
+      const before = b.fen().split(' ').slice(0, 4).join(' ');
+      const m = b.move(san);
+      const key = `${before} ${m.from}${m.to}${m.promotion ?? ''}`;
+      const hit = openingNotes[key];
+      if (!hit || !hit[1] || !hit[2]) {
+        missingNotes += 1;
+      }
+    }
+  }
+  assert.equal(missingNotes, 0, 'Every move in starterLines must have curated TR and EN notes');
+
+  // Positional studies expanded with >= 7 Black-side studies, all moves legal
+  const blackStudies = POSITIONAL_STUDIES.filter((s) => s.playerColor === 'b');
+  assert.ok(POSITIONAL_STUDIES.length >= 20);
+  assert.ok(blackStudies.length >= 7);
+  for (const s of POSITIONAL_STUDIES) {
+    for (const p of s.plans) {
+      const c = new Chess(s.fen);
+      for (const uci of [p.uci, ...p.followUp]) {
+        const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), ...(uci[4] ? { promotion: uci[4] } : {}) });
+        assert.ok(m, `Illegal move ${uci} in ${s.id}`);
+      }
+    }
+  }
+});
+
+
 

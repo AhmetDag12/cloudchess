@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { getCoachRepliesSync, loadCoachReplies } from '../utils/coachRepliesLoader';
 import { moveNote } from '../utils/moveNote';
+import type { BoardTheme } from '../storage/settings';
 import { CoachContinuation } from './CoachContinuation';
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   after: string;
   children?: ReactNode;
   orientation?: 'white' | 'black';
+  theme?: BoardTheme;
   onApplyLine?: (ucis: string[]) => void;
   onSaveLine?: (sans: string[]) => void | Promise<void>;
 }
@@ -21,6 +23,7 @@ export function MoveNote({
   after,
   children,
   orientation,
+  theme,
   onApplyLine,
   onSaveLine,
 }: Props) {
@@ -72,6 +75,7 @@ export function MoveNote({
           fen={after}
           en={en}
           black={orientation === 'black'}
+          theme={theme}
           onApplyLine={onApplyLine}
           onSaveLine={onSaveLine}
         />

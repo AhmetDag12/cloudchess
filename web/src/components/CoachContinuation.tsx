@@ -4,6 +4,7 @@ import { traps } from '../data/openingTraps';
 import { coachLine } from '../utils/coachLine';
 import { getCoachRepliesSync, loadCoachReplies } from '../utils/coachRepliesLoader';
 import { moveNote } from '../utils/moveNote';
+import type { BoardTheme } from '../storage/settings';
 import { Board } from './Board';
 
 type Choice = { san: string; branch?: string };
@@ -14,6 +15,7 @@ interface CoachContinuationProps {
   fen: string;
   en: boolean;
   black: boolean;
+  theme?: BoardTheme;
   onApplyLine?: (ucis: string[]) => void;
   onSaveLine?: (sans: string[]) => void | Promise<void>;
 }
@@ -22,6 +24,7 @@ export function CoachContinuation({
   fen,
   en,
   black,
+  theme,
   onApplyLine,
   onSaveLine,
 }: CoachContinuationProps) {
@@ -143,6 +146,7 @@ export function CoachContinuation({
             <Board
               fill
               viewOnly
+              theme={theme}
               fen={m.after}
               orientation={black ? 'black' : 'white'}
               lastMove={[m.from, m.to]}

@@ -1,4 +1,6 @@
+import { Chess } from 'chess.js';
 import { openingPath } from './openingPaths.ts';
+import { normFen } from './pgnParser.ts';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
 export interface OpeningReportRow {
@@ -21,13 +23,34 @@ export interface OpeningReportSummary {
   struggling: OpeningReportRow[];
 }
 
+function detectOpeningFromSampleLine(
+  sampleLine: string,
+  openingDict?: Record<string, { eco?: string; name: string }>
+): { eco?: string; name: string } | null {
+  if (!sampleLine || !openingDict) return null;
+  const chess = new Chess();
+  let last: { eco?: string; name: string } | null = null;
+  for (const san of sampleLine.split(/\s+/).filter(Boolean)) {
+    try {
+      const m = chess.move(san);
+      if (!m) break;
+      const hit = openingDict[normFen(m.after)];
+      if (hit?.name) last = hit;
+    } catch {
+      break;
+    }
+  }
+  return last;
+}
+
 /**
  * Aggregates personal W/D/L, score percentage, and average opening accuracy
  * grouped by ECO / opening name from finished local games.
  */
 export function computeOpeningReport(
   games: StoredGameRecord[],
-  side: 'w' | 'b' | 'both' = 'both'
+  side: 'w' | 'b' | 'both' = 'both',
+  openingDict?: Record<string, { eco?: string; name: string }>
 ): OpeningReportSummary {
   const map = new Map<
     string,
@@ -48,11 +71,20 @@ export function computeOpeningReport(
   let totalGames = 0;
   for (const g of games) {
     if (g.result !== '1-0' && g.result !== '0-1' && g.result !== '1/2-1/2') continue;
-    const rawName = (g.opening || g.analysisSummary?.openingName || '').trim();
-    if (!rawName) continue;
     if (side !== 'both' && g.userColor !== side) continue;
+    let rawName = (g.opening || g.analysisSummary?.openingName || '').trim();
+    let eco = (g.eco || g.analysisSummary?.openingEco || '').trim() || undefined;
+    let cachedLine: string | undefined;
+    if (!rawName && openingDict) {
+      cachedLine = openingPath(g).sampleLine;
+      const hit = detectOpeningFromSampleLine(cachedLine, openingDict);
+      if (hit) {
+        rawName = hit.name;
+        eco = eco || hit.eco;
+      }
+    }
+    if (!rawName) continue;
 
-    const eco = (g.eco || g.analysisSummary?.openingEco || '').trim() || undefined;
     const cleanName = eco && rawName.startsWith(eco + ' ') ? rawName.slice(eco.length + 1).trim() : rawName;
     const key = eco ? `${eco}|${cleanName}` : cleanName;
 

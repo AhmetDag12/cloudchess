@@ -72,18 +72,23 @@ export interface BranchStep {
   score: number;
 }
 
-export async function buildBranches(
-  book: PracticalBook, root: string, filters: BookFilters, side: 'w'|'b',
-  depth: number, evaluate: (fen: string) => Promise<EngineEval>, signal: AbortSignal,
-  progress: (count:number) => void,
-) {
-  const queue: {fen:string; path:BranchStep[]}[] = [{fen:root, path:[]}];
+export async function buildBranchesWithProvider(
+  root: string,
+  side: 'w' | 'b',
+  depth: number,
+  getMoves: (fen: string) => Promise<ExplorerMoveItem[]> | ExplorerMoveItem[],
+  evaluate: (fen: string) => Promise<EngineEval>,
+  signal: AbortSignal,
+  progress: (count: number) => void,
+  minOppShare = 0.05
+): Promise<{ limited: boolean; paths: BranchStep[][] }> {
+  const queue: { fen: string; path: BranchStep[] }[] = [{ fen: root, path: [] }];
   const seen = new Set<string>();
   const paths: BranchStep[][] = [];
   let limited = false;
   while (queue.length) {
     throwIfAborted(signal);
-    const {fen,path} = queue.shift()!;
+    const { fen, path } = queue.shift()!;
     const key = normFen(fen);
     const turn = new Chess(fen).turn();
     let choices: ExplorerMoveItem[] = [];
@@ -92,32 +97,64 @@ export async function buildBranches(
       if (seen.size >= 48) limited = true;
       else {
         seen.add(key);
-        const moves = sampleMoves(book,fen,filters);
-        total = moves.reduce((sum,m) => sum + m.total,0);
-        if (turn === side && moves.some(m => m.total >= 15)) {
+        const moves = await getMoves(fen);
+        throwIfAborted(signal);
+        total = moves.reduce((sum, m) => sum + m.total, 0);
+        if (turn === side && moves.some((m) => m.total >= 15)) {
           progress(seen.size);
           const choice = practicalChoice(moves, side, await evaluate(fen));
           throwIfAborted(signal);
           if (choice) choices = [choice];
-        } else if (turn !== side) {
-          choices = moves.filter(m => m.total >= 15 && m.total / total >= 0.05);
+        } else if (turn !== side && total > 0) {
+          choices = moves.filter((m) => m.total >= 15 && m.total / total >= minOppShare);
         }
       }
     }
     if (!choices.length) {
       // Only show lines with a trainable move. Trim an unanswered final reply.
-      const trainable = path.at(-1)?.side === side ? path : path.slice(0,-1);
-      if (trainable.length && !paths.some(p => p.at(-1) === trainable.at(-1))) paths.push(trainable);
+      const trainable = path.at(-1)?.side === side ? path : path.slice(0, -1);
+      if (trainable.length && !paths.some((p) => p.at(-1) === trainable.at(-1))) paths.push(trainable);
     }
     for (const move of choices) {
       const after = new Chess(fen).move(move.uci).after;
-      const step = { san:move.san, uci:move.uci, before:fen, after, side:turn,
-        games:move.total, share:move.total/total, score:scoreFor(move,side) };
-      queue.push({fen:after,path:[...path,step]});
+      const step: BranchStep = {
+        san: move.san,
+        uci: move.uci,
+        before: fen,
+        after,
+        side: turn,
+        games: move.total,
+        share: total > 0 ? move.total / total : 0,
+        score: scoreFor(move, side),
+      };
+      queue.push({ fen: after, path: [...path, step] });
     }
   }
   // A short line may already be the prefix of another completed branch.
-  return { limited, paths: paths.filter(p => !paths.some(q => q.length > p.length && q[p.length-1] === p.at(-1))) };
+  return { limited, paths: paths.filter((p) => !paths.some((q) => q.length > p.length && q[p.length - 1] === p.at(-1))) };
+}
+
+export async function buildBranches(
+  book: PracticalBook,
+  root: string,
+  filters: BookFilters,
+  side: 'w' | 'b',
+  depth: number,
+  evaluate: (fen: string) => Promise<EngineEval>,
+  signal: AbortSignal,
+  progress: (count: number) => void,
+  minOppShare = 0.05
+) {
+  return buildBranchesWithProvider(
+    root,
+    side,
+    depth,
+    (fen) => sampleMoves(book, fen, filters),
+    evaluate,
+    signal,
+    progress,
+    minOppShare
+  );
 }
 
 // Coverage is local to the next reply. Count games, not distinct moves.

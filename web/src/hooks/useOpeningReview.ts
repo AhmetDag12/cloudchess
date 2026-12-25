@@ -5,6 +5,12 @@ import { savePositionReview, type RepertoireEntry } from '../storage/idb';
 import { StockfishClient } from '../engine/stockfish';
 import { advanceQueue, strongAlternative, attemptGrade, schedulePosition } from '../utils/openingReview';
 
+export interface OpeningReviewRecap {
+  total: number;
+  clean: number;
+  again: number;
+}
+
 export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   const [queue, setQueue] = useState<RepertoireEntry[][]>([]);
   const [frame, setFrame] = useState(0);
@@ -17,6 +23,8 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   const [status, setStatus] = useState<'checking' | 'ready' | 'saving' | 'saved' | 'error'>('ready');
   const [reset, setReset] = useState(0);
   const [alternative, setAlternative] = useState(false);
+  const [recap, setRecap] = useState<OpeningReviewRecap | null>(null);
+  const sessionStats = useRef<OpeningReviewRecap>({ total: 0, clean: 0, again: 0 });
   const engine = useRef<StockfishClient | null>(null);
   const cancel = useRef<AbortController | null>(null);
   useEffect(() => () => {
@@ -38,8 +46,12 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
     startTime.current = performance.now();
   }, [intro, queue, frame]);
 
-  function start(cards: RepertoireEntry[][]) {
+  function start(cards: RepertoireEntry[][], preserveStats = false) {
     cancel.current?.abort();
+    if (!preserveStats) {
+      sessionStats.current = { total: 0, clean: 0, again: 0 };
+      setRecap(null);
+    }
     setQueue(cards);
     setResult(undefined);
     setFrame(0);
@@ -106,12 +118,31 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
     return !!played;
   }
 
-  function next() {
-    if (status !== 'saved' || !result) return;
-    start(advanceQueue(queue, result.grade === Rating.Again ? result.entries : undefined));
+  function overrideGrade(grade: ReturnType<typeof attemptGrade>) {
+    if (!group || !result || status === 'saving') return;
+    if (grade === result.grade) return;
+    const entries = schedulePosition(group, grade);
+    setResult({ ...result, entries, grade });
+    void save(entries);
   }
 
-  return { alternative, card, group, intro, ready, hint, result, status, reset, play, start, next,
+  function next() {
+    if (status !== 'saved' || !result) return;
+    sessionStats.current.total += 1;
+    if (result.grade === Rating.Again) {
+      sessionStats.current.again += 1;
+    } else if (result.played && !hint) {
+      sessionStats.current.clean += 1;
+    }
+    const nextQueue = advanceQueue(queue, result.grade === Rating.Again ? result.entries : undefined);
+    if (nextQueue.length === 0) {
+      setRecap({ ...sessionStats.current });
+    }
+    start(nextQueue, true);
+  }
+
+  return { alternative, card, group, intro, ready, hint, result, status, reset, recap, play, start, next,
+    overrideGrade, clearRecap: () => setRecap(null),
     count: queue.length, showHint: () => setHint(true),
     retrySave: () => result && save(result.entries) };
 }

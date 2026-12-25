@@ -19,6 +19,7 @@ import { percent } from '../i18n/language';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { moveNote } from '../utils/moveNote';
 import { soundEngine } from '../audio/sounds';
+import type { BoardTheme } from '../storage/settings';
 import {
   beginWorkout,
   playerTurn,
@@ -32,6 +33,7 @@ export function LineWorkout({
   side,
   title,
   tip,
+  theme,
   close,
   finish,
   onSaveToRepertoire,
@@ -40,6 +42,7 @@ export function LineWorkout({
   line: WorkoutLine;
   side: WorkoutSide;
   title: string;
+  theme?: BoardTheme;
   close: () => void;
   finish: (side: WorkoutSide, score: number) => void;
   onSaveToRepertoire?: (side: WorkoutSide) => Promise<number>;
@@ -92,6 +95,35 @@ export function LineWorkout({
       finish(state.side, score);
     }
   }, [mode, step, state, finish, score]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || target.closest('input,select,textarea,[role=dialog]'))) return;
+      if (document.querySelector('[aria-modal=true]')) return;
+      if (mode === 'learn') {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setLearnPly((p) => Math.max(0, p - 1));
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setLearnPly((p) => Math.min(Math.max(0, line.length - 1), p + 1));
+        }
+      } else if (mode === 'quiz') {
+        const lower = e.key.toLowerCase();
+        if (lower === 'h' && active) {
+          e.preventDefault();
+          set((current) => workoutStep(current, line, 'hint'));
+        } else if (lower === 'r') {
+          e.preventDefault();
+          start(state.side);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, active, line, state.side]);
 
   function start(color: WorkoutSide, retry?: number[]) {
     window.scrollTo(0, 0);
@@ -167,6 +199,7 @@ export function LineWorkout({
           board={
             <Board
               fill
+              theme={theme}
               orientation={orientation}
               fen={boardFen}
               lastMove={boardLastMove}

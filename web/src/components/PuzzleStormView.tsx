@@ -3,9 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import {
+  BookOpen,
   CheckCircle2,
   Flame,
   Heart,
+  Infinity as InfinityIcon,
   Play,
   RotateCcw,
   Timer,
@@ -28,10 +30,48 @@ import { PromotionModal } from './PromotionModal';
 
 interface PuzzleStormViewProps {
   onAnalyzePosition: (fen: string) => void;
+  onAddMissedToQueue?: (items: PuzzleItem[]) => number;
+  onOpenReview?: () => void;
 }
 
-const STORM_SECONDS = 180;
-const MAX_LIVES = 3;
+type StormPreset = 'classic3' | 'endurance5' | 'streak';
+
+const PRESETS: Record<
+  StormPreset,
+  {
+    seconds: number | null;
+    lives: number;
+    labelTr: string;
+    labelEn: string;
+    descTr: string;
+    descEn: string;
+  }
+> = {
+  classic3: {
+    seconds: 180,
+    lives: 3,
+    labelTr: '3 dk Fırtına',
+    labelEn: '3m Storm',
+    descTr: 'Klasik 3 dakika · 3 can · Rekor kaydı açık',
+    descEn: 'Classic 3 minutes · 3 lives · Counts for high score',
+  },
+  endurance5: {
+    seconds: 300,
+    lives: 3,
+    labelTr: '5 dk Dayanıklılık',
+    labelEn: '5m Endurance',
+    descTr: '5 dakikalık uzun tempo · 3 can (alıştırma)',
+    descEn: '5-minute extended pace · 3 lives (practice)',
+  },
+  streak: {
+    seconds: null,
+    lives: 3,
+    labelTr: 'Süresiz Seri',
+    labelEn: 'Untimed Streak',
+    descTr: 'Zaman baskısı yok · 3 can (alıştırma)',
+    descEn: 'No clock pressure · 3 lives (practice)',
+  },
+};
 
 type StormPhase = 'idle' | 'playing' | 'finished';
 
@@ -48,13 +88,18 @@ function formatClockSeconds(secs: number): string {
   return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
-export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
+export function PuzzleStormView({
+  onAnalyzePosition,
+  onAddMissedToQueue,
+  onOpenReview,
+}: PuzzleStormViewProps) {
+  const [preset, setPreset] = useState<StormPreset>('classic3');
   const [phase, setPhase] = useState<StormPhase>('idle');
   const [stats, setStats] = useState<PuzzleStormStats>(() => loadStormStats());
   const [isNewRecord, setIsNewRecord] = useState(false);
 
-  const [timeLeft, setTimeLeft] = useState(STORM_SECONDS);
-  const [lives, setLives] = useState(MAX_LIVES);
+  const [timeLeft, setTimeLeft] = useState(180);
+  const [lives, setLives] = useState(3);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
@@ -66,14 +111,17 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [flashTone, setFlashTone] = useState<'none' | 'ok' | 'bad'>('none');
   const [loadingPuzzle, setLoadingPuzzle] = useState(false);
+  const [isTransitioning, setIsTransitioning] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [queuedCount, setQueuedCount] = useState<number | null>(null);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
   const nextPuzzlePromiseRef = useRef<Promise<PuzzleItem | null> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const deadline = useRef(0);
+  const deadline = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const stepTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -81,6 +129,12 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   const recordedRef = useRef(false);
   const scoreRef = useRef(0);
   const maxStreakRef = useRef(0);
+  const presetRef = useRef<StormPreset>(preset);
+
+  const setTransitioning = useCallback((val: boolean) => {
+    transitioningRef.current = val;
+    setIsTransitioning(val);
+  }, []);
 
   useEffect(() => {
     scoreRef.current = score;
@@ -89,6 +143,10 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   useEffect(() => {
     maxStreakRef.current = maxStreak;
   }, [maxStreak]);
+
+  useEffect(() => {
+    presetRef.current = preset;
+  }, [preset]);
 
   const clearAsyncHandles = useCallback(() => {
     abortRef.current?.abort();
@@ -124,17 +182,22 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
     }
     abortRef.current?.abort();
     nextPuzzlePromiseRef.current = null;
-    transitioningRef.current = true;
+    setTransitioning(true);
     setPendingPromo(null);
+    setConfirmEnd(false);
 
     if (!recordedRef.current) {
       recordedRef.current = true;
-      const outcome = recordStormRun(scoreRef.current, maxStreakRef.current);
-      setStats(outcome.stats);
-      setIsNewRecord(outcome.isNewRecord && scoreRef.current > 0);
+      if (presetRef.current === 'classic3') {
+        const outcome = recordStormRun(scoreRef.current, maxStreakRef.current);
+        setStats(outcome.stats);
+        setIsNewRecord(outcome.isNewRecord && scoreRef.current > 0);
+      } else {
+        setIsNewRecord(false);
+      }
     }
     setPhase('finished');
-  }, []);
+  }, [setTransitioning]);
 
   const triggerFlash = useCallback((tone: 'ok' | 'bad') => {
     if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
@@ -153,7 +216,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
 
   const loadNextPuzzle = useCallback(
     async (targetScore: number) => {
-      transitioningRef.current = true;
+      setTransitioning(true);
       setPendingPromo(null);
       setLoadingPuzzle(true);
       setLoadError(null);
@@ -174,7 +237,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         if (!item) {
           setLoadError(uiText("Bulmaca yüklenemedi. Tekrar deneyin.", "Could not load puzzle. Try again."));
           setLoadingPuzzle(false);
-          transitioningRef.current = false;
+          setTransitioning(false);
           return;
         }
 
@@ -187,7 +250,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         );
         setStepIdx(0);
         setLoadingPuzzle(false);
-        transitioningRef.current = false;
+        setTransitioning(false);
         soundEngine.play('move');
 
         prefetchNext(targetScore + 1, signal);
@@ -195,28 +258,29 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         if (!abortRef.current?.signal.aborted) {
           setLoadError(uiText("Bulmaca yüklenirken hata oluştu.", "Error loading puzzle."));
           setLoadingPuzzle(false);
-          transitioningRef.current = false;
+          setTransitioning(false);
         }
       }
     },
-    [prefetchNext]
+    [prefetchNext, setTransitioning]
   );
 
   const startRun = useCallback(() => {
+    const cfg = PRESETS[presetRef.current];
     clearAsyncHandles();
     seenIdsRef.current = new Set();
     nextPuzzlePromiseRef.current = null;
     recordedRef.current = false;
     scoreRef.current = 0;
     maxStreakRef.current = 0;
-    transitioningRef.current = true;
+    setTransitioning(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     setIsNewRecord(false);
-    setTimeLeft(STORM_SECONDS);
-    setLives(MAX_LIVES);
+    setTimeLeft(cfg.seconds ?? 0);
+    setLives(cfg.lives);
     setScore(0);
     setStreak(0);
     setMaxStreak(0);
@@ -225,20 +289,52 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
     setFlashTone('none');
     setPendingPromo(null);
     setLoadError(null);
+    setConfirmEnd(false);
+    setQueuedCount(null);
     setPhase('playing');
 
-    // Delayed ticks (busy device or background tab) must not extend the round.
-    deadline.current = performance.now() + STORM_SECONDS * 1000;
-    const tick = () => {
-      const remaining = deadline.current - performance.now();
-      setTimeLeft(Math.max(0, Math.ceil(remaining / 1000)));
-      if (remaining <= 0) finishRun();
-      else timerRef.current = window.setTimeout(tick, (remaining % 1000) || 1000);
-    };
-    timerRef.current = window.setTimeout(tick, 1000);
+    if (cfg.seconds !== null) {
+      // Delayed ticks (busy device or background tab) must not extend the round.
+      const endAt = performance.now() + cfg.seconds * 1000;
+      deadline.current = endAt;
+      const tick = () => {
+        const remaining = endAt - performance.now();
+        setTimeLeft(Math.max(0, Math.ceil(remaining / 1000)));
+        if (remaining <= 0) finishRun();
+        else timerRef.current = window.setTimeout(tick, (remaining % 1000) || 1000);
+      };
+      timerRef.current = window.setTimeout(tick, 1000);
+    } else {
+      deadline.current = null;
+    }
 
     loadNextPuzzle(0);
-  }, [clearAsyncHandles, finishRun, loadNextPuzzle]);
+  }, [clearAsyncHandles, finishRun, loadNextPuzzle, setTransitioning]);
+
+  useEffect(() => {
+    if (phase === 'playing') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        startRun();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase, startRun]);
 
   const playerColor: Color = useMemo(() => {
     if (!puzzle) return 'w';
@@ -248,7 +344,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
   const commitMove = useCallback(
     (from: string, to: string, promotion?: PromotionPiece) => {
       if (phase !== 'playing' || !puzzle || transitioningRef.current || loadingPuzzle) return;
-      if (performance.now() >= deadline.current) return finishRun();
+      if (deadline.current !== null && performance.now() >= deadline.current) return finishRun();
       const expected = puzzle.solution[stepIdx];
       if (!expected) return;
 
@@ -274,7 +370,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
 
         const nextStep = stepIdx + 1;
         if (isAlternateMate || nextStep >= puzzle.solution.length) {
-          transitioningRef.current = true;
+          setTransitioning(true);
           soundEngine.play('solved');
           triggerFlash('ok');
 
@@ -298,7 +394,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         }
 
         soundEngine.play('correct');
-        transitioningRef.current = true;
+        setTransitioning(true);
         const replyUci = puzzle.solution[nextStep];
         stepTimerRef.current = window.setTimeout(() => {
           if (abortRef.current?.signal.aborted) return;
@@ -316,13 +412,13 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             setLastMove([rFrom as Key, rTo as Key]);
             soundEngine.playForMove(rm, c2.isCheck());
             setStepIdx(nextStep + 1);
-            transitioningRef.current = false;
+            setTransitioning(false);
           } catch {
             loadNextPuzzle(scoreRef.current);
           }
         }, 180);
       } else {
-        transitioningRef.current = true;
+        setTransitioning(true);
         soundEngine.play('wrong');
         triggerFlash('bad');
 
@@ -345,7 +441,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
         }
       }
     },
-    [phase, puzzle, loadingPuzzle, stepIdx, fen, score, streak, maxStreak, lives, triggerFlash, loadNextPuzzle, finishRun]
+    [phase, puzzle, loadingPuzzle, stepIdx, fen, score, streak, maxStreak, lives, triggerFlash, loadNextPuzzle, finishRun, setTransitioning]
   );
 
   const handleBoardMove = useCallback(
@@ -359,6 +455,8 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
     [fen, commitMove]
   );
 
+  const activeCfg = PRESETS[preset];
+
   if (phase === 'idle') {
     return (
       <div className="max-w-2xl mx-auto">
@@ -367,21 +465,43 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             <img src="/art/modes/mode_storm.webp" alt="" width="155" height="100" />
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-bold">
-                <Zap className="w-3.5 h-3.5" /> {uiText("3 Dakika • 3 Can", "3 minutes • 3 lives")}
+                <Zap className="w-3.5 h-3.5" /> {isEnglish() ? activeCfg.labelEn : activeCfg.labelTr}
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-metin pt-1">
                 {uiText("Bulmaca Fırtınası", "Puzzle Storm")}
               </h2>
               <p className="text-xs sm:text-sm text-metin-soluk">
-                {uiText("Artan zorlukta arka arkaya gelen taktikleri 3 dakika içinde çöz. Her yanlış hamlede 1 can kaybedersin.", "Solve progressively harder tactics in three minutes. Each wrong move costs one life.")}
+                {isEnglish() ? activeCfg.descEn : activeCfg.descTr}
               </p>
             </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={uiText('Fırtına modu', 'Storm preset')}>
+            {(['classic3', 'endurance5', 'streak'] as const).map((id) => {
+              const cfg = PRESETS[id];
+              const active = preset === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPreset(id)}
+                  className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-safran/15 border-safran text-safran'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  {isEnglish() ? cfg.labelEn : cfg.labelTr}
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
               <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
-                <Trophy className="w-3.5 h-3.5 text-safran" /> {uiText("Rekor Skor", "High score")}
+                <Trophy className="w-3.5 h-3.5 text-safran" /> {uiText("Rekor (3 dk)", "High score (3m)")}
               </div>
               <div className="font-mono text-xl font-extrabold text-ana mt-1 tabular">
                 {stats.bestScore}
@@ -417,7 +537,8 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
 
   if (phase === 'finished') {
     const solvedCount = history.filter((h) => h.solved).length;
-    const failedCount = history.length - solvedCount;
+    const missedItems = history.filter((h) => !h.solved);
+    const failedCount = missedItems.length;
     return (
       <div className="max-w-2xl mx-auto">
         <div className="kart p-5 sm:p-6 space-y-5">
@@ -427,7 +548,12 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
                 <Zap className="w-5 h-5 text-safran" /> {uiText("Fırtına Tamamlandı", "Storm complete")}
               </h2>
               <p className="text-xs text-metin-soluk mt-0.5">
-                {lives <= 0 ? uiText("3 canın tükendi.", "You used all three lives.") : uiText("3 dakikalık süre doldu.", "Time’s up.")}
+                {isEnglish() ? activeCfg.labelEn : activeCfg.labelTr} ·{' '}
+                {lives <= 0
+                  ? uiText("3 canın tükendi.", "You used all three lives.")
+                  : activeCfg.seconds === null
+                    ? uiText("Koşu sonlandırıldı.", "Run ended.")
+                    : uiText("Süre doldu.", "Time’s up.")}
               </p>
             </div>
             {isNewRecord && (
@@ -443,7 +569,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
               <div className="font-mono text-2xl font-extrabold text-ana tabular">{score}</div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">{uiText("Rekor", "Record")}</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Rekor (3 dk)", "Record (3m)")}</div>
               <div className="font-mono text-2xl font-extrabold text-safran tabular">
                 {stats.bestScore}
               </div>
@@ -462,6 +588,48 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
               </div>
             </div>
           </div>
+
+          {failedCount > 0 && onAddMissedToQueue && (
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {queuedCount !== null ? (
+                <>
+                  <span className="text-ana font-semibold">
+                    {isEnglish()
+                      ? `${queuedCount > 0 ? `${queuedCount} missed puzzle(s)` : 'Missed puzzles'} saved to your Review Queue.`
+                      : `${queuedCount > 0 ? `${queuedCount} hatalı bulmaca` : 'Hatalı bulmacalar'} tekrar listene eklendi.`}
+                  </span>
+                  {onOpenReview && (
+                    <button
+                      type="button"
+                      onClick={onOpenReview}
+                      className="px-3 py-1.5 rounded-lg bg-ana text-ana-ustu font-semibold"
+                    >
+                      {uiText('Tekrar listesine git', 'Open review list')}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="text-metin-soluk">
+                    {isEnglish()
+                      ? `Save the ${failedCount} missed puzzle(s) to drill later in Tactics.`
+                      : `Kaçırdığın ${failedCount} bulmacayı daha sonra Taktik sekmesinde tekrar çöz.`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const added = onAddMissedToQueue(missedItems.map((m) => m.puzzle));
+                      setQueuedCount(added);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yuzey border border-ana/50 text-ana hover:bg-ana/10 font-semibold"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    {uiText('Tekrar listesine ekle', 'Add missed to Review Queue')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
           {history.length > 0 && (
             <div className="space-y-2">
@@ -493,13 +661,22 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={startRun}
-            className="w-full btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
-          >
-            <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPhase('idle')}
+              className="px-4 py-3 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin"
+            >
+              {uiText('Mod değiştir', 'Change mode')}
+            </button>
+            <button
+              type="button"
+              onClick={startRun}
+              className="flex-1 btn-tok btn-tok-ana flex items-center justify-center gap-2 text-sm py-3"
+            >
+              <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -521,13 +698,14 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
           >
             <div className="flex items-center gap-2">
               <span
+                aria-hidden="true"
                 className={`w-3.5 h-3.5 rounded-sm border ${
                   playerColor === 'w'
-                    ? 'bg-[#f1efe9] border-[#635f59]'
-                    : 'bg-[#262421] border-[#bab7b2]'
+                    ? 'bg-[#f1efe9] border-cizgi'
+                    : 'bg-[#262421] border-metin-soluk'
                 }`}
               />
-              <span className="font-semibold text-metin">
+              <span role="status" aria-live="polite" className="font-semibold text-metin">
                 {loadingPuzzle
                   ? uiText("Sonraki bulmaca hazırlanıyor...", "Preparing next puzzle…")
                   : playerColor === 'w'
@@ -548,7 +726,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             fen={fen}
             orientation={playerColor === 'w' ? 'white' : 'black'}
             movableColor={
-              !loadingPuzzle && !transitioningRef.current
+              !loadingPuzzle && !isTransitioning
                 ? playerColor === 'w'
                   ? 'white'
                   : 'black'
@@ -580,17 +758,24 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
       <div className="space-y-3">
         <div className="kart p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div
-              className={`inline-flex items-center gap-1.5 font-mono text-2xl font-extrabold tabular ${
-                timeLeft <= 20 ? 'text-tehlike' : 'text-metin'
-              }`}
-            >
-              <Timer className="w-5 h-5 text-safran" />
-              {formatClockSeconds(timeLeft)}
-            </div>
+            {activeCfg.seconds !== null ? (
+              <div
+                className={`inline-flex items-center gap-1.5 font-mono text-2xl font-extrabold tabular ${
+                  timeLeft <= 20 ? 'text-tehlike' : 'text-metin'
+                }`}
+              >
+                <Timer className="w-5 h-5 text-safran" />
+                {formatClockSeconds(timeLeft)}
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 text-sm font-bold text-safran">
+                <InfinityIcon className="w-5 h-5" />
+                {uiText('Süresiz Seri', 'Untimed Streak')}
+              </div>
+            )}
 
             <div className="flex items-center gap-1" aria-label={(isEnglish() ? `Lives left ${lives}` : `Kalan can: ${lives}`)}>
-              {Array.from({ length: MAX_LIVES }).map((_, idx) => (
+              {Array.from({ length: activeCfg.lives }).map((_, idx) => (
                 <Heart
                   key={idx}
                   className={`w-5 h-5 ${
@@ -616,7 +801,7 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             <div className="rounded-xl bg-zemin border border-cizgi p-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Rekor", "Record")}</div>
               <div className="font-mono text-lg font-extrabold text-metin tabular">
-                {Math.max(stats.bestScore, score)}
+                {preset === 'classic3' ? Math.max(stats.bestScore, score) : stats.bestScore}
               </div>
             </div>
           </div>
@@ -654,15 +839,38 @@ export function PuzzleStormView({ onAnalyzePosition }: PuzzleStormViewProps) {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={finishRun}
-            className="w-full py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin-soluk hover:text-tehlike transition-colors"
-          >
-            {uiText("Koşuyu Bitir", "End run")}
-          </button>
+          {confirmEnd ? (
+            <div className="flex items-center gap-2 p-2 rounded-xl bg-tehlike/10 border border-tehlike/40 text-xs">
+              <span className="flex-1 text-metin font-medium">
+                {uiText('Aktif koşuyu bitir?', 'End active run?')}
+              </span>
+              <button
+                type="button"
+                onClick={finishRun}
+                className="px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu font-bold"
+              >
+                {uiText('Bitir', 'End')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmEnd(false)}
+                className="px-2.5 py-1 rounded-lg bg-yuzey border border-cizgi text-metin-soluk font-semibold"
+              >
+                {uiText('Devam', 'Keep going')}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => (score > 0 || history.length > 0 ? setConfirmEnd(true) : finishRun())}
+              className="w-full py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin-soluk hover:text-tehlike transition-colors"
+            >
+              {uiText("Koşuyu Bitir", "End run")}
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 }
+

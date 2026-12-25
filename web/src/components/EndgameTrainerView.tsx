@@ -38,6 +38,7 @@ import {
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { POSITIONAL_STUDIES } from '../data/positionalStudies';
 import { PromotionModal } from './PromotionModal';
 import { EndgameProgressStrip } from './lessons/EndgameProgressStrip';
@@ -117,8 +118,13 @@ export function EndgameTrainerView({
   );
 
   const [fenHistory, setFenHistory] = useState(resume.fens);
-  const currentFen = fenHistory[fenHistory.length - 1];
-  const lastUci = moves[moves.length - 1];
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const latestPly = fenHistory.length - 1;
+  const activePly = viewPly !== null ? Math.min(Math.max(0, viewPly), latestPly) : latestPly;
+  const isInspecting = activePly < latestPly;
+  const currentFen = fenHistory[latestPly];
+  const displayFen = fenHistory[activePly];
+  const lastUci = activePly > 0 ? moves[activePly - 1] : undefined;
   const lastMove: [Key, Key] | undefined = lastUci
     ? [lastUci.slice(0,2) as Key, lastUci.slice(2,4) as Key] : undefined;
   const userMovesMade = Math.ceil(moves.length / 2);
@@ -152,6 +158,7 @@ export function EndgameTrainerView({
   const resetLesson = useCallback((target: EndgameLesson) => {
     abortRef.current?.abort();
     setFenHistory([target.fen]);
+    setViewPly(null);
     setMoves([]);
     setSans([]);
     setStatus('playing');
@@ -191,6 +198,8 @@ export function EndgameTrainerView({
     },
     [onLessonCompleted]
   );
+
+  const evalDepth = Math.max(10, Math.min(16, settings.analysisDepth || 12));
 
   const evaluatePosition = useCallback(
     async (
@@ -233,7 +242,7 @@ export function EndgameTrainerView({
       }
 
       if (!sfRef.current) sfRef.current = new StockfishClient();
-      const ev = await sfRef.current.evaluateFen(fen, 12, signal);
+      const ev = await sfRef.current.evaluateFen(fen, evalDepth, signal);
       if (!signal.aborted) setEvalSource('stockfish');
       return {
         bestMove: ev.bestMove,
@@ -241,7 +250,7 @@ export function EndgameTrainerView({
         mateWhite: ev.mate,
       };
     },
-    []
+    [evalDepth]
   );
 
   const isBlunderAfterUserMove = (
@@ -288,6 +297,7 @@ export function EndgameTrainerView({
       const nextHistory = [...fenHistory, afterUserFen];
       const nextUserMoves = userMovesMade + 1;
       setFenHistory(nextHistory);
+      setViewPly(null);
       abortRef.current?.abort();
       setMoves(prev => [...prev, played.lan]);
       setSans(prev => [...prev, played.san]);
@@ -407,7 +417,7 @@ export function EndgameTrainerView({
   );
 
   const handleBoardMove = (from: string, to: string) => {
-    if (status !== 'playing' || blunderWarning) return;
+    if (status !== 'playing' || blunderWarning || isInspecting) return;
     if (isLegalPromotion(currentFen, from, to)) {
       setPendingPromo({ from, to });
       return;
@@ -423,6 +433,7 @@ export function EndgameTrainerView({
       fenHistory.length >= 3 && new Chess(currentFen).turn() === lesson.playerColor ? 2 : 1;
     const sliced = fenHistory.slice(0, Math.max(1, fenHistory.length - backSteps));
     setFenHistory(sliced);
+    setViewPly(null);
     setShowTextHint(false);
     setBlunderWarning(null);
     setHintMoveUci(null);
@@ -470,15 +481,26 @@ export function EndgameTrainerView({
     hint: () => {},
     undo: () => {},
     reset: () => {},
+    prevPly: () => {},
+    nextPly: () => {},
     canHint: false,
     canUndo: false,
+    hasHistory: false,
   });
   shortcutRef.current = {
     hint: () => { void handleShowHint(); },
     undo: handleUndoLastUserTurn,
     reset: () => resetLesson(lesson),
-    canHint: status === 'playing' && !hintLoading && !blunderWarning,
+    prevPly: () => setViewPly((p) => Math.max(0, (p ?? latestPly) - 1)),
+    nextPly: () =>
+      setViewPly((p) => {
+        if (p === null) return null;
+        const nextIdx = p + 1;
+        return nextIdx >= latestPly ? null : nextIdx;
+      }),
+    canHint: status === 'playing' && !hintLoading && !blunderWarning && !isInspecting,
     canUndo: fenHistory.length > 1 && status !== 'thinking',
+    hasHistory: fenHistory.length > 1,
   };
 
   useEffect(() => {
@@ -487,6 +509,16 @@ export function EndgameTrainerView({
       if (e.metaKey || e.ctrlKey || e.altKey || pendingPromo) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'ArrowLeft' && shortcutRef.current.hasHistory) {
+        e.preventDefault();
+        shortcutRef.current.prevPly();
+        return;
+      }
+      if (e.key === 'ArrowRight' && shortcutRef.current.hasHistory) {
+        e.preventDefault();
+        shortcutRef.current.nextPly();
         return;
       }
       const key = e.key.toLowerCase();
@@ -682,14 +714,16 @@ export function EndgameTrainerView({
             board={
               <Board
                 fill
-                fen={currentFen}
+                fen={displayFen}
                 orientation={lesson.playerColor === 'w' ? 'white' : 'black'}
                 theme={settings.boardTheme}
                 lastMove={lastMove}
                 movableColor={
-                  status === 'playing' && !blunderWarning ? (lesson.playerColor === 'w' ? 'white' : 'black') : undefined
+                  status === 'playing' && !blunderWarning && !isInspecting
+                    ? (lesson.playerColor === 'w' ? 'white' : 'black')
+                    : undefined
                 }
-                arrows={arrows}
+                arrows={isInspecting ? [] : arrows}
                 resetSignal={resetSig}
                 onMove={handleBoardMove}
               />
@@ -715,7 +749,7 @@ export function EndgameTrainerView({
           <div className="flex flex-wrap gap-2 text-xs [&>button]:min-h-11">
             <button
               type="button"
-              disabled={status !== 'playing' || hintLoading || !!blunderWarning}
+              disabled={status !== 'playing' || hintLoading || !!blunderWarning || isInspecting}
               onClick={handleShowHint}
               className="flex-1 py-2 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 font-semibold inline-flex items-center justify-center gap-1.5"
             >
@@ -738,8 +772,31 @@ export function EndgameTrainerView({
               <RotateCcw className="w-3.5 h-3.5 text-metin-soluk" /> {uiText('Sıfırla','Reset')}
             </button>
           </div>
+          {status === 'playing' && !blunderWarning && !isInspecting && !pendingPromo && (
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+              <KeyboardMoveInput
+                key={`${lesson.id}-${currentFen}`}
+                fen={currentFen}
+                onPlayMove={(from, to, promo) => {
+                  void commitMove(from, to, promo);
+                }}
+              />
+            </div>
+          )}
           <div role="status" className="text-center text-xs font-semibold text-ana">
-            {status === 'thinking' ? t('lessons.thinking')
+            {isInspecting
+              ? (
+                <button
+                  type="button"
+                  onClick={() => setViewPly(null)}
+                  className="underline hover:opacity-80"
+                >
+                  {en
+                    ? `Viewing move ${activePly}/${latestPly} · Return to current position`
+                    : `${activePly}/${latestPly}. hamle inceleniyor · Güncel konuma dön`}
+                </button>
+              )
+              : status === 'thinking' ? t('lessons.thinking')
               : status === 'completed' ? t('lessons.completedBadge')
               : blunderWarning ? uiText('Hamleni geri alıp yeniden dene.', 'Undo and try again.')
               : hintSan ? uiText('Öneri', 'Hint') + ' · ' + hintSan
@@ -760,14 +817,48 @@ export function EndgameTrainerView({
               {lang === 'en' ? lesson.objectiveEn : lesson.objectiveTr}
             </p>
 
-            {sans.length > 0 && <div className="flex flex-wrap gap-1 rounded-xl bg-zemin px-3 py-2 text-xs font-mono">
-              {sans.slice(-8).map((san, i) => {
-                const at = Math.max(0, sans.length - 8) + i + (lesson.playerColor === 'b' ? 1 : 0);
-                return <span key={at} className={i === Math.min(8,sans.length)-1 ? 'font-bold text-ana' : ''}>
-                  {at % 2 === 0 ? Math.floor(at/2)+1+'. ' : i === 0 ? Math.floor(at/2)+1+'… ' : ''}{san}
-                </span>;
-              })}
-            </div>}
+            {sans.length > 0 && (
+              <div className="rounded-xl bg-zemin px-2.5 py-2 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1 max-h-24 overflow-y-auto text-xs font-mono">
+                  <button
+                    type="button"
+                    onClick={() => setViewPly(0)}
+                    className={`px-1.5 py-0.5 rounded transition-colors ${
+                      activePly === 0
+                        ? 'bg-ana/20 text-ana font-bold'
+                        : 'text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {en ? 'Start' : 'Başlangıç'}
+                  </button>
+                  {sans.map((san, idx) => {
+                    const ply = idx + 1;
+                    const at = idx + (lesson.playerColor === 'b' ? 1 : 0);
+                    const prefix =
+                      at % 2 === 0
+                        ? `${Math.floor(at / 2) + 1}. `
+                        : idx === 0
+                          ? `${Math.floor(at / 2) + 1}… `
+                          : '';
+                    const isSelected = activePly === ply;
+                    return (
+                      <button
+                        key={ply}
+                        type="button"
+                        onClick={() => setViewPly(ply === latestPly ? null : ply)}
+                        className={`px-1.5 py-0.5 rounded transition-colors ${
+                          isSelected
+                            ? 'bg-ana/20 text-ana font-bold'
+                            : 'text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        {prefix}{san}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {!lesson.line && lesson.goal === 'draw' && status !== 'completed' && (
               <p className="text-xs font-semibold text-ana">
                 {lang === 'en' ? 'Hold the position for this many turns' : 'Beraberliği koruman gereken hamle sayısı'}

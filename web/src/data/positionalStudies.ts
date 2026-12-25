@@ -932,4 +932,275 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       },
     ],
   },
+  {
+    id: 'pos_black_sicilian_cfile',
+    category: 'pieces',
+    difficulty: 'core',
+    themeTr: 'c-hattı karşı oyunu',
+    themeEn: 'c-file counterplay',
+    titleTr: 'Sicilya’da Siyahla c4 Karesi ve Vezir Kanadı',
+    titleEn: 'Black’s c-File & c4 Outpost in the Sicilian',
+    playerColor: 'b',
+    fen: 'r2q1rk1/1p1nbppp/p2pbn2/4p3/4P3/1NN1BP2/PPP1B1PP/R2Q1RK1 b - - 2 11',
+    situationTr:
+      'Sicilya Najdorf/Scheveningen yapısında beyaz merkezi sağlam tutup f3 ile e4’ü destekledi. Siyahın yarı-açık c-hattını ve vezir kanadındaki alanını harekete geçirme zamanı.',
+    situationEn:
+      'In a Sicilian Najdorf structure White fortified e4 with f3. Black is ready to generate queenside counterplay along the half-open c-file.',
+    questionTr:
+      'Yarı-açık c-hattını hemen kale ile tutmak mı (...Rc8), yoksa önce ...b5 ile vezir kanadından alan almak mı?',
+    questionEn:
+      'Occupy the half-open c-file immediately (...Rc8) or seize queenside space first (...b5)?',
+    avoidNoteTr:
+      'Vezir kanadında karşı oyun üretmeden pasif beklemek beyazın d5 ve g4-g5 planlarıyla kolayca alan kazanmasına izin verir.',
+    avoidNoteEn:
+      'Waiting passively lets White seize d5 and launch a slow kingside bind without counterplay.',
+    plans: [
+      {
+        uci: 'a8c8',
+        labelTr: '...Rc8 ile c-hattını tut ve ...Nb6-c4 rotasını aç',
+        labelEn: '...Rc8 to claim the c-file and prepare ...Nb6-c4',
+        explanationTr:
+          'Kaleyi en doğal yarı-açık hatta getirir; ...Nb6-c4 manevrası e3 filine ve b2 piyonuna sürekli baskı kurar.',
+        explanationEn:
+          'Places the rook on its ideal half-open file and prepares ...Nb6-c4 eyeing both e3 and b2.',
+        followUp: ['d1d2', 'd7b6', 'f1d1', 'b6c4'],
+      },
+      {
+        uci: 'b7b5',
+        labelTr: '...b5 ile vezir kanadı alanını hemen genişlet',
+        labelEn: '...b5 to expand on the queenside right away',
+        explanationTr:
+          'Beyazın a4-a5 baskısını önceden keser ve ...Nb6 / ...Rc8 ile c4 karesini uzun vadeli hedef haline getirir.',
+        explanationEn:
+          'Claims queenside space immediately, blunts White’s queenside clamp, and supports ...Nb6 and ...Rc8.',
+        followUp: ['a2a3', 'd7b6', 'd1d2', 'a8c8'],
+      },
+    ],
+  },
+  {
+    id: 'pos_black_kid_f5_attack',
+    category: 'attack',
+    difficulty: 'intermediate',
+    themeTr: 'Kanat yarışı',
+    themeEn: 'Opposite-wing race',
+    titleTr: 'Şah Hint Savunması: Şah Kanadı Fırtınası',
+    titleEn: 'King’s Indian: Launching the Kingside Storm',
+    playerColor: 'b',
+    fen: 'r1bq1rk1/pppnn1b1/3p2pp/3Pp3/2P1Pp2/2N2N2/PP2BPPP/R1BQ1RK1 b - - 0 12',
+    situationTr:
+      'Merkez kilitli; beyaz b4-c5 ile vezir kanadını yarmaya hazırlanıyor. Siyahın şah kanadındaki piyon zinciri (...f4, ...h6) ise karşı saldırı için hazır.',
+    situationEn:
+      'The center is locked and White is ready for b4-c5 on the queenside. Black’s kingside pawn chain (...f4, ...h6) points straight at White’s king.',
+    questionTr:
+      'Doğrudan ...g5 ile şah kanadında piyon fırtınası mı başlatırsın, yoksa ...Rf7 ile önce ağır taşları ve fili yeniden mi düzenlersin?',
+    questionEn:
+      'Strike immediately with ...g5, or regroup patiently with ...Rf7 and ...Bf8 first?',
+    avoidNoteTr:
+      'Kilitli merkezde vezir kanadını pasifçe savunmaya çalışmak beyazın açık hatlardan içeri sızmasını hızlandırır.',
+    avoidNoteEn:
+      'Defending passively on the queenside in a locked center hands White a free attack.',
+    plans: [
+      {
+        uci: 'g6g5',
+        labelTr: '...g5 ile anında şah kanadı saldırısı',
+        labelEn: '...g5 for immediate kingside expansion',
+        explanationTr:
+          '...Ng6 ve ...g4 fikirleriyle f3 atını kovalar; beyazın vezir kanadındaki b4-c5 yarışına doğrudan hızla yanıt verir.',
+        explanationEn:
+          'Starts the pawn storm immediately with ...Ng6 and ...g4 to displace White’s defensive knight on f3.',
+        followUp: ['b2b4', 'e7g6', 'c4c5', 'g5g4'],
+      },
+      {
+        uci: 'f8f7',
+        labelTr: '...Rf7 ile g7-h7 hattında esnek yığınak',
+        labelEn: '...Rf7 to coordinate ...Bf8 and ...Rg7',
+        explanationTr:
+          'Klasik büyükusta tekniği: ...Bf8 ile d6’yı korur, kaleyi g7’ye aktarır ve ...g5 saldırısını tam destekle başlatır.',
+        explanationEn:
+          'Classic grandmaster prophylaxis: clears f8 for the bishop to defend d6 while routing the rook to g7.',
+        followUp: ['b2b4', 'g7f8', 'c4c5', 'f7g7'],
+      },
+    ],
+  },
+  {
+    id: 'pos_black_carlsbad_counterplay',
+    category: 'structure',
+    difficulty: 'intermediate',
+    themeTr: 'Yapısal karşı oyun',
+    themeEn: 'Structural counterplay',
+    titleTr: 'Yarı-Slav / Vezir Gambiti: Merkez Gerilimini Çözmek',
+    titleEn: 'Semi-Slav / QGD: Resolving Central Tension',
+    playerColor: 'b',
+    fen: 'r1bq1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 b - - 2 8',
+    situationTr:
+      'Sağlam piyon üçgeni (c6-d5-e6) kuruldu ama c8 fili henüz sıkışık. Siyahın alanı açıp taşlarına nefes aldırması gerekiyor.',
+    situationEn:
+      'Black has a rock-solid c6-d5-e6 triangle, yet the c8 bishop is hemmed in. It is time to free the position actively.',
+    questionTr:
+      '...dxc4 ardından ...b5 ile vezir kanadı alanını mı alırsın, yoksa ...Ne4 ile taş değişip ...f5 karşı oyunu mu kurarsın?',
+    questionEn:
+      'Play ...dxc4 followed by ...b5 to free the queenside, or plant ...Ne4 to trade minor pieces?',
+    avoidNoteTr:
+      'Hiçbir piyon kırışı veya taş değişimi yapmadan pasif kalmak c8 filini oyun boyunca kapalı bırakır.',
+    avoidNoteEn:
+      'Staying passive without a break or piece trade leaves the c8 bishop entombed.',
+    plans: [
+      {
+        uci: 'd5c4',
+        labelTr: '...dxc4 ve ...b5 ile fili serbest bırak',
+        labelEn: '...dxc4 and ...b5 to liberate the c8 bishop',
+        explanationTr:
+          'Merkez gerilimini tempo ile çözer, ...b5-...a6-...c5/...Bb7 planıyla vezir kanadında canlı karşı oyun yaratır.',
+        explanationEn:
+          'Releases tension with tempo, preparing ...b5, ...Bb7, and a timely ...c5 break.',
+        followUp: ['e2c4', 'b7b5', 'c4d3', 'a7a6'],
+      },
+      {
+        uci: 'f6e4',
+        labelTr: '...Ne4 ile taş azaltıp ...f5 duvarı kur',
+        labelEn: '...Ne4 to trade pieces and build ...f5',
+        explanationTr:
+          'Sıkışık konumu taş değişerek rahatlatır; e4 piyonu ve ...f5 desteğiyle şah kanadında sağlam alan elde eder.',
+        explanationEn:
+          'Eases congestion via trades and sets up a resilient Stonewall-style ...e4/...f5 structure.',
+        followUp: ['c3e4', 'd5e4', 'f3d2', 'f7f5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_black_iqp_blockade',
+    category: 'structure',
+    difficulty: 'core',
+    themeTr: 'İzole piyona karşı oyun',
+    themeEn: 'Playing against an IQP',
+    titleTr: 'İzole d4 Piyonuna Karşı Blokaj ve Gelişim',
+    titleEn: 'Blockading the Isolated d4 Pawn as Black',
+    playerColor: 'b',
+    fen: 'r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP3PPP/R1BQ1RK1 b - - 0 10',
+    situationTr:
+      'Beyazın d4’te izole piyonu var. İzole piyona karşı en güçlü strateji d5 karesini kontrol altına almak ve hafif taşları verimli yerleştirmektir.',
+    situationEn:
+      'White has an isolated d4 pawn. Against an IQP, Black wants firm control over the d5 blockade square and smooth piece development.',
+    questionTr:
+      'Atı hemen ...Nb4-d5 rotasına mı sokarsın, yoksa ...b6 ve ...Bb7 ile d5 karesini uzun çaprazdan mı kuşatırsın?',
+    questionEn:
+      'Route the knight immediately via ...Nb4-d5, or fianchetto with ...b6 and ...Bb7 to clamp d5?',
+    avoidNoteTr:
+      'd5 karesini kontrolsüz bırakmak beyazın d4-d5 kırışıyla tüm yapısal zayıflığından kurtulmasına izin verir.',
+    avoidNoteEn:
+      'Allowing White a free d4-d5 push dissolves the structural weakness and opens lines against your king.',
+    plans: [
+      {
+        uci: 'c6b4',
+        labelTr: '...Nb4 ile d3 filini rahatsız et ve d5’e otur',
+        labelEn: '...Nb4 to harass Bd3 and land on d5',
+        explanationTr:
+          'Beyazın güçlü hücum filini geri iter, ardından ...b6 ve ...Nbd5 ile izole piyonun önünde kaya gibi blokaj kurar.',
+        explanationEn:
+          'Forces White’s dangerous d3 bishop back and establishes a lasting knight blockade on d5.',
+        followUp: ['d3b1', 'b7b6', 'a2a3', 'b4d5'],
+      },
+      {
+        uci: 'b7b6',
+        labelTr: '...b6 ve ...Bb7 ile d5’i uzun çaprazdan kilitle',
+        labelEn: '...b6 and ...Bb7 to control d5 from the long diagonal',
+        explanationTr:
+          'c8 filini en aktif çapraza çıkarır, ...Rc8 ile c-hattını tutar ve d4-d5 kırışını tamamen engeller.',
+        explanationEn:
+          'Activates the light-squared bishop on b7, clamping d5 and preparing ...Rc8.',
+        followUp: ['f1e1', 'c8b7', 'a2a3', 'a8c8'],
+      },
+    ],
+  },
+  {
+    id: 'pos_black_french_pawn_break',
+    category: 'pieces',
+    difficulty: 'advanced',
+    themeTr: 'Piyon zincirine saldırı',
+    themeEn: 'Undermining the pawn chain',
+    titleTr: 'Fransız Yapısında d4-e5 Zincirini Parçalamak',
+    titleEn: 'Undermining the French d4–e5 Chain',
+    playerColor: 'b',
+    fen: 'r1bq1rk1/pp1nbppp/2p1p2n/3pP3/3P1P2/2N2N2/PPP1B1PP/R1BQ1RK1 b - - 2 10',
+    situationTr:
+      'Beyaz d4-e5-f4 piyon zinciriyle şah kanadında alan üstünlüğü kurdu. Nimzowitsch ilkesine göre piyon zincirine ya tabanından (...c5) ya da tepesinden (...f6) saldırmak gerekir.',
+    situationEn:
+      'White built a spacious d4-e5-f4 chain. Classic strategy says to strike a pawn chain at its base (...c5) or its head (...f6).',
+    questionTr:
+      'Zincirin tabanına ...c5 ile mi vurursun, yoksa tepesini hedefleyen ...f6 kırışını mı önce oynarsın?',
+    questionEn:
+      'Attack the base of the chain with ...c5, or strike the head immediately with ...f6?',
+    avoidNoteTr:
+      'Piyon kırışı olmadan beklemek beyazın g4-f5 saldırısını karşı oyundan yoksun biçimde izlemek demektir.',
+    avoidNoteEn:
+      'Failing to challenge the chain lets White steamroll the kingside with g4 and f5.',
+    plans: [
+      {
+        uci: 'c6c5',
+        labelTr: '...c5 ile d4 tabanına hemen saldır',
+        labelEn: '...c5 to strike the d4 base immediately',
+        explanationTr:
+          'c-hattını açar, d4’ün desteğini zayıflatır ve d7 atına c5 karesini boşaltarak aktif taş oyunu kazandırır.',
+        explanationEn:
+          'Opens the c-file, pressures d4, and clears c5 for the d7 knight.',
+        followUp: ['c1e3', 'c5d4', 'f3d4', 'd7c5'],
+      },
+      {
+        uci: 'f7f6',
+        labelTr: '...f6 ile e5 ucunu parçala ve f-hattını aç',
+        labelEn: '...f6 to dismantle e5 and open the f-file',
+        explanationTr:
+          'Beyazın e5 alan üstünlüğünü çözer, f8 kalesine açık hat kazandırır ve ardından ...c5 ile merkezi sarsar.',
+        explanationEn:
+          'Dissolves White’s e5 wedge, activates the f8 rook, and combines naturally with ...c5.',
+        followUp: ['c1e3', 'f6e5', 'f4e5', 'c6c5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_black_endgame_active_king',
+    category: 'endgame',
+    difficulty: 'intermediate',
+    themeTr: 'Piyon oyunsonu',
+    themeEn: 'Pawn endgame technique',
+    titleTr: 'Siyahla Piyon Oyunsonunda Merkez ve Şah Yolu',
+    titleEn: 'Central Tension & King Activation as Black',
+    playerColor: 'b',
+    fen: '6k1/pp3pp1/4p2p/2ppP3/3P1P2/2P3P1/PP5P/6K1 b - - 0 26',
+    situationTr:
+      'Saf piyon oyunsonunda her iki şah da kenarda. Siyahın hem c5-d4 gerilimine hem de şahın merkeze en hızlı çıkışına karar vermesi gerekiyor.',
+    situationEn:
+      'In a pure pawn endgame both kings are still on the back rank. Black must judge the c5-d4 tension and race the king toward the center.',
+    questionTr:
+      '...cxd4 ile d4 karesini sabitleyip şahla merkeze mi koşarsın, yoksa gerilimi tutup önce ...Kf8 ile şahını mı aktifleştirirsin?',
+    questionEn:
+      'Clarify with ...cxd4 before sprinting the king in, or activate with ...Kf8 first while keeping ...c4 in reserve?',
+    avoidNoteTr:
+      'Piyon oyunsonunda şahı g8’de unutmak veya rakibe korunmuş geçer piyon vermek oyunu hızla kaybettirir.',
+    avoidNoteEn:
+      'Leaving the king idle on g8 concedes key central squares and opposition.',
+    plans: [
+      {
+        uci: 'c5d4',
+        labelTr: '...cxd4 ardından ...Kf8-e7 ile merkezi tut',
+        labelEn: '...cxd4 then ...Kf8-e7 to contest the center',
+        explanationTr:
+          'Beyazın d4-d5 veya c4 sürüş tehditlerini ortadan kaldırır; siyah şah hızla e7-d7 üzerinden oyuna girer.',
+        explanationEn:
+          'Neutralizes any dxc5/c4 breaks and lets Black’s king race smoothly via f8-e7.',
+        followUp: ['c3d4', 'g8f8', 'g1f2', 'f8e7'],
+      },
+      {
+        uci: 'g8f8',
+        labelTr: '...Kf8 ile önce şahı çıkar ve ...c4 kozunu sakla',
+        labelEn: '...Kf8 to mobilize the king and keep ...c4 flexible',
+        explanationTr:
+          'Şahı bir tempo önce merkeze yaklaştırır; beyaz şahı ilerletince ...c4 ile vezir kanadı alanını sabitleyebilirsin.',
+        explanationEn:
+          'Activates the king immediately while keeping the option to clamp the queenside with ...c4.',
+        followUp: ['g1f2', 'f8e7', 'f2e3', 'c5c4'],
+      },
+    ],
+  },
 ];
+

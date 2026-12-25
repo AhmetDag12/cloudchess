@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Crosshair,
+  Infinity as InfinityIcon,
   Play,
   RotateCcw,
   Settings,
+  Square,
   Timer,
   Trophy,
 } from 'lucide-react';
@@ -26,6 +28,41 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
 const ROUND_SECONDS = 30;
 
+const START_PIECES: Record<string, { glyph: string; color: 'w' | 'b' }> = {
+  a8: { glyph: '♜', color: 'b' },
+  b8: { glyph: '♞', color: 'b' },
+  c8: { glyph: '♝', color: 'b' },
+  d8: { glyph: '♛', color: 'b' },
+  e8: { glyph: '♚', color: 'b' },
+  f8: { glyph: '♝', color: 'b' },
+  g8: { glyph: '♞', color: 'b' },
+  h8: { glyph: '♜', color: 'b' },
+  a7: { glyph: '♟', color: 'b' },
+  b7: { glyph: '♟', color: 'b' },
+  c7: { glyph: '♟', color: 'b' },
+  d7: { glyph: '♟', color: 'b' },
+  e7: { glyph: '♟', color: 'b' },
+  f7: { glyph: '♟', color: 'b' },
+  g7: { glyph: '♟', color: 'b' },
+  h7: { glyph: '♟', color: 'b' },
+  a2: { glyph: '♙', color: 'w' },
+  b2: { glyph: '♙', color: 'w' },
+  c2: { glyph: '♙', color: 'w' },
+  d2: { glyph: '♙', color: 'w' },
+  e2: { glyph: '♙', color: 'w' },
+  f2: { glyph: '♙', color: 'w' },
+  g2: { glyph: '♙', color: 'w' },
+  h2: { glyph: '♙', color: 'w' },
+  a1: { glyph: '♖', color: 'w' },
+  b1: { glyph: '♘', color: 'w' },
+  c1: { glyph: '♗', color: 'w' },
+  d1: { glyph: '♕', color: 'w' },
+  e1: { glyph: '♔', color: 'w' },
+  f1: { glyph: '♗', color: 'w' },
+  g1: { glyph: '♘', color: 'w' },
+  h1: { glyph: '♖', color: 'w' },
+};
+
 function randomSquare(exclude?: string): string {
   for (let i = 0; i < 10; i++) {
     const f = FILES[Math.floor(Math.random() * 8)];
@@ -36,8 +73,17 @@ function randomSquare(exclude?: string): string {
   return 'e4';
 }
 
-function RoundClock({ running, endAt, orientation, target, nextTarget, onFinish }: {
+function RoundClock({
+  running,
+  untimed,
+  endAt,
+  orientation,
+  target,
+  nextTarget,
+  onFinish,
+}: {
   running: boolean;
+  untimed: boolean;
   endAt: number;
   orientation: 'white' | 'black';
   target: string;
@@ -46,7 +92,7 @@ function RoundClock({ running, endAt, orientation, target, nextTarget, onFinish 
 }) {
   const [timeLeftMs, setTimeLeftMs] = useState(ROUND_SECONDS * 1000);
   useEffect(() => {
-    if (!running) return;
+    if (!running || untimed) return;
     setTimeLeftMs(ROUND_SECONDS * 1000);
     let lastBeepSec = 6;
 
@@ -65,9 +111,11 @@ function RoundClock({ running, endAt, orientation, target, nextTarget, onFinish 
     }, 100);
 
     return () => clearInterval(id);
-  }, [running, endAt, onFinish]);
+  }, [running, untimed, endAt, onFinish]);
 
-  const pctLeft = Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
+  const pctLeft = untimed
+    ? 100
+    : Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
 
   return (
     <div className="w-[var(--stage-board)] space-y-1.5">
@@ -88,18 +136,24 @@ function RoundClock({ running, endAt, orientation, target, nextTarget, onFinish 
             </span>
           </div>
         )}
-        <span
-          className={`inline-flex items-center gap-1 font-mono font-bold tabular shrink-0 ${
-            running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
-          }`}
-        >
-          <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
-        </span>
+        {untimed ? (
+          <span className="inline-flex items-center gap-1 font-mono font-bold text-safran shrink-0">
+            <InfinityIcon className="w-3.5 h-3.5" /> {uiText("Süresiz", "Untimed")}
+          </span>
+        ) : (
+          <span
+            className={`inline-flex items-center gap-1 font-mono font-bold tabular shrink-0 ${
+              running && timeLeftMs < 6000 ? 'text-tehlike' : 'text-ana'
+            }`}
+          >
+            <Timer className="w-3.5 h-3.5" /> {(timeLeftMs / 1000).toFixed(1)}s
+          </span>
+        )}
       </div>
       <div className="w-full h-1.5 rounded-full bg-yuzey overflow-hidden border border-cizgi">
         <div
           className={`h-full origin-left transition-transform duration-75 ${
-            timeLeftMs < 6000 ? 'bg-tehlike' : 'bg-ana'
+            untimed ? 'bg-safran/70' : timeLeftMs < 6000 ? 'bg-tehlike' : 'bg-ana'
           }`}
           style={{ transform: `scaleX(${pctLeft / 100})` }}
         />
@@ -116,6 +170,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [mode, setMode] = useState<keyof CoordinateBest>('white');
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [showHelperCoords, setShowHelperCoords] = useState(false);
+  const [showPieces, setShowPieces] = useState(false);
+  const [untimed, setUntimed] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -127,6 +183,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [best, setBest] = useState<CoordinateBest>(() => loadCoordBest());
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [assistedRun, setAssistedRun] = useState(false);
+  const [wasUntimedRun, setWasUntimedRun] = useState(false);
 
   const hitsRef = useRef(0);
   const deadline = useRef(0);
@@ -134,6 +191,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const untimedRef = useRef(untimed);
+  untimedRef.current = untimed;
   const helperUsedRef = useRef(false);
   if (running && showHelperCoords) helperUsedRef.current = true;
 
@@ -155,18 +214,19 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     setFlash(null);
     setIsNewRecord(false);
     setAssistedRun(showHelperCoords);
+    setWasUntimedRun(untimed);
     helperUsedRef.current = showHelperCoords;
     setFinished(false);
-    deadline.current = performance.now() + ROUND_SECONDS * 1000;
+    deadline.current = untimed ? Number.POSITIVE_INFINITY : performance.now() + ROUND_SECONDS * 1000;
     setRunning(true);
     soundEngine.play('gameStart');
-  }, [mode, pickOrientation, showHelperCoords]);
+  }, [mode, pickOrientation, showHelperCoords, untimed]);
 
   const finishRound = useCallback(() => {
     setRunning(false);
     setFinished(true);
-    if (helperUsedRef.current) {
-      setAssistedRun(true);
+    if (helperUsedRef.current || untimedRef.current) {
+      setAssistedRun(helperUsedRef.current);
       setIsNewRecord(false);
       soundEngine.play('gameEnd');
       return;
@@ -177,8 +237,33 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     soundEngine.play(res.isNewRecord ? 'victory' : 'gameEnd');
   }, []);
 
+  useEffect(() => {
+    if (running) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.tagName === 'BUTTON' ||
+          el.tagName === 'A' ||
+          el.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        startRound();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [running, startRound]);
+
   const handleSquareClick = (sq: string) => {
-    if (!running || performance.now() >= deadline.current) return;
+    if (!running || (!untimed && performance.now() >= deadline.current)) return;
     if (sq === target) {
       hitsRef.current += 1;
       setHits(hitsRef.current);
@@ -219,6 +304,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         <button
           onClick={onOpenSettings}
           className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
+          aria-label={uiText("Ayarlar", "Settings")}
           title={uiText("Ayarlar", "Settings")}
         >
           <Settings className="w-4 h-4" />
@@ -229,8 +315,15 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
         <div className="board-stage board-stage-compact mx-auto w-fit flex flex-col items-center gap-2">
           {/* Süre ve hedef çubuğu */}
-          <RoundClock running={running} endAt={deadline.current} orientation={orientation}
-            target={target} nextTarget={nextTarget} onFinish={finishRound} />
+          <RoundClock
+            running={running}
+            untimed={untimed}
+            endAt={deadline.current}
+            orientation={orientation}
+            target={target}
+            nextTarget={nextTarget}
+            onFinish={finishRound}
+          />
 
           {/* 8x8 Tahta */}
           <div className="relative aspect-square w-[var(--stage-board)] rounded-[10px] overflow-hidden select-none board-shell">
@@ -240,6 +333,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   const sq = `${file}${rank}`;
                   const isLight = (rIdx + fIdx) % 2 === 0;
                   const isFlashed = flash?.sq === sq;
+                  const piece = showPieces ? START_PIECES[sq] : undefined;
                   return (
                     <button
                       key={sq}
@@ -250,27 +344,40 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       style={{ backgroundColor: isLight ? themeSwatch[0] : themeSwatch[1] }}
                       className="relative w-full h-full flex items-center justify-center focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-safran active:brightness-95"
                     >
+                      {piece && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none select-none text-[clamp(1.25rem,4.4vw,2.6rem)] leading-none opacity-80"
+                          style={{
+                            color: piece.color === 'w' ? '#fbfaf7' : '#1b1a18',
+                            textShadow:
+                              piece.color === 'w'
+                                ? '0 1px 2px rgba(0,0,0,0.75)'
+                                : '0 1px 1px rgba(255,255,255,0.28)',
+                          }}
+                        >
+                          {piece.glyph}
+                        </span>
+                      )}
                       {isFlashed && (
                         <span
                           className={`absolute inset-0 ${
-                            flash.ok ? 'bg-ana/15' : 'bg-tehlike/70'
+                            flash.ok ? 'bg-ana/25' : 'bg-tehlike/70'
                           }`}
                         />
                       )}
                       {showHelperCoords && fIdx === 0 && (
                         <span
-                          className={`absolute top-0.5 left-1 text-[10px] font-bold pointer-events-none ${
-                            isLight ? 'text-slate-900/60' : 'text-white/70'
-                          }`}
+                          style={{ color: isLight ? themeSwatch[1] : themeSwatch[0] }}
+                          className="absolute top-0.5 left-1 text-[10px] font-bold pointer-events-none opacity-90"
                         >
                           {rank}
                         </span>
                       )}
                       {showHelperCoords && rIdx === 7 && (
                         <span
-                          className={`absolute bottom-0.5 right-1 text-[10px] font-bold pointer-events-none ${
-                            isLight ? 'text-slate-900/60' : 'text-white/70'
-                          }`}
+                          style={{ color: isLight ? themeSwatch[1] : themeSwatch[0] }}
+                          className="absolute bottom-0.5 right-1 text-[10px] font-bold pointer-events-none opacity-90"
                         >
                           {file}
                         </span>
@@ -284,7 +391,10 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             {/* Kutu olmadan saydam filigran gösterge — orta kareler tamamen görünür ve tıklanabilir */}
             {running && (
               <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
-                <span className="font-mono text-6xl sm:text-7xl font-extrabold tracking-tight text-white/80 drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+                <span
+                  className="font-mono text-6xl sm:text-7xl font-extrabold tracking-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]"
+                  style={{ color: 'rgba(255,255,255,0.85)' }}
+                >
                   {target}
                 </span>
               </div>
@@ -297,19 +407,21 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   {finished ? (
                     <>
                       <div className="text-xs uppercase tracking-wider text-metin-soluk">
-                        {uiText("Süre Doldu", "Time’s up")}
+                        {wasUntimedRun ? uiText("Alıştırma Tamamlandı", "Practice finished") : uiText("Süre Doldu", "Time’s up")}
                       </div>
                       <div className="font-mono text-4xl font-extrabold text-ana">
                         {hits} <span className="text-base font-normal text-metin-soluk">{uiText("kare", "squares")}</span>
                       </div>
-                      {isNewRecord && !assistedRun && (
+                      {isNewRecord && !assistedRun && !wasUntimedRun && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/20 text-ana text-xs font-semibold">
                           <Trophy className="w-3.5 h-3.5" /> {uiText("Yeni Kişisel Rekor!", "New personal best!")}
                         </div>
                       )}
-                      {assistedRun && (
+                      {(assistedRun || wasUntimedRun) && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-yuzey-2 border border-cizgi text-metin-soluk text-[11px] font-medium">
-                          {uiText("Alıştırma (yardımcı koordinatlar açık — rekor kaydedilmedi)", "Practice (helper labels on — best unchanged)")}
+                          {wasUntimedRun
+                            ? uiText("Süresiz alıştırma — 30 sn rekoru değişmedi", "Untimed practice — 30s best unchanged")
+                            : uiText("Alıştırma (yardımcı koordinatlar açık — rekor kaydedilmedi)", "Practice (helper labels on — best unchanged)")}
                         </div>
                       )}
                       <div className="text-xs text-metin-soluk">
@@ -328,13 +440,16 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       <Crosshair className="w-8 h-8 text-ana mx-auto" />
                       <h2 className="text-base font-bold text-metin">{uiText("Tahta Görüşü Testi", "Board vision test")}</h2>
                       <p className="text-xs text-metin-soluk leading-relaxed">
-                        {uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
+                        {untimed
+                          ? uiText("Süre baskısı olmadan tahtadaki kareleri sakin tempoda bul ve notasyonu refleks haline getir.", "Practice finding squares at your own pace with no countdown.")
+                          : uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
                       </p>
                       <button
                         onClick={startRound}
                         className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
                       >
-                        <Play className="w-4 h-4" /> {uiText("30 Saniye Başlat", "Start 30 seconds")}
+                        <Play className="w-4 h-4" />{' '}
+                        {untimed ? uiText("Süresiz Alıştırmayı Başlat", "Start untimed practice") : uiText("30 Saniye Başlat", "Start 30 seconds")}
                       </button>
                     </>
                   )}
@@ -342,6 +457,16 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               </div>
             )}
           </div>
+
+          {running && untimed && (
+            <button
+              type="button"
+              onClick={finishRound}
+              className="w-[var(--stage-board)] inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin"
+            >
+              <Square className="w-3.5 h-3.5" /> {uiText("Alıştırmayı Bitir", "Finish practice")}
+            </button>
+          )}
         </div>
 
         {/* Sağ kolon: Ayarlar & Rekorlar */}
@@ -362,7 +487,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             </div>
           </div>
 
-          {/* Bakış açısı seçimi */}
+          {/* Bakış açısı & Alıştırma seçenekleri */}
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3 text-xs">
             <div className="font-semibold text-metin">{uiText("Tahta Yönü", "Board orientation")}</div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -392,7 +517,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-cizgi">
+            <div className="flex items-center justify-between pt-2 border-t border-cizgi gap-3">
               <div>
                 <div className="font-medium text-metin">{uiText("Kenar Koordinatlarını Göster", "Show coordinates")}</div>
                 <div className="text-[11px] text-metin-soluk">
@@ -400,16 +525,69 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                 </div>
               </div>
               <button
+                type="button"
                 aria-label={uiText('Kenar koordinatlarını göster', 'Show coordinates')}
-                role="switch" aria-checked={showHelperCoords}
+                role="switch"
+                aria-checked={showHelperCoords}
                 onClick={() => setShowHelperCoords((v) => !v)}
-                className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
+                className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors ${
                   showHelperCoords ? 'bg-ana' : 'bg-cizgi'
                 }`}
               >
                 <div
-                  className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                  className={`w-4 h-4 rounded-full bg-zemin transition-transform ${
                     showHelperCoords ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-cizgi gap-3">
+              <div>
+                <div className="font-medium text-metin">{uiText("Taşları Tahtada Göster", "Show starting pieces")}</div>
+                <div className="text-[11px] text-metin-soluk">
+                  {uiText("Gerçek oyun görünümünde kare bulma pratiği", "Train square vision with starting pieces on the board.")}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={uiText('Taşları tahtada göster', 'Show starting pieces')}
+                role="switch"
+                aria-checked={showPieces}
+                onClick={() => setShowPieces((v) => !v)}
+                className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors ${
+                  showPieces ? 'bg-ana' : 'bg-cizgi'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-zemin transition-transform ${
+                    showPieces ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-cizgi gap-3">
+              <div>
+                <div className="font-medium text-metin">{uiText("Süresiz Alıştırma", "Untimed practice")}</div>
+                <div className="text-[11px] text-metin-soluk">
+                  {uiText("Geri sayım olmadan sakin çalışma (30 sn rekorunu etkilemez)", "No countdown pressure (does not overwrite 30s PB).")}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={running}
+                aria-label={uiText('Süresiz alıştırma', 'Untimed practice')}
+                role="switch"
+                aria-checked={untimed}
+                onClick={() => setUntimed((v) => !v)}
+                className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors disabled:opacity-50 ${
+                  untimed ? 'bg-safran' : 'bg-cizgi'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-zemin transition-transform ${
+                    untimed ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>
@@ -440,3 +618,4 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     </div>
   );
 }
+

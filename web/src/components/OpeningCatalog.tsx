@@ -146,8 +146,13 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
             <span className="font-mono tabular text-metin-soluk">{m.lineCount ? number.format(m.lineCount) : '—'}</span>
           </> : <span className="flex-1 min-w-0 space-y-1" title={detail}>
             <span className="flex flex-wrap justify-between items-center text-[11px] gap-1">
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 flex-wrap">
                 <span>{number.format(m.total)} {en ? (m.total === 1 ? 'game' : 'games') : 'maç'}</span>
+                {typeof m.averageRating === 'number' && m.averageRating > 0 && (
+                  <span className="font-mono text-[10px] text-metin-soluk">
+                    · Ø {Math.round(m.averageRating)}
+                  </span>
+                )}
                 {gem && (
                   <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold leading-none">
                     {en ? 'Hidden gem' : 'Gizli silah'}

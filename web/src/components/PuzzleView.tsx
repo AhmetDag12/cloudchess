@@ -117,6 +117,7 @@ export function PuzzleView({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [reviewPly, setReviewPly] = useState<number | null>(null);
 
   const queueKey = 'cc_retry_v1.' + owner + '.puzzles';
   const [queue, setQueue] = useState(() => {
@@ -132,6 +133,25 @@ export function PuzzleView({
       localStorage.setItem(queueKey, JSON.stringify(next));
       setSaveFailed(false);
     } catch { setSaveFailed(true); }
+  }, [queue, queueKey]);
+  const addMissedToQueue = useCallback((items: PuzzleItem[]): number => {
+    let next = queue;
+    let added = 0;
+    for (const item of items) {
+      const updated = updatePuzzleQueue(next, item, false);
+      if (updated !== next) {
+        if (!next.some((q) => q.id === item.id)) added += 1;
+        next = updated;
+      }
+    }
+    if (next !== queue) {
+      setQueue(next);
+      try {
+        localStorage.setItem(queueKey, JSON.stringify(next));
+        setSaveFailed(false);
+      } catch { setSaveFailed(true); }
+    }
+    return added;
   }, [queue, queueKey]);
   const usedHint = useRef(false);
   const usedArrowHint = useRef(false);
@@ -176,6 +196,7 @@ export function PuzzleView({
     seenIdsRef.current.add(item.id);
     setPuzzle(item);
     setStepIdx(0);
+    setReviewPly(null);
     setHadMistake(false);
     setScored(false);
     usedHint.current = false;
@@ -455,6 +476,49 @@ export function PuzzleView({
 
   const moveInputRef = useRef<HTMLInputElement>(null);
 
+  const solutionReplay = useMemo(() => {
+    if (!puzzle) return null;
+    const fens = [puzzle.fen];
+    const sans: string[] = [];
+    const lastMoves: Array<[Key, Key] | undefined> = [
+      puzzle.lastMove.length >= 4
+        ? [puzzle.lastMove.slice(0, 2) as Key, puzzle.lastMove.slice(2, 4) as Key]
+        : undefined,
+    ];
+    try {
+      const c = new Chess(puzzle.fen);
+      for (const uci of puzzle.solution) {
+        const from = uci.slice(0, 2);
+        const to = uci.slice(2, 4);
+        const promo = uci[4] as PromotionPiece | undefined;
+        const m = c.move({ from, to, ...(promo ? { promotion: promo } : {}) });
+        fens.push(m.after);
+        sans.push(m.san);
+        lastMoves.push([from as Key, to as Key]);
+      }
+    } catch {
+      // keep partial replay if any
+    }
+    return { fens, sans, lastMoves };
+  }, [puzzle]);
+
+  const canScrubSolution =
+    (status === 'solved' || status === 'revealed') &&
+    solutionReplay !== null &&
+    solutionReplay.sans.length > 0;
+  const maxReplayPly = solutionReplay ? solutionReplay.fens.length - 1 : 0;
+  const activeReplayPly = canScrubSolution
+    ? reviewPly !== null
+      ? Math.min(Math.max(0, reviewPly), maxReplayPly)
+      : maxReplayPly
+    : null;
+  const boardFen =
+    activeReplayPly !== null && solutionReplay ? solutionReplay.fens[activeReplayPly] : fen;
+  const boardLastMove =
+    activeReplayPly !== null && solutionReplay
+      ? solutionReplay.lastMoves[activeReplayPly]
+      : lastMove;
+
   useEffect(() => {
     if (mode === 'storm') return;
     const onKey = (e: KeyboardEvent) => {
@@ -464,6 +528,19 @@ export function PuzzleView({
         e.target instanceof HTMLSelectElement
       ) return;
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('button,summary,a'))) return;
+      if (canScrubSolution && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setReviewPly((p) => Math.max(0, (p ?? maxReplayPly) - 1));
+        return;
+      }
+      if (canScrubSolution && e.key === 'ArrowRight') {
+        e.preventDefault();
+        setReviewPly((p) => {
+          const nextIdx = Math.min(maxReplayPly, (p ?? maxReplayPly) + 1);
+          return nextIdx >= maxReplayPly ? null : nextIdx;
+        });
+        return;
+      }
       if ((e.key === 'h' || e.key === 'H') && isInteractive) {
         requestHint();
       } else if ((e.key === 'k' || e.key === 'K') && isInteractive) {
@@ -476,7 +553,7 @@ export function PuzzleView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, isInteractive, status, handleNext, requestHint]);
+  }, [mode, isInteractive, status, handleNext, requestHint, canScrubSolution, maxReplayPly]);
 
   const hintArrows = useMemo<DrawShape[]>(() => {
     if (!puzzle || hintLevel === 0) return [];
@@ -538,6 +615,7 @@ export function PuzzleView({
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={uiText("Ayarlar", "Settings")}
             title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
@@ -548,7 +626,11 @@ export function PuzzleView({
       {mode === 'storm' ? (
         <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 space-y-3">
           {modeTabs}
-          <PuzzleStormView onAnalyzePosition={onAnalyzePosition} />
+          <PuzzleStormView
+            onAnalyzePosition={onAnalyzePosition}
+            onAddMissedToQueue={addMissedToQueue}
+            onOpenReview={() => setMode('training')}
+          />
         </main>
       ) : (
         <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
@@ -559,13 +641,14 @@ export function PuzzleView({
             <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs">
               <div className="flex items-center gap-2">
                 <span
+                  aria-hidden="true"
                   className={`w-3.5 h-3.5 rounded-sm border ${
                     playerColor === 'w'
-                      ? 'bg-slate-100 border-slate-400'
-                      : 'bg-slate-950 border-slate-500'
+                      ? 'bg-[#f1efe9] border-cizgi'
+                      : 'bg-[#262421] border-metin-soluk'
                   }`}
                 />
-                <span className="font-semibold text-metin">
+                <span role="status" aria-live="polite" className="font-semibold text-metin">
                   {status === 'loading'
                     ? uiText("Bulmaca yükleniyor...", "Loading puzzle…")
                     : status === 'solved'
@@ -587,11 +670,11 @@ export function PuzzleView({
           board={
             <Board
               fill
-              fen={fen}
+              fen={boardFen}
               orientation={playerColor === 'w' ? 'white' : 'black'}
               movableColor={isInteractive ? (playerColor === 'w' ? 'white' : 'black') : undefined}
-              lastMove={lastMove}
-              arrows={hintArrows}
+              lastMove={boardLastMove}
+              arrows={isInteractive ? hintArrows : []}
               resetSignal={resetSig}
               onMove={handleBoardMove}
             />
@@ -664,7 +747,7 @@ export function PuzzleView({
             </div>
           ) : status === 'wrong' ? (
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 text-tehlike font-medium">
+              <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-tehlike font-medium">
                 <XCircle className="w-4 h-4 text-tehlike" />
                 {uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
               </span>
@@ -680,6 +763,68 @@ export function PuzzleView({
               </button>
             </div>
           ) : null}
+
+          {canScrubSolution && solutionReplay && activeReplayPly !== null && (
+            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-metin-soluk">
+                  {uiText('Çözüm adımları', 'Solution moves')} ({activeReplayPly}/{maxReplayPly})
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={activeReplayPly <= 0}
+                    onClick={() => setReviewPly(Math.max(0, activeReplayPly - 1))}
+                    aria-label={uiText('Önceki hamle', 'Previous move')}
+                    className="p-1.5 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeReplayPly >= maxReplayPly}
+                    onClick={() =>
+                      setReviewPly(activeReplayPly + 1 >= maxReplayPly ? null : activeReplayPly + 1)
+                    }
+                    aria-label={uiText('Sonraki hamle', 'Next move')}
+                    className="p-1.5 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 font-mono">
+                <button
+                  type="button"
+                  onClick={() => setReviewPly(0)}
+                  className={`px-1.5 py-0.5 rounded ${
+                    activeReplayPly === 0
+                      ? 'bg-ana/20 text-ana font-bold'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  {uiText('Başlangıç', 'Start')}
+                </button>
+                {solutionReplay.sans.map((san, idx) => {
+                  const ply = idx + 1;
+                  return (
+                    <button
+                      key={ply}
+                      type="button"
+                      onClick={() => setReviewPly(ply === maxReplayPly ? null : ply)}
+                      className={`px-1.5 py-0.5 rounded ${
+                        activeReplayPly === ply
+                          ? 'bg-ana/20 text-ana font-bold'
+                          : 'text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {san}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Aksiyon butonları */}
           <div className="puzzle-actions grid grid-cols-4 gap-1.5 text-xs">

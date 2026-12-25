@@ -8,6 +8,7 @@ interface OpeningReportCardProps {
   games: StoredGameRecord[];
   side: 'w' | 'b' | 'both';
   en: boolean;
+  openingDict?: Record<string, { eco?: string; name: string }>;
   onSelectLine: (line: string) => void;
 }
 
@@ -61,8 +62,8 @@ function RowItem({
   );
 }
 
-export function OpeningReportCard({ games, side, en, onSelectLine }: OpeningReportCardProps) {
-  const report = useMemo(() => computeOpeningReport(games, side), [games, side]);
+export function OpeningReportCard({ games, side, en, openingDict, onSelectLine }: OpeningReportCardProps) {
+  const report = useMemo(() => computeOpeningReport(games, side, openingDict), [games, side, openingDict]);
   if (report.totalGames === 0 || report.rows.length === 0) return null;
 
   return (

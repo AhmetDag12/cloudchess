@@ -10,6 +10,7 @@ import {
   Compass,
   Lightbulb,
   RotateCcw,
+  Search,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
@@ -33,7 +34,10 @@ import {
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { PromotionModal } from './PromotionModal';
+
+const LAST_POSITIONAL_KEY = 'cloudchess_last_positional_study_v1';
 
 interface PositionalStudyPanelProps {
   settings: UserSettings;
@@ -80,11 +84,18 @@ export function PositionalStudyPanel({
   const { lang } = useI18n();
   const en = lang === 'en';
   const [progress, setProgress] = useState(loadPositionalProgress);
-  const [studyId, setStudyId] = useState(() =>
-    POSITIONAL_STUDIES.some((s) => s.id === initialStudyId)
-      ? initialStudyId!
-      : POSITIONAL_STUDIES[0].id
-  );
+  const [studyId, setStudyId] = useState(() => {
+    if (POSITIONAL_STUDIES.some((s) => s.id === initialStudyId)) {
+      return initialStudyId!;
+    }
+    try {
+      const saved = localStorage.getItem(LAST_POSITIONAL_KEY);
+      if (saved && POSITIONAL_STUDIES.some((s) => s.id === saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return POSITIONAL_STUDIES[0].id;
+  });
   const [selectedPlanIdx, setSelectedPlanIdx] = useState<number | null>(null);
   const [practicing, setPracticing] = useState(false);
   const [stepPly, setStepPly] = useState(0);
@@ -93,7 +104,17 @@ export function PositionalStudyPanel({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState<PositionalCategoryFilter>('all');
+  const [sideFilter, setSideFilter] = useState<'all' | 'w' | 'b'>('all');
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST_POSITIONAL_KEY, studyId);
+    } catch {
+      // ignore storage errors
+    }
+  }, [studyId]);
 
   const study: PositionalStudy = useMemo(
     () => POSITIONAL_STUDIES.find((s) => s.id === studyId) ?? POSITIONAL_STUDIES[0],
@@ -101,15 +122,22 @@ export function PositionalStudyPanel({
   );
 
   const categoryCounts = useMemo(() => countPositionalByCategory(POSITIONAL_STUDIES), []);
-  const visibleStudies = useMemo(
-    () =>
-      filterPositionalStudies(POSITIONAL_STUDIES, {
-        category: categoryFilter,
-        onlyIncomplete,
-        completedIds: progress.completedIds,
-      }),
-    [categoryFilter, onlyIncomplete, progress.completedIds]
-  );
+  const visibleStudies = useMemo(() => {
+    const base = filterPositionalStudies(POSITIONAL_STUDIES, {
+      category: categoryFilter,
+      onlyIncomplete,
+      completedIds: progress.completedIds,
+    });
+    const q = query.trim().toLocaleLowerCase(en ? 'en-US' : 'tr-TR');
+    return base.filter((s) => {
+      if (sideFilter !== 'all' && s.playerColor !== sideFilter) return false;
+      if (!q) return true;
+      const hay = `${s.titleTr} ${s.titleEn} ${s.themeTr} ${s.themeEn} ${s.situationTr} ${s.situationEn}`.toLocaleLowerCase(
+        en ? 'en-US' : 'tr-TR'
+      );
+      return hay.includes(q);
+    });
+  }, [categoryFilter, onlyIncomplete, progress.completedIds, sideFilter, query, en]);
 
   const difficultyMeta = (d: PositionalDifficulty) => {
     if (d === 'core') {
@@ -188,6 +216,9 @@ export function PositionalStudyPanel({
     setWrongMove(null);
     setPendingPromo(null);
     setResetSig((n) => n + 1);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const revealPlan = (idx: number, markComplete = false) => {
@@ -413,6 +444,15 @@ export function PositionalStudyPanel({
             </button>
           </div>
         )}
+        {playable && !pendingPromo && (
+          <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+            <KeyboardMoveInput
+              key={`${study.id}-${currentFen}`}
+              fen={currentFen}
+              onPlayMove={(from, to, promo) => commitMove(from, to, promo)}
+            />
+          </div>
+        )}
       </div>
 
       <div className="space-y-3 min-w-0">
@@ -556,6 +596,17 @@ export function PositionalStudyPanel({
             value={completedCount}
             max={POSITIONAL_STUDIES.length}
           />
+          <label className="flex items-center gap-2 px-3 rounded-xl bg-zemin border border-cizgi focus-within:border-ana">
+            <Search size={15} className="text-metin-soluk shrink-0" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={en ? 'Search positional studies' : 'Konumsal ders ara'}
+              placeholder={en ? 'Search by opening, pawn structure, or theme…' : 'Açılış, piyon yapısı veya tema ara…'}
+              className="w-full min-w-0 bg-transparent py-2 text-xs outline-none text-metin placeholder:text-metin-soluk"
+            />
+          </label>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             {(
               [
@@ -583,6 +634,29 @@ export function PositionalStudyPanel({
                 </button>
               );
             })}
+            <div className="inline-flex rounded-lg border border-cizgi bg-zemin p-0.5" role="group" aria-label={en ? 'Side to play' : 'Oynayan taraf'}>
+              {(
+                [
+                  ['all', en ? 'Both' : 'Her ikisi'],
+                  ['w', en ? 'White' : 'Beyaz'],
+                  ['b', en ? 'Black' : 'Siyah'],
+                ] as const
+              ).map(([side, label]) => (
+                <button
+                  key={side}
+                  type="button"
+                  aria-pressed={sideFilter === side}
+                  onClick={() => setSideFilter(side)}
+                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                    sideFilter === side
+                      ? 'bg-ana text-ana-ustu'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               aria-pressed={onlyIncomplete}
@@ -597,11 +671,27 @@ export function PositionalStudyPanel({
             </button>
           </div>
           {visibleStudies.length === 0 ? (
-            <p className="text-xs text-metin-soluk py-3 text-center">
-              {en
-                ? 'All studies in this category are completed.'
-                : 'Bu kategorideki tüm dersler tamamlandı.'}
-            </p>
+            <div className="text-xs text-metin-soluk py-3 text-center space-y-2">
+              <p>
+                {en
+                  ? 'No positional studies match the current filters.'
+                  : 'Mevcut filtrelerle eşleşen konumsal ders bulunamadı.'}
+              </p>
+              {(query || categoryFilter !== 'all' || sideFilter !== 'all' || onlyIncomplete) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setCategoryFilter('all');
+                    setSideFilter('all');
+                    setOnlyIncomplete(false);
+                  }}
+                  className="text-ana font-semibold hover:underline"
+                >
+                  {en ? 'Clear filters' : 'Filtreleri temizle'}
+                </button>
+              )}
+            </div>
           ) : (
             <div className="lesson-results grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {visibleStudies.map((item) => {

@@ -6,18 +6,22 @@ import type { BookFilters } from '../../utils/practicalBook';
 import { queryPracticalSample } from '../../utils/practicalBookClient';
 import { findRepertoireGaps, type RepertoireGap } from '../../utils/repertoireGaps';
 
+import { RatingFilters } from '../PracticalTree';
+
 interface RepertoireGapFinderProps {
   entries: RepertoireEntry[];
   side: 'w' | 'b';
   filters: BookFilters;
+  onChangeFilters?: (filters: BookFilters) => void;
   en: boolean;
-  onJumpToLine: (line: string) => void;
+  onJumpToLine: (line: string, side: 'w' | 'b') => void;
 }
 
 export function RepertoireGapFinder({
   entries,
   side,
   filters,
+  onChangeFilters,
   en,
   onJumpToLine,
 }: RepertoireGapFinderProps) {
@@ -89,6 +93,9 @@ export function RepertoireGapFinder({
           </button>
         )}
       </div>
+      {onChangeFilters && (
+        <RatingFilters value={filters} change={onChangeFilters} live={false} />
+      )}
 
       {scanning && (
         <p role="status" className="text-[11px] text-metin-soluk inline-flex items-center gap-1.5">
@@ -122,7 +129,7 @@ export function RepertoireGapFinder({
                 <button
                   key={gap.normFen}
                   type="button"
-                  onClick={() => onJumpToLine(gap.lineSans.join(' '))}
+                  onClick={() => onJumpToLine(gap.lineSans.join(' '), side)}
                   className="w-full p-2 rounded-lg bg-zemin border border-cizgi hover:border-ana/60 text-left space-y-0.5 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
