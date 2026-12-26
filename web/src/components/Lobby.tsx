@@ -103,14 +103,7 @@ interface LobbyProps {
   showInstallBtn: boolean;
   initialError?: string | null;
   onEnterRoom: (opts: { roomCode: string; name: string; spectate: boolean }) => void;
-  onStartBot: (opts: {
-    botId: BotPersonalityId;
-    playerColor: Color;
-    initialFen?: string;
-    blindfold?: BlindfoldMode;
-    oddsLabel?: string;
-    timeControl?: TimeControl;
-  }) => void;
+  onStartBot: (opts: import('./BotGameView').BotConfig) => void;
   onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
   onOpenLeaderboard: () => void;
   onOpenTournaments: () => void;

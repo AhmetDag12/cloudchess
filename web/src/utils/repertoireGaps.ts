@@ -35,11 +35,13 @@ interface SearchNode {
   opponentGames: number;
   reachProb: number;
   depth: number;
+  pathNorms: Set<string>;
 }
 
 /**
- * Best-first scan over the user's repertoire against practical game frequencies
- * to find the most likely unanswered opponent replies ("1 in N games").
+ * Best-first DAG scan over the user's repertoire against practical game frequencies
+ * to find the most likely unanswered opponent replies ("1 in N games"), summing
+ * reach probabilities across distinct transpositions.
  */
 export async function findRepertoireGaps(
   opts: FindRepertoireGapsOptions
@@ -58,25 +60,29 @@ export async function findRepertoireGaps(
 
   const byPos = new Map<string, RepertoireEntry[]>();
   for (const e of entries) {
-    if (e.color !== side) continue;
+    if (e.color !== side || e.suspended) continue;
     const list = byPos.get(e.normFenBefore) ?? [];
     list.push(e);
     byPos.set(e.normFenBefore, list);
   }
 
+  const startNorm = normFen(START_FEN);
   const queue: SearchNode[] = [
     {
       fen: START_FEN,
-      norm: normFen(START_FEN),
+      norm: startNorm,
       lineSans: [],
       opponentMoveSan: '',
       opponentGames: 0,
       reachProb: 1,
       depth: 0,
+      pathNorms: new Set([startNorm]),
     },
   ];
-  const visited = new Set<string>();
+  const movesCache = new Map<string, ExplorerMoveItem[]>();
+  const expandedCount = new Map<string, number>();
   const gapByNorm = new Map<string, RepertoireGap>();
+  const gapPathsSeen = new Map<string, Set<string>>();
   let scannedPositions = 0;
   let truncated = false;
 
@@ -85,8 +91,7 @@ export async function findRepertoireGaps(
     // Best-first: always expand the highest probability node next.
     queue.sort((a, b) => b.reachProb - a.reachProb);
     const node = queue.shift()!;
-    if (node.depth > maxDepth || visited.has(node.norm)) continue;
-    visited.add(node.norm);
+    if (node.depth > maxDepth) continue;
 
     let board: Chess;
     try {
@@ -100,28 +105,59 @@ export async function findRepertoireGaps(
     if (turn === side) {
       const prepared = byPos.get(node.norm) ?? [];
       if (prepared.length === 0) {
-        if (node.lineSans.length > 0 && !gapByNorm.has(node.norm)) {
-          gapByNorm.set(node.norm, {
-            fen: node.fen,
-            normFen: node.norm,
-            lineSans: node.lineSans,
-            opponentMoveSan: node.opponentMoveSan,
-            opponentGames: node.opponentGames,
-            reachProb: node.reachProb,
-            oneInGames: Math.max(1, Math.round(1 / Math.max(node.reachProb, 1e-6))),
-          });
+        if (node.lineSans.length > 0) {
+          const lineKey = node.lineSans.join(' ');
+          const seenPaths = gapPathsSeen.get(node.norm) ?? new Set<string>();
+          if (!seenPaths.has(lineKey)) {
+            seenPaths.add(lineKey);
+            gapPathsSeen.set(node.norm, seenPaths);
+            const existing = gapByNorm.get(node.norm);
+            if (!existing) {
+              gapByNorm.set(node.norm, {
+                fen: node.fen,
+                normFen: node.norm,
+                lineSans: node.lineSans,
+                opponentMoveSan: node.opponentMoveSan,
+                opponentGames: node.opponentGames,
+                reachProb: Math.min(1, node.reachProb),
+                oneInGames: Math.max(1, Math.round(1 / Math.max(node.reachProb, 1e-6))),
+              });
+            } else {
+              const combinedProb = Math.min(1, existing.reachProb + node.reachProb);
+              const preferNew = node.reachProb > existing.reachProb;
+              gapByNorm.set(node.norm, {
+                ...existing,
+                ...(preferNew
+                  ? {
+                      lineSans: node.lineSans,
+                      opponentMoveSan: node.opponentMoveSan,
+                      opponentGames: node.opponentGames,
+                    }
+                  : {}),
+                reachProb: combinedProb,
+                oneInGames: Math.max(1, Math.round(1 / Math.max(combinedProb, 1e-6))),
+              });
+            }
+          }
         }
         continue;
       }
 
       if (node.depth >= maxDepth) continue;
+      // Cap repeated transposition expansions of the same interior node to keep scan bounded.
+      const prevExp = expandedCount.get(node.norm) ?? 0;
+      if (prevExp >= 4) continue;
+      expandedCount.set(node.norm, prevExp + 1);
+
       for (const p of prepared) {
         try {
           const next = new Chess(node.fen);
           const m = next.move(p.san, { strict: true });
           if (!m) continue;
           const nextNorm = normFen(next.fen());
-          if (visited.has(nextNorm)) continue;
+          if (node.pathNorms.has(nextNorm)) continue;
+          const nextPath = new Set(node.pathNorms);
+          nextPath.add(nextNorm);
           queue.push({
             fen: next.fen(),
             norm: nextNorm,
@@ -130,6 +166,7 @@ export async function findRepertoireGaps(
             opponentGames: node.opponentGames,
             reachProb: node.reachProb,
             depth: node.depth + 1,
+            pathNorms: nextPath,
           });
         } catch {
           // ignore illegal stored card
@@ -138,21 +175,28 @@ export async function findRepertoireGaps(
       continue;
     }
 
-    // Opponent turn: query practical frequencies.
+    // Opponent turn: query practical frequencies (cached per normalized FEN across transpositions).
     if (node.depth >= maxDepth) continue;
-    if (scannedPositions >= maxNodes) {
-      truncated = true;
-      continue;
-    }
-    scannedPositions += 1;
-    let moves: ExplorerMoveItem[] = [];
-    try {
-      moves = await queryMoves(node.fen);
-    } catch {
+    const prevExp = expandedCount.get(node.norm) ?? 0;
+    if (prevExp >= 4) continue;
+    expandedCount.set(node.norm, prevExp + 1);
+
+    let moves = movesCache.get(node.norm);
+    if (!moves) {
+      if (scannedPositions >= maxNodes) {
+        truncated = true;
+        continue;
+      }
+      scannedPositions += 1;
+      try {
+        moves = await queryMoves(node.fen);
+        movesCache.set(node.norm, moves);
+      } catch {
+        if (signal?.aborted) break;
+        continue;
+      }
       if (signal?.aborted) break;
-      continue;
     }
-    if (signal?.aborted) break;
 
     const total = moves.reduce((sum, m) => sum + m.total, 0);
     if (total === 0) continue;
@@ -169,7 +213,9 @@ export async function findRepertoireGaps(
         const m = next.move(mv.san, { strict: true });
         if (!m) continue;
         const nextNorm = normFen(next.fen());
-        if (visited.has(nextNorm)) continue;
+        if (node.pathNorms.has(nextNorm)) continue;
+        const nextPath = new Set(node.pathNorms);
+        nextPath.add(nextNorm);
         queue.push({
           fen: next.fen(),
           norm: nextNorm,
@@ -178,6 +224,7 @@ export async function findRepertoireGaps(
           opponentGames: mv.total,
           reachProb: nextProb,
           depth: node.depth + 1,
+          pathNorms: nextPath,
         });
       } catch {
         // ignore illegal move

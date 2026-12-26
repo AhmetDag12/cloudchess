@@ -1,9 +1,11 @@
 import { Chess } from 'chess.js';
 import { State } from 'ts-fsrs';
 import type { RepertoireEntry } from '../storage/idb.ts';
+import { formatShapesAsPgnCommands, type BoardAnnotationShape } from './variationTree.ts';
 export { State };
 
 const START_NORM_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
+const START_FULL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 export interface RepertoireMaturityBucket {
   total: number;
@@ -20,6 +22,28 @@ export interface RepertoireMaturitySummary extends RepertoireMaturityBucket {
     w: RepertoireMaturityBucket;
     b: RepertoireMaturityBucket;
   };
+}
+
+export type RepertoireNodeMaturity = 'new' | 'learning' | 'mature' | 'suspended';
+
+export interface RepertoireVisualNode {
+  id: string;
+  san: string;
+  uci: string;
+  movePrefix: string;
+  isUserMove: boolean;
+  fenBefore: string;
+  fenAfter: string;
+  normFenBefore: string;
+  normFenAfter: string;
+  entry?: RepertoireEntry;
+  maturity?: RepertoireNodeMaturity;
+  isDue: boolean;
+  subtreeCards: number;
+  dueCards: number;
+  transpositionCount: number;
+  lineSans: string[];
+  children: RepertoireVisualNode[];
 }
 
 function emptyBucket(): RepertoireMaturityBucket {
@@ -48,6 +72,13 @@ function isNewEntry(entry: RepertoireEntry): boolean {
   return entry.repetitions === 0 && entry.intervalDays === 0;
 }
 
+function entryMaturity(entry: RepertoireEntry): RepertoireNodeMaturity {
+  if (entry.suspended) return 'suspended';
+  if (isNewEntry(entry)) return 'new';
+  if (isMatureEntry(entry)) return 'mature';
+  return 'learning';
+}
+
 function normFour(fen: string): string {
   return fen.trim().split(/\s+/).slice(0, 4).join(' ');
 }
@@ -63,6 +94,7 @@ export function summarizeRepertoireMaturity(
   const byColor = { w: emptyBucket(), b: emptyBucket() };
 
   for (const entry of entries) {
+    if (entry.suspended) continue;
     const color = entry.color === 'b' ? 'b' : 'w';
     const bucket = byColor[color];
     const posKey = `${color}|${entry.normFenBefore}`;
@@ -114,6 +146,7 @@ interface ExportEdge {
   fenBefore: string;
   fenAfter: string;
   note?: string;
+  shapes?: BoardAnnotationShape[];
   entryId?: string;
   openingName?: string;
   children: ExportEdge[];
@@ -137,12 +170,12 @@ function renderExportEdges(edges: ExportEdge[], forceBlackNum: boolean): string 
   parts.push(tok.text);
 
   let nextForceBlack = false;
-  if (main.note) {
-    const clean = sanitizeNote(main.note);
-    if (clean) {
-      parts.push(`{ ${clean} }`);
-      if (tok.turn === 'w') nextForceBlack = true;
-    }
+  const shapeStr = formatShapesAsPgnCommands(main.shapes);
+  const cleanNote = main.note ? sanitizeNote(main.note) : '';
+  const commentBody = [shapeStr, cleanNote].filter(Boolean).join(' ');
+  if (commentBody) {
+    parts.push(`{ ${commentBody} }`);
+    if (tok.turn === 'w') nextForceBlack = true;
   }
 
   for (const alt of alts) {
@@ -171,15 +204,19 @@ function findLastOpening(edge: ExportEdge): string | undefined {
 
 /**
  * Exports repertoire cards into valid PGN games by reconstructing connected
- * multi-move lines (bridging 1-ply opponent replies) with RAV variations and cycle protection.
+ * multi-move lines (bridging 1-ply opponent replies) with RAV variations,
+ * `[%cal]`/`[%csl]` arrows, and optional folder/branch filtering.
  */
 export function exportRepertoireToPgn(
   entries: RepertoireEntry[],
-  options?: { color?: 'w' | 'b'; site?: string }
+  options?: { color?: 'w' | 'b'; folder?: string; rootNormFen?: string; site?: string }
 ): string {
-  const filtered = options?.color
+  let filtered = options?.color
     ? entries.filter((e) => e.color === options.color)
     : entries.slice();
+  if (options?.folder) {
+    filtered = filtered.filter((e) => (e.folder || '') === options.folder);
+  }
   if (filtered.length === 0) return '';
 
   const site = options?.site ?? 'https://cloudchess.online';
@@ -244,7 +281,6 @@ export function exportRepertoireToPgn(
 
     const children: ExportEdge[] = [];
 
-    // 1. Direct same-color follow-up (if any)
     const directAfterNorm = normFour(entry.fenAfter);
     const directKids = (childrenByNorm.get(directAfterNorm) ?? []).filter(
       (k) => k.color === entry.color && !nextSeen.has(k.normFenBefore)
@@ -253,7 +289,6 @@ export function exportRepertoireToPgn(
       children.push(buildEntryEdge(kid, nextSeen));
     }
 
-    // 2. 1-ply opponent reply bridges
     const bridges = bridgesByEntryId.get(entry.id) ?? [];
     for (const br of bridges) {
       const targetNorm = normFour(br.oppFenAfter);
@@ -276,24 +311,12 @@ export function exportRepertoireToPgn(
       fenBefore: entry.fenBefore,
       fenAfter: entry.fenAfter,
       note: entry.note,
+      shapes: entry.shapes,
       entryId: entry.id,
       openingName: entry.openingName,
       children,
     };
   };
-
-  // Group roots by (color, normFenBefore) so alternative root moves become RAV variations in one game.
-  const rootGroups = new Map<string, RepertoireEntry[]>();
-  const rootEntries = filtered
-    .filter((e) => e.normFenBefore === START_NORM_FEN || !producedNorms.has(e.normFenBefore))
-    .sort((a, b) => a.fenBefore.localeCompare(b.fenBefore) || a.san.localeCompare(b.san));
-
-  for (const r of rootEntries) {
-    const gKey = `${r.color}|${r.normFenBefore}`;
-    const list = rootGroups.get(gKey) ?? [];
-    list.push(r);
-    rootGroups.set(gKey, list);
-  }
 
   const games: string[] = [];
 
@@ -324,6 +347,27 @@ export function exportRepertoireToPgn(
     games.push(`${headers.join('\n')}\n\n${moveText} *`);
   };
 
+  if (options?.rootNormFen) {
+    const branchRoots = childrenByNorm.get(options.rootNormFen) ?? [];
+    if (branchRoots.length > 0) {
+      const edges = branchRoots.map((r) => buildEntryEdge(r, new Set()));
+      emitTree(branchRoots[0].color, branchRoots[0].fenBefore, edges);
+    }
+    return games.join('\n\n');
+  }
+
+  const rootGroups = new Map<string, RepertoireEntry[]>();
+  const rootEntries = filtered
+    .filter((e) => e.normFenBefore === START_NORM_FEN || !producedNorms.has(e.normFenBefore))
+    .sort((a, b) => a.fenBefore.localeCompare(b.fenBefore) || a.san.localeCompare(b.san));
+
+  for (const r of rootEntries) {
+    const gKey = `${r.color}|${r.normFenBefore}`;
+    const list = rootGroups.get(gKey) ?? [];
+    list.push(r);
+    rootGroups.set(gKey, list);
+  }
+
   for (const group of rootGroups.values()) {
     const unvisited = group.filter((r) => !visitedIds.has(r.id));
     if (unvisited.length === 0) continue;
@@ -331,7 +375,6 @@ export function exportRepertoireToPgn(
     emitTree(unvisited[0].color, unvisited[0].fenBefore, edges);
   }
 
-  // Emit any remaining entries caught in an isolated cycle
   for (const e of filtered) {
     if (!visitedIds.has(e.id)) {
       const edge = buildEntryEdge(e, new Set());
@@ -341,3 +384,176 @@ export function exportRepertoireToPgn(
 
   return games.join('\n\n');
 }
+
+/**
+ * Builds an interactive visual tree of the user's repertoire for `color`,
+ * bridging opponent replies from move 1 and annotating each node with FSRS
+ * maturity, due count, subtree size, full move path, and transposition count.
+ */
+export function buildRepertoireVisualTree(
+  entries: RepertoireEntry[],
+  color: 'w' | 'b',
+  nowMs = Date.now()
+): { roots: RepertoireVisualNode[]; orphans: RepertoireEntry[] } {
+  const mine = entries.filter((e) => e.color === color);
+  if (mine.length === 0) return { roots: [], orphans: [] };
+
+  const byNorm = new Map<string, RepertoireEntry[]>();
+  for (const e of mine) {
+    const list = byNorm.get(e.normFenBefore) ?? [];
+    list.push(e);
+    byNorm.set(e.normFenBefore, list);
+  }
+  for (const list of byNorm.values()) {
+    list.sort((a, b) => a.san.localeCompare(b.san));
+  }
+
+  // Count how many distinct parent positions transpose into each normFenAfter
+  const normInboundPaths = new Map<string, number>();
+  const placedEntryIds = new Set<string>();
+
+  const formatPrefix = (fenBefore: string): string => {
+    const parts = fenBefore.split(' ');
+    const num = Number(parts[5]) || 1;
+    return parts[1] === 'b' ? `${num}...` : `${num}.`;
+  };
+
+  const expandUserPosition = (
+    fen: string,
+    lineSans: string[],
+    pathNorms: Set<string>
+  ): RepertoireVisualNode[] => {
+    const norm = normFour(fen);
+    const cards = byNorm.get(norm) ?? [];
+    const nodes: RepertoireVisualNode[] = [];
+    for (const card of cards) {
+      placedEntryIds.add(card.id);
+      const afterNorm = normFour(card.fenAfter);
+      normInboundPaths.set(afterNorm, (normInboundPaths.get(afterNorm) ?? 0) + 1);
+      const nextLine = [...lineSans, card.san];
+      const nextPath = new Set(pathNorms);
+      nextPath.add(afterNorm);
+
+      // Find opponent replies from card.fenAfter that lead to another user card
+      const oppNodes: RepertoireVisualNode[] = [];
+      if (!pathNorms.has(afterNorm) && nextLine.length < 30) {
+        try {
+          const board = new Chess(card.fenAfter);
+          const legal = board.moves({ verbose: true });
+          const seenAfter = new Set<string>();
+          for (const m of legal) {
+            const oppAfterNorm = normFour(m.after);
+            if (seenAfter.has(oppAfterNorm) || nextPath.has(oppAfterNorm)) continue;
+            const userReplies = byNorm.get(oppAfterNorm);
+            if (!userReplies || userReplies.length === 0) continue;
+            seenAfter.add(oppAfterNorm);
+            normInboundPaths.set(oppAfterNorm, (normInboundPaths.get(oppAfterNorm) ?? 0) + 1);
+            const oppPath = new Set(nextPath);
+            oppPath.add(oppAfterNorm);
+            const oppLine = [...nextLine, m.san];
+            const children = expandUserPosition(m.after, oppLine, oppPath);
+            oppNodes.push({
+              id: `opp|${oppLine.join('_')}`,
+              san: m.san,
+              uci: m.lan,
+              movePrefix: formatPrefix(card.fenAfter),
+              isUserMove: false,
+              fenBefore: card.fenAfter,
+              fenAfter: m.after,
+              normFenBefore: afterNorm,
+              normFenAfter: oppAfterNorm,
+              isDue: false,
+              subtreeCards: 0,
+              dueCards: 0,
+              transpositionCount: 1,
+              lineSans: oppLine,
+              children,
+            });
+          }
+        } catch {
+          // ignore invalid FEN
+        }
+      }
+      oppNodes.sort((a, b) => a.san.localeCompare(b.san));
+
+      const isDue = !card.suspended && card.dueAt <= nowMs;
+      nodes.push({
+        id: `${card.id}@${nextLine.join('_')}`,
+        san: card.san,
+        uci: card.uci,
+        movePrefix: formatPrefix(fen),
+        isUserMove: true,
+        fenBefore: fen,
+        fenAfter: card.fenAfter,
+        normFenBefore: norm,
+        normFenAfter: afterNorm,
+        entry: card,
+        maturity: entryMaturity(card),
+        isDue,
+        subtreeCards: 1,
+        dueCards: isDue ? 1 : 0,
+        transpositionCount: 1,
+        lineSans: nextLine,
+        children: oppNodes,
+      });
+    }
+    return nodes;
+  };
+
+  let roots: RepertoireVisualNode[] = [];
+  if (color === 'w') {
+    roots = expandUserPosition(START_FULL_FEN, [], new Set([START_NORM_FEN]));
+  } else {
+    // Black repertoire roots start after White's 1st move!
+    const board = new Chess(START_FULL_FEN);
+    for (const m of board.moves({ verbose: true })) {
+      const oppAfterNorm = normFour(m.after);
+      if (!byNorm.has(oppAfterNorm)) continue;
+      const children = expandUserPosition(
+        m.after,
+        [m.san],
+        new Set([START_NORM_FEN, oppAfterNorm])
+      );
+      if (children.length > 0) {
+        roots.push({
+          id: `root_opp|${m.san}`,
+          san: m.san,
+          uci: m.lan,
+          movePrefix: '1.',
+          isUserMove: false,
+          fenBefore: START_FULL_FEN,
+          fenAfter: m.after,
+          normFenBefore: START_NORM_FEN,
+          normFenAfter: oppAfterNorm,
+          isDue: false,
+          subtreeCards: 0,
+          dueCards: 0,
+          transpositionCount: 1,
+          lineSans: [m.san],
+          children,
+        });
+      }
+    }
+    roots.sort((a, b) => a.san.localeCompare(b.san));
+  }
+
+  // Compute subtree card counts, due counts, and transposition badges bottom-up
+  const finalize = (node: RepertoireVisualNode): { cards: number; due: number } => {
+    let cards = node.isUserMove && !node.entry?.suspended ? 1 : 0;
+    let due = node.isDue ? 1 : 0;
+    for (const child of node.children) {
+      const sub = finalize(child);
+      cards += sub.cards;
+      due += sub.due;
+    }
+    node.subtreeCards = cards;
+    node.dueCards = due;
+    node.transpositionCount = normInboundPaths.get(node.normFenAfter) ?? 1;
+    return { cards, due };
+  };
+  for (const r of roots) finalize(r);
+
+  const orphans = mine.filter((e) => !placedEntryIds.has(e.id));
+  return { roots, orphans };
+}
+

@@ -1,6 +1,11 @@
 import { Chess } from 'chess.js';
 import { normFen } from '../hooks/useOpening.ts';
 import type { RepertoireEntry } from '../storage/idb.ts';
+import {
+  parsePgnCommands,
+  stripPgnCommands,
+  type BoardAnnotationShape,
+} from './variationTree.ts';
 
 export type Sm2Quality = 0 | 3 | 4 | 5;
 
@@ -25,6 +30,10 @@ export function createRepertoireEntry(params: {
   fenAfter: string;
   openingName?: string;
   note?: string;
+  opponentNote?: string;
+  folder?: string;
+  tags?: string[];
+  shapes?: BoardAnnotationShape[];
   leadIn?: string[];
   nowMs?: number;
 }): RepertoireEntry {
@@ -40,6 +49,10 @@ export function createRepertoireEntry(params: {
     fenAfter: params.fenAfter,
     ...(params.openingName ? { openingName: params.openingName } : {}),
     ...(params.note ? { note: params.note } : {}),
+    ...(params.opponentNote ? { opponentNote: params.opponentNote } : {}),
+    ...(params.folder ? { folder: params.folder } : {}),
+    ...(params.tags && params.tags.length > 0 ? { tags: params.tags } : {}),
+    ...(params.shapes && params.shapes.length > 0 ? { shapes: params.shapes } : {}),
     leadIn: params.leadIn,
     easeFactor: 2.5,
     intervalDays: 0,
@@ -226,13 +239,23 @@ function splitPgnGames(raw: string): string[] {
   return [clean];
 }
 
+const REPERTOIRE_NAG_MAP: Record<string, string> = {
+  '$1': '!',
+  '$2': '?',
+  '$3': '!!',
+  '$4': '??',
+  '$5': '!?',
+  '$6': '?!',
+};
+
 function parseSinglePgnWithVariations(
   chunk: string,
   color: 'w' | 'b',
   maxPlies: number,
   openingName?: string,
   nowMs = Date.now(),
-  openingDict?: Record<string, { eco?: string; name: string }>
+  openingDict?: Record<string, { eco?: string; name: string }>,
+  folder?: string
 ): RepertoireEntry[] {
   const headers: Record<string, string> = {};
   const headerRe = /^\[([A-Za-z0-9_]+)\s+"([^"]*)"\]\s*$/gm;
@@ -252,6 +275,7 @@ function parseSinglePgnWithVariations(
     ply: number;
     recentFens: string[];
     detectedOpening?: string;
+    pendingOpponentNote?: string;
   }> = [];
 
   let board: Chess;
@@ -263,18 +287,28 @@ function parseSinglePgnWithVariations(
   let prevFen = board.fen();
   let recentFens: string[] = [];
   let detectedOpening = baseOpening;
+  let pendingOpponentNote: string | undefined;
   let ply = 0;
   let lastEntryIndex = -1;
+  let lastMoveWasOpponent = false;
   let tm: RegExpExecArray | null;
   const plyCap = maxPlies > 0 ? maxPlies : Infinity;
 
   while ((tm = tokenRe.exec(body)) !== null) {
     const tok = tm[0];
     if (tm[1] !== undefined) {
-      // Attach comment text to the student's immediately preceding move when available.
-      const note = tm[1].replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
-      if (note && lastEntryIndex >= 0 && out[lastEntryIndex] && !out[lastEntryIndex].note) {
-        out[lastEntryIndex] = { ...out[lastEntryIndex], note };
+      const rawComment = tm[1];
+      const cmds = parsePgnCommands(rawComment);
+      const note = stripPgnCommands(rawComment);
+      if (lastEntryIndex >= 0 && out[lastEntryIndex]) {
+        const cur = out[lastEntryIndex];
+        out[lastEntryIndex] = {
+          ...cur,
+          ...(note && !cur.note ? { note } : {}),
+          ...(cmds.shapes.length > 0 && !cur.shapes?.length ? { shapes: cmds.shapes } : {}),
+        };
+      } else if (lastMoveWasOpponent && note) {
+        pendingOpponentNote = note;
       }
       continue;
     }
@@ -287,6 +321,7 @@ function parseSinglePgnWithVariations(
         ply,
         recentFens: [...recentFens],
         detectedOpening,
+        pendingOpponentNote,
       });
       try {
         board = new Chess(prevFen);
@@ -296,6 +331,8 @@ function parseSinglePgnWithVariations(
         // keep current board on error
       }
       lastEntryIndex = -1;
+      lastMoveWasOpponent = false;
+      pendingOpponentNote = undefined;
       continue;
     }
     if (tok === ')') {
@@ -307,23 +344,40 @@ function parseSinglePgnWithVariations(
           ply = saved.ply;
           recentFens = saved.recentFens;
           detectedOpening = saved.detectedOpening;
+          pendingOpponentNote = saved.pendingOpponentNote;
         } catch {
           // ignore
         }
       }
       lastEntryIndex = -1;
+      lastMoveWasOpponent = false;
       continue;
     }
-    if (tok.startsWith('$') || /^\d+\.+$/.test(tok) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
+    if (tok.startsWith('$')) {
+      const glyph = REPERTOIRE_NAG_MAP[tok];
+      if (glyph && lastEntryIndex >= 0 && out[lastEntryIndex]) {
+        const cur = out[lastEntryIndex];
+        if (!cur.note?.startsWith(glyph)) {
+          out[lastEntryIndex] = {
+            ...cur,
+            note: cur.note ? `${glyph} ${cur.note}` : glyph,
+          };
+        }
+      }
+      continue;
+    }
+    if (/^\d+\.+$/.test(tok) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
       continue;
     }
 
     // Attempt SAN move (allowing optional trailing !/? annotations)
+    const nagSuffix = tok.match(/([!?]+)$/)?.[1] ?? '';
     const san = tok.replace(/[!?]+$/, '');
     if (!san) continue;
     if (ply >= plyCap) {
       // Keep scanning in case a ')' returns to a shallower branch.
       lastEntryIndex = -1;
+      lastMoveWasOpponent = false;
       continue;
     }
     try {
@@ -332,6 +386,7 @@ function parseSinglePgnWithVariations(
       const moved = board.move(san, { strict: true });
       if (!moved) {
         lastEntryIndex = -1;
+        lastMoveWasOpponent = false;
         continue;
       }
       prevFen = beforeFen;
@@ -353,15 +408,23 @@ function parseSinglePgnWithVariations(
             san: moved.san,
             fenAfter: moved.after,
             openingName: detectedOpening,
+            ...(nagSuffix ? { note: nagSuffix } : {}),
+            ...(pendingOpponentNote ? { opponentNote: pendingOpponentNote } : {}),
+            ...(folder ? { folder } : {}),
             nowMs,
           })
         );
         lastEntryIndex = out.length - 1;
+        lastMoveWasOpponent = false;
+        pendingOpponentNote = undefined;
       } else {
         lastEntryIndex = -1;
+        lastMoveWasOpponent = true;
+        pendingOpponentNote = undefined;
       }
     } catch {
       lastEntryIndex = -1;
+      lastMoveWasOpponent = false;
     }
   }
 
@@ -369,8 +432,9 @@ function parseSinglePgnWithVariations(
 }
 
 /**
- * Parses single or multi-game PGN pastes including nested `(...)` variations
- * and move comments into deduplicated repertoire cards for `color`.
+ * Parses single or multi-game PGN pastes including nested `(...)` variations,
+ * `[%cal]`/`[%csl]` arrows, NAGs, opponent move notes, and move comments into
+ * deduplicated repertoire cards for `color`.
  */
 export function importMultiPgnIntoRepertoire(
   rawPgn: string,
@@ -378,14 +442,23 @@ export function importMultiPgnIntoRepertoire(
   maxPlies = 20,
   openingName?: string,
   nowMs = Date.now(),
-  openingDict?: Record<string, { eco?: string; name: string }>
+  openingDict?: Record<string, { eco?: string; name: string }>,
+  folder?: string
 ): RepertoireEntry[] {
   const games = splitPgnGames(rawPgn);
   if (games.length === 0) return [];
 
   const dedup = new Map<string, RepertoireEntry>();
   for (const chunk of games) {
-    const parsed = parseSinglePgnWithVariations(chunk, color, maxPlies, openingName, nowMs, openingDict);
+    const parsed = parseSinglePgnWithVariations(
+      chunk,
+      color,
+      maxPlies,
+      openingName,
+      nowMs,
+      openingDict,
+      folder
+    );
     for (const entry of parsed) {
       const existing = dedup.get(entry.id);
       if (!existing) {
@@ -394,6 +467,9 @@ export function importMultiPgnIntoRepertoire(
         const merged: RepertoireEntry = {
           ...existing,
           ...(!existing.note && entry.note ? { note: entry.note } : {}),
+          ...(!existing.opponentNote && entry.opponentNote ? { opponentNote: entry.opponentNote } : {}),
+          ...(!existing.shapes?.length && entry.shapes?.length ? { shapes: entry.shapes } : {}),
+          ...(!existing.folder && entry.folder ? { folder: entry.folder } : {}),
           ...(!existing.leadIn?.length && entry.leadIn?.length ? { leadIn: entry.leadIn } : {}),
           ...(!existing.openingName && entry.openingName ? { openingName: entry.openingName } : {}),
         };

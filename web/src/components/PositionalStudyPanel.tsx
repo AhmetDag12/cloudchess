@@ -43,6 +43,7 @@ interface PositionalStudyPanelProps {
   settings: UserSettings;
   initialStudyId?: string;
   onAnalyze: (fen: string, pgn: string, color: 'w' | 'b', studyId: string) => void;
+  onPlayFromFen?: (fen: string, color?: 'w' | 'b', title?: string) => void;
   onProgressChange?: (completedCount: number) => void;
 }
 
@@ -79,6 +80,7 @@ export function PositionalStudyPanel({
   settings,
   initialStudyId,
   onAnalyze,
+  onPlayFromFen,
   onProgressChange,
 }: PositionalStudyPanelProps) {
   const { lang } = useI18n();
@@ -572,13 +574,26 @@ export function PositionalStudyPanel({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleAnalyze}
-            className="w-full rounded-xl border border-cizgi bg-zemin hover:border-ana/50 text-sm min-h-11 font-bold text-ana transition-colors"
-          >
-            {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              className="flex-1 min-w-[180px] rounded-xl border border-cizgi bg-zemin hover:border-ana/50 text-sm min-h-11 px-3 font-bold text-ana transition-colors"
+            >
+              {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
+            </button>
+            {onPlayFromFen && (
+              <button
+                type="button"
+                onClick={() =>
+                  onPlayFromFen(currentFen, study.playerColor, en ? study.titleEn : study.titleTr)
+                }
+                className="flex-1 min-w-[160px] rounded-xl border border-safran/50 bg-safran/15 hover:bg-safran/25 text-sm min-h-11 px-3 font-bold text-safran transition-colors"
+              >
+                {en ? 'Play vs Maia from here' : 'Maia ile buradan oyna'}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="lesson-library kart p-3.5 space-y-3">

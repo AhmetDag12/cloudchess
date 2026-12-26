@@ -451,17 +451,44 @@ export async function ensureMaiaLoaded(
   return sharedLoadPromise;
 }
 
+export function buildCustomMaiaTraits(elo: number): MaiaBotTraits {
+  const clamped = Math.max(600, Math.min(2600, Math.round(elo)));
+  const t = (clamped - 600) / 2000; // 0..1
+  return {
+    temperature: Number((0.92 - t * 0.82).toFixed(2)),
+    topP: Number((0.92 - t * 0.42).toFixed(2)),
+    aggression: 0.15,
+    tradeBias: 0,
+    checkBias: 0.15,
+    solidity: Number((0.05 + t * 0.25).toFixed(2)),
+    winWeight: Number((t * 1.6).toFixed(2)),
+  };
+}
+
 export async function getMaiaBotMove(opts: {
   fen: string;
   priorFens: string[];
   bot: MaiaBotProfile;
+  customElo?: number;
   playerElo?: number;
   signal?: AbortSignal;
 }): Promise<{ uci: string; winProb?: number } | null> {
-  const { fen, priorFens, bot, playerElo, signal } = opts;
-  const response = await predict({
-    fen, priorFens, selfElo: bot.elo, oppoElo: playerElo ?? bot.elo, traits: bot.traits,
-  }, signal);
+  const { fen, priorFens, bot, customElo, playerElo, signal } = opts;
+  const selfElo =
+    typeof customElo === 'number'
+      ? Math.max(600, Math.min(2600, Math.round(customElo)))
+      : bot.elo;
+  const traits = typeof customElo === 'number' ? buildCustomMaiaTraits(selfElo) : bot.traits;
+  const response = await predict(
+    {
+      fen,
+      priorFens,
+      selfElo,
+      oppoElo: playerElo ?? selfElo,
+      traits,
+    },
+    signal
+  );
   return response?.move ?? null;
 }
 

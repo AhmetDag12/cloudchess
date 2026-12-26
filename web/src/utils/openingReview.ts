@@ -33,9 +33,12 @@ export function schedulePosition(entries: RepertoireEntry[], grade: Grade, now =
   }));
 }
 
+export type OpeningReviewMode = 'due' | 'branch' | 'cram';
+
 export function reviewQueue(entries: RepertoireEntry[], now: number) {
   const positions = new Map<string, RepertoireEntry[]>();
   for (const entry of entries) {
+    if (entry.suspended) continue;
     const key = entry.color + '|' + entry.normFenBefore;
     const group = positions.get(key) ?? [];
     group.push(entry);
@@ -45,9 +48,106 @@ export function reviewQueue(entries: RepertoireEntry[], now: number) {
     .sort(([a],[b]) => (a.dueAt - b.dueAt) || Number(a.fenBefore.split(' ')[5]) - Number(b.fenBefore.split(' ')[5]));
 }
 
+/**
+ * Connected Branch (MoveTrainer) queue: walks depth-first from `rootNormFen`
+ * (or move 1) through connected repertoire moves and opponent replies.
+ */
+export function branchReviewQueue(
+  entries: RepertoireEntry[],
+  color: 'w' | 'b',
+  rootNormFen?: string
+): RepertoireEntry[][] {
+  const active = entries.filter((e) => e.color === color && !e.suspended);
+  if (active.length === 0) return [];
+
+  const byNorm = new Map<string, RepertoireEntry[]>();
+  for (const e of active) {
+    const list = byNorm.get(e.normFenBefore) ?? [];
+    list.push(e);
+    byNorm.set(e.normFenBefore, list);
+  }
+  for (const list of byNorm.values()) list.sort((a, b) => a.san.localeCompare(b.san));
+
+  const out: RepertoireEntry[][] = [];
+  const visitedPos = new Set<string>();
+
+  const dfs = (norm: string, fen: string, depth: number) => {
+    if (depth > 28 || visitedPos.has(norm)) return;
+    const group = byNorm.get(norm);
+    if (!group || group.length === 0) return;
+    visitedPos.add(norm);
+    out.push(group);
+
+    for (const card of group) {
+      const afterNorm = card.fenAfter.split(' ').slice(0, 4).join(' ');
+      if (byNorm.has(afterNorm)) {
+        dfs(afterNorm, card.fenAfter, depth + 1);
+      }
+      // Bridge 1-ply opponent replies
+      for (const nextEntry of active) {
+        if (visitedPos.has(nextEntry.normFenBefore)) continue;
+        if (nextEntry.leadIn?.some((l) => l.split(' ').slice(0, 4).join(' ') === afterNorm)) {
+          dfs(nextEntry.normFenBefore, nextEntry.fenBefore, depth + 2);
+        }
+      }
+    }
+    // Avoid unused parameter lint warning
+    void fen;
+  };
+
+  if (rootNormFen && byNorm.has(rootNormFen)) {
+    dfs(rootNormFen, byNorm.get(rootNormFen)![0].fenBefore, 0);
+  } else {
+    // Sort by move number ascending so connected roots run from move 1 down to leaves
+    const ordered = [...byNorm.entries()].sort(
+      ([, a], [, b]) =>
+        (Number(a[0].fenBefore.split(' ')[5]) || 1) - (Number(b[0].fenBefore.split(' ')[5]) || 1)
+    );
+    for (const [norm, group] of ordered) {
+      if (!visitedPos.has(norm)) dfs(norm, group[0].fenBefore, 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * Cram / Hardest-first queue: drills cards even when none are due, sorted by
+ * highest lapses, highest FSRS difficulty, and shortest stability.
+ */
+export function cramReviewQueue(
+  entries: RepertoireEntry[],
+  color: 'w' | 'b',
+  opts?: { folder?: string; onlyHard?: boolean; limit?: number }
+): RepertoireEntry[][] {
+  let pool = entries.filter((e) => e.color === color && !e.suspended);
+  if (opts?.folder) {
+    pool = pool.filter((e) => (e.folder || '') === opts.folder);
+  }
+  if (opts?.onlyHard) {
+    const hard = pool.filter((e) => (e.lapses || 0) > 0 || (e.memory?.difficulty ?? 5) >= 6);
+    if (hard.length > 0) pool = hard;
+  }
+  const positions = new Map<string, RepertoireEntry[]>();
+  for (const e of pool) {
+    const key = `${e.color}|${e.normFenBefore}`;
+    const list = positions.get(key) ?? [];
+    list.push(e);
+    positions.set(key, list);
+  }
+  const scoreGroup = (g: RepertoireEntry[]) => {
+    const maxLapses = Math.max(...g.map((e) => e.lapses || 0));
+    const maxDiff = Math.max(...g.map((e) => e.memory?.difficulty ?? 5));
+    const minStab = Math.min(...g.map((e) => e.memory?.stability ?? 0));
+    return maxLapses * 100 + maxDiff * 5 - minStab;
+  };
+  return [...positions.values()]
+    .sort((a, b) => scoreGroup(b) - scoreGroup(a))
+    .slice(0, opts?.limit ?? 30);
+}
+
 export function advanceQueue(queue: RepertoireEntry[][], retry?: RepertoireEntry[]) {
   const rest = queue.slice(1);
-  if (retry) rest.splice(2, 0, retry);
+  if (retry) rest.splice(Math.min(2, rest.length), 0, retry);
   return rest;
 }
 

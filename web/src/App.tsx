@@ -861,7 +861,7 @@ export default function App() {
 
           {screen.kind === 'bot' && (
             <BotGameView
-              key={`${screen.config.botId}-${screen.config.playerColor}-${screen.config.initialFen ?? ''}-${screen.config.timeControl?.initialMs ?? 0}-${screen.config.timeControl?.incrementMs ?? 0}`}
+              key={`${screen.config.botId}-${screen.config.playerColor}-${screen.config.initialFen ?? ''}-${screen.config.timeControl?.initialMs ?? 0}-${screen.config.timeControl?.incrementMs ?? 0}-${screen.config.mode ?? 'match'}-${screen.config.engineType ?? 'maia'}-${screen.config.customElo ?? 0}-${screen.config.stockfishLevel ?? 0}`}
               config={screen.config}
               playerName={playerName}
               playerRating={social.profile?.rating.rating}
@@ -901,12 +901,7 @@ export default function App() {
                 setLibraryVersion((v) => v + 1);
               }}
               onCreateRoomFromFen={handleCreateRoomFromFen}
-              onPlayBotFromFen={(fen) =>
-                setScreen({
-                  kind: 'bot',
-                  config: { botId: 'mert', playerColor: 'w', initialFen: fen },
-                })
-              }
+              onPlayBotFromFen={(fen) => setPracticeTarget({ fen })}
             />
           )}
 
@@ -968,6 +963,10 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenLichess={() => setScreen({ kind: 'lichess' })}
+              onPlayFromFen={(fen) => setPracticeTarget({ fen })}
+              onStartOpeningPuzzles={() =>
+                setScreen({ kind: 'puzzles', mode: 'training', theme: 'opening' })
+              }
             />
           )}
 
@@ -981,6 +980,9 @@ export default function App() {
                 fromLesson: source ?? { tab: 'endgame' },
                 ctx: { initialFen, pgn, userColor },
               })}
+              onPlayFromFen={(fen, color, title) =>
+                setPracticeTarget({ fen, initialColor: color, title })
+              }
               settings={settings}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}

@@ -1,5 +1,5 @@
 import { StudyArt } from './StudyArt';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { BookmarkPlus, Check, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 import type { Key } from '@lichess-org/chessground/types';
@@ -55,12 +55,20 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [branch, setBranch] = useState(0);
   const [quizActive, setQuizActive] = useState(false);
-  const [quizState, setQuizState] = useState<'idle' | 'solved' | 'trapped' | 'other'>('idle');
+  const [quizState, setQuizState] = useState<'idle' | 'replying' | 'solved' | 'trapped' | 'other'>('idle');
+  const [quizStep, setQuizStep] = useState(0);
   const [quizFen, setQuizFen] = useState<string | null>(null);
   const [quizLastMove, setQuizLastMove] = useState<[Key, Key] | undefined>(undefined);
   const [quizWrongSan, setQuizWrongSan] = useState('');
   const [quizReset, setQuizReset] = useState(0);
   const [savedNotice, setSavedNotice] = useState(false);
+  const replyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
+    };
+  }, []);
 
   const groupCounts = useMemo(() => countTrapsByGroup(traps), []);
   const filtered = useMemo(
@@ -93,15 +101,37 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
     const probeBad = new Chess(baseFen);
     const badFirst = badMoves[0] ? probeBad.move(badMoves[0]) : null;
     const probeSafe = new Chess(baseFen);
-    const safeFirst = safeMoves[0] ? probeSafe.move(safeMoves[0]) : null;
+    const safeSeq: Array<{ lan: string; san: string; from: Key; to: Key; before: string; after: string }> = [];
+    for (const san of safeMoves) {
+      try {
+        const m = probeSafe.move(san);
+        if (!m) break;
+        safeSeq.push({
+          lan: m.lan,
+          san: m.san,
+          from: m.from as Key,
+          to: m.to as Key,
+          before: m.before,
+          after: m.after,
+        });
+      } catch {
+        break;
+      }
+    }
+    // Keep odd number of plies so the quiz ends on the defender's own move (1, 3, or 5 plies).
+    if (safeSeq.length > 1 && safeSeq.length % 2 === 0) {
+      safeSeq.pop();
+    }
     return {
       baseFen,
       last,
       badMoves,
       safeMoves,
+      safeSeq,
+      totalUserSteps: Math.max(1, Math.ceil(safeSeq.length / 2)),
       badUci: badFirst?.lan ?? '',
-      safeUci: safeFirst?.lan ?? '',
-      safeSan: safeFirst?.san ?? safeMoves[0] ?? '',
+      safeUci: safeSeq[0]?.lan ?? '',
+      safeSan: safeSeq[0]?.san ?? safeMoves[0] ?? '',
     };
   }, [activeItem]);
 
@@ -116,7 +146,12 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
   };
 
   const resetQuiz = () => {
+    if (replyTimerRef.current) {
+      window.clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
     setQuizState('idle');
+    setQuizStep(0);
     setQuizFen(null);
     setQuizLastMove(undefined);
     setQuizWrongSan('');
@@ -144,8 +179,13 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
   };
 
   const handleQuizMove = (from: string, to: string) => {
-    if (!activeItem || !decisionMeta || quizState === 'solved') return;
-    const probe = new Chess(decisionMeta.baseFen);
+    if (!activeItem || !decisionMeta || quizState === 'solved' || quizState === 'replying') return;
+    const expectedIdx = quizStep * 2;
+    const expected = decisionMeta.safeSeq[expectedIdx];
+    const currentBoardFen = quizFen ?? decisionMeta.baseFen;
+    if (!expected) return;
+
+    const probe = new Chess(currentBoardFen);
     let moved;
     try {
       moved = probe.move({ from, to, promotion: 'q' });
@@ -153,13 +193,29 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
       setQuizReset((n) => n + 1);
       return;
     }
-    if (moved.lan === decisionMeta.safeUci) {
-      soundEngine.play('solved');
-      setQuizState('solved');
+    if (moved.lan === expected.lan) {
+      const oppReply = decisionMeta.safeSeq[expectedIdx + 1];
+      const nextUser = decisionMeta.safeSeq[expectedIdx + 2];
       setQuizFen(moved.after);
       setQuizLastMove([moved.from as Key, moved.to as Key]);
-      markStudied(activeItem.trap[1]);
-    } else if (moved.lan === decisionMeta.badUci) {
+      setQuizWrongSan('');
+      if (oppReply && nextUser) {
+        soundEngine.playForMove(moved, probe.isCheck());
+        setQuizState('replying');
+        replyTimerRef.current = window.setTimeout(() => {
+          replyTimerRef.current = null;
+          setQuizFen(oppReply.after);
+          setQuizLastMove([oppReply.from, oppReply.to]);
+          setQuizStep((s) => s + 1);
+          setQuizState('idle');
+          setQuizReset((n) => n + 1);
+        }, 380);
+      } else {
+        soundEngine.play('solved');
+        setQuizState('solved');
+        markStudied(activeItem.trap[1]);
+      }
+    } else if (quizStep === 0 && moved.lan === decisionMeta.badUci) {
       soundEngine.play('wrong');
       setQuizState('trapped');
       setQuizWrongSan(moved.san);
@@ -343,18 +399,31 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
 
             {quizActive ? (
               <div className="rounded-xl bg-zemin border border-cizgi p-2.5 space-y-2">
-                <p className="text-[11px] font-semibold text-metin">
-                  {activeItem.defender === 'w'
-                    ? (en ? 'White to move — find the safe defense on the board:' : 'Beyaz oynar — tahtada güvenli savunmayı bul:')
-                    : (en ? 'Black to move — find the safe defense on the board:' : 'Siyah oynar — tahtada güvenli savunmayı bul:')}
-                </p>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-metin">
+                  <span>
+                    {activeItem.defender === 'w'
+                      ? (en ? 'White to move — play the defense:' : 'Beyaz oynar — savunmayı oyna:')
+                      : (en ? 'Black to move — play the defense:' : 'Siyah oynar — savunmayı oyna:')}
+                  </span>
+                  {decisionMeta.totalUserSteps > 1 && (
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-ana/15 text-ana shrink-0">
+                      {en ? 'Step' : 'Adım'} {Math.min(quizStep + 1, decisionMeta.totalUserSteps)}/{decisionMeta.totalUserSteps}
+                    </span>
+                  )}
+                </div>
                 <div className="aspect-square w-full max-w-64 mx-auto">
                   <Board
                     fill
                     theme={theme}
                     fen={quizFen ?? decisionMeta.baseFen}
                     orientation={activeItem.defender === 'w' ? 'white' : 'black'}
-                    movableColor={quizState === 'solved' ? undefined : activeItem.defender === 'w' ? 'white' : 'black'}
+                    movableColor={
+                      quizState === 'solved' || quizState === 'replying'
+                        ? undefined
+                        : activeItem.defender === 'w'
+                          ? 'white'
+                          : 'black'
+                    }
                     lastMove={quizLastMove ?? (decisionMeta.last ? [decisionMeta.last.from, decisionMeta.last.to] : undefined)}
                     resetSignal={quizReset}
                     onMove={handleQuizMove}

@@ -68,6 +68,7 @@ interface EndgameTrainerViewProps {
     color: 'w' | 'b',
     source?: { tab: 'endgame' | 'positional'; positionalId?: string }
   ) => void;
+  onPlayFromFen?: (fen: string, color?: 'w' | 'b', title?: string) => void;
   onLessonCompleted?: () => void;
 }
 
@@ -87,6 +88,7 @@ export function EndgameTrainerView({
   onBack,
   onOpenSettings,
   onAnalyze,
+  onPlayFromFen,
   onLessonCompleted,
 }: EndgameTrainerViewProps) {
   const { t, lang } = useI18n();
@@ -682,6 +684,7 @@ export function EndgameTrainerView({
             onAnalyze={(fen, pgn, col, studyId) =>
               onAnalyze(fen, pgn, col, { tab: 'positional', positionalId: studyId })
             }
+            onPlayFromFen={onPlayFromFen}
           />
         </Suspense>
       ) : (
@@ -938,10 +941,26 @@ export function EndgameTrainerView({
                 </button>
               </div>
             )}
-            <button type="button" className="w-full rounded-xl border border-cizgi bg-zemin text-sm min-h-11 font-bold text-ana"
-              disabled={status === 'thinking'} onClick={analyze}>
-              {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="flex-1 min-w-[180px] rounded-xl border border-cizgi bg-zemin hover:border-ana/50 text-sm min-h-11 px-3 font-bold text-ana transition-colors"
+                disabled={status === 'thinking'}
+                onClick={analyze}
+              >
+                {en ? 'Review with Stockfish & Maia' : 'Stockfish ve Maia ile incele'} →
+              </button>
+              {onPlayFromFen && (
+                <button
+                  type="button"
+                  disabled={status === 'thinking'}
+                  onClick={() => onPlayFromFen(displayFen, lesson.playerColor, title)}
+                  className="flex-1 min-w-[160px] rounded-xl border border-safran/50 bg-safran/15 hover:bg-safran/25 text-sm min-h-11 px-3 font-bold text-safran transition-colors"
+                >
+                  {en ? 'Play vs Maia from here' : 'Maia ile buradan oyna'}
+                </button>
+              )}
+            </div>
           </div>
 
           <EndgameProgressStrip

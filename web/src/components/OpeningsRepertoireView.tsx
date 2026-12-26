@@ -18,13 +18,16 @@ import {
   Download,
   ChartNoAxesCombined,
   FlipHorizontal2,
+  GitBranch,
   KeyRound,
+  List,
   Pencil,
   Plus,
   RotateCcw,
   Search,
   Settings,
   Sparkles,
+  Swords,
   Trash2,
   Upload,
   X,
@@ -64,8 +67,9 @@ import { exportRepertoireToPgn, State, summarizeRepertoireMaturity } from '../ut
 import { RepertoireCoverage } from './openings/RepertoireCoverage';
 import { OpeningReportCard } from './openings/OpeningReportCard';
 import { RepertoireGapFinder } from './openings/RepertoireGapFinder';
+import { RepertoireTreeBrowser } from './openings/RepertoireTreeBrowser';
 import { useOpeningReview } from '../hooks/useOpeningReview';
-import { Rating, reviewQueue } from '../utils/openingReview';
+import { branchReviewQueue, cramReviewQueue, Rating, reviewQueue } from '../utils/openingReview';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
 import { familyOf, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
@@ -91,6 +95,8 @@ interface OpeningsRepertoireViewProps {
   onOpenSettings: () => void;
   onAnalyze: (pgn: string) => void;
   onOpenLichess?: () => void;
+  onPlayFromFen?: (fen: string) => void;
+  onStartOpeningPuzzles?: () => void;
 }
 
 type HistoryStep = ReturnType<typeof replayLine>[number];
@@ -106,6 +112,8 @@ export function OpeningsRepertoireView({
   onOpenSettings,
   onOpenLichess,
   onAnalyze,
+  onPlayFromFen,
+  onStartOpeningPuzzles,
 }: OpeningsRepertoireViewProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review'>(initialTab ?? 'explorer');
@@ -516,10 +524,29 @@ export function OpeningsRepertoireView({
     focusBoard();
     setTab('review');
   };
+  const [repViewMode, setRepViewMode] = useState<'tree' | 'list'>('tree');
   const startDue = (customEntries?: RepertoireEntry[]) => {
     setPractice([]);
     const pool = customEntries ?? reviewCandidateEntries;
-    review.start(reviewQueue(pool, Date.now()));
+    review.start(reviewQueue(pool, Date.now()), false, 'due');
+  };
+  const startBranch = (color: 'w' | 'b', rootNormFen?: string) => {
+    setPractice([]);
+    setPreviewCard(null);
+    const q = branchReviewQueue(repertoire, color, rootNormFen);
+    if (q.length === 0) return;
+    review.start(q, false, 'branch');
+    focusBoard();
+    setTab('review');
+  };
+  const startCram = (color: 'w' | 'b', onlyHard = false) => {
+    setPractice([]);
+    setPreviewCard(null);
+    const q = cramReviewQueue(repertoire, color, { onlyHard });
+    if (q.length === 0) return;
+    review.start(q, false, 'cram');
+    focusBoard();
+    setTab('review');
   };
   const dueDate = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'tr-TR', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -604,22 +631,35 @@ export function OpeningsRepertoireView({
         ? 'black'
         : 'white';
 
+  const toDrawShapes = (entry?: RepertoireEntry | null): DrawShape[] =>
+    (entry?.shapes ?? []).map((s) => ({
+      orig: s.orig as Key,
+      ...(s.dest ? { dest: s.dest as Key } : {}),
+      brush: s.brush,
+    }));
+
   const reviewArrows: DrawShape[] =
-    tab === 'review' && activeCard && !review.result?.played && (review.hint || !!review.result)
+    tab === 'review' && activeCard && (review.hint || !!review.result)
       ? [
-          {
-            orig: activeCard.uci.slice(0, 2) as Key,
-            dest: activeCard.uci.slice(2, 4) as Key,
-            brush: 'green',
-          },
+          ...(!review.result?.played
+            ? [
+                {
+                  orig: activeCard.uci.slice(0, 2) as Key,
+                  dest: activeCard.uci.slice(2, 4) as Key,
+                  brush: 'green' as const,
+                },
+              ]
+            : []),
+          ...toDrawShapes(review.result?.played ?? activeCard),
         ]
       : tab === 'repertoire' && previewCard
         ? [
             {
               orig: previewCard.uci.slice(0, 2) as Key,
               dest: previewCard.uci.slice(2, 4) as Key,
-              brush: 'green',
+              brush: 'green' as const,
             },
+            ...toDrawShapes(previewCard),
           ]
         : [];
 
@@ -890,12 +930,30 @@ export function OpeningsRepertoireView({
             canBlack={cursor>1} star={() => remember(selectedMoves,'star')}
             start={side => {setPendingPromo(null);setTraining(side);window.scrollTo(0,0);}}/>}
           {cursor > 0 && tab === 'explorer' && (
-            <div className="flex justify-between text-xs gap-2">
+            <div className="flex flex-wrap justify-between text-xs gap-2">
               <button type="button" className="flex items-center gap-1.5 py-2 text-metin-soluk"
                 onClick={async () => setRepNotice(await copyToClipboard(linePgn)
                   ? (en ? 'PGN copied.' : 'PGN kopyalandı.') : (en ? 'Copy failed.' : 'Kopyalanamadı.'))}>
                 <Copy size={14}/> {en ? 'Copy PGN' : 'PGN kopyala'}
               </button>
+              {onPlayFromFen && (
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 py-2 font-semibold text-safran"
+                  onClick={() => onPlayFromFen(currentFen)}
+                >
+                  <Swords size={14} /> {en ? 'Play vs Maia' : 'Maia ile oyna'}
+                </button>
+              )}
+              {onStartOpeningPuzzles && (
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 py-2 font-semibold text-metin-soluk hover:text-metin"
+                  onClick={onStartOpeningPuzzles}
+                >
+                  <Sparkles size={14} /> {en ? 'Opening tactics' : 'Açılış taktikleri'}
+                </button>
+              )}
               <button type="button" className="flex items-center gap-1.5 py-2 font-semibold text-ana"
                 onClick={() => onAnalyze(linePgn)}><ChartNoAxesCombined size={15}/>{en ? 'Analyze line' : 'Varyantı analiz et'}</button>
             </div>
@@ -1405,27 +1463,110 @@ export function OpeningsRepertoireView({
                         </button>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      aria-pressed={groupByOpening}
-                      onClick={() => {
-                        setGroupByOpening((v) => !v);
-                        setConfirmDeleteGroup(null);
-                      }}
-                      className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
-                        groupByOpening
-                          ? 'bg-safran/20 border-safran/60 text-safran'
-                          : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      {en ? 'Group by opening' : 'Açılışa göre'}
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={repViewMode === 'tree'}
+                        onClick={() => setRepViewMode('tree')}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                          repViewMode === 'tree'
+                            ? 'bg-ana/15 border-ana text-ana'
+                            : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        <GitBranch className="w-3 h-3" /> {en ? 'Tree' : 'Ağaç'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={repViewMode === 'list'}
+                        onClick={() => setRepViewMode('list')}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                          repViewMode === 'list'
+                            ? 'bg-ana/15 border-ana text-ana'
+                            : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        <List className="w-3 h-3" /> {en ? 'List' : 'Liste'}
+                      </button>
+                      {repViewMode === 'list' && (
+                        <button
+                          type="button"
+                          aria-pressed={groupByOpening}
+                          onClick={() => {
+                            setGroupByOpening((v) => !v);
+                            setConfirmDeleteGroup(null);
+                          }}
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                            groupByOpening
+                              ? 'bg-safran/20 border-safran/60 text-safran'
+                              : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                        >
+                          {en ? 'Group' : 'Grupla'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
 
               {filteredRepertoire.length > 0 ? (
-                visibleRepertoire.length > 0 ? (
+                repViewMode === 'tree' && !repSearch.trim() && repStatusFilter === 'all' ? (
+                  <RepertoireTreeBrowser
+                    en={en}
+                    entries={repertoire}
+                    color={repColorFilter}
+                    selectedEntryId={previewCard?.id}
+                    onSelectEntry={(entry) => {
+                      setPreviewCard((cur) => (cur?.id === entry.id ? null : entry));
+                      setFlipped(entry.color === 'b');
+                    }}
+                    onOpenLineInExplorer={(lineSans) => {
+                      setPreviewCard(null);
+                      setFlipped(repColorFilter === 'b');
+                      selectLine(lineSans.join(' '), true);
+                      setTab('explorer');
+                      focusBoard();
+                    }}
+                    onStudyBranch={(rootNormFen) => startBranch(repColorFilter, rootNormFen)}
+                    onExportBranch={(rootNormFen, label) => {
+                      const pgnOut = exportRepertoireToPgn(repertoire, {
+                        color: repColorFilter,
+                        rootNormFen,
+                      });
+                      if (pgnOut) {
+                        downloadTextFile(
+                          pgnOut,
+                          `cloudchess-repertoire-${repColorFilter}-${label.replace(/[^a-z0-9]/gi, '')}.pgn`
+                        );
+                      }
+                    }}
+                    onToggleSuspend={async (entry) => {
+                      await putRepertoireEntry({
+                        ...entry,
+                        suspended: !entry.suspended,
+                        updatedAt: Date.now(),
+                      });
+                      await reloadRepertoire();
+                    }}
+                    onSetFolder={async (entry, folder) => {
+                      await putRepertoireEntry({
+                        ...entry,
+                        folder: folder || undefined,
+                        updatedAt: Date.now(),
+                      });
+                      await reloadRepertoire();
+                    }}
+                    onDeleteBranch={async (entryIds) => {
+                      for (const id of entryIds) {
+                        await deleteRepertoireEntry(id);
+                      }
+                      setPreviewCard(null);
+                      await reloadRepertoire();
+                    }}
+                    onPlayFromFen={onPlayFromFen}
+                  />
+                ) : visibleRepertoire.length > 0 ? (
                   groupByOpening ? (
                     <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
                       {groupedRepertoire.map(([groupName, items]) => {
@@ -1779,6 +1920,16 @@ export function OpeningsRepertoireView({
                       <Sparkles className="w-4 h-4" />
                       {activeCard.color === 'w' ? t('lobby.white') : t('lobby.black')} —{' '}
                       {review.count} {t('openings.dueRemaining')}
+                      {review.mode === 'cram' && (
+                        <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-[10px] text-metin-soluk font-normal">
+                          {en ? 'Cram (no FSRS)' : 'Önden (FSRS sabit)'}
+                        </span>
+                      )}
+                      {review.mode === 'branch' && (
+                        <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-[10px] text-ana font-normal">
+                          {en ? 'Branch' : 'Bağlı Dal'}
+                        </span>
+                      )}
                     </span>
                     <span className="font-mono text-[11px] text-metin-soluk truncate">
                       {activeCard.openingName || ''}
@@ -1786,6 +1937,11 @@ export function OpeningsRepertoireView({
                   </div>
 
                   <div aria-live="polite" className="space-y-3">
+                    {activeCard.opponentNote && (
+                      <p className="rounded-lg bg-zemin border border-cizgi px-2.5 py-1.5 text-[11px] text-metin-soluk">
+                        {activeCard.opponentNote}
+                      </p>
+                    )}
                     {context && <p className="text-metin-soluk">
                       {en ? `From your games · ${context.games}×` : `Maçlarından · ${context.games} kez`}
                       {' · '}{context.loss !== undefined
@@ -1928,11 +2084,52 @@ export function OpeningsRepertoireView({
                       </div>
                     </div>
                   )}
-                  {!!filteredDueCards.length && (
-                    <button type="button" className="rounded-xl bg-ana text-ana-ustu px-4 py-2 font-semibold" onClick={() => startDue()}>
-                      {t('openings.tabReview')} ({filteredDueCards.length})
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {!!filteredDueCards.length && (
+                      <button
+                        type="button"
+                        className="rounded-xl bg-ana text-ana-ustu px-4 py-2 font-semibold"
+                        onClick={() => startDue()}
+                      >
+                        {t('openings.tabReview')} ({filteredDueCards.length})
+                      </button>
+                    )}
+                    {repertoire.some((r) => !r.suspended) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            startBranch(
+                              reviewColorFilter === 'b'
+                                ? 'b'
+                                : reviewColorFilter === 'w'
+                                  ? 'w'
+                                  : repColorFilter
+                            )
+                          }
+                          className="rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 px-3 py-2 font-semibold text-metin"
+                        >
+                          {en ? 'Connected branch drill' : 'Bağlı dal çalışması'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            startCram(
+                              reviewColorFilter === 'b'
+                                ? 'b'
+                                : reviewColorFilter === 'w'
+                                  ? 'w'
+                                  : repColorFilter,
+                              true
+                            )
+                          }
+                          className="rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 px-3 py-2 font-semibold text-safran"
+                        >
+                          {en ? 'Cram / Hardest cards' : 'Önden çalış / En zorlar'}
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <CheckCircle2 className="w-7 h-7 text-ana mx-auto" />
                   <div className="font-bold text-metin">
                     {filteredDueCards.length

@@ -2,7 +2,9 @@ import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
@@ -11,6 +13,9 @@ import {
   EyeOff,
   Flag,
   Focus,
+  GraduationCap,
+  Lightbulb,
+  Play,
   RotateCcw,
   Settings,
   Undo2,
@@ -26,10 +31,11 @@ import {
   MAIA_BOTS,
   type BotPersonalityId,
 } from '../engine/maia';
-import { StockfishClient } from '../engine/stockfish';
+import { StockfishClient, type BotDifficulty, type EngineEval } from '../engine/stockfish';
 import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
+import { getAllRepertoire, type RepertoireEntry } from '../storage/idb';
 import { BLINDFOLD_MODES, type BlindfoldMode, type UserSettings } from '../storage/settings';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { buildAnalysisArrows, buildReplayPositions, isLegalPromotion } from '../utils/chessHelpers';
@@ -78,6 +84,44 @@ interface BotGameViewProps {
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
 
+const SF_LEVEL_CONFIG: Array<{ elo: number; difficulty: BotDifficulty }> = [
+  { elo: 800, difficulty: 'beginner' },
+  { elo: 1100, difficulty: 'easy' },
+  { elo: 1350, difficulty: 'easy' },
+  { elo: 1600, difficulty: 'medium' },
+  { elo: 1850, difficulty: 'medium' },
+  { elo: 2100, difficulty: 'hard' },
+  { elo: 2400, difficulty: 'hard' },
+  { elo: 2800, difficulty: 'master' },
+];
+
+function evalToPlayerCp(ev: EngineEval, playerColor: Color): number {
+  const sign = playerColor === 'w' ? 1 : -1;
+  if (ev.mated) {
+    return ev.mated === playerColor ? -10000 : 10000;
+  }
+  if (typeof ev.mate === 'number') {
+    const score = ev.mate > 0 ? 10000 - ev.mate * 20 : -10000 - ev.mate * 20;
+    return score * sign;
+  }
+  return (ev.cp ?? 0) * sign;
+}
+
+function uciToSanSafe(fen: string, uci: string): string {
+  if (!uci || uci.length < 4) return uci;
+  try {
+    const c = new Chess(fen);
+    const m = c.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      ...(uci[4] ? { promotion: uci[4] as PromotionPiece } : {}),
+    });
+    return m?.san || uci;
+  } catch {
+    return uci;
+  }
+}
+
 export function BotGameView({
   config,
   playerName,
@@ -90,8 +134,20 @@ export function BotGameView({
   onOpenFullAnalysis,
 }: BotGameViewProps) {
   const { t, lang } = useI18n();
+  const en = lang === 'en';
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
+  const isCoach = config.mode === 'coach';
+  const isStockfish = config.engineType === 'stockfish';
+  const sfLevel = Math.max(1, Math.min(8, Math.round(config.stockfishLevel ?? 4)));
+  const sfLevelMeta = SF_LEVEL_CONFIG[sfLevel - 1] ?? SF_LEVEL_CONFIG[3];
+  const customMaiaElo =
+    !isStockfish && typeof config.customElo === 'number'
+      ? Math.max(600, Math.min(2600, Math.round(config.customElo)))
+      : undefined;
+  const effectiveBotElo = isStockfish ? sfLevelMeta.elo : (customMaiaElo ?? botMeta.elo);
+  const coachBlunderRetry = config.coachBlunderRetry ?? isCoach;
+
   const nextBot = useMemo(() => {
     const idx = MAIA_BOTS.findIndex((b) => b.id === botMeta.id);
     return idx >= 0 && idx + 1 < MAIA_BOTS.length ? MAIA_BOTS[idx + 1] : null;
@@ -99,14 +155,18 @@ export function BotGameView({
 
   const [chessRef] = useState(() => ({ current: new Chess(config.initialFen || undefined) }));
   const confirmRef = useRef<HTMLDialogElement>(null);
-  const [pendingAction, setPendingAction] = useState<'resign'|'restart'|null>(null);
+  const [pendingAction, setPendingAction] = useState<'resign' | 'restart' | null>(null);
   const [gameNumber, setGameNumber] = useState(0);
   const maiaReadyRef = useRef<Promise<boolean> | null>(null);
   const sfFallbackRef = useRef<StockfishClient | null>(null);
+  const sfCoachRef = useRef<StockfishClient | null>(null);
   const botAbortRef = useRef<AbortController | null>(null);
+  const coachAbortRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
   const savedIdRef = useRef<string | null>(null);
   const moveInputRef = useRef<HTMLInputElement | null>(null);
+  const repertoireRef = useRef<RepertoireEntry[]>([]);
+  const turnEvalRef = useRef<{ fen: string; eval: EngineEval } | null>(null);
 
   const [fen, setFen] = useState(() => chessRef.current.fen());
   const [pgn, setPgn] = useState(() => chessRef.current.pgn());
@@ -130,6 +190,20 @@ export function BotGameView({
   const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(config.blindfold);
   const [peeking, setPeeking] = useState(false);
 
+  // Coach mode state
+  const [coachEvalVisible, setCoachEvalVisible] = useState<boolean>(config.coachEvalVisible ?? isCoach);
+  const [coachEval, setCoachEval] = useState<EngineEval | null>(null);
+  const [hintStage, setHintStage] = useState<0 | 1 | 2>(0);
+  const [hintBestUci, setHintBestUci] = useState<string | null>(null);
+  const [hintLoading, setHintLoading] = useState(false);
+  const [checkingBlunder, setCheckingBlunder] = useState(false);
+  const [blunderAlert, setBlunderAlert] = useState<{
+    playedSan: string;
+    bestUci: string;
+    bestSan: string;
+    cpDrop: number;
+  } | null>(null);
+
   const initialClockMs = config.timeControl?.initialMs ?? 0;
   const incrementClockMs = config.timeControl?.incrementMs ?? 0;
   const [clocks, setClocks] = useState<{ w: number; b: number }>({
@@ -148,32 +222,68 @@ export function BotGameView({
   const activePly = viewPly === null ? totalPlies : Math.min(viewPly, totalPlies);
   const isViewingLive = !analysis && activePly === totalPlies;
 
-  const botDisplayName = `Maia • ${botMeta.name}`;
+  const botDisplayName = isStockfish
+    ? `Stockfish • Lv.${sfLevel}`
+    : customMaiaElo !== undefined
+      ? `Maia • ${customMaiaElo}`
+      : `Maia • ${botMeta.name}`;
   const whiteName = config.playerColor === 'w' ? playerName : botDisplayName;
   const blackName = config.playerColor === 'b' ? playerName : botDisplayName;
 
   useEffect(() => {
+    if (!config.repertoireGuided) {
+      repertoireRef.current = [];
+      return;
+    }
     let active = true;
-    const ready = ensureMaiaLoaded((pct) => {
-      if (active) setMaiaProgress(pct < 100 ? pct : null);
-    });
-    maiaReadyRef.current = ready;
-    ready.then((ok) => {
-      if (active) {
-        setMaiaProgress(null);
-        setUsingFallback(!ok);
-        setMaiaError(ok ? null : getMaiaLastError());
-      }
-    });
+    getAllRepertoire()
+      .then((entries) => {
+        if (active) {
+          repertoireRef.current = entries.filter(
+            (e) => e.color === config.playerColor && !e.suspended
+          );
+        }
+      })
+      .catch(() => {
+        if (active) repertoireRef.current = [];
+      });
+    return () => {
+      active = false;
+    };
+  }, [config.repertoireGuided, config.playerColor]);
+
+  useEffect(() => {
+    let active = true;
+    if (isStockfish) {
+      maiaReadyRef.current = Promise.resolve(false);
+      setMaiaProgress(null);
+      setUsingFallback(false);
+      setMaiaError(null);
+    } else {
+      const ready = ensureMaiaLoaded((pct) => {
+        if (active) setMaiaProgress(pct < 100 ? pct : null);
+      });
+      maiaReadyRef.current = ready;
+      ready.then((ok) => {
+        if (active) {
+          setMaiaProgress(null);
+          setUsingFallback(!ok);
+          setMaiaError(ok ? null : getMaiaLastError());
+        }
+      });
+    }
 
     return () => {
       active = false;
       botAbortRef.current?.abort();
+      coachAbortRef.current?.abort();
       analysisAbortRef.current?.abort();
       sfFallbackRef.current?.terminate();
       sfFallbackRef.current = null;
+      sfCoachRef.current?.terminate();
+      sfCoachRef.current = null;
     };
-  }, [gameNumber]);
+  }, [gameNumber, isStockfish]);
 
   const finishGame = useCallback(
     (res: '1-0' | '0-1' | '1/2-1/2', reason: string) => {
@@ -306,15 +416,59 @@ export function BotGameView({
     return () => window.clearInterval(id);
   }, [config.timeControl, config.playerColor, status, totalPlies, finishGame]);
 
-  // Bot sırası gelince Maia-3 (veya yedek Stockfish) hamlesi üret
+  // Koç modunda oyuncu sırasındayken değerlendirmeyi önden hesapla (EvalBar + hata tespiti için)
+  useEffect(() => {
+    setHintStage(0);
+    setHintBestUci(null);
+    if (!isCoach || status !== 'playing' || analysis) return;
+    if (chessRef.current.turn() !== config.playerColor) return;
+    if (!coachEvalVisible && !coachBlunderRetry) return;
+
+    coachAbortRef.current?.abort();
+    const controller = new AbortController();
+    coachAbortRef.current = controller;
+    const currentFen = chessRef.current.fen();
+
+    const timer = window.setTimeout(async () => {
+      try {
+        if (!sfCoachRef.current) sfCoachRef.current = new StockfishClient();
+        const ev = await sfCoachRef.current.evaluateFen(currentFen, 10, controller.signal);
+        if (controller.signal.aborted) return;
+        turnEvalRef.current = { fen: currentFen, eval: ev };
+        setCoachEval(ev);
+      } catch {
+        // aborted
+      }
+    }, 120);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fen, isCoach, status, analysis, config.playerColor, coachEvalVisible, coachBlunderRetry]);
+
+  // Bot sırası gelince Maia-3 (özel Elo dahil), Stockfish 1-8 veya repertuvar rehberli hamle üret
   useEffect(() => {
     if (status !== 'playing') return;
     if (chessRef.current.turn() !== botColor) return;
+    if (checkingBlunder || blunderAlert) return;
 
     botAbortRef.current?.abort();
     const controller = new AbortController();
     botAbortRef.current = controller;
     setBotThinking(true);
+
+    const computePacingMs = (): number => {
+      if (!config.humanPacing) return 260;
+      const ply = chessRef.current.history().length;
+      const base = ply < 6 ? 380 + Math.random() * 280 : 620 + Math.random() * 980;
+      if (config.timeControl) {
+        const rem = clocksRef.current[botColor];
+        if (rem < 25_000) return Math.max(180, Math.min(base, rem * 0.06));
+        if (rem < 60_000) return Math.max(240, Math.min(base, 750));
+      }
+      return Math.round(base);
+    };
 
     const delayId = window.setTimeout(async () => {
       try {
@@ -323,32 +477,61 @@ export function BotGameView({
         let uci = '';
         let winProb: number | undefined;
 
-        // If loading failed, use Stockfish for this game instead of downloading on every turn.
-        const ready = await maiaReadyRef.current;
-        if (controller.signal.aborted) return;
-        const maiaRes = ready ? await getMaiaBotMove({
-          fen: currentFen,
-          priorFens,
-          bot: botMeta,
-          playerElo: playerRating,
-          signal: controller.signal,
-        }) : null;
+        // Repertuvar rehberli çalışma: ilk 16 yarı hamlede kullanıcının kayıtlı repertuvarına giren bot cevabını tercih et
+        if (config.repertoireGuided && chessRef.current.history().length <= 16 && repertoireRef.current.length > 0) {
+          const repSet = new Set(repertoireRef.current.map((r) => r.normFenBefore));
+          const probe = new Chess(currentFen);
+          const matchingUcis: string[] = [];
+          for (const mv of probe.moves({ verbose: true })) {
+            const nextNorm = normFen(mv.after);
+            if (repSet.has(nextNorm)) {
+              matchingUcis.push(`${mv.from}${mv.to}${mv.promotion ?? ''}`);
+            }
+          }
+          if (matchingUcis.length > 0 && Math.random() < 0.85) {
+            uci = matchingUcis[Math.floor(Math.random() * matchingUcis.length)];
+          }
+        }
 
-        if (controller.signal.aborted) return;
-
-        if (maiaRes?.uci) {
-          uci = maiaRes.uci;
-          winProb = maiaRes.winProb;
-        } else {
-          setUsingFallback(true);
-          setMaiaError(getMaiaLastError());
+        if (!uci && isStockfish) {
           if (!sfFallbackRef.current) sfFallbackRef.current = new StockfishClient();
           uci = await sfFallbackRef.current.getBotMove(
             currentFen,
-            botMeta.fallbackDifficulty,
+            sfLevelMeta.difficulty,
             controller.signal,
-            botMeta.elo
+            sfLevelMeta.elo
           );
+        } else if (!uci) {
+          // If loading failed, use Stockfish for this game instead of downloading on every turn.
+          const ready = await maiaReadyRef.current;
+          if (controller.signal.aborted) return;
+          const maiaRes = ready
+            ? await getMaiaBotMove({
+                fen: currentFen,
+                priorFens,
+                bot: botMeta,
+                customElo: customMaiaElo,
+                playerElo: playerRating,
+                signal: controller.signal,
+              })
+            : null;
+
+          if (controller.signal.aborted) return;
+
+          if (maiaRes?.uci) {
+            uci = maiaRes.uci;
+            winProb = maiaRes.winProb;
+          } else {
+            setUsingFallback(true);
+            setMaiaError(getMaiaLastError());
+            if (!sfFallbackRef.current) sfFallbackRef.current = new StockfishClient();
+            uci = await sfFallbackRef.current.getBotMove(
+              currentFen,
+              botMeta.fallbackDifficulty,
+              controller.signal,
+              effectiveBotElo
+            );
+          }
         }
 
         if (controller.signal.aborted || !uci || uci.length < 4) return;
@@ -362,21 +545,94 @@ export function BotGameView({
       } finally {
         if (!controller.signal.aborted) setBotThinking(false);
       }
-    }, 260);
+    }, computePacingMs());
 
     return () => {
       clearTimeout(delayId);
       controller.abort();
     };
-  }, [gameNumber, fen, status, botColor, botMeta, playerRating, replay.fens, syncFromChess]);
+  }, [
+    gameNumber,
+    fen,
+    status,
+    botColor,
+    botMeta,
+    playerRating,
+    replay.fens,
+    syncFromChess,
+    checkingBlunder,
+    blunderAlert,
+    isStockfish,
+    sfLevelMeta,
+    customMaiaElo,
+    effectiveBotElo,
+    config.humanPacing,
+    config.repertoireGuided,
+    config.timeControl,
+  ]);
+
+  const checkPlayerBlunder = useCallback(
+    async (fenBefore: string, fenAfter: string, playedSan: string) => {
+      if (!isCoach || !coachBlunderRetry) return;
+      coachAbortRef.current?.abort();
+      const controller = new AbortController();
+      coachAbortRef.current = controller;
+      setCheckingBlunder(true);
+      try {
+        if (!sfCoachRef.current) sfCoachRef.current = new StockfishClient();
+        let beforeEv =
+          turnEvalRef.current && turnEvalRef.current.fen === fenBefore
+            ? turnEvalRef.current.eval
+            : null;
+        if (!beforeEv) {
+          beforeEv = await sfCoachRef.current.evaluateFen(fenBefore, 10, controller.signal);
+          if (controller.signal.aborted) return;
+        }
+        const afterEv = await sfCoachRef.current.evaluateFen(fenAfter, 10, controller.signal);
+        if (controller.signal.aborted) return;
+        setCoachEval(afterEv);
+        const drop =
+          evalToPlayerCp(beforeEv, config.playerColor) -
+          evalToPlayerCp(afterEv, config.playerColor);
+        if (drop >= 150 && beforeEv.bestMove) {
+          setBlunderAlert({
+            playedSan,
+            bestUci: beforeEv.bestMove,
+            bestSan: uciToSanSafe(fenBefore, beforeEv.bestMove),
+            cpDrop: Math.round(drop),
+          });
+        }
+      } catch {
+        // aborted
+      } finally {
+        if (!controller.signal.aborted) setCheckingBlunder(false);
+      }
+    },
+    [isCoach, coachBlunderRetry, config.playerColor]
+  );
+
+  const commitPlayerMove = useCallback(
+    (from: string, to: string, promotion?: PromotionPiece) => {
+      const fenBefore = chessRef.current.fen();
+      const m = chessRef.current.move({ from, to, ...(promotion ? { promotion } : {}) });
+      const fenAfter = chessRef.current.fen();
+      setBlunderAlert(null);
+      setHintStage(0);
+      setHintBestUci(null);
+      syncFromChess(m);
+      if (isCoach && coachBlunderRetry && !chessRef.current.isGameOver()) {
+        void checkPlayerBlunder(fenBefore, fenAfter, m.san);
+      }
+    },
+    [syncFromChess, isCoach, coachBlunderRetry, checkPlayerBlunder]
+  );
 
   const handlePlayerMove = (from: string, to: string, isPremove: boolean) => {
-    if (status !== 'playing' || chessRef.current.turn() !== config.playerColor) return;
+    if (status !== 'playing' || chessRef.current.turn() !== config.playerColor || checkingBlunder || blunderAlert) return;
 
     if (isLegalPromotion(fen, from, to)) {
       if (isPremove && settings.autoQueenPremove) {
-        const m = chessRef.current.move({ from, to, promotion: 'q' });
-        syncFromChess(m);
+        commitPlayerMove(from, to, 'q');
       } else {
         setPendingPromo({ from, to });
       }
@@ -384,8 +640,7 @@ export function BotGameView({
     }
 
     try {
-      const m = chessRef.current.move({ from, to });
-      syncFromChess(m);
+      commitPlayerMove(from, to);
     } catch {
       setResetSig((n) => n + 1);
     }
@@ -394,20 +649,58 @@ export function BotGameView({
   const confirmPromo = (piece: PromotionPiece) => {
     if (!pendingPromo) return;
     try {
-      const m = chessRef.current.move({
-        from: pendingPromo.from,
-        to: pendingPromo.to,
-        promotion: piece,
-      });
-      syncFromChess(m);
+      commitPlayerMove(pendingPromo.from, pendingPromo.to, piece);
     } catch {
       setResetSig((n) => n + 1);
     }
     setPendingPromo(null);
   };
 
+  const handleRequestHint = async () => {
+    if (!isCoach || status !== 'playing' || !isViewingLive || botThinking || checkingBlunder || blunderAlert) return;
+    if (chessRef.current.turn() !== config.playerColor) return;
+    if (hintStage === 1 && hintBestUci) {
+      setHintStage(2);
+      return;
+    }
+    if (hintStage === 2) {
+      setHintStage(0);
+      return;
+    }
+    const currentFen = chessRef.current.fen();
+    if (turnEvalRef.current?.fen === currentFen && turnEvalRef.current.eval.bestMove) {
+      setHintBestUci(turnEvalRef.current.eval.bestMove);
+      setHintStage(1);
+      return;
+    }
+    coachAbortRef.current?.abort();
+    const controller = new AbortController();
+    coachAbortRef.current = controller;
+    setHintLoading(true);
+    try {
+      if (!sfCoachRef.current) sfCoachRef.current = new StockfishClient();
+      const ev = await sfCoachRef.current.evaluateFen(currentFen, 11, controller.signal);
+      if (controller.signal.aborted) return;
+      turnEvalRef.current = { fen: currentFen, eval: ev };
+      setCoachEval(ev);
+      if (ev.bestMove) {
+        setHintBestUci(ev.bestMove);
+        setHintStage(1);
+      }
+    } catch {
+      // aborted
+    } finally {
+      if (!controller.signal.aborted) setHintLoading(false);
+    }
+  };
+
   const handleUndo = () => {
     if (botThinking || !totalPlies) return;
+    coachAbortRef.current?.abort();
+    setCheckingBlunder(false);
+    setBlunderAlert(null);
+    setHintStage(0);
+    setHintBestUci(null);
     const chess = chessRef.current;
     chess.undo();
     let keep = totalPlies - 1;
@@ -446,10 +739,58 @@ export function BotGameView({
     }
   };
 
+  const handleContinueFromPly = (targetPly: number) => {
+    const keep = Math.max(0, Math.min(targetPly, totalPlies));
+    botAbortRef.current?.abort();
+    coachAbortRef.current?.abort();
+    analysisAbortRef.current?.abort();
+    setBotThinking(false);
+    setCheckingBlunder(false);
+    setBlunderAlert(null);
+    setHintStage(0);
+    setHintBestUci(null);
+
+    const rebuilt = new Chess(config.initialFen || undefined);
+    for (let i = 0; i < keep; i++) {
+      rebuilt.move(replay.moves[i]);
+    }
+    chessRef.current = rebuilt;
+    setReplay({
+      startTurn: replay.startTurn,
+      moves: replay.moves.slice(0, keep),
+      fens: replay.fens.slice(0, keep + 1),
+      lastMoves: replay.lastMoves.slice(0, keep + 1),
+    });
+    setLastMove(replay.lastMoves[keep]);
+    setFen(rebuilt.fen());
+    setPgn(rebuilt.pgn());
+    setViewPly(null);
+    setStatus('playing');
+    setResult(undefined);
+    setEndReason('');
+    setAnalysis(null);
+    setAnalyzing(null);
+    setAnalysisError(null);
+    setMistakeTrainerOpen(false);
+    savedIdRef.current = null;
+    if (config.timeControl) {
+      const nextClocks = {
+        w: Math.max(clocksRef.current.w, 10_000),
+        b: Math.max(clocksRef.current.b, 10_000),
+      };
+      clocksRef.current = nextClocks;
+      setClocks(nextClocks);
+      turnStartedAtRef.current = Date.now();
+    }
+  };
+
   const handleResign = () => {
     if (status !== 'playing') return;
     botAbortRef.current?.abort();
+    coachAbortRef.current?.abort();
     setBotThinking(false);
+    setCheckingBlunder(false);
+    setBlunderAlert(null);
     const res = config.playerColor === 'w' ? '0-1' : '1-0';
     finishGame(res, uiText("Terk", "Resignation"));
     setBotRemark('win');
@@ -458,9 +799,16 @@ export function BotGameView({
 
   const handleRestart = () => {
     botAbortRef.current?.abort();
+    coachAbortRef.current?.abort();
     analysisAbortRef.current?.abort();
     savedIdRef.current = null;
     setPendingPromo(null);
+    setBlunderAlert(null);
+    setCheckingBlunder(false);
+    setHintStage(0);
+    setHintBestUci(null);
+    setCoachEval(null);
+    turnEvalRef.current = null;
     chessRef.current = config.initialFen ? new Chess(config.initialFen) : new Chess();
     // İlk bot hamlesinden önce yeniden başlatılırsa FEN değişmez.
     setGameNumber((n) => n + 1);
@@ -553,7 +901,30 @@ export function BotGameView({
       ? lastMove
       : replay.lastMoves[activePly];
 
-  const arrows = useMemo(() => buildAnalysisArrows(selectedAnalyzedMove), [selectedAnalyzedMove]);
+  const arrows = useMemo<DrawShape[]>(() => {
+    if (analysis) return buildAnalysisArrows(selectedAnalyzedMove);
+    if (!isViewingLive || status !== 'playing') return [];
+    const shapes: DrawShape[] = [];
+    if (blunderAlert?.bestUci && blunderAlert.bestUci.length >= 4) {
+      shapes.push({
+        orig: blunderAlert.bestUci.slice(0, 2) as Key,
+        dest: blunderAlert.bestUci.slice(2, 4) as Key,
+        brush: 'green',
+      });
+    } else if (hintStage === 1 && hintBestUci && hintBestUci.length >= 2) {
+      shapes.push({
+        orig: hintBestUci.slice(0, 2) as Key,
+        brush: 'green',
+      });
+    } else if (hintStage === 2 && hintBestUci && hintBestUci.length >= 4) {
+      shapes.push({
+        orig: hintBestUci.slice(0, 2) as Key,
+        dest: hintBestUci.slice(2, 4) as Key,
+        brush: 'green',
+      });
+    }
+    return shapes;
+  }, [analysis, selectedAnalyzedMove, isViewingLive, status, blunderAlert, hintStage, hintBestUci]);
   const zen = settings.zenMode;
   const effectiveBlindfold: BlindfoldMode =
     status === 'playing' && !analysis ? (blindfoldOverride ?? settings.blindfold) : 'off';
@@ -663,11 +1034,17 @@ export function BotGameView({
           </button>
           <div className="flex items-center gap-1.5 min-w-0">
             <StudioMenuIcon name="bot" className="w-4 h-4 text-ana shrink-0" />
-            <TitleBadge title={botMeta.title} size="xs" />
+            <TitleBadge title={!isStockfish && customMaiaElo === undefined ? botMeta.title : undefined} size="xs" />
             <span className="text-sm font-bold truncate">
-              Maia • {botMeta.name}{' '}
-              <span className="font-mono text-xs text-metin-soluk">({botMeta.elo})</span>
+              {botDisplayName}{' '}
+              <span className="font-mono text-xs text-metin-soluk">({effectiveBotElo})</span>
             </span>
+            {isCoach && (
+              <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-ana/15 border border-ana/40 text-ana text-[10px] font-semibold shrink-0">
+                <GraduationCap className="w-3 h-3" />
+                {en ? 'Coach' : 'Koç'}
+              </span>
+            )}
             {config.oddsLabel && (
               <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold shrink-0">
                 {config.oddsLabel}
@@ -764,7 +1141,7 @@ export function BotGameView({
             className="lg:sticky lg:top-3"
             statusBar={
               <div className="w-full space-y-1.5">
-                <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
+                <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
                     <span
@@ -774,20 +1151,35 @@ export function BotGameView({
                     >
                       {maiaProgress !== null
                         ? `${t('bot.loadingMaia')} (${percent(maiaProgress)})...`
-                        : botThinking
-                          ? `${botMeta.name} ${t('bot.thinking')}`
-                          : status === 'finished' && opening
-                            ? `${opening.eco} — ${opening.name}`
-                            : `${(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
+                        : checkingBlunder
+                          ? (en ? 'Coach is checking your move…' : 'Koç hamleni değerlendiriyor…')
+                          : botThinking
+                            ? `${isStockfish ? `Stockfish Lv.${sfLevel}` : botMeta.name} ${t('bot.thinking')}`
+                            : status === 'finished' && opening
+                              ? `${opening.eco} — ${opening.name}`
+                              : isStockfish
+                                ? (en ? `Stockfish Level ${sfLevel} (~${effectiveBotElo})` : `Stockfish Seviye ${sfLevel} (~${effectiveBotElo})`)
+                                : `${(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}
                     </span>
                   </div>
                   {!isViewingLive && !analysis && (
-                    <button
-                      onClick={() => setViewPly(null)}
-                      className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
-                    >
-                      {t('bot.backToLive')}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleContinueFromPly(activePly)}
+                        className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-ana text-ana-ustu font-semibold hover:opacity-95"
+                      >
+                        <Play className="w-3 h-3" />
+                        {en ? 'Continue vs bot from here' : 'Bu hamleden bota karşı devam et'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewPly(null)}
+                        className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold"
+                      >
+                        {t('bot.backToLive')}
+                      </button>
+                    </div>
                   )}
                 </div>
                 {!zen && !analysis && status === 'playing' && (
@@ -804,9 +1196,9 @@ export function BotGameView({
               <PlayerBar
                 side={topColor}
                 name={topColor === 'w' ? whiteName : blackName}
-                avatar={!zen && topColor === botColor ? botMeta.avatarImg : undefined}
-                title={topColor === botColor ? botMeta.title : undefined}
-                rating={topColor === botColor ? botMeta.elo : playerRating}
+                avatar={!zen && topColor === botColor && !isStockfish ? botMeta.avatarImg : undefined}
+                title={topColor === botColor && !isStockfish && customMaiaElo === undefined ? botMeta.title : undefined}
+                rating={topColor === botColor ? effectiveBotElo : playerRating}
                 connected={true}
                 baseMs={clocks[topColor]}
                 hideClock={!config.timeControl}
@@ -826,6 +1218,11 @@ export function BotGameView({
                   }
                   flipped={orientation === 'black'}
                 />
+              ) : isCoach && coachEvalVisible ? (
+                <EvalBar
+                  evaluation={coachEval ?? undefined}
+                  flipped={orientation === 'black'}
+                />
               ) : undefined
             }
             board={
@@ -838,13 +1235,13 @@ export function BotGameView({
                 playerColor={config.playerColor === 'b' ? 'black' : 'white'}
                 peeking={peeking}
                 movableColor={
-                  isViewingLive && status === 'playing' && !botThinking
+                  isViewingLive && status === 'playing' && !checkingBlunder && !blunderAlert && (Boolean(config.timeControl) || !botThinking)
                     ? config.playerColor === 'w'
                       ? 'white'
                       : 'black'
                     : undefined
                 }
-                premoveEnabled={false}
+                premoveEnabled={Boolean(config.timeControl) && status === 'playing' && isViewingLive && !analysis && !checkingBlunder && !blunderAlert}
                 lastMove={displayLastMove}
                 arrows={arrows}
                 resetSignal={resetSig}
@@ -867,9 +1264,9 @@ export function BotGameView({
               <PlayerBar
                 side={bottomColor}
                 name={bottomColor === 'w' ? whiteName : blackName}
-                avatar={!zen && bottomColor === botColor ? botMeta.avatarImg : undefined}
-                title={bottomColor === botColor ? botMeta.title : undefined}
-                rating={bottomColor === botColor ? botMeta.elo : playerRating}
+                avatar={!zen && bottomColor === botColor && !isStockfish ? botMeta.avatarImg : undefined}
+                title={bottomColor === botColor && !isStockfish && customMaiaElo === undefined ? botMeta.title : undefined}
+                rating={bottomColor === botColor ? effectiveBotElo : playerRating}
                 connected={true}
                 baseMs={clocks[bottomColor]}
                 hideClock={!config.timeControl}
@@ -896,29 +1293,108 @@ export function BotGameView({
             {/* Bot kişilik ve konuşma kartı */}
             {!zen && (
               <div className="bot-remark bg-yuzey border border-cizgi rounded-xl p-3 flex items-center gap-3">
-                <img
-                  src={botMeta.avatarImg}
-                  alt={botMeta.name}
-                  width={44}
-                  height={44}
-                  className="w-14 h-14 rounded-xl object-contain object-center border border-cizgi shrink-0 shadow-xs"
-                  loading="lazy"
-                  decoding="async"
-                />
+                {!isStockfish && (
+                  <img
+                    src={botMeta.avatarImg}
+                    alt={botMeta.name}
+                    width={44}
+                    height={44}
+                    className="w-14 h-14 rounded-xl object-contain object-center border border-cizgi shrink-0 shadow-xs"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <TitleBadge title={botMeta.title} size="xs" />
-                    <span className="font-bold text-metin">{botMeta.name}</span>
-                    <span className="font-mono text-ana">{botMeta.elo}</span>
-                    <span className="text-metin-soluk">• {(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}</span>
+                    {!isStockfish && customMaiaElo === undefined && <TitleBadge title={botMeta.title} size="xs" />}
+                    <span className="font-bold text-metin">{botDisplayName}</span>
+                    <span className="font-mono text-ana">{effectiveBotElo}</span>
+                    {!isStockfish && (
+                      <span className="text-metin-soluk">• {(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}</span>
+                    )}
                   </div>
-                  <p className="text-xs text-metin-soluk mt-0.5 leading-snug">&ldquo;{botMeta.remarks[botRemark]}&rdquo;</p>
+                  <p className="text-xs text-metin-soluk mt-0.5 leading-snug">
+                    {isStockfish
+                      ? (en ? 'Classical Stockfish engine calibrated to your selected level.' : 'Seçtiğin seviyeye kalibre edilmiş Stockfish motoru.')
+                      : <>&ldquo;{botMeta.remarks[botRemark]}&rdquo;</>}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Koç Modu: Büyük Hata Uyarısı */}
+            {isCoach && status === 'playing' && blunderAlert && (
+              <div role="alert" className="rounded-xl bg-safran/15 border border-safran/60 p-3 space-y-2 text-xs">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-safran shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-metin">
+                      {en
+                        ? `Big mistake (${blunderAlert.playedSan}, −${(blunderAlert.cpDrop / 100).toFixed(1)})`
+                        : `Büyük hata yaptın (${blunderAlert.playedSan}, −${(blunderAlert.cpDrop / 100).toFixed(1)})`}
+                    </p>
+                    <p className="text-metin-soluk mt-0.5">
+                      {en
+                        ? `Stronger was ${blunderAlert.bestSan}. Want to take it back and try again?`
+                        : `Daha güçlü hamle ${blunderAlert.bestSan} idi. Geri alıp tekrar denemek ister misin?`}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    className="py-1.5 px-2.5 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
+                  >
+                    {en ? 'Undo & retry' : 'Geri Al & Tekrar Dene'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBlunderAlert(null)}
+                    className="py-1.5 px-2.5 rounded-lg bg-yuzey border border-cizgi text-metin font-semibold hover:border-ana/50"
+                  >
+                    {en ? 'Continue anyway' : 'Yine de devam et'}
+                  </button>
                 </div>
               </div>
             )}
 
             {status === 'playing' ? (
               <div className="space-y-2">
+                {isCoach && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={hintLoading || botThinking || checkingBlunder || Boolean(blunderAlert) || !isViewingLive || chessRef.current.turn() !== config.playerColor}
+                      onClick={handleRequestHint}
+                      className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-ana/15 border border-ana/40 hover:bg-ana/25 disabled:opacity-40 text-xs font-semibold text-ana"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                      {hintLoading
+                        ? (en ? 'Thinking…' : 'Hesaplanıyor…')
+                        : hintStage === 0
+                          ? (en ? 'Hint: piece' : 'İpucu: taş')
+                          : hintStage === 1
+                            ? (en ? 'Hint: best move' : 'İpucu: en iyi hamle')
+                            : (en ? `Best: ${hintBestUci ? uciToSanSafe(fen, hintBestUci) : ''}` : `En iyi: ${hintBestUci ? uciToSanSafe(fen, hintBestUci) : ''}`)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoachEvalVisible((v) => !v)}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                        coachEvalVisible
+                          ? 'bg-yuzey-2 border-ana/50 text-ana'
+                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {coachEvalVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      {coachEvalVisible
+                        ? (en ? 'Eval bar: On' : 'Değerlendirme: Açık')
+                        : (en ? 'Eval bar: Off' : 'Değerlendirme: Kapalı')}
+                    </button>
+                  </div>
+                )}
+
                 <div className="match-actions grid grid-cols-3 gap-2">
                   <button
                     disabled={botThinking || totalPlies === 0}
@@ -942,16 +1418,11 @@ export function BotGameView({
                 </div>
                 <KeyboardMoveInput
                   fen={fen}
-                  disabled={!isViewingLive || botThinking || chessRef.current.turn() !== config.playerColor}
+                  disabled={!isViewingLive || botThinking || checkingBlunder || Boolean(blunderAlert) || chessRef.current.turn() !== config.playerColor}
                   inputRef={moveInputRef}
                   onPlayMove={(from, to, promotion) => {
                     try {
-                      const m = chessRef.current.move({
-                        from,
-                        to,
-                        ...(promotion ? { promotion } : {}),
-                      });
-                      syncFromChess(m);
+                      commitPlayerMove(from, to, promotion);
                     } catch {
                       setResetSig((n) => n + 1);
                     }

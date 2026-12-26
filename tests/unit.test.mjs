@@ -5850,5 +5850,160 @@ test('5.7.0 Wave 2: mistakeFsrs scheduling, best2 good_alt grading, legacy migra
   assert.equal(okLegacy.ok, true);
 });
 
+test('5.7.0 Wave 3: repertoire preserves [%cal]/[%csl] shapes, opponentNote, folder & builds visual tree with transpositions', async () => {
+  const { importMultiPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+  const {
+    buildRepertoireVisualTree,
+    exportRepertoireToPgn,
+    summarizeRepertoireMaturity,
+  } = await import('../web/src/utils/repertoireStats.ts');
+
+  const pgn = `
+[Event "Italian Study"]
+1. e4 {[%cal Ge2e4] Main center push} e5 {Classical reply} 2. Nf3! {[%csl Gf3]} Nc6 3. Bc4 *
+
+[Event "Transposition"]
+1. Nf3 Nc6 2. e4 e5 3. Bc4 *
+`;
+  const entries = importMultiPgnIntoRepertoire(pgn, 'w', 20, undefined, Date.now(), undefined, 'e4 Repertoire');
+  const e4Entry = entries.find((e) => e.san === 'e4' && !e.leadIn?.length);
+  assert.ok(e4Entry, 'Should import 1. e4');
+  assert.equal(e4Entry.folder, 'e4 Repertoire');
+  assert.ok(e4Entry.shapes?.some((s) => s.orig === 'e2' && s.dest === 'e4' && s.brush === 'green'));
+  assert.equal(e4Entry.note, 'Main center push');
+
+  const nf3AfterE5 = entries.find((e) => e.san === 'Nf3' && e.leadIn?.length === 2);
+  assert.ok(nf3AfterE5, 'Should import 2. Nf3 after 1. e4 e5');
+  assert.equal(nf3AfterE5.opponentNote, 'Classical reply');
+  assert.ok(nf3AfterE5.note?.includes('!'));
+  assert.ok(nf3AfterE5.shapes?.some((s) => s.orig === 'f3' && !s.dest));
+
+  // Export PGN preserves [%cal]/[%csl] shapes and folder filter
+  const exported = exportRepertoireToPgn(entries, { color: 'w', folder: 'e4 Repertoire' });
+  assert.ok(exported.includes('[%cal Ge2e4]'), `Expected [%cal Ge2e4] in export:\n${exported}`);
+  assert.ok(exported.includes('[%csl Gf3]'), `Expected [%csl Gf3] in export:\n${exported}`);
+  assert.equal(exportRepertoireToPgn(entries, { color: 'w', folder: 'Other' }), '');
+
+  // Visual tree detects transposition into 1. e4 e5 2. Nf3 Nc6 3. Bc4 via both move orders
+  const { roots } = buildRepertoireVisualTree(entries, 'w');
+  assert.ok(roots.length >= 2, 'Root should have both 1. e4 and 1. Nf3');
+  const findNodes = (nodes, san, out = []) => {
+    for (const n of nodes) {
+      if (n.san === san) out.push(n);
+      findNodes(n.children, san, out);
+    }
+    return out;
+  };
+  const bc4Nodes = findNodes(roots, 'Bc4');
+  assert.ok(bc4Nodes.length >= 1 && bc4Nodes.some((n) => n.transpositionCount >= 2));
+
+  // Suspended entries are skipped by maturity summary
+  const withSuspended = entries.map((e, i) => (i === 0 ? { ...e, suspended: true } : e));
+  assert.equal(
+    summarizeRepertoireMaturity(withSuspended, 'w').total,
+    summarizeRepertoireMaturity(entries, 'w').total - 1
+  );
+});
+
+test('5.7.0 Wave 3: repertoireGaps sums reach probabilities across transpositions (DAG)', async () => {
+  const { findRepertoireGaps } = await import('../web/src/utils/repertoireGaps.ts');
+  const { importMultiPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+
+  // Two move orders reaching the exact same position after 1. e4 e5 2. Nf3 Nc6 / 1. Nf3 Nc6 2. e4 e5
+  // White has saved 1. e4 -> 2. Nf3 and 1. Nf3 -> 2. e4, but has NO reply to 2... Nc6 / 2... e5!
+  const entries = importMultiPgnIntoRepertoire(
+    '1. e4 e5 2. Nf3 *\n\n1. Nf3 Nc6 2. e4 *',
+    'w',
+    20
+  );
+  const queryMoves = async (fen) => {
+    const c = new Chess(fen);
+    if (c.turn() !== 'b') return [];
+    const legal = c.moves({ verbose: true });
+    const pick = (san) => legal.find((m) => m.san === san);
+    const e5 = pick('e5');
+    const nc6 = pick('Nc6');
+    const moves = [];
+    if (e5) moves.push({ uci: `${e5.from}${e5.to}`, san: 'e5', white: 50, draws: 25, black: 25, total: 100 });
+    if (nc6) moves.push({ uci: `${nc6.from}${nc6.to}`, san: 'Nc6', white: 50, draws: 25, black: 25, total: 100 });
+    return moves;
+  };
+
+  const result = await findRepertoireGaps({
+    entries,
+    side: 'w',
+    maxDepth: 6,
+    minGames: 10,
+    queryMoves,
+  });
+  // Both move orders reach the 4-ply position (e4 e5 Nf3 Nc6) with 0.5*0.5 = 0.25 each -> combined ~0.50
+  const transposedGap = result.gaps.find((g) => g.lineSans.length === 4);
+  assert.ok(transposedGap, 'Should find 4-ply gap after transposing move orders');
+  assert.ok(
+    transposedGap.reachProb >= 0.45,
+    `Expected summed DAG reachProb >= 0.45, got ${transposedGap.reachProb}`
+  );
+});
+
+test('5.7.0 Wave 3: openingReview supports branch/cram queues, excludes suspended, and reinserts misses 2-3 slots later', async () => {
+  const {
+    reviewQueue,
+    branchReviewQueue,
+    cramReviewQueue,
+    advanceQueue,
+    schedulePosition,
+    Rating,
+  } = await import('../web/src/utils/openingReview.ts');
+  const { importMultiPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+
+  const now = Date.UTC(2026, 11, 26, 12, 0, 0);
+  const raw = importMultiPgnIntoRepertoire(
+    '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *',
+    'w',
+    20,
+    undefined,
+    now,
+    undefined,
+    'Ruy'
+  );
+  assert.ok(raw.length >= 4);
+
+  // Mark card 0 suspended, card 2 due in future with higher lapses
+  const entries = raw.map((e, i) => {
+    if (i === 0) return { ...e, suspended: true };
+    if (i === 2) {
+      const [missed] = schedulePosition([e], Rating.Again, now - 10_000);
+      return {
+        ...missed,
+        lapses: 4,
+        dueAt: now + 86400_000,
+        memory: missed.memory ? { ...missed.memory, lapses: 4, due: new Date(now + 86400_000) } : undefined,
+      };
+    }
+    return e;
+  });
+
+  // Due queue excludes suspended & future-due cards
+  const due = reviewQueue(entries, now);
+  assert.ok(due.every((g) => g.every((c) => !c.suspended)));
+  assert.ok(!due.some((g) => g.some((c) => c.id === entries[2].id)));
+
+  // Cram queue includes future-due cards (excluding suspended) and prioritizes highest lapses first
+  const cram = cramReviewQueue(entries, 'w', { folder: 'Ruy' });
+  assert.equal(cram.length, entries.length - 1);
+  assert.equal(cram[0][0].id, entries[2].id);
+
+  // Branch queue starts from a subtree node
+  const branch = branchReviewQueue(entries, 'w', entries[1].normFenBefore);
+  assert.ok(branch.length >= 2);
+  assert.ok(branch.some((g) => g.some((c) => c.id === entries[1].id)));
+
+  // Missed card reinserted 2 slots later instead of the very end
+  const q = [[entries[1]], [entries[2]], [entries[3]], [raw[0]]];
+  const next = advanceQueue(q, q[0]);
+  assert.equal(next[2][0].id, entries[1].id);
+});
+
+
 
 

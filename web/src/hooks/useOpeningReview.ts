@@ -3,7 +3,13 @@ import { Chess } from 'chess.js';
 import { Rating } from 'ts-fsrs';
 import { savePositionReview, type RepertoireEntry } from '../storage/idb';
 import { StockfishClient } from '../engine/stockfish';
-import { advanceQueue, strongAlternative, attemptGrade, schedulePosition } from '../utils/openingReview';
+import {
+  advanceQueue,
+  strongAlternative,
+  attemptGrade,
+  schedulePosition,
+  type OpeningReviewMode,
+} from '../utils/openingReview';
 
 export interface OpeningReviewRecap {
   total: number;
@@ -13,6 +19,7 @@ export interface OpeningReviewRecap {
 
 export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   const [queue, setQueue] = useState<RepertoireEntry[][]>([]);
+  const [mode, setMode] = useState<OpeningReviewMode>('due');
   const [frame, setFrame] = useState(0);
   const [hint, setHint] = useState(false);
   const [result, setResult] = useState<{
@@ -46,8 +53,9 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
     startTime.current = performance.now();
   }, [intro, queue, frame]);
 
-  function start(cards: RepertoireEntry[][], preserveStats = false) {
+  function start(cards: RepertoireEntry[][], preserveStats = false, nextMode?: OpeningReviewMode) {
     cancel.current?.abort();
+    if (nextMode) setMode(nextMode);
     if (!preserveStats) {
       sessionStats.current = { total: 0, clean: 0, again: 0 };
       setRecap(null);
@@ -62,6 +70,11 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   }
 
   async function save(entries: RepertoireEntry[]) {
+    if (mode === 'cram') {
+      // Cram drills never mutate FSRS stability or due dates.
+      setStatus('saved');
+      return;
+    }
     setStatus('saving');
     try {
       await savePositionReview(entries);
@@ -112,7 +125,7 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
       }
     }
     const grade = attemptGrade(!!played, hint, elapsed);
-    const entries = schedulePosition(group, grade);
+    const entries = mode === 'cram' ? group : schedulePosition(group, grade);
     setResult({ entries, played, grade });
     void save(entries);
     return !!played;
@@ -121,7 +134,7 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
   function overrideGrade(grade: ReturnType<typeof attemptGrade>) {
     if (!group || !result || status === 'saving') return;
     if (grade === result.grade) return;
-    const entries = schedulePosition(group, grade);
+    const entries = mode === 'cram' ? group : schedulePosition(group, grade);
     setResult({ ...result, entries, grade });
     void save(entries);
   }
@@ -141,7 +154,7 @@ export function useOpeningReview(active: boolean, reload: () => Promise<void>) {
     start(nextQueue, true);
   }
 
-  return { alternative, card, group, intro, ready, hint, result, status, reset, recap, play, start, next,
+  return { mode, alternative, card, group, intro, ready, hint, result, status, reset, recap, play, start, next,
     overrideGrade, clearRecap: () => setRecap(null),
     count: queue.length, showHint: () => setHint(true),
     retrySave: () => result && save(result.entries) };

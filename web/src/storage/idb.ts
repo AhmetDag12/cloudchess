@@ -125,6 +125,11 @@ export interface RepertoireEntry {
   fenAfter: string;
   openingName?: string;
   note?: string;
+  opponentNote?: string;
+  folder?: string;
+  tags?: string[];
+  suspended?: boolean;
+  shapes?: import('../utils/variationTree.ts').BoardAnnotationShape[];
   easeFactor: number;
   intervalDays: number;
   repetitions: number;
