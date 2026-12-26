@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, Play, Plus, RefreshCw, Swords, Users, X, XCircle } from 'lucide-react';
+import { Check, Copy, Eye, Play, Plus, RefreshCw, Swords, Users, X, XCircle } from 'lucide-react';
 import type { Color, SimulDetail, SimulSummary, TimeControl, UserProfile } from '../../../../shared/protocol';
 import type { CreateSimulPayload } from '../../utils/hubApi';
 import { uiText } from '../../i18n/language.ts';
+import { copyToClipboard } from '../../utils/chessHelpers';
 import { formatTimeControl } from '../../utils/timeControl';
 import { TitleBadge } from '../TitleBadge';
 
 interface SimulPanelProps {
   profile: UserProfile | null;
   simuls: SimulSummary[];
+  initialSimulId?: string;
   fetchSimuls: () => Promise<{ ok: boolean; simuls?: SimulSummary[]; error?: string }>;
   fetchSimulDetail: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
   onCreateSimul: (opts: CreateSimulPayload) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
@@ -30,6 +32,7 @@ const SIMUL_TEMPOS: Array<{ key: string; label: string; tc: TimeControl }> = [
 export function SimulPanel({
   profile,
   simuls,
+  initialSimulId,
   fetchSimuls,
   fetchSimulDetail,
   onCreateSimul,
@@ -40,11 +43,13 @@ export function SimulPanel({
   onEnterRoom,
   onOpenAccount,
 }: SimulPanelProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSimulId ?? null);
   const [detail, setDetail] = useState<SimulDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
@@ -53,6 +58,10 @@ export function SimulPanel({
   const [hostExtraMinutes, setHostExtraMinutes] = useState(10);
   const [hostColor, setHostColor] = useState<Color>('w');
   const [maxBoards, setMaxBoards] = useState(8);
+
+  useEffect(() => {
+    if (initialSimulId) setSelectedId(initialSimulId);
+  }, [initialSimulId]);
 
   const refreshList = useCallback(async () => {
     setLoading(true);
@@ -74,17 +83,22 @@ export function SimulPanel({
     void refreshList();
   }, [refreshList]);
 
+  const isDetailDone = detail?.status === 'finished' || detail?.status === 'cancelled';
+
   useEffect(() => {
     if (!selectedId) {
       setDetail(null);
+      setConfirmCancel(false);
       return;
     }
+    setConfirmCancel(false);
     void refreshDetail(selectedId);
+    if (isDetailDone) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) void refreshDetail(selectedId);
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [selectedId, refreshDetail]);
+  }, [selectedId, isDetailDone, refreshDetail]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +125,10 @@ export function SimulPanel({
     setDetail(res.simul);
   };
 
-  const runAction = async (fn: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>) => {
+  const runAction = async (
+    fn: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>,
+    after?: (simul: SimulDetail) => void
+  ) => {
     if (!detail) return;
     setBusy(true);
     setErr(null);
@@ -121,7 +138,21 @@ export function SimulPanel({
       setErr(res.error || uiText('İşlem başarısız.', 'Action failed.'));
       return;
     }
-    if (res.simul) setDetail(res.simul);
+    if (res.simul) {
+      setDetail(res.simul);
+      after?.(res.simul);
+    }
+  };
+
+  const copyShareUrl = async () => {
+    if (!detail) return;
+    const url = `${window.location.origin}/tournaments?simul=${encodeURIComponent(detail.id)}`;
+    if (!(await copyToClipboard(url))) {
+      window.prompt(uiText('Simultane bağlantısını kopyala', 'Copy the simul link'), url);
+      return;
+    }
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const statusBadge = (s: SimulSummary['status']) => {
@@ -205,7 +236,7 @@ export function SimulPanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 items-center">
               {detail.status === 'upcoming' && !detail.isHost && !detail.isJoined && (
                 <button
                   type="button"
@@ -231,23 +262,60 @@ export function SimulPanel({
                 <button
                   type="button"
                   disabled={busy || detail.boards.length === 0}
-                  onClick={() => void runAction(onStartSimul)}
+                  onClick={() =>
+                    void runAction(onStartSimul, (started) => {
+                      if (started.isHost) {
+                        const firstBoard = started.boards.find((b) => b.roomCode);
+                        if (firstBoard?.roomCode) {
+                          onEnterRoom(firstBoard.roomCode, false);
+                        }
+                      }
+                    })
+                  }
                   className="btn-tok btn-tok-ana text-xs py-2 px-4 inline-flex items-center gap-1.5 disabled:opacity-40"
                 >
                   <Play className="w-3.5 h-3.5" />
                   {uiText('Simultaneyi Başlat', 'Start Simul')}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => void copyShareUrl()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin-soluk hover:text-metin transition-colors"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-ana" /> {uiText('Kopyalandı', 'Copied')}
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> {uiText('Davet Linki', 'Share link')}
+                  </>
+                )}
+              </button>
               {(detail.status === 'upcoming' || detail.status === 'running') &&
                 (detail.isHost || profile?.role === 'admin') && (
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void runAction(onCancelSimul)}
-                    className="px-3 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike text-xs font-semibold inline-flex items-center gap-1"
+                    onClick={() => {
+                      if (!confirmCancel) {
+                        setConfirmCancel(true);
+                        return;
+                      }
+                      setConfirmCancel(false);
+                      void runAction(onCancelSimul);
+                    }}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                      confirmCancel
+                        ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                        : 'bg-tehlike/15 border-tehlike/40 text-tehlike'
+                    }`}
                   >
                     <XCircle className="w-3.5 h-3.5" />
-                    {uiText('Bitir / İptal', 'End / Cancel')}
+                    {confirmCancel
+                      ? uiText('İptali Onayla', 'Confirm End / Cancel')
+                      : uiText('Bitir / İptal', 'End / Cancel')}
                   </button>
                 )}
             </div>

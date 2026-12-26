@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Color, Key } from '@lichess-org/chessground/types';
 import type { PlayerTitle, PromotionPiece } from '../../../../shared/protocol';
 import type { BoardTheme } from '../../storage/settings';
 import { soundEngine } from '../../audio/sounds';
+import { uiText } from '../../i18n/language.ts';
 import { Board } from '../Board';
 import { BoardStage } from '../BoardStage';
 import { InlineMoveStrip } from '../InlineMoveStrip';
@@ -58,6 +60,7 @@ interface LichessActiveGameBoardProps {
   pendingPromo: { from: string; to: string } | null;
   onConfirmPromo: (piece: PromotionPiece) => void;
   onCancelPromo: () => void;
+  zen?: boolean;
 }
 
 export function LichessActiveGameBoard({
@@ -102,7 +105,27 @@ export function LichessActiveGameBoard({
   pendingPromo,
   onConfirmPromo,
   onCancelPromo,
+  zen = false,
 }: LichessActiveGameBoardProps) {
+  const [hasPremove, setHasPremove] = useState(false);
+  const [premoveCancelSig, setPremoveCancelSig] = useState(0);
+
+  useEffect(() => {
+    setHasPremove(false);
+  }, [displayFen, isOver, resetSig]);
+
+  useEffect(() => {
+    if (!hasPremove) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setHasPremove(false);
+        setPremoveCancelSig((n) => n + 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasPremove]);
+
   return (
     <BoardStage
       className="lg:sticky lg:top-3"
@@ -111,7 +134,7 @@ export function LichessActiveGameBoard({
           {errorMsg ? (
             <div className="w-full px-2.5 py-1.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">
               <span className="truncate">{errorMsg}</span>
-              <button type="button" onClick={onClearError}>
+              <button type="button" onClick={onClearError} aria-label={uiText('Kapat', 'Close')}>
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -159,10 +182,23 @@ export function LichessActiveGameBoard({
                       ? yourTurnText
                       : opponentTurnText}
               </span>
+              {hasPremove && !isOver && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasPremove(false);
+                    setPremoveCancelSig((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-safran/20 border border-safran/50 text-safran text-[11px] font-semibold shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                  {uiText('Ön hamleyi iptal et', 'Cancel premove')}
+                </button>
+              )}
             </div>
           )}
 
-          {!isOver && (
+          {!isOver && !zen && (
             <InlineMoveStrip
               moves={sanMoves}
               activePly={activePly}
@@ -185,7 +221,7 @@ export function LichessActiveGameBoard({
           clockRunning={clockRunning}
           syncKey={clockSyncKey}
           fen={displayFen}
-          onLowTime={() => soundEngine.play('lowTime')}
+          onLowTime={topColor === myColor ? () => soundEngine.play('lowTime') : undefined}
         />
       }
       board={
@@ -203,9 +239,12 @@ export function LichessActiveGameBoard({
           }
           premoveEnabled={gameStreamConnected && !unsupportedVariant && !isOver && isViewingLive}
           lastMove={displayLastMove}
-          resetSignal={resetSig}
+          resetSignal={resetSig + premoveCancelSig}
           onMove={onBoardMove}
-          onPremoveSet={() => soundEngine.play('premove')}
+          onPremoveSet={() => {
+            setHasPremove(true);
+            soundEngine.play('premove');
+          }}
         />
       }
       overlay={
@@ -230,9 +269,10 @@ export function LichessActiveGameBoard({
           clockRunning={clockRunning}
           syncKey={clockSyncKey}
           fen={displayFen}
-          onLowTime={() => soundEngine.play('lowTime')}
+          onLowTime={bottomColor === myColor ? () => soundEngine.play('lowTime') : undefined}
         />
       }
     />
   );
 }
+

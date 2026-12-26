@@ -2444,3 +2444,198 @@ test('18. Correspondence rooms reject give_time without clamping multi-day clock
     s2.conn.close();
   }
 });
+
+test('19. Club founder management: update/pinnedNotice, rotate-invite, kick, and transfer ownership', async () => {
+  const owner = await registerE2eUser('ClubOwn', '192.0.2.91');
+  const memberA = await registerE2eUser('ClubMemA', '192.0.2.92');
+  const memberB = await registerE2eUser('ClubMemB', '192.0.2.93');
+
+  const created = await apiFetch('/api/clubs', {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Test Yönetimi Kulübü', tag: 'TYK', isPrivate: true }),
+  });
+  assert.equal(created.status, 200);
+  const { club } = await created.json();
+  const oldCode = club.inviteCode;
+  assert.ok(oldCode);
+
+  // Member A joins with invite code
+  const joinA = await apiFetch('/api/clubs/join', {
+    method: 'POST',
+    headers: { ...memberA.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inviteCode: oldCode }),
+  });
+  assert.equal(joinA.status, 200);
+
+  // Non-owner cannot PATCH club -> 403
+  const forbiddenPatch = await apiFetch(`/api/clubs/${club.id}`, {
+    method: 'PATCH',
+    headers: { ...memberA.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinnedNotice: 'Izinsiz duyuru' }),
+  });
+  assert.equal(forbiddenPatch.status, 403);
+
+  // Owner updates description, pinnedNotice, and privacy
+  const patchOk = await apiFetch(`/api/clubs/${club.id}`, {
+    method: 'PATCH',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      description: 'Yeni aciklama',
+      pinnedNotice: 'Pazar 20:00 mac var!',
+      isPrivate: true,
+    }),
+  });
+  assert.equal(patchOk.status, 200);
+  const patched = await patchOk.json();
+  assert.equal(patched.club.description, 'Yeni aciklama');
+  assert.equal(patched.club.pinnedNotice, 'Pazar 20:00 mac var!');
+
+  // Rotate invite code: old code fails, new code works for memberB
+  const rotRes = await apiFetch(`/api/clubs/${club.id}/rotate-invite`, {
+    method: 'POST',
+    headers: owner.auth,
+  });
+  assert.equal(rotRes.status, 200);
+  const rotated = await rotRes.json();
+  assert.notEqual(rotated.club.inviteCode, oldCode);
+
+  const oldJoinFail = await apiFetch('/api/clubs/join', {
+    method: 'POST',
+    headers: { ...memberB.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inviteCode: oldCode }),
+  });
+  assert.equal(oldJoinFail.status, 404);
+
+  const newJoinOk = await apiFetch('/api/clubs/join', {
+    method: 'POST',
+    headers: { ...memberB.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inviteCode: rotated.club.inviteCode }),
+  });
+  assert.equal(newJoinOk.status, 200);
+
+  // Kick memberB
+  const kickRes = await apiFetch(`/api/clubs/${club.id}/kick`, {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetUserId: memberB.profile.userId }),
+  });
+  assert.equal(kickRes.status, 200);
+  const afterKick = await kickRes.json();
+  assert.equal(afterKick.club.members.some((m) => m.userId === memberB.profile.userId), false);
+
+  // Transfer ownership to memberA
+  const transferRes = await apiFetch(`/api/clubs/${club.id}/transfer`, {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetUserId: memberA.profile.userId }),
+  });
+  assert.equal(transferRes.status, 200);
+  const afterTransfer = await transferRes.json();
+  assert.equal(afterTransfer.club.ownerUserId, memberA.profile.userId);
+
+  // Previous owner can no longer rotate invite
+  const oldOwnerDenied = await apiFetch(`/api/clubs/${club.id}/rotate-invite`, {
+    method: 'POST',
+    headers: owner.auth,
+  });
+  assert.equal(oldOwnerDenied.status, 403);
+});
+
+test('20. Leaderboard supports server search (q), pagination (offset/limit/hasMore), and onlineOnly', async () => {
+  const uniquePrefix = 'LbQ' + crypto.randomUUID().slice(0, 5);
+  const u1 = await registerE2eUser(uniquePrefix + 'One', '192.0.2.94');
+  const u2 = await registerE2eUser(uniquePrefix + 'Two', '192.0.2.95');
+
+  const searchRes = await apiFetch(
+    `/api/leaderboard?q=${encodeURIComponent(uniquePrefix)}&limit=1&offset=0`
+  ).then((r) => r.json());
+  assert.equal(searchRes.ok, true);
+  assert.equal(searchRes.total, 2);
+  assert.equal(searchRes.entries.length, 1);
+  assert.equal(searchRes.hasMore, true);
+
+  const page2 = await apiFetch(
+    `/api/leaderboard?q=${encodeURIComponent(uniquePrefix)}&limit=1&offset=1`
+  ).then((r) => r.json());
+  assert.equal(page2.ok, true);
+  assert.equal(page2.entries.length, 1);
+  assert.equal(page2.hasMore, false);
+  assert.notEqual(page2.entries[0].handle, searchRes.entries[0].handle);
+
+  // Connect u1 to /ws/hub and verify onlineOnly=1 filters strictly to u1
+  const hub1 = await connectWs('/ws/hub');
+  try {
+    hub1.ws.send(JSON.stringify({ type: 'auth', authToken: u1.authToken }));
+    await hub1.waitFor((m) => m.type === 'hub_snapshot');
+
+    const onlineRes = await apiFetch(
+      `/api/leaderboard?q=${encodeURIComponent(uniquePrefix)}&onlineOnly=1`
+    ).then((r) => r.json());
+    assert.equal(onlineRes.ok, true);
+    assert.equal(onlineRes.entries.length, 1);
+    assert.equal(onlineRes.entries[0].handle, u1.profile.handle);
+    assert.equal(onlineRes.entries[0].online, true);
+    assert.equal(onlineRes.entries.some((e) => e.handle === u2.profile.handle), false);
+  } finally {
+    hub1.close();
+  }
+});
+
+test('21. Cancelling a running simul aborts active ChessRoom boards cleanly', async () => {
+  const host = await registerE2eUser('SimHostC', '192.0.2.96');
+  const chal = await registerE2eUser('SimChalC', '192.0.2.97');
+
+  const createRes = await apiFetch('/api/simuls', {
+    method: 'POST',
+    headers: { ...host.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Iptal Testi Simultane',
+      timeControl: { initialMs: 300_000, incrementMs: 3_000 },
+      hostExtraMinutes: 5,
+      hostColor: 'w',
+      maxBoards: 4,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const { simul } = await createRes.json();
+
+  const joinRes = await apiFetch(`/api/simuls/${simul.id}/join`, {
+    method: 'POST',
+    headers: chal.auth,
+  });
+  assert.equal(joinRes.status, 200);
+
+  const startRes = await apiFetch(`/api/simuls/${simul.id}/start`, {
+    method: 'POST',
+    headers: host.auth,
+  });
+  assert.equal(startRes.status, 200);
+  const started = await startRes.json();
+  const roomCode = started.simul.boards[0].roomCode;
+  assert.ok(roomCode);
+
+  const sHost = await openRoomSocket(roomCode, host.auth);
+  const sChal = await openRoomSocket(roomCode, chal.auth);
+  try {
+    await sHost.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing');
+    const cancelRes = await apiFetch(`/api/simuls/${simul.id}/cancel`, {
+      method: 'POST',
+      headers: host.auth,
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelled = await cancelRes.json();
+    assert.equal(cancelled.simul.status, 'cancelled');
+    assert.equal(cancelled.simul.boards[0].status, 'finished');
+    assert.equal(cancelled.simul.boards[0].result, '*');
+
+    const abortedState = await sChal.conn.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'finished' && m.state.termination === 'aborted'
+    );
+    assert.equal(abortedState.state.result, '*');
+  } finally {
+    sHost.conn.close();
+    sChal.conn.close();
+  }
+});
+

@@ -80,9 +80,13 @@ import {
   apiFetchTournamentDetail,
   apiFetchTournaments,
   apiJoinClub,
+  apiKickClubMember,
   apiLeaveClub,
+  apiRotateClubInvite,
   apiSimulAction,
   apiTournamentAction,
+  apiTransferClubOwner,
+  apiUpdateClub,
   type CreateSimulPayload,
   type CreateTournamentPayload,
 } from '../utils/hubApi';
@@ -898,11 +902,17 @@ export function useAuthAndSocial() {
   const fetchLeaderboard = useCallback(
     async (opts?: {
       limit?: number;
+      offset?: number;
       activeOnly?: boolean;
+      onlineOnly?: boolean;
+      q?: string;
     }): Promise<{
       ok: boolean;
       entries?: LeaderboardEntry[];
       totalRanked?: number;
+      total?: number;
+      offset?: number;
+      hasMore?: boolean;
       myEntry?: LeaderboardEntry;
       myRank?: number;
       error?: string;
@@ -910,7 +920,10 @@ export function useAuthAndSocial() {
       try {
         const params = new URLSearchParams();
         if (opts?.limit) params.set('limit', String(opts.limit));
+        if (opts?.offset && opts.offset > 0) params.set('offset', String(opts.offset));
         if (opts?.activeOnly) params.set('activeOnly', '1');
+        if (opts?.onlineOnly) params.set('onlineOnly', '1');
+        if (opts?.q?.trim()) params.set('q', opts.q.trim());
         const q = params.toString();
         const res = await fetch(`${apiUrl}/api/leaderboard${q ? `?${q}` : ''}`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
@@ -919,6 +932,9 @@ export function useAuthAndSocial() {
           ok: boolean;
           entries?: LeaderboardEntry[];
           totalRanked?: number;
+          total?: number;
+          offset?: number;
+          hasMore?: boolean;
           myEntry?: LeaderboardEntry;
           myRank?: number;
           error?: string;
@@ -1058,6 +1074,42 @@ export function useAuthAndSocial() {
     async (clubId: string) => {
       const res = await apiLeaveClub(apiUrl, authToken, clubId);
       if (res.ok) showNotice(uiText("Kulüpten ayrıldın.", "Left club."));
+      return res;
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const updateClub = useCallback(
+    async (clubId: string, opts: { description?: string; isPrivate?: boolean; pinnedNotice?: string }) => {
+      const res = await apiUpdateClub(apiUrl, authToken, clubId, opts);
+      if (res.ok) showNotice(uiText("Kulüp bilgileri güncellendi.", "Club settings saved."));
+      return res;
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const rotateClubInvite = useCallback(
+    async (clubId: string) => {
+      const res = await apiRotateClubInvite(apiUrl, authToken, clubId);
+      if (res.ok) showNotice(uiText("Yeni davet kodu üretildi.", "Invite code rotated."));
+      return res;
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const kickClubMember = useCallback(
+    async (clubId: string, targetUserId: string) => {
+      const res = await apiKickClubMember(apiUrl, authToken, clubId, targetUserId);
+      if (res.ok) showNotice(uiText("Üye kulüpten çıkarıldı.", "Member removed from club."));
+      return res;
+    },
+    [apiUrl, authToken, showNotice]
+  );
+
+  const transferClubOwner = useCallback(
+    async (clubId: string, targetUserId: string) => {
+      const res = await apiTransferClubOwner(apiUrl, authToken, clubId, targetUserId);
+      if (res.ok) showNotice(uiText("Kuruculuk devredildi.", "Ownership transferred."));
       return res;
     },
     [apiUrl, authToken, showNotice]
@@ -1260,6 +1312,10 @@ export function useAuthAndSocial() {
     createClub,
     joinClub,
     leaveClub,
+    updateClub,
+    rotateClubInvite,
+    kickClubMember,
+    transferClubOwner,
     deleteClub,
     submitReport,
     adminSystem,

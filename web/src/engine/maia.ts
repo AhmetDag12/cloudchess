@@ -23,7 +23,6 @@ export interface MaiaBotProfile {
   styleEn: string;
   bioEn: string;
   shortBio: string;
-  avatarBg: string;
   avatarInitials: string;
   avatarImg: string;
   portraitImg: string;
@@ -50,7 +49,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Tries basic openings and makes natural mistakes.',
     styleLabel: 'Yeni Başlayan',
     shortBio: 'Doğal insan hataları yapar, temel açılışları dener.',
-    avatarBg: 'bg-emerald-700/80 text-emerald-100',
     avatarInitials: 'EC',
     avatarImg: '/art/bots/ece-128.webp',
     portraitImg: '/art/bots/ece-384.webp',
@@ -83,7 +81,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Likes checks and daring sacrifices.',
     styleLabel: 'Hızlı Saldırgan',
     shortBio: 'Şah çekmeyi ve taş fedâlı hücumları sever.',
-    avatarBg: 'bg-amber-700/80 text-amber-100',
     avatarInitials: 'KR',
     avatarImg: '/art/bots/kerem-128.webp',
     portraitImg: '/art/bots/kerem-384.webp',
@@ -116,7 +113,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Trades pieces and builds a solid pawn structure.',
     styleLabel: 'Sağlam Savunmacı',
     shortBio: 'Taş değişiminden çekinmez, sağlam piyon yapısı kurar.',
-    avatarBg: 'bg-sky-700/80 text-sky-100',
     avatarInitials: 'ZN',
     avatarImg: '/art/bots/zeynep-128.webp',
     portraitImg: '/art/bots/zeynep-384.webp',
@@ -149,7 +145,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Gives up pawns for time and active pieces.',
     styleLabel: 'Gambit Ustası',
     shortBio: 'Tempo ve taş aktivitesi için piyon feda edebilir.',
-    avatarBg: 'bg-orange-700/80 text-orange-100',
     avatarInitials: 'MR',
     avatarImg: '/art/bots/mert-128.webp',
     portraitImg: '/art/bots/mert-384.webp',
@@ -182,7 +177,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Targets weak squares and builds lasting pressure.',
     styleLabel: 'Konumsal Stratejist',
     shortBio: 'Zayıf kareleri hedefler ve uzun vadeli baskı kurar.',
-    avatarBg: 'bg-teal-700/80 text-teal-100',
     avatarInitials: 'DF',
     avatarImg: '/art/bots/defne-128.webp',
     portraitImg: '/art/bots/defne-384.webp',
@@ -215,7 +209,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Spots forks, pins and combinations.',
     styleLabel: 'Taktik Avcısı',
     shortBio: 'Kulüp üstü seviye; çatal, açmaz ve kombinezonları yakalar.',
-    avatarBg: 'bg-rose-700/80 text-rose-100',
     avatarInitials: 'KN',
     avatarImg: '/art/bots/kaan-128.webp',
     portraitImg: '/art/bots/kaan-384.webp',
@@ -249,7 +242,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Calm and precise, especially in endgames.',
     get styleLabel() { return uiText("Usta Adayı", "Candidate Master"); },
     shortBio: 'Disiplinli, soğukkanlı ve oyunsonunda çok tehlikeli.',
-    avatarBg: 'bg-slate-800 text-amber-300',
     avatarInitials: 'EL',
     avatarImg: '/art/bots/elif-128.webp',
     portraitImg: '/art/bots/elif-384.webp',
@@ -283,7 +275,6 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
     bioEn: 'Plays at Maia’s highest level and punishes mistakes.',
     get styleLabel() { return uiText("Büyükusta", "Grandmaster"); },
     shortBio: 'Maia sinir ağının zirve seviyesi — insan gibi ama acımasız.',
-    avatarBg: 'bg-safran text-safran-ustu',
     avatarInitials: 'GM',
     avatarImg: '/art/bots/kaspar-128.webp',
     portraitImg: '/art/bots/kaspar-384.webp',
@@ -303,7 +294,7 @@ export const MAIA_BOTS: MaiaBotProfile[] = [
       get check() { return uiText("Şah — inisiyatif bende.", "Check. The initiative is mine."); },
       get advantage() { return uiText("Pozisyon belirleyici üstünlüğe doğru gidiyor.", "The position favors me."); },
       get disadvantage() { return uiText("Etkileyici bir hamle, baskıyı artırdın.", "Impressive pressure."); },
-      get win() { return uiText("Büyükusta tecrübesi konuştu. Analizde tekrar incele!", "A finely balanced struggle."); },
+      get win() { return uiText("Büyükusta tecrübesi konuştu. Analizde tekrar incele!", "Grandmaster experience prevailed. Review it in analysis!"); },
       get lose() { return uiText("İnanılmaz! Bir Büyükustayı devirmeyi başardın!", "An outstanding win for you!"); },
       get draw() { return uiText("Bir Büyükustaya karşı mükemmel direniş.", "You held a grandmaster to a draw!"); },
     },

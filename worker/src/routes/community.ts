@@ -1,11 +1,13 @@
-import type { TournamentFormat } from '../../../shared/protocol.ts';
+import type { SimulBoardLive, TournamentFormat } from '../../../shared/protocol.ts';
 import { getChessRoomStub, getHubStub, type Env } from '../env.ts';
 import { extractAuthToken, jsonResponse, readJson } from './http.ts';
 
 const TOURNAMENTS_CACHE_TTL_MS = 3_000;
 const CLUBS_CACHE_TTL_MS = 5_000;
+const SIMUL_LIVE_CACHE_TTL_MS = 2_500;
 let cachedTournaments: { ts: number; data: unknown } | null = null;
 let cachedClubs: { ts: number; data: unknown } | null = null;
+const cachedSimulLive = new Map<string, { ts: number; byRoom: Record<string, SimulBoardLive> }>();
 
 export async function handleCommunityRoutes(
   request: Request,
@@ -191,18 +193,39 @@ export async function handleCommunityRoutes(
     return jsonResponse(request, env, result, result.status);
   }
 
-  const clubLeaveMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)\/leave$/);
-  if (request.method === 'POST' && clubLeaveMatch) {
+  const clubActionMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)\/(leave|rotate-invite|kick|transfer)$/);
+  if (request.method === 'POST' && clubActionMatch) {
     const authToken = extractAuthToken(request);
     if (!authToken) {
       return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
     }
-    const result = await getHubStub(env).leaveClub(
-      authToken,
-      decodeURIComponent(clubLeaveMatch[1])
-    );
-    if (result.ok) cachedClubs = null;
-    return jsonResponse(request, env, result, result.status);
+    const cid = decodeURIComponent(clubActionMatch[1]);
+    const action = clubActionMatch[2];
+    const hub = getHubStub(env);
+    if (action === 'leave') {
+      const result = await hub.leaveClub(authToken, cid);
+      if (result.ok) cachedClubs = null;
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'rotate-invite') {
+      const result = await hub.rotateClubInvite(authToken, cid);
+      if (result.ok) cachedClubs = null;
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'kick') {
+      const parsed = await readJson<{ targetUserId?: string }>(request);
+      if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+      const result = await hub.kickClubMember(authToken, cid, parsed.data.targetUserId || '');
+      if (result.ok) cachedClubs = null;
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (action === 'transfer') {
+      const parsed = await readJson<{ targetUserId?: string }>(request);
+      if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+      const result = await hub.transferClubOwner(authToken, cid, parsed.data.targetUserId || '');
+      if (result.ok) cachedClubs = null;
+      return jsonResponse(request, env, result, result.status);
+    }
   }
 
   const clubMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)$/);
@@ -211,6 +234,25 @@ export async function handleCommunityRoutes(
     if (request.method === 'GET') {
       const authToken = extractAuthToken(request) || undefined;
       const result = await getHubStub(env).getClub(cid, authToken);
+      return jsonResponse(request, env, result, result.status);
+    }
+    if (request.method === 'PATCH') {
+      const authToken = extractAuthToken(request);
+      if (!authToken) {
+        return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+      }
+      const parsed = await readJson<{
+        description?: string;
+        isPrivate?: boolean;
+        pinnedNotice?: string;
+      }>(request);
+      if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+      const result = await getHubStub(env).updateClub(authToken, cid, {
+        description: parsed.data.description,
+        isPrivate: parsed.data.isPrivate,
+        pinnedNotice: parsed.data.pinnedNotice,
+      });
+      if (result.ok) cachedClubs = null;
       return jsonResponse(request, env, result, result.status);
     }
     if (request.method === 'DELETE') {
@@ -276,10 +318,12 @@ export async function handleCommunityRoutes(
     }
     if (action === 'start') {
       const result = await hub.startSimul(authToken, id);
+      if (result.ok) cachedSimulLive.delete(id);
       return jsonResponse(request, env, result, result.status);
     }
     if (action === 'cancel') {
       const result = await hub.cancelSimul(authToken, id);
+      if (result.ok) cachedSimulLive.delete(id);
       return jsonResponse(request, env, result, result.status);
     }
   }
@@ -289,16 +333,39 @@ export async function handleCommunityRoutes(
     const authToken = extractAuthToken(request) || undefined;
     const id = decodeURIComponent(simulDetailMatch[1]);
     const result = await getHubStub(env).getSimul(id, authToken);
-    // Only the authenticated host needs the other boards' clocks. Keep these
-    // transient snapshots out of the hub's stored records and broadcasts.
+    // Only the authenticated host needs the other boards' clocks. Cache snapshots
+    // briefly per isolate to avoid fanning out DO RPCs on rapid host polls.
     if (result.simul?.isHost && result.simul.status === 'running') {
-      await Promise.all(result.simul.boards.map(async board => {
-        if (board.status !== 'playing' || !board.roomCode) return;
-        try {
-          const live = await getChessRoomStub(env, board.roomCode).getSimulBoardLive(id);
-          if (live) board.live = live;
-        } catch { /* One unavailable room must not block board navigation. */ }
-      }));
+      const now = Date.now();
+      const cached = cachedSimulLive.get(id);
+      if (cached && now - cached.ts < SIMUL_LIVE_CACHE_TTL_MS) {
+        for (const board of result.simul.boards) {
+          if (board.status === 'playing' && board.roomCode && cached.byRoom[board.roomCode]) {
+            board.live = cached.byRoom[board.roomCode];
+          }
+        }
+      } else {
+        const byRoom: Record<string, SimulBoardLive> = {};
+        await Promise.all(
+          result.simul.boards.map(async (board) => {
+            if (board.status !== 'playing' || !board.roomCode) return;
+            try {
+              const live = await getChessRoomStub(env, board.roomCode).getSimulBoardLive(id);
+              if (live) {
+                board.live = live;
+                byRoom[board.roomCode] = live;
+              }
+            } catch {
+              /* One unavailable room must not block board navigation. */
+            }
+          })
+        );
+        cachedSimulLive.set(id, { ts: now, byRoom });
+        if (cachedSimulLive.size > 32) {
+          const oldest = cachedSimulLive.keys().next().value;
+          if (oldest) cachedSimulLive.delete(oldest);
+        }
+      }
     }
     return jsonResponse(request, env, result, result.status);
   }

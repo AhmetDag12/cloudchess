@@ -104,6 +104,8 @@ export interface StoredClub {
   name: string;
   tag: string;
   description?: string;
+  pinnedNotice?: string;
+  cachedAvgRating?: number;
   ownerUserId: string;
   ownerHandle: string;
   isPrivate: boolean;

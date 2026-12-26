@@ -287,6 +287,96 @@ export async function apiDeleteClub(
   }
 }
 
+export async function apiUpdateClub(
+  apiUrl: string,
+  authToken: string,
+  clubId: string,
+  opts: { description?: string; isPrivate?: boolean; pinnedNotice?: string }
+): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify(opts),
+    });
+    const data = await readJsonLocalized<{ ok?: boolean; club?: ClubDetail; error?: string }>(res);
+    if (!res.ok || !data.ok || !data.club) {
+      return { ok: false, error: data.error || uiText('Kulüp güncellenemedi.', 'Could not update club.') };
+    }
+    return { ok: true, club: data.club };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
+export async function apiRotateClubInvite(
+  apiUrl: string,
+  authToken: string,
+  clubId: string
+): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/rotate-invite`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const data = await readJsonLocalized<{ ok?: boolean; club?: ClubDetail; error?: string }>(res);
+    if (!res.ok || !data.ok || !data.club) {
+      return { ok: false, error: data.error || uiText('Davet kodu yenilenemedi.', 'Could not rotate invite code.') };
+    }
+    return { ok: true, club: data.club };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
+export async function apiKickClubMember(
+  apiUrl: string,
+  authToken: string,
+  clubId: string,
+  targetUserId: string
+): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/kick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ targetUserId }),
+    });
+    const data = await readJsonLocalized<{ ok?: boolean; club?: ClubDetail; error?: string }>(res);
+    if (!res.ok || !data.ok || !data.club) {
+      return { ok: false, error: data.error || uiText('Üye çıkarılamadı.', 'Could not remove member.') };
+    }
+    return { ok: true, club: data.club };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
+export async function apiTransferClubOwner(
+  apiUrl: string,
+  authToken: string,
+  clubId: string,
+  targetUserId: string
+): Promise<{ ok: boolean; club?: ClubDetail; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ targetUserId }),
+    });
+    const data = await readJsonLocalized<{ ok?: boolean; club?: ClubDetail; error?: string }>(res);
+    if (!res.ok || !data.ok || !data.club) {
+      return { ok: false, error: data.error || uiText('Kuruculuk devredilemedi.', 'Could not transfer ownership.') };
+    }
+    return { ok: true, club: data.club };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
 export async function apiFetchSimuls(
   apiUrl: string
 ): Promise<{ ok: boolean; simuls?: SimulSummary[]; error?: string }> {

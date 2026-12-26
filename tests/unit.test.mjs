@@ -4605,7 +4605,7 @@ test('backup preserves all games and rolls back incomplete or failed replacement
   assert.equal((await db.readBackupStores()).games.length, 1);
   assert.equal(localStorage.getItem(progress), null);
   assert.deepEqual(await restore(backup), {
-    ok: true, gamesImported: 501, repertoireImported: 1, keysUpdated: 1,
+    ok: true, gamesImported: 501, repertoireImported: 1, studiesImported: 0, keysUpdated: 1,
   });
   assert.equal(localStorage.getItem(progress), saved);
   assert.equal(localStorage.getItem('cloudchess_auth_token_v1'), 'private');
@@ -4617,7 +4617,7 @@ test('backup preserves all games and rolls back incomplete or failed replacement
   assert.equal(restoredCard.memory.due.getTime(), reviewed.dueAt);
   assert.equal(restoredCard.memory.last_review.getTime(), card.dueAt);
   assert.deepEqual(await importLocalBackup(JSON.stringify(backup), 'merge'), {
-    ok: true, gamesImported: 501, repertoireImported: 0, keysUpdated: 1,
+    ok: true, gamesImported: 501, repertoireImported: 0, studiesImported: 0, keysUpdated: 1,
   });
 });
 
@@ -5429,6 +5429,72 @@ test('Package 3: 34 traps synced with coachReplies, 100% curated starterLines no
       }
     }
   }
+});
+
+test('Package 4: backup allowlists sound and cloud-analysis preferences and validates values', async () => {
+  const {
+    BACKUP_FORMAT,
+    BACKUP_SCHEMA_VERSION,
+    BACKUP_APP_VERSION,
+    sanitizeBackupPayload,
+    mergeBackupLocalStorage,
+  } = await import('../web/src/utils/backup.ts');
+
+  assert.equal(BACKUP_APP_VERSION, '5.6.0');
+  const validPayload = {
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: '5.6.0',
+    exportedAt: '2026-12-25T12:00:00.000Z',
+    localStorage: {
+      chess_muted: '0',
+      chess_sound_theme: 'wood',
+      chess_sound_volume: '0.75',
+      cloudchess_cloud_analysis_v1: 'off',
+      secret_auth_token: 'must_be_stripped',
+    },
+    games: [],
+    repertoire: [],
+  };
+
+  const sanitized = sanitizeBackupPayload(validPayload);
+  assert.equal(sanitized.ok, true);
+  assert.equal(sanitized.data.localStorage.chess_muted, '0');
+  assert.equal(sanitized.data.localStorage.chess_sound_theme, 'wood');
+  assert.equal(sanitized.data.localStorage.chess_sound_volume, '0.75');
+  assert.equal(sanitized.data.localStorage.cloudchess_cloud_analysis_v1, 'off');
+  assert.equal('secret_auth_token' in sanitized.data.localStorage, false);
+
+  assert.equal(
+    sanitizeBackupPayload({
+      ...validPayload,
+      localStorage: { chess_sound_volume: '9.5' },
+    }).ok,
+    false
+  );
+  assert.equal(
+    sanitizeBackupPayload({
+      ...validPayload,
+      localStorage: { cloudchess_cloud_analysis_v1: 'maybe' },
+    }).ok,
+    false
+  );
+
+  const merged = mergeBackupLocalStorage(
+    { chess_sound_volume: '0.4', cloudchess_cloud_analysis_v1: 'on' },
+    { chess_sound_volume: '0.9', cloudchess_cloud_analysis_v1: 'off' },
+    'merge'
+  );
+  assert.equal(merged.chess_sound_volume, '0.4');
+  assert.equal(merged.cloudchess_cloud_analysis_v1, 'on');
+
+  const replaced = mergeBackupLocalStorage(
+    { chess_sound_volume: '0.4', cloudchess_cloud_analysis_v1: 'on' },
+    { chess_sound_volume: '0.9', cloudchess_cloud_analysis_v1: 'off' },
+    'replace'
+  );
+  assert.equal(replaced.chess_sound_volume, '0.9');
+  assert.equal(replaced.cloudchess_cloud_analysis_v1, 'off');
 });
 
 

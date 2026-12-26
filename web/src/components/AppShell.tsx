@@ -272,6 +272,7 @@ export function AppShell({
               id="btn-rail-admin"
               onClick={onOpenAdmin}
               title={t('nav.admin')}
+              aria-label={t('nav.admin')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold bg-safran text-safran-ustu hover:opacity-95 transition-opacity"
             >
               <NavGlyph name="admin" active className="w-[17px] h-[17px] shrink-0" />
@@ -284,6 +285,7 @@ export function AppShell({
               type="button"
               onClick={onOpenInstall}
               title={t('nav.installApp')}
+              aria-label={t('nav.installApp')}
               className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-semibold bg-safran/15 border border-safran/40 text-metin hover:bg-safran/25 transition-colors"
             >
               <NavGlyph name="install" className="w-[17px] h-[17px] text-ana shrink-0" />
@@ -295,6 +297,7 @@ export function AppShell({
             type="button"
             onClick={onOpenFriends}
             title={t('nav.friends')}
+            aria-label={t('nav.friends')}
             className="relative w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <NavGlyph name="friends" className="w-[17px] h-[17px] text-metin shrink-0" />
@@ -316,6 +319,7 @@ export function AppShell({
             type="button"
             onClick={onOpenHistory}
             title={t('nav.history')}
+            aria-label={t('nav.history')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <NavGlyph name="history" className="w-[17px] h-[17px] text-metin shrink-0" />
@@ -326,6 +330,7 @@ export function AppShell({
             type="button"
             onClick={onCycleTema}
             title={temaLabel}
+            aria-label={temaLabel}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <NavGlyph name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
@@ -336,6 +341,7 @@ export function AppShell({
             type="button"
             onClick={onOpenSettings}
             title={t('nav.settings')}
+            aria-label={t('nav.settings')}
             className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <NavGlyph name="settings" className="w-[17px] h-[17px] text-metin shrink-0" />

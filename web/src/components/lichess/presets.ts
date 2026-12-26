@@ -58,7 +58,7 @@ export const AI_PRESETS: Array<{
 ];
 
 export function formatChallengeTime(tc: LichessChallengeInfo['timeControl'], unlimitedLabel: string): string {
-  if (tc.type === 'correspondence' && tc.daysPerTurn) return `${tc.daysPerTurn}g`;
+  if (tc.type === 'correspondence' && tc.daysPerTurn) return `${tc.daysPerTurn}${uiText('g', 'd')}`;
   if (tc.type === 'clock' && typeof tc.limit === 'number') {
     const mins = Math.round(tc.limit / 60);
     return `${mins}+${tc.increment ?? 0}`;

@@ -1250,6 +1250,10 @@ export function LichessPlayView({
         onRunGameAction={runGameAction}
         onAnalyzeFinished={handleAnalyzeFinishedActiveGame}
         onBackToLobby={handleBackToLichessLobby}
+        onNewSeek={() => {
+          handleBackToLichessLobby();
+          if (!seeking) void handleToggleSeek();
+        }}
         onOpenSettings={onOpenSettings}
       />
     );

@@ -474,40 +474,81 @@ export class HubSqlIndex {
   getLeaderboard(opts: {
     now: number;
     limit: number;
+    offset?: number;
     activeOnly: boolean;
+    q?: string;
+    onlineIds?: string[];
     callerId?: string;
   }): {
     entries: Array<{ userId: string; entry: LeaderboardEntry }>;
     totalRanked: number;
+    totalFiltered: number;
+    offset: number;
+    hasMore: boolean;
     myEntry?: { userId: string; entry: LeaderboardEntry };
     myRank?: number;
   } {
     const { now, limit, activeOnly, callerId } = opts;
+    const offset = Math.max(0, Math.trunc(opts.offset ?? 0));
+    const q = (opts.q ?? '').trim().toLowerCase().slice(0, 40);
+    const onlineIds = opts.onlineIds;
+
     const baseFilter = '(banned = 0 OR (banned_until IS NOT NULL AND banned_until <= ?))';
     const fullFilter = activeOnly ? `${baseFilter} AND games_played > 0` : baseFilter;
 
-    const topRows = this.sql
-      .exec<SqlLeaderboardRow>(
-        `SELECT user_id, username, handle, handle_lower, title, rating, rd, rated_games,
-                wins, draws, losses, games_played
-         FROM users_index
-         WHERE ${fullFilter}
-         ORDER BY rating DESC, games_played DESC, rd ASC, handle_lower ASC, user_id ASC
-         LIMIT ?`,
-        now,
-        limit
-      )
-      .toArray();
-
-    const entries = topRows.map((r, i) => ({
-      userId: r.user_id,
-      entry: rowToLeaderboardEntry(r, i + 1),
-    }));
-
-    const countRows = this.sql
+    const totalRankedRows = this.sql
       .exec<SqlCountRow>(`SELECT COUNT(*) AS cnt FROM users_index WHERE ${fullFilter}`, now)
       .toArray();
-    const totalRanked = Number(countRows[0]?.cnt || 0);
+    const totalRanked = Number(totalRankedRows[0]?.cnt || 0);
+
+    const whereParts: string[] = [fullFilter];
+    const args: Array<string | number> = [now];
+    if (q) {
+      const pattern = '%' + escapeLike(q) + '%';
+      whereParts.push(`(handle_lower LIKE ? ESCAPE '\\' OR username_lower LIKE ? ESCAPE '\\')`);
+      args.push(pattern, pattern);
+    }
+
+    let entries: Array<{ userId: string; entry: LeaderboardEntry }> = [];
+    let totalFiltered = 0;
+
+    if (onlineIds && onlineIds.length === 0) {
+      entries = [];
+      totalFiltered = 0;
+    } else {
+      if (onlineIds && onlineIds.length > 0) {
+        const capped = onlineIds.slice(0, 500);
+        const placeholders = capped.map(() => '?').join(', ');
+        whereParts.push(`user_id IN (${placeholders})`);
+        args.push(...capped);
+      }
+      const whereClause = whereParts.join(' AND ');
+      const filteredCountRows = this.sql
+        .exec<SqlCountRow>(`SELECT COUNT(*) AS cnt FROM users_index WHERE ${whereClause}`, ...args)
+        .toArray();
+      totalFiltered = Number(filteredCountRows[0]?.cnt || 0);
+
+      const topRows = this.sql
+        .exec<SqlLeaderboardRow>(
+          `SELECT user_id, username, handle, handle_lower, title, rating, rd, rated_games,
+                  wins, draws, losses, games_played
+           FROM users_index
+           WHERE ${whereClause}
+           ORDER BY rating DESC, games_played DESC, rd ASC, handle_lower ASC, user_id ASC
+           LIMIT ? OFFSET ?`,
+          ...args,
+          limit,
+          offset
+        )
+        .toArray();
+
+      entries = topRows.map((r, i) => ({
+        userId: r.user_id,
+        entry: rowToLeaderboardEntry(r, offset + i + 1),
+      }));
+    }
+
+    const hasMore = offset + entries.length < totalFiltered;
 
     let myEntry: { userId: string; entry: LeaderboardEntry } | undefined;
     let myRank: number | undefined;
@@ -567,7 +608,7 @@ export class HubSqlIndex {
       }
     }
 
-    return { entries, totalRanked, myEntry, myRank };
+    return { entries, totalRanked, totalFiltered, offset, hasMore, myEntry, myRank };
   }
 
   putSession(rec: HubSessionRow): void {

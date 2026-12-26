@@ -30,6 +30,7 @@ import {
   type EditorValidationError,
 } from '../../utils/boardEditor';
 import { PieceIcon } from '../PieceIcon';
+import { ModalShell } from '../ModalShell';
 
 interface BoardEditorModalProps {
   open: boolean;
@@ -112,19 +113,8 @@ export function BoardEditorModal({
     setFenDraft(editorStateToFen(next));
   }, [open, initialFen]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   const liveFen = useMemo(() => editorStateToFen(state), [state]);
   const validation = useMemo(() => validateEditorState(state), [state]);
-
-  if (!open) return null;
 
   const updateState = (next: EditorState) => {
     setState(next);
@@ -174,17 +164,13 @@ export function BoardEditorModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={en ? 'Visual Board Editor' : 'Görsel Tahta Düzenleyici'}
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
+    <ModalShell
+      open={open}
+      label={en ? 'Visual Board Editor' : 'Görsel Tahta Düzenleyici'}
+      onClose={onClose}
+      backdropClassName="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
+      panelClassName="w-full max-w-3xl max-h-[92vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
-      >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
           <h2 className="text-sm font-bold text-metin">
             {en ? 'Board Editor' : 'Tahta Düzenleyici'}
@@ -466,7 +452,6 @@ export function BoardEditorModal({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

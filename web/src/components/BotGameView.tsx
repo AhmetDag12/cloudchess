@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpDown,
   BookOpen,
   Eye,
@@ -14,7 +15,7 @@ import {
   Settings,
   Undo2,
 } from 'lucide-react';
-import type { Color, PromotionPiece } from '../../../shared/protocol';
+import type { Color, PromotionPiece, TimeControl } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import {
@@ -22,6 +23,7 @@ import {
   getBotProfile,
   getMaiaBotMove,
   getMaiaLastError,
+  MAIA_BOTS,
   type BotPersonalityId,
 } from '../engine/maia';
 import { StockfishClient } from '../engine/stockfish';
@@ -40,6 +42,7 @@ import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { StudioMenuIcon } from './MenuIcons';
 import { MistakeTrainer } from './MistakeTrainer';
 import { MoveList } from './MoveList';
+import { MoveNote } from './MoveNote';
 import { PlayerBar } from './PlayerBar';
 import { PostGameAnalysisSection } from './PostGameAnalysisSection';
 import type { ReviewContext } from './AnalysisSandboxView';
@@ -52,6 +55,7 @@ export interface BotConfig {
   initialFen?: string;
   blindfold?: BlindfoldMode;
   oddsLabel?: string;
+  timeControl?: TimeControl;
 }
 
 interface BotGameViewProps {
@@ -62,6 +66,7 @@ interface BotGameViewProps {
   onBack: () => void;
   onOpenSettings: () => void;
   onToggleZen: () => void;
+  onChangeConfig?: (next: BotConfig) => void;
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
 
@@ -73,11 +78,16 @@ export function BotGameView({
   onBack,
   onOpenSettings,
   onToggleZen,
+  onChangeConfig,
   onOpenFullAnalysis,
 }: BotGameViewProps) {
   const { t, lang } = useI18n();
   const botMeta = getBotProfile(config.botId);
   const botColor: Color = config.playerColor === 'w' ? 'b' : 'w';
+  const nextBot = useMemo(() => {
+    const idx = MAIA_BOTS.findIndex((b) => b.id === botMeta.id);
+    return idx >= 0 && idx + 1 < MAIA_BOTS.length ? MAIA_BOTS[idx + 1] : null;
+  }, [botMeta.id]);
 
   const [chessRef] = useState(() => ({ current: new Chess(config.initialFen || undefined) }));
   const confirmRef = useRef<HTMLDialogElement>(null);
@@ -107,9 +117,20 @@ export function BotGameView({
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
   const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(config.blindfold);
   const [peeking, setPeeking] = useState(false);
+
+  const initialClockMs = config.timeControl?.initialMs ?? 0;
+  const incrementClockMs = config.timeControl?.incrementMs ?? 0;
+  const [clocks, setClocks] = useState<{ w: number; b: number }>({
+    w: initialClockMs,
+    b: initialClockMs,
+  });
+  const clocksRef = useRef(clocks);
+  clocksRef.current = clocks;
+  const turnStartedAtRef = useRef<number>(Date.now());
 
   // Maç sırasında açılış ismini gizle; yalnızca maç bittiğinde analizde göster
   const opening = useOpening(status === 'finished' ? pgn : '');
@@ -190,6 +211,20 @@ export function BotGameView({
       setViewPly(null);
 
       if (played) {
+        const moverColor: Color = c.turn() === 'w' ? 'b' : 'w';
+        if (config.timeControl) {
+          const now = Date.now();
+          const elapsed = c.history().length > 1 ? Math.max(0, now - turnStartedAtRef.current) : 0;
+          const remaining = Math.max(0, clocksRef.current[moverColor] - elapsed);
+          const updated =
+            remaining <= 0
+              ? 0
+              : remaining + (c.history().length > 1 ? incrementClockMs : 0);
+          const nextClocks = { ...clocksRef.current, [moverColor]: updated };
+          clocksRef.current = nextClocks;
+          setClocks(nextClocks);
+          turnStartedAtRef.current = now;
+        }
         const last: [Key, Key] = [played.from as Key, played.to as Key];
         setLastMove(last);
         setReplay(prev => ({
@@ -239,8 +274,29 @@ export function BotGameView({
         }, 180);
       }
     },
-    [finishGame, config.playerColor, botColor, botMeta.remarks]
+    [finishGame, config.playerColor, config.timeControl, incrementClockMs, botColor, botMeta.remarks]
   );
+
+  // Opsiyonel saat kontrolü (süre dolunca oyunu bitir)
+  useEffect(() => {
+    if (!config.timeControl || status !== 'playing' || totalPlies === 0) return;
+    const id = window.setInterval(() => {
+      const activeTurn: Color = chessRef.current.turn();
+      const elapsed = Math.max(0, Date.now() - turnStartedAtRef.current);
+      if (clocksRef.current[activeTurn] - elapsed <= 0) {
+        window.clearInterval(id);
+        botAbortRef.current?.abort();
+        setBotThinking(false);
+        setClocks((prev) => ({ ...prev, [activeTurn]: 0 }));
+        const res: '1-0' | '0-1' = activeTurn === 'w' ? '0-1' : '1-0';
+        finishGame(res, uiText('Süre Doldu', 'Time’s up'));
+        const playerWon = (res === '1-0') === (config.playerColor === 'w');
+        setBotRemark(playerWon ? 'lose' : 'win');
+        soundEngine.play(playerWon ? 'victory' : 'defeat');
+      }
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [config.timeControl, config.playerColor, status, totalPlies, finishGame]);
 
   // Bot sırası gelince Maia-3 (veya yedek Stockfish) hamlesi üret
   useEffect(() => {
@@ -282,7 +338,8 @@ export function BotGameView({
           uci = await sfFallbackRef.current.getBotMove(
             currentFen,
             botMeta.fallbackDifficulty,
-            controller.signal
+            controller.signal,
+            botMeta.elo
           );
         }
 
@@ -342,8 +399,7 @@ export function BotGameView({
   };
 
   const handleUndo = () => {
-    if (status !== 'playing' || botThinking) return;
-    if (!totalPlies) return;
+    if (botThinking || !totalPlies) return;
     const chess = chessRef.current;
     chess.undo();
     let keep = totalPlies - 1;
@@ -360,6 +416,26 @@ export function BotGameView({
     setViewPly(null);
     setLastMove(replay.lastMoves[keep]);
     setFen(chess.fen());
+    if (status === 'finished') {
+      analysisAbortRef.current?.abort();
+      setStatus('playing');
+      setResult(undefined);
+      setEndReason('');
+      setAnalysis(null);
+      setAnalyzing(null);
+      setAnalysisError(null);
+      setMistakeTrainerOpen(false);
+      savedIdRef.current = null;
+      if (config.timeControl) {
+        const nextClocks = {
+          w: Math.max(clocksRef.current.w, 10_000),
+          b: Math.max(clocksRef.current.b, 10_000),
+        };
+        clocksRef.current = nextClocks;
+        setClocks(nextClocks);
+        turnStartedAtRef.current = Date.now();
+      }
+    }
   };
 
   const handleResign = () => {
@@ -390,9 +466,14 @@ export function BotGameView({
     setBotRemark('start');
     setAnalysis(null);
     setAnalyzing(null);
+    setAnalysisError(null);
     setMistakeTrainerOpen(false);
     setViewPly(null);
     setBotThinking(false);
+    const freshClocks = { w: initialClockMs, b: initialClockMs };
+    clocksRef.current = freshClocks;
+    setClocks(freshClocks);
+    turnStartedAtRef.current = Date.now();
   };
 
   const runAnalysis = async () => {
@@ -400,6 +481,7 @@ export function BotGameView({
     analysisAbortRef.current?.abort();
     const controller = new AbortController();
     analysisAbortRef.current = controller;
+    setAnalysisError(null);
     setAnalyzing({ cur: 0, total: Math.max(1, totalPlies) });
     try {
       const res = await analyzePgn(
@@ -422,8 +504,14 @@ export function BotGameView({
           buildPersistedAnalysisSummary(res, pgn, settings.analysisDepth, opening)
         );
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setAnalysisError(
+          e instanceof Error && e.message
+            ? e.message
+            : uiText('Analiz tamamlanamadı. Tekrar deneyin.', 'Analysis failed. Please try again.')
+        );
+      }
     } finally {
       if (!controller.signal.aborted) setAnalyzing(null);
     }
@@ -624,6 +712,7 @@ export function BotGameView({
           <button
             onClick={onToggleZen}
             className={`p-1.5 rounded-lg hover:bg-yuzey-2 ${zen ? 'bg-safran text-safran-ustu' : 'bg-yuzey-2 text-metin-soluk'}`}
+            aria-label={t('bot.zenMode')}
             title={t('bot.zenMode')}
           >
             <Focus className="w-4 h-4" />
@@ -631,6 +720,7 @@ export function BotGameView({
           <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={t('bot.flipBoard')}
             title={t('bot.flipBoard')}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
@@ -638,6 +728,7 @@ export function BotGameView({
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={t('nav.settings')}
             title={t('nav.settings')}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
@@ -709,10 +800,10 @@ export function BotGameView({
                 title={topColor === botColor ? botMeta.title : undefined}
                 rating={topColor === botColor ? botMeta.elo : playerRating}
                 connected={true}
-                baseMs={0}
-                hideClock={true}
+                baseMs={clocks[topColor]}
+                hideClock={!config.timeControl}
                 active={isViewingLive && status === 'playing' && chessRef.current.turn() === topColor}
-                clockRunning={false}
+                clockRunning={Boolean(config.timeControl) && status === 'playing' && totalPlies > 0 && chessRef.current.turn() === topColor}
                 syncKey={totalPlies}
                 fen={displayFen}
               />
@@ -772,10 +863,10 @@ export function BotGameView({
                 title={bottomColor === botColor ? botMeta.title : undefined}
                 rating={bottomColor === botColor ? botMeta.elo : playerRating}
                 connected={true}
-                baseMs={0}
-                hideClock={true}
+                baseMs={clocks[bottomColor]}
+                hideClock={!config.timeControl}
                 active={isViewingLive && status === 'playing' && chessRef.current.turn() === bottomColor}
-                clockRunning={false}
+                clockRunning={Boolean(config.timeControl) && status === 'playing' && totalPlies > 0 && chessRef.current.turn() === bottomColor}
                 syncKey={totalPlies}
                 fen={displayFen}
               />
@@ -867,6 +958,11 @@ export function BotGameView({
                     {endReason}
                   </span>
                 </div>
+                {analysisError && (
+                  <p role="alert" className="text-xs text-tehlike bg-tehlike/10 border border-tehlike/35 rounded-lg px-2.5 py-1.5">
+                    {analysisError}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     disabled={Boolean(analyzing) || totalPlies === 0}
@@ -884,6 +980,49 @@ export function BotGameView({
                   >
                     <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Oyna", "Play again")}
                   </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  {onChangeConfig && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          ...config,
+                          playerColor: config.playerColor === 'w' ? 'b' : 'w',
+                        })
+                      }
+                      className="flex-1 min-w-[140px] py-2 px-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-metin font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <ArrowUpDown className="w-3.5 h-3.5 text-ana" />
+                      {lang === 'en' ? 'Swap sides & rematch' : 'Renk değiştir & rövanş'}
+                    </button>
+                  )}
+                  {onChangeConfig && nextBot && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          ...config,
+                          botId: nextBot.id,
+                        })
+                      }
+                      className="flex-1 min-w-[140px] py-2 px-2.5 rounded-xl bg-zemin border border-cizgi hover:border-safran/50 text-metin font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span>{lang === 'en' ? `Next: ${nextBot.name}` : `Sonraki: ${nextBot.name}`}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-safran" />
+                    </button>
+                  )}
+                  {totalPlies > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleUndo}
+                      className="py-2 px-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin font-semibold inline-flex items-center justify-center gap-1"
+                      title={lang === 'en' ? 'Resume from one move earlier' : 'Son hamleyi geri alıp devam et'}
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      {lang === 'en' ? 'Take back' : 'Son hamleyi geri al'}
+                    </button>
+                  )}
                 </div>
                 {onOpenFullAnalysis && pgn && (
                   <button
@@ -908,6 +1047,15 @@ export function BotGameView({
                   </button>
                 )}
               </div>
+            )}
+
+            {status === 'finished' && activePly > 0 && replay.fens[activePly - 1] && replay.fens[activePly] && replay.moves[activePly - 1] && (
+              <MoveNote
+                before={replay.fens[activePly - 1]}
+                san={replay.moves[activePly - 1]}
+                after={replay.fens[activePly]}
+                theme={settings.boardTheme}
+              />
             )}
 
             {analysis ? (

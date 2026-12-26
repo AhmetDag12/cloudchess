@@ -3,7 +3,9 @@ import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
 import {
+  Activity,
   ArrowLeft,
+  ArrowRight,
   ArrowUpDown,
   Compass,
   ExternalLink,
@@ -13,8 +15,11 @@ import {
 } from 'lucide-react';
 import { LichessApiError, readNdjson } from '../lichess/boardApi';
 import { soundEngine } from '../audio/sounds';
+import { StockfishClient, type EngineEval } from '../engine/stockfish';
+import { useSettings } from '../storage/settings';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { EvalBar } from './EvalBar';
 import { PlayerBar } from './PlayerBar';
 
 interface LichessTvViewProps {
@@ -34,6 +39,11 @@ interface TvPlayer {
   };
 }
 
+interface TvFrame {
+  fen: string;
+  lastMove?: [Key, Key];
+}
+
 interface TvGameState {
   id: string;
   orientation: 'white' | 'black';
@@ -44,16 +54,22 @@ interface TvGameState {
   wcMs: number;
   bcMs: number;
   syncKey: number;
+  frames: TvFrame[];
 }
 
-const CHANNELS: Array<{ id: string; label: string }> = [
-  { id: 'best', get label() { return uiText("En İyi Maç", "Top game"); } },
-  { id: 'bullet', label: 'Bullet' },
-  { id: 'blitz', label: 'Blitz' },
-  { id: 'rapid', label: 'Rapid' },
-  { id: 'classical', get label() { return uiText("Klasik", "Classical"); } },
-  { id: 'ultraBullet', label: 'UltraBullet' },
-  { id: 'chess960', label: 'Chess960' },
+interface ChannelPreview {
+  user?: { name?: string; title?: string };
+  rating?: number;
+}
+
+const CHANNELS: Array<{ id: string; apiKey: string; label: string }> = [
+  { id: 'best', apiKey: 'best', get label() { return uiText("En İyi Maç", "Top game"); } },
+  { id: 'bullet', apiKey: 'bullet', label: 'Bullet' },
+  { id: 'blitz', apiKey: 'blitz', label: 'Blitz' },
+  { id: 'rapid', apiKey: 'rapid', label: 'Rapid' },
+  { id: 'classical', apiKey: 'classical', get label() { return uiText("Klasik", "Classical"); } },
+  { id: 'ultraBullet', apiKey: 'ultraBullet', label: 'UltraBullet' },
+  { id: 'chess960', apiKey: 'chess960', label: 'Chess960' },
 ];
 
 function countPieces(fen: string): number {
@@ -72,15 +88,36 @@ export function LichessTvView({
   onOpenSettings,
   onAnalyzePosition,
 }: LichessTvViewProps) {
+  const settings = useSettings();
   const [channel, setChannel] = useState('best');
   const [game, setGame] = useState<TvGameState | null>(null);
   const [status, setStatus] = useState<'connecting' | 'live' | 'error'>('connecting');
   const [flipped, setFlipped] = useState(false);
+  const [viewIdx, setViewIdx] = useState<number | null>(null);
+  const [evalEnabled, setEvalEnabled] = useState(false);
+  const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
+  const [channelPreviews, setChannelPreviews] = useState<Record<string, ChannelPreview>>({});
 
   const prevPiecesRef = useRef<number>(32);
+  const sfRef = useRef<StockfishClient | null>(null);
+  const evalAbortRef = useRef<AbortController | null>(null);
+
+  // Fetch /api/tv/channels matchup previews
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('https://lichess.org/api/tv/channels', { signal: controller.signal, credentials: 'omit' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Record<string, ChannelPreview> | null) => {
+        if (data && !controller.signal.aborted) setChannelPreviews(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [channel]);
 
   useEffect(() => {
     setGame(null);
+    setViewIdx(null);
+    setLiveEval(undefined);
     const controller = new AbortController();
     let retryTimer: number | undefined;
     let retries = 0;
@@ -108,13 +145,13 @@ export function LichessTvView({
             wc?: number;
             bc?: number;
           };
-
         }>(res.body, msg => {
           retries = 0;
           if (msg.t === 'featured' && msg.d?.fen) {
             const white = msg.d.players?.find((p) => p.color === 'white');
             const black = msg.d.players?.find((p) => p.color === 'black');
             prevPiecesRef.current = countPieces(msg.d.fen);
+            setViewIdx(null);
             setGame({
               id: msg.d.id || '',
               orientation: msg.d.orientation || 'white',
@@ -125,6 +162,7 @@ export function LichessTvView({
               wcMs: (white?.seconds ?? 0) * 1000,
               bcMs: (black?.seconds ?? 0) * 1000,
               syncKey: Date.now(),
+              frames: [{ fen: msg.d.fen }],
             });
             setStatus('live');
           } else if (msg.t === 'fen' && msg.d?.fen) {
@@ -148,6 +186,7 @@ export function LichessTvView({
                     wcMs: msg.d?.wc !== undefined ? msg.d.wc * 1000 : prev.wcMs,
                     bcMs: msg.d?.bc !== undefined ? msg.d.bc * 1000 : prev.bcMs,
                     syncKey: prev.syncKey + 1,
+                    frames: [...prev.frames.slice(-199), { fen: nextFen, lastMove: lm }],
                   }
                 : prev
             );
@@ -174,14 +213,91 @@ export function LichessTvView({
     };
   }, [channel]);
 
+  const frameCount = game?.frames.length ?? 0;
+  const activeFrameIdx =
+    frameCount === 0
+      ? 0
+      : viewIdx !== null
+        ? Math.min(Math.max(0, viewIdx), frameCount - 1)
+        : frameCount - 1;
+  const isViewingLive = viewIdx === null || activeFrameIdx >= frameCount - 1;
+  const activeFrame = game?.frames[activeFrameIdx];
+
   const baseOri = game?.orientation ?? 'white';
   const orientation = flipped ? (baseOri === 'white' ? 'black' : 'white') : baseOri;
   const topColor = orientation === 'white' ? 'b' : 'w';
   const bottomColor = orientation === 'white' ? 'w' : 'b';
-  const turn: 'w' | 'b' = game?.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const turn: 'w' | 'b' = (activeFrame?.fen ?? game?.fen)?.split(' ')[1] === 'b' ? 'b' : 'w';
 
   const displayFen =
-    game?.fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    activeFrame?.fen || game?.fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const displayLastMove = activeFrame ? activeFrame.lastMove : game?.lastMove;
+
+  // Keyboard shortcuts: ←/→ scrub frames, F flip board
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        setFlipped((f) => !f);
+      } else if (e.key === 'ArrowLeft' && frameCount > 1) {
+        e.preventDefault();
+        setViewIdx((idx) => Math.max(0, (idx ?? frameCount - 1) - 1));
+      } else if (e.key === 'ArrowRight' && frameCount > 1) {
+        e.preventDefault();
+        setViewIdx((idx) => {
+          if (idx === null) return null;
+          const next = idx + 1;
+          return next >= frameCount - 1 ? null : next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [frameCount]);
+
+  // Optional local Stockfish EvalBar
+  useEffect(() => {
+    if (!evalEnabled || !game) {
+      evalAbortRef.current?.abort();
+      if (!evalEnabled) {
+        sfRef.current?.terminate();
+        sfRef.current = null;
+        setLiveEval(undefined);
+      }
+      return;
+    }
+    evalAbortRef.current?.abort();
+    const controller = new AbortController();
+    evalAbortRef.current = controller;
+    const timer = window.setTimeout(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        if (!sfRef.current) sfRef.current = new StockfishClient();
+        const ev = await sfRef.current.evaluateFen(displayFen, 11, controller.signal);
+        if (!controller.signal.aborted) {
+          setLiveEval(ev);
+        }
+      } catch {
+        // ignore abort/eval error
+      }
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [evalEnabled, displayFen, game]);
+
+  useEffect(() => {
+    return () => {
+      evalAbortRef.current?.abort();
+      sfRef.current?.terminate();
+      sfRef.current = null;
+    };
+  }, []);
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
@@ -205,8 +321,24 @@ export function LichessTvView({
 
         <div className="flex items-center gap-1.5">
           <button
+            type="button"
+            onClick={() => setEvalEnabled((v) => !v)}
+            aria-pressed={evalEnabled}
+            aria-label={uiText('Motor değerlendirme çubuğu', 'Engine evaluation bar')}
+            title={uiText('Motor değerlendirme çubuğu', 'Engine evaluation bar')}
+            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              evalEnabled
+                ? 'bg-ana/15 border-ana text-ana'
+                : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{uiText('Motor', 'Eval')}</span>
+          </button>
+          <button
             onClick={() => setFlipped((f) => !f)}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={uiText("Tahtayı Çevir", "Flip board")}
             title={uiText("Tahtayı Çevir", "Flip board")}
           >
             <ArrowUpDown className="w-4 h-4 text-metin-soluk" />
@@ -214,6 +346,7 @@ export function LichessTvView({
           <button
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={uiText("Ayarlar", "Settings")}
             title={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
@@ -225,6 +358,51 @@ export function LichessTvView({
         {/* Sol kolon: Canlı Tahta */}
         {game ? <BoardStage
           compact
+          statusBar={
+            frameCount > 1 ? (
+              <div className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi text-xs">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={activeFrameIdx <= 0}
+                    onClick={() => setViewIdx(Math.max(0, activeFrameIdx - 1))}
+                    aria-label={uiText('Önceki kare', 'Previous move')}
+                    className="p-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isViewingLive}
+                    onClick={() =>
+                      setViewIdx(activeFrameIdx + 1 >= frameCount - 1 ? null : activeFrameIdx + 1)
+                    }
+                    aria-label={uiText('Sonraki kare', 'Next move')}
+                    className="p-1 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 disabled:opacity-35 text-metin"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono text-[11px] text-metin-soluk ml-1 tabular">
+                    {activeFrameIdx + 1}/{frameCount}
+                  </span>
+                </div>
+                {!isViewingLive && (
+                  <button
+                    type="button"
+                    onClick={() => setViewIdx(null)}
+                    className="px-2 py-0.5 rounded-md bg-safran text-safran-ustu text-[11px] font-bold"
+                  >
+                    {uiText('Canlıya dön', 'Return to Live')}
+                  </button>
+                )}
+              </div>
+            ) : undefined
+          }
+          evalBar={
+            evalEnabled ? (
+              <EvalBar evaluation={liveEval} flipped={orientation === 'black'} />
+            ) : undefined
+          }
           topBar={
             <PlayerBar
               wrapName
@@ -232,8 +410,8 @@ export function LichessTvView({
               name={formatPlayerName(topColor === 'w' ? game?.white : game?.black)}
               connected={status === 'live'}
               baseMs={topColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
-              active={status === 'live' && turn === topColor}
-              clockRunning={status === 'live'}
+              active={status === 'live' && isViewingLive && turn === topColor}
+              clockRunning={status === 'live' && isViewingLive}
               syncKey={game?.syncKey ?? 0}
               fen={displayFen}
             />
@@ -243,7 +421,8 @@ export function LichessTvView({
               fill
               fen={displayFen}
               orientation={orientation}
-              lastMove={game?.lastMove}
+              theme={settings.boardTheme}
+              lastMove={displayLastMove}
               viewOnly={true}
             />
           }
@@ -254,8 +433,8 @@ export function LichessTvView({
               name={formatPlayerName(bottomColor === 'w' ? game?.white : game?.black)}
               connected={status === 'live'}
               baseMs={bottomColor === 'w' ? (game?.wcMs ?? 0) : (game?.bcMs ?? 0)}
-              active={status === 'live' && turn === bottomColor}
-              clockRunning={status === 'live'}
+              active={status === 'live' && isViewingLive && turn === bottomColor}
+              clockRunning={status === 'live' && isViewingLive}
               syncKey={game?.syncKey ?? 0}
               fen={displayFen}
             />
@@ -280,20 +459,35 @@ export function LichessTvView({
             </div>
 
             <div className="channel-grid" role="group" aria-label={uiText("Yayın Kanalları", "Channels")}>
-              {CHANNELS.map((c) => (
-                <button
-                  key={c.id}
-                  aria-pressed={channel === c.id}
-                  onClick={() => setChannel(c.id)}
-                  className={`py-2 px-2.5 rounded-xl border font-medium transition-colors ${
-                    channel === c.id
-                      ? 'bg-safran border-safran text-safran-ustu font-semibold'
-                      : 'bg-zemin border-cizgi text-metin-soluk hover:border-ana/50'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
+              {CHANNELS.map((c) => {
+                const preview = channelPreviews[c.apiKey];
+                const previewLabel = preview?.user?.name
+                  ? `${preview.user.title ? `${preview.user.title} ` : ''}${preview.user.name}${preview.rating ? ` (${preview.rating})` : ''}`
+                  : null;
+                return (
+                  <button
+                    key={c.id}
+                    aria-pressed={channel === c.id}
+                    onClick={() => setChannel(c.id)}
+                    className={`py-2 px-2.5 rounded-xl border font-medium text-left transition-colors ${
+                      channel === c.id
+                        ? 'bg-safran border-safran text-safran-ustu font-semibold'
+                        : 'bg-zemin border-cizgi text-metin hover:border-ana/50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{c.label}</div>
+                    {previewLabel && (
+                      <div
+                        className={`text-[10px] truncate mt-0.5 ${
+                          channel === c.id ? 'text-safran-ustu/85' : 'text-metin-soluk'
+                        }`}
+                      >
+                        {previewLabel}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -316,7 +510,7 @@ export function LichessTvView({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
-                  onClick={() => onAnalyzePosition(game.fen)}
+                  onClick={() => onAnalyzePosition(displayFen)}
                   className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
                 >
                   <Compass className="w-4 h-4" /> {uiText("Stockfish'te Analiz Et", "Analyze with Stockfish")}
@@ -339,3 +533,4 @@ export function LichessTvView({
     </div>
   );
 }
+

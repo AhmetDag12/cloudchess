@@ -405,13 +405,19 @@ export async function getLeaderboard(
   opts?: {
     authToken?: string;
     limit?: number;
+    offset?: number;
     activeOnly?: boolean;
+    q?: string;
+    onlineOnly?: boolean;
   }
 ): Promise<{
   ok: boolean;
   status: number;
   entries?: LeaderboardEntry[];
   totalRanked?: number;
+  total?: number;
+  offset?: number;
+  hasMore?: boolean;
   myEntry?: LeaderboardEntry;
   myRank?: number;
   error?: string;
@@ -427,10 +433,21 @@ export async function getLeaderboard(
   const now = Date.now();
   const online = host.getOnlineMap();
   const clampedLimit = Math.max(1, Math.min(100, Math.round(opts?.limit ?? 50)));
+  const clampedOffset = Math.max(0, Math.min(10_000, Math.trunc(opts?.offset ?? 0)));
+  let onlineIds: string[] | undefined;
+  if (opts?.onlineOnly) {
+    onlineIds = [];
+    for (const [uid, entry] of online.entries()) {
+      if (entry.sockets.length > 0) onlineIds.push(uid);
+    }
+  }
   const sqlRes = host.hubIndex.getLeaderboard({
     now,
     limit: clampedLimit,
+    offset: clampedOffset,
     activeOnly: Boolean(opts?.activeOnly),
+    q: opts?.q,
+    onlineIds,
     callerId,
   });
 
@@ -456,6 +473,9 @@ export async function getLeaderboard(
     status: 200,
     entries,
     totalRanked: sqlRes.totalRanked,
+    total: sqlRes.totalFiltered,
+    offset: sqlRes.offset,
+    hasMore: sqlRes.hasMore,
     myEntry,
     myRank: sqlRes.myRank,
   };

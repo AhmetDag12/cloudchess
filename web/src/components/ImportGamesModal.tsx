@@ -27,6 +27,7 @@ import {
 } from '../utils/gameImporter';
 import { parsePgnAsync } from '../utils/pgnImport';
 import type { ReviewContext } from './AnalysisSandboxView';
+import { ModalShell } from './ModalShell';
 
 interface ImportGamesModalProps {
   open: boolean;
@@ -304,17 +305,13 @@ export function ImportGamesModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={lang === 'en' ? 'Import Games' : 'Oyun İçe Aktar'}
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+    <ModalShell
+      open={open}
+      label={lang === 'en' ? 'Import Games' : 'Oyun İçe Aktar'}
+      onClose={onClose}
+      backdropClassName="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+      panelClassName="w-full max-w-2xl max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
-      >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
           <div className="flex items-center gap-2 text-sm font-bold text-metin">
             <Download className="w-4 h-4 text-ana" />
@@ -639,7 +636,6 @@ export function ImportGamesModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

@@ -435,11 +435,17 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (request.method === 'GET' && url.pathname === '/api/leaderboard') {
         const authToken = extractAuthToken(request) || undefined;
         const limit = Number(url.searchParams.get('limit') || 50);
+        const offset = Number(url.searchParams.get('offset') || 0);
         const activeOnly = url.searchParams.get('activeOnly') === '1';
+        const onlineOnly = url.searchParams.get('onlineOnly') === '1';
+        const q = url.searchParams.get('q') || undefined;
         const result = await getHubStub(env).getLeaderboard({
           authToken,
           limit,
+          offset,
           activeOnly,
+          onlineOnly,
+          q,
         });
         return jsonResponse(request, env, result, result.status);
       }

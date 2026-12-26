@@ -1065,10 +1065,20 @@ export async function cancelTournament(host: TournamentsHost,
   }
 
   const hasGames = t.pairings.length > 0;
+  const now = Date.now();
+  const activeRoomCodes: string[] = [];
+  for (const pairing of t.pairings) {
+    if (pairing.status === 'playing') {
+      pairing.status = 'finished';
+      pairing.result = '*';
+      pairing.finishedAt = now;
+      if (pairing.roomCode) activeRoomCodes.push(pairing.roomCode);
+    }
+  }
   t.status = hasGames ? 'finished' : 'cancelled';
-  t.endsAt = Date.now();
+  t.endsAt = now;
   if (hasGames) {
-    const top = sortTournamentPlayers(host, t.players).find((p) => !p.withdrawn && p.games > 0);
+    const top = sortTournamentPlayers(host, t.players, t.format).find((p) => !p.withdrawn && p.games > 0);
     if (top) t.winnerHandle = top.handle;
   }
   for (const p of Object.values(t.players)) {
@@ -1076,6 +1086,17 @@ export async function cancelTournament(host: TournamentsHost,
   }
 
   await saveTournamentsList(host, tournaments);
+  if (activeRoomCodes.length > 0) {
+    host.waitUntil(
+      Promise.allSettled(
+        activeRoomCodes.map((code) =>
+          getChessRoomStub(host.env, code)
+            .forceAbortRoom(`Turnuva (${t.name}) iptal edildi.`)
+            .catch(() => {})
+        )
+      )
+    );
+  }
   if (caller.role === 'admin') {
     await host.recordAdminAudit(caller.handle, 'tournament_cancel', t.name, t.id);
   }

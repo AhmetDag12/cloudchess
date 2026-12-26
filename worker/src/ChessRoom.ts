@@ -318,6 +318,25 @@ export class ChessRoom extends DurableObject<Env> {
     return { status: room.status, turn, clocks, clockRunning: live.clockRunning };
   }
 
+  async forceAbortRoom(reason?: string): Promise<{ ok: boolean }> {
+    const room = await this.load();
+    if (!room || room.status === 'finished') return { ok: false };
+    await this.finishGame('*', 'aborted', true);
+    const cleanReason = reason ? sanitizeText(reason, 160) : '';
+    const notice: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: 'CloudChess',
+      role: 'spectator',
+      text: cleanReason || 'Maç etkinlik iptali nedeniyle sonlandırıldı.',
+      ts: Date.now(),
+    };
+    room.chat = [...room.chat.slice(-49), notice];
+    await this.save();
+    await this.scheduleNextAlarm();
+    this.broadcastState();
+    return { ok: true };
+  }
+
   async getRoomSummary(): Promise<AdminLiveRoomItem | null> {
     const room = await this.load();
     if (!room) return null;
@@ -706,7 +725,8 @@ export class ChessRoom extends DurableObject<Env> {
 
   private async finishGame(
     result: NonNullable<RoomStatePayload['result']>,
-    termination: TerminationReason
+    termination: TerminationReason,
+    skipHubNotify = false
   ) {
     const room = this.room;
     if (!room || room.status === 'finished') return;
@@ -791,13 +811,13 @@ export class ChessRoom extends DurableObject<Env> {
       } catch {
         // Hub kaydı başarısız olursa oyun bitişini etkileme
       }
-    } else if (room.tournamentId) {
+    } else if (!skipHubNotify && room.tournamentId) {
       try {
         await getHubStub(this.env).onTournamentGameAborted(room.tournamentId, room.roomCode);
       } catch {
         // ignore
       }
-    } else if (room.simulId) {
+    } else if (!skipHubNotify && room.simulId) {
       try {
         await getHubStub(this.env).onSimulGameAborted(room.simulId, room.roomCode);
       } catch {

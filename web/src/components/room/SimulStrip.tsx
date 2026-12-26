@@ -6,7 +6,7 @@ import { apiFetchSimulDetail } from '../../utils/hubApi';
 import { boardTime, nextSimulBoard } from '../../utils/simulBoards';
 
 function clock(ms: number) {
-  const seconds = Math.ceil(ms / 1000);
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 
@@ -19,6 +19,8 @@ export function SimulStrip({ id, current, authToken, myUserId, onEnterRoom }: {
 }) {
   const [snapshot, setSnapshot] = useState<{ detail: SimulDetail; at: number }>();
   const [now, setNow] = useState(Date.now);
+  const simulDone = snapshot?.detail.status === 'finished' || snapshot?.detail.status === 'cancelled';
+
   useEffect(() => {
     let alive = true;
     let pending = false;
@@ -33,6 +35,7 @@ export function SimulStrip({ id, current, authToken, myUserId, onEnterRoom }: {
       }
     };
     void load();
+    if (simulDone) return () => { alive = false; };
     const poll = window.setInterval(load, 5000);
     const tick = window.setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     document.addEventListener('visibilitychange', load);
@@ -42,7 +45,7 @@ export function SimulStrip({ id, current, authToken, myUserId, onEnterRoom }: {
       window.clearInterval(tick);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [id, authToken]);
+  }, [id, authToken, simulDone]);
 
   if (!snapshot) return null;
   const { detail, at } = snapshot;

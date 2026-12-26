@@ -7,13 +7,17 @@ import {
   Copy,
   Crown,
   KeyRound,
+  Link2,
   Lock,
+  Megaphone,
+  Pencil,
   Plus,
   RefreshCw,
   Settings,
   Shield,
   Trash2,
   Trophy,
+  UserMinus,
   Users,
   X,
   XCircle,
@@ -25,8 +29,12 @@ import { clubTournamentStatusKey, countOnlineMembers, sortClubMembers } from '..
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
+type ClubSortMode = 'members' | 'rating' | 'newest';
+
 interface ClubsViewProps {
   profile: UserProfile | null;
+  initialInviteCode?: string;
+  onClearInitialInvite?: () => void;
   fetchClubs: () => Promise<{ ok: boolean; clubs?: ClubSummary[]; error?: string }>;
   fetchClubDetail: (clubId: string) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
   onCreateClub: (opts: {
@@ -40,6 +48,19 @@ interface ClubsViewProps {
     inviteCode?: string;
   }) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
   onLeaveClub: (clubId: string) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateClub?: (
+    clubId: string,
+    opts: { description?: string; isPrivate?: boolean; pinnedNotice?: string }
+  ) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onRotateClubInvite?: (clubId: string) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onKickClubMember?: (
+    clubId: string,
+    targetUserId: string
+  ) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
+  onTransferClubOwner?: (
+    clubId: string,
+    targetUserId: string
+  ) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
   onDeleteClub: (clubId: string) => Promise<{ ok: boolean; error?: string }>;
   onCreateClubTournament: (clubId: string) => void;
   onOpenTournament: (tournamentId: string) => void;
@@ -51,11 +72,17 @@ interface ClubsViewProps {
 
 export function ClubsView({
   profile,
+  initialInviteCode,
+  onClearInitialInvite,
   fetchClubs,
   fetchClubDetail,
   onCreateClub,
   onJoinClub,
   onLeaveClub,
+  onUpdateClub,
+  onRotateClubInvite,
+  onKickClubMember,
+  onTransferClubOwner,
   onDeleteClub,
   onCreateClubTournament,
   onOpenTournament,
@@ -66,6 +93,7 @@ export function ClubsView({
 }: ClubsViewProps) {
   const { t } = useI18n();
   const [clubSearch, setClubSearch] = useState('');
+  const [clubSort, setClubSort] = useState<ClubSortMode>('members');
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClubDetail | null>(null);
@@ -73,15 +101,33 @@ export function ClubsView({
   const listVersion = useRef(0);
   const [listError, setListError] = useState<string | null>(null);
   const clubQuery = clubSearch.trim().toLocaleLowerCase(uiText('tr', 'en'));
-  const visibleClubs = clubs.filter(c =>
-    `${c.name} ${c.tag}`.toLocaleLowerCase(uiText('tr', 'en')).includes(clubQuery));
+  const visibleClubs = useMemo(() => {
+    const filtered = clubs.filter((c) =>
+      `${c.name} ${c.tag}`.toLocaleLowerCase(uiText('tr', 'en')).includes(clubQuery)
+    );
+    return [...filtered].sort((a, b) => {
+      if (clubSort === 'rating') return b.avgRating - a.avgRating || b.memberCount - a.memberCount;
+      if (clubSort === 'newest') return b.createdAt - a.createdAt;
+      return b.memberCount - a.memberCount || b.avgRating - a.avgRating;
+    });
+  }, [clubs, clubQuery, clubSort]);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [inviteCodeInput, setInviteCodeInput] = useState(initialInviteCode?.trim().toUpperCase() || '');
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null);
+  const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
+
+  // Kurucu Düzenleme Paneli
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDesc, setEditDesc] = useState('');
+  const [editNotice, setEditNotice] = useState('');
+  const [editPrivate, setEditPrivate] = useState(false);
 
   // Kulüp Oluşturma Modalı
   const [createOpen, setCreateOpen] = useState(false);
@@ -90,6 +136,13 @@ export function ClubsView({
   const [descInput, setDescInput] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialInviteCode) {
+      setInviteCodeInput(initialInviteCode.trim().toUpperCase());
+      setSelectedId(null);
+    }
+  }, [initialInviteCode]);
 
   const loadList = useCallback(async () => {
     setLoadingList(true);
@@ -131,8 +184,17 @@ export function ClubsView({
       setLoadingDetail(false);
       setDetail(null);
       setConfirmDelete(false);
+      setConfirmRotate(false);
+      setConfirmTransferId(null);
+      setConfirmKickId(null);
+      setEditOpen(false);
       return;
     }
+    setConfirmDelete(false);
+    setConfirmRotate(false);
+    setConfirmTransferId(null);
+    setConfirmKickId(null);
+    setEditOpen(false);
     void loadDetail(selectedId);
     return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
@@ -183,6 +245,7 @@ export function ClubsView({
       return;
     }
     setInviteCodeInput('');
+    onClearInitialInvite?.();
     await loadList();
     setSelectedId(res.club.id);
     setDetail(res.club);
@@ -235,6 +298,92 @@ export function ClubsView({
     await loadList();
   };
 
+  const openEditPanel = () => {
+    if (!detail) return;
+    setEditDesc(detail.description || '');
+    setEditNotice(detail.pinnedNotice || '');
+    setEditPrivate(detail.isPrivate);
+    setEditOpen((v) => !v);
+  };
+
+  const handleSaveClub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !onUpdateClub) return;
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onUpdateClub(detail.id, {
+      description: editDesc,
+      pinnedNotice: editNotice,
+      isPrivate: editPrivate,
+    });
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || uiText('Kulüp güncellenemedi.', 'Could not update club.'));
+      return;
+    }
+    setDetail(res.club);
+    setEditOpen(false);
+    await loadList();
+  };
+
+  const handleRotateInvite = async () => {
+    if (!detail || !onRotateClubInvite) return;
+    if (!confirmRotate) {
+      setConfirmRotate(true);
+      return;
+    }
+    setConfirmRotate(false);
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onRotateClubInvite(detail.id);
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || uiText('Davet kodu yenilenemedi.', 'Could not rotate invite code.'));
+      return;
+    }
+    setDetail(res.club);
+  };
+
+  const handleKickMember = async (targetUserId: string) => {
+    if (!detail || !onKickClubMember) return;
+    if (confirmKickId !== targetUserId) {
+      setConfirmKickId(targetUserId);
+      setConfirmTransferId(null);
+      return;
+    }
+    setConfirmKickId(null);
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onKickClubMember(detail.id, targetUserId);
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || uiText('Üye çıkarılamadı.', 'Could not remove member.'));
+      return;
+    }
+    setDetail(res.club);
+    await loadList();
+  };
+
+  const handleTransferOwner = async (targetUserId: string) => {
+    if (!detail || !onTransferClubOwner) return;
+    if (confirmTransferId !== targetUserId) {
+      setConfirmTransferId(targetUserId);
+      setConfirmKickId(null);
+      return;
+    }
+    setConfirmTransferId(null);
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await onTransferClubOwner(detail.id, targetUserId);
+    setBusy(false);
+    if (!res.ok || !res.club) {
+      setErrorMsg(res.error || uiText('Kuruculuk devredilemedi.', 'Could not transfer ownership.'));
+      return;
+    }
+    setDetail(res.club);
+    await loadList();
+  };
+
   const handleCopyInvite = async (code: string) => {
     if (await copyToClipboard(code)) {
       setCopiedInvite(true);
@@ -244,7 +393,17 @@ export function ClubsView({
     }
   };
 
-  const canDelete =
+  const handleCopyInviteLink = async (code: string) => {
+    const url = `${window.location.origin}/clubs?clubInvite=${encodeURIComponent(code)}`;
+    if (await copyToClipboard(url)) {
+      setCopiedShareLink(true);
+      window.setTimeout(() => setCopiedShareLink(false), 1800);
+    } else {
+      window.prompt(uiText('Kulüp davet bağlantısını kopyala', 'Copy the club invite link'), url);
+    }
+  };
+
+  const canManage =
     Boolean(detail && profile) &&
     (detail!.ownerUserId === profile!.userId || profile!.role === 'admin');
 
@@ -301,6 +460,7 @@ export function ClubsView({
             onClick={() => (selectedId ? loadDetail(selectedId) : loadList())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title={uiText("Yenile", "Refresh")}
+            aria-label={uiText("Yenile", "Refresh")}
           >
             <RefreshCw
               className={`w-4 h-4 ${loadingList || loadingDetail ? 'animate-spin text-ana' : ''}`}
@@ -311,6 +471,7 @@ export function ClubsView({
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title={uiText("Ayarlar", "Settings")}
+            aria-label={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -363,22 +524,52 @@ export function ClubsView({
                   </div>
 
                   {detail.inviteCode && (
-                    <button
-                      type="button"
-                      onClick={() => handleCopyInvite(detail.inviteCode!)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-xs font-mono text-metin"
-                      title={uiText("Davet kodunu kopyala", "Copy invite code")}
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-safran" />
-                      <span>{detail.inviteCode}</span>
-                      {copiedInvite ? (
-                        <Check className="w-3.5 h-3.5 text-ana" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5 text-metin-soluk" />
-                      )}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyInvite(detail.inviteCode!)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-xs font-mono text-metin"
+                        title={uiText("Davet kodunu kopyala", "Copy invite code")}
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-safran" />
+                        <span>{detail.inviteCode}</span>
+                        {copiedInvite ? (
+                          <Check className="w-3.5 h-3.5 text-ana" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-metin-soluk" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyInviteLink(detail.inviteCode!)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin-soluk hover:text-metin"
+                        title={uiText('Davet bağlantısını kopyala', 'Copy invite link')}
+                      >
+                        {copiedShareLink ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-ana" /> {uiText('Link', 'Link')}
+                          </>
+                        ) : (
+                          <>
+                            <Link2 className="w-3.5 h-3.5" /> {uiText('Davet Linki', 'Share link')}
+                          </>
+                        )}
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {detail.pinnedNotice && (
+                  <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-safran/10 border border-safran/35 text-xs text-metin">
+                    <Megaphone className="w-4 h-4 text-safran shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-safran">
+                        {uiText('Kulüp Duyurusu', 'Club Announcement')}
+                      </div>
+                      <p className="text-metin [overflow-wrap:anywhere]">{detail.pinnedNotice}</p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {detail.isMember ? (
@@ -411,22 +602,124 @@ export function ClubsView({
                     </button>
                   )}
 
-                  {canDelete && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleDeleteClub(detail.id)}
-                      className={`ml-auto inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
-                        confirmDelete
-                          ? 'bg-tehlike border-tehlike text-tehlike-ustu'
-                          : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-tehlike'
-                      }`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      {confirmDelete ? '✓' : t('clubs.delete')}
-                    </button>
+                  {canManage && (
+                    <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                      {onUpdateClub && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={openEditPanel}
+                          className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                            editOpen
+                              ? 'bg-ana/15 border-ana text-ana'
+                              : 'bg-yuzey-2 border-cizgi text-metin hover:border-ana/50'
+                          }`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> {uiText('Düzenle', 'Edit')}
+                        </button>
+                      )}
+                      {onRotateClubInvite && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRotateInvite()}
+                          className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                            confirmRotate
+                              ? 'bg-safran border-safran text-safran-ustu'
+                              : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          {confirmRotate
+                            ? uiText('Kodu Yenilemeyi Onayla', 'Confirm rotate')
+                            : uiText('Kodu Yenile', 'Rotate code')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDeleteClub(detail.id)}
+                        className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          confirmDelete
+                            ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                            : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-tehlike'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {confirmDelete ? uiText('Silmeyi Onayla', 'Confirm delete') : t('clubs.delete')}
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {canManage && editOpen && onUpdateClub && (
+                  <form
+                    onSubmit={handleSaveClub}
+                    className="p-3.5 rounded-xl bg-zemin border border-cizgi space-y-3 text-xs"
+                  >
+                    <div className="font-bold text-metin flex items-center justify-between">
+                      <span>{uiText('Kulüp Ayarları & Sabit Duyuru', 'Club Settings & Pinned Notice')}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditOpen(false)}
+                        className="text-metin-soluk hover:text-metin"
+                        aria-label={uiText('Kapat', 'Close')}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-semibold text-metin-soluk">
+                        {uiText('Açıklama', 'Description')}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={160}
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-semibold text-metin-soluk">
+                        {uiText('Sabit Duyuru (isteğe bağlı)', 'Pinned notice (optional)')}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={220}
+                        value={editNotice}
+                        onChange={(e) => setEditNotice(e.target.value)}
+                        placeholder={uiText('Örn: Pazar 20:00 takım turnuvası!', 'e.g. Sunday 8 PM team battle!')}
+                        className="w-full px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 font-semibold text-metin cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editPrivate}
+                        onChange={(e) => setEditPrivate(e.target.checked)}
+                        className="accent-[var(--ana)] w-4 h-4"
+                      />
+                      {uiText('Özel kulüp (davet kodu gerekli)', 'Private club (invite code required)')}
+                    </label>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditOpen(false)}
+                        className="px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin font-semibold"
+                      >
+                        {uiText('Vazgeç', 'Cancel')}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="btn-tok btn-tok-ana px-3.5 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        {uiText('Kaydet', 'Save')}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4 items-start">
@@ -446,35 +739,83 @@ export function ClubsView({
                   </div>
                   <div className="divide-y divide-cizgi/60">
                     {sortedMembers.map((m, idx) => (
-                      <button
+                      <div
                         key={m.userId}
-                        type="button"
-                        onClick={() => onSelectPlayer(m.userId)}
-                        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-yuzey-2/60 text-left transition-colors"
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-yuzey-2/60 transition-colors"
                       >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono font-bold text-metin-soluk w-5 tabular">
-                            {idx + 1}.
-                          </span>
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              m.online ? 'bg-ana' : 'bg-cizgi'
-                            }`}
-                            title={m.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
-                          />
-                          <TitleBadge title={m.title} size="xs" />
-                          <span className="font-semibold text-metin truncate">{m.handle}</span>
-                          {m.role === 'owner' && (
-                            <Crown
-                              className="w-3.5 h-3.5 text-safran shrink-0"
-                              aria-label={uiText("Kulüp Kurucusu", "Club founder")}
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(m.userId)}
+                          className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono font-bold text-metin-soluk w-5 tabular">
+                              {idx + 1}.
+                            </span>
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                m.online ? 'bg-ana' : 'bg-cizgi'
+                              }`}
+                              title={m.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
                             />
-                          )}
-                        </span>
-                        <span className="font-mono font-bold text-ana tabular shrink-0">
-                          {m.rating}
-                        </span>
-                      </button>
+                            <TitleBadge title={m.title} size="xs" />
+                            <span className="font-semibold text-metin truncate">{m.handle}</span>
+                            {m.role === 'owner' && (
+                              <Crown
+                                className="w-3.5 h-3.5 text-safran shrink-0"
+                                aria-label={uiText("Kulüp Kurucusu", "Club founder")}
+                              />
+                            )}
+                          </span>
+                          <span className="font-mono font-bold text-ana tabular shrink-0">
+                            {m.rating}
+                          </span>
+                        </button>
+                        {canManage && m.role !== 'owner' && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onTransferClubOwner && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleTransferOwner(m.userId)}
+                                title={uiText('Kuruculuğu devret', 'Transfer ownership')}
+                                aria-label={uiText(`${m.handle} kullanıcısına kuruculuğu devret`, `Transfer ownership to ${m.handle}`)}
+                                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
+                                  confirmTransferId === m.userId
+                                    ? 'bg-safran border-safran text-safran-ustu'
+                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-safran'
+                                }`}
+                              >
+                                {confirmTransferId === m.userId ? (
+                                  uiText('Devret?', 'Confirm?')
+                                ) : (
+                                  <Crown className="w-3 h-3" />
+                                )}
+                              </button>
+                            )}
+                            {onKickClubMember && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleKickMember(m.userId)}
+                                title={uiText('Üyeyi çıkar', 'Remove member')}
+                                aria-label={uiText(`${m.handle} üyesini çıkar`, `Remove ${m.handle}`)}
+                                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
+                                  confirmKickId === m.userId
+                                    ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-tehlike'
+                                }`}
+                              >
+                                {confirmKickId === m.userId ? (
+                                  uiText('Çıkar?', 'Kick?')
+                                ) : (
+                                  <UserMinus className="w-3 h-3" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -542,7 +883,7 @@ export function ClubsView({
                                 <span className="font-semibold text-metin truncate">{ct.name}</span>
                               </div>
                               <div className="text-[11px] text-metin-soluk font-mono">
-                                {ct.timeKey} • {ct.format === 'swiss' ? 'Swiss' : 'Arena'} •{' '}
+                                {ct.timeKey} • {ct.format === 'swiss' ? 'Swiss' : ct.format === 'team_battle' ? uiText('Takım', 'Team') : 'Arena'} •{' '}
                                 {ct.playerCount}
                               </div>
                             </div>
@@ -560,10 +901,27 @@ export function ClubsView({
           <div className="space-y-4">
             <CategoryIntro scene="team" label={t('clubs.title')}
               heading={uiText('Takımını bul', 'Find your team')}>
-              {clubs.length > 0 && <input type="search" value={clubSearch}
-                aria-label={uiText('Kulüp ara', 'Search clubs')}
-                placeholder={uiText('Kulüp adı veya etiketi', 'Club name or tag')}
-                onChange={e => setClubSearch(e.target.value)} />}
+              {clubs.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="search"
+                    value={clubSearch}
+                    aria-label={uiText('Kulüp ara', 'Search clubs')}
+                    placeholder={uiText('Kulüp adı veya etiketi', 'Club name or tag')}
+                    onChange={(e) => setClubSearch(e.target.value)}
+                  />
+                  <select
+                    value={clubSort}
+                    onChange={(e) => setClubSort(e.target.value as ClubSortMode)}
+                    aria-label={uiText('Kulüpleri sırala', 'Sort clubs')}
+                    className="px-2.5 py-2 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold text-metin focus:outline-none focus:border-ana"
+                  >
+                    <option value="members">{uiText('Üye sayısı', 'Members')}</option>
+                    <option value="rating">{uiText('Ort. ELO', 'Avg ELO')}</option>
+                    <option value="newest">{uiText('En yeni', 'Newest')}</option>
+                  </select>
+                </div>
+              )}
             </CategoryIntro>
             <form
               onSubmit={handleJoinByCode}

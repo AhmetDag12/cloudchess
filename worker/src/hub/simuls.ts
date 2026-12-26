@@ -358,10 +358,30 @@ export async function cancelSimul(
     return { ok: false, status: 403, error: 'Bu simultaneyi iptal etme yetkiniz yok.' };
   }
 
+  const now = Date.now();
   const anyFinished = s.boards.some((b) => b.status === 'finished');
+  const activeRoomCodes: string[] = [];
+  for (const board of s.boards) {
+    if (board.status === 'playing') {
+      board.status = 'finished';
+      board.result = '*';
+      board.finishedAt = now;
+      if (board.roomCode) activeRoomCodes.push(board.roomCode);
+    }
+  }
   s.status = anyFinished ? 'finished' : 'cancelled';
-  s.finishedAt = Date.now();
+  s.finishedAt = now;
   await saveSimulsList(host, list);
+  if (activeRoomCodes.length > 0) {
+    host.waitUntil(
+      Promise.allSettled(
+        activeRoomCodes.map((code) => {
+          const stub = host.env.CHESS_ROOM.get(host.env.CHESS_ROOM.idFromName(code));
+          return stub.forceAbortRoom(`Simultane (${s.name}) iptal edildi.`).catch(() => {});
+        })
+      )
+    );
+  }
   host.broadcastAll({ type: 'simuls_updated', simuls: list.map(toSimulSummary) });
   return { ok: true, status: 200, simul: toSimulDetail(s, caller.userId) };
 }

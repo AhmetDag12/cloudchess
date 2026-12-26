@@ -7,6 +7,7 @@ import { whenNear } from './lobby/ModeImage';
 import { localizeResult } from '../i18n/serverMessages';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
 import {
   Calendar,
   Clock,
@@ -108,6 +109,7 @@ interface LobbyProps {
     initialFen?: string;
     blindfold?: BlindfoldMode;
     oddsLabel?: string;
+    timeControl?: TimeControl;
   }) => void;
   onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
   onOpenLeaderboard: () => void;
@@ -155,7 +157,7 @@ function daily(daysPerMove: 1 | 2 | 3) {
 }
 
 const TEMPOS = {
-  bullet: [clock(1, 0)],
+  bullet: [clock(1, 0), clock(1, 1), clock(2, 1)],
   blitz: [clock(3, 0), clock(3, 2), clock(5, 0), clock(5, 3)],
   rapid: [clock(10, 0), clock(10, 5), clock(15, 10)],
   daily: [daily(1), daily(2), daily(3)],
@@ -267,6 +269,47 @@ export function Lobby({
   const [joinCode, setJoinCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(initialError || null);
+  const [guestQuickNotice, setGuestQuickNotice] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (correspondenceGames.length === 0) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [correspondenceGames.length]);
+
+  useEffect(() => {
+    if (authToken) setGuestQuickNotice(false);
+  }, [authToken]);
+
+  const customFenError = useMemo(() => {
+    const trimmed = customFen.trim();
+    if (!trimmed) return null;
+    try {
+      new Chess(trimmed);
+      return null;
+    } catch {
+      return uiText('Geçersiz FEN konumu. Lütfen geçerli bir FEN gir.', 'Invalid FEN position. Please enter a valid FEN.');
+    }
+  }, [customFen]);
+
+  const sortedCorrespondence = useMemo(() => {
+    return [...correspondenceGames].sort((a, b) => {
+      if (a.isMyTurn !== b.isMyTurn) return a.isMyTurn ? -1 : 1;
+      return a.deadlineAt - b.deadlineAt;
+    });
+  }, [correspondenceGames]);
+
+  const formatDeadline = (deadlineAt: number) => {
+    const diff = deadlineAt - nowMs;
+    if (diff <= 0) return uiText('Süre doldu', 'Expired');
+    const mins = Math.floor(diff / 60_000);
+    const hrs = Math.floor(mins / 60);
+    const days = Math.floor(hrs / 24);
+    if (days >= 1) return lang === 'en' ? `${days}d ${hrs % 24}h` : `${days}g ${hrs % 24}s`;
+    if (hrs >= 1) return lang === 'en' ? `${hrs}h ${mins % 60}m` : `${hrs}s ${mins % 60}dk`;
+    return lang === 'en' ? `${Math.max(1, mins)}m` : `${Math.max(1, mins)}dk`;
+  };
 
   // Lichess Günün Bulmacası önizleme & veritabanı sayısı & yerel antrenman istatistikleri
   const [dailyRating, setDailyRating] = useState<number | null>(null);
@@ -353,8 +396,13 @@ export function Lobby({
   const hasRoomHandicap = roomOddsPreset !== 'none' || (daysPerMove === null && roomClockOdds !== 'none');
 
   const handleCreateRoom = async () => {
+    if (customFenError) {
+      setErr(customFenError);
+      return;
+    }
     setLoading(true);
     setErr(null);
+    setGuestQuickNotice(false);
     try {
       const { tc } = getSelectedTimeControl();
       const parsed960 =
@@ -480,7 +528,11 @@ export function Lobby({
       return;
     }
     const { key, tc } = getSelectedTimeControl();
-    if (!authToken) return onOpenFriends();
+    if (!authToken) {
+      setGuestQuickNotice(true);
+      return;
+    }
+    setGuestQuickNotice(false);
     onJoinQueue(key, tc);
   };
 
@@ -683,6 +735,39 @@ export function Lobby({
                       : `${t('lobby.quickMatch')} (${selectedTimeLabel})`}
                 </button>
 
+                {guestQuickNotice && !authToken && (
+                  <div
+                    role="status"
+                    className="mt-2.5 p-2.5 rounded-xl bg-zemin border border-safran/50 text-xs space-y-2 text-left"
+                  >
+                    <p className="text-metin">
+                      {lang === 'en'
+                        ? 'Rated Quick Match requires a free account. You can sign in or create an open room right away as a guest.'
+                        : 'Puanlı Hızlı Eşleştirme ücretsiz hesap gerektirir. Giriş yapabilir veya misafir olarak hemen açık oda kurabilirsin.'}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGuestQuickNotice(false);
+                          onOpenFriends();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-ana text-ana-ustu font-semibold"
+                      >
+                        {lang === 'en' ? 'Sign in / Create account' : 'Giriş yap / Hesap oluştur'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void handleCreateRoom()}
+                        className="px-3 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold"
+                      >
+                        {lang === 'en' ? `Create open room (${selectedTimeLabel})` : `Açık oda kur (${selectedTimeLabel})`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {profile ? (
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
                     <button
@@ -751,18 +836,19 @@ export function Lobby({
             </section>
 
             {/* Aktif Yazışmalı Maçların */}
-            {correspondenceGames.length > 0 && (
+            {sortedCorrespondence.length > 0 && (
               <section className="kart p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <span className="inline-flex items-center gap-1.5 text-metin">
                     <Calendar className="w-3.5 h-3.5 text-ana" />
-                    {t('lobby.correspondenceHeading')} ({correspondenceGames.length})
+                    {t('lobby.correspondenceHeading')} ({sortedCorrespondence.length})
                   </span>
                   <span className="text-[10px] font-mono text-metin-soluk">{uiText("Yazışmalı", "Correspondence")}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {correspondenceGames.map((g) => {
+                  {sortedCorrespondence.map((g) => {
                     const opp = g.myColor === 'w' ? g.blackHandle : g.whiteHandle;
+                    const urgent = g.isMyTurn && g.deadlineAt - nowMs < 6 * 3_600_000;
                     return (
                       <button
                         key={g.roomCode}
@@ -771,16 +857,23 @@ export function Lobby({
                           onEnterRoom({ roomCode: g.roomCode, name: displayName, spectate: false })
                         }
                         className={`p-2.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 text-xs ${
-                          g.isMyTurn
-                            ? 'bg-ana/10 border-ana/45 hover:border-ana'
-                            : 'bg-zemin border-cizgi hover:border-ana/40'
+                          urgent
+                            ? 'bg-tehlike/10 border-tehlike/55 hover:border-tehlike'
+                            : g.isMyTurn
+                              ? 'bg-ana/10 border-ana/45 hover:border-ana'
+                              : 'bg-zemin border-cizgi hover:border-ana/40'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-metin truncate">vs {opp}</div>
                           <div className="text-[10px] font-mono text-metin-soluk">
-                            {g.roomCode} • {g.daysPerMove}{uiText("g/hamle •", "days/move •")} {g.ply} {uiText("hamle", "moves")}
+                            {g.roomCode} • {g.daysPerMove}{uiText("g/hamle •", "d/move •")} {g.ply} {uiText("hamle", "moves")}
                           </div>
+                          {g.deadlineAt > 0 && (
+                            <div className={`text-[10px] font-mono font-semibold mt-0.5 ${urgent ? 'text-tehlike' : 'text-safran'}`}>
+                              ⏱ {formatDeadline(g.deadlineAt)}
+                            </div>
+                          )}
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
@@ -866,29 +959,36 @@ export function Lobby({
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2.5 bg-zemin p-3 rounded-xl border border-cizgi">
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-metin-soluk">{t('lobby.minutes')}</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={120}
-                        value={customMin}
-                        onChange={(e) => setCustomMin(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
-                      />
+                  <div className="space-y-2 bg-zemin p-3 rounded-xl border border-cizgi">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-metin-soluk">{t('lobby.minutes')}</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={customMin}
+                          onChange={(e) => setCustomMin(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-metin-soluk">{t('lobby.incrementSec')}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={120}
+                          value={customInc}
+                          onChange={(e) => setCustomInc(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] text-metin-soluk">{t('lobby.incrementSec')}</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        value={customInc}
-                        onChange={(e) => setCustomInc(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-sm font-mono"
-                      />
-                    </div>
+                    <p className="text-[11px] text-safran">
+                      {lang === 'en'
+                        ? 'Custom clocks match only players with the exact same time control — creating an open room is usually faster.'
+                        : 'Özel süreler yalnızca aynı süreyi seçenlerle eşleşir — açık oda kurmak genellikle daha hızlıdır.'}
+                    </p>
                   </div>
                 )}
 
@@ -935,7 +1035,7 @@ export function Lobby({
                       }`}
                     >
                       <div
-                        className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                        className={`w-4 h-4 rounded-full bg-zemin shadow-xs transition-transform ${
                           isPublic ? 'translate-x-5' : 'translate-x-0'
                         }`}
                       />
@@ -969,7 +1069,11 @@ export function Lobby({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setChess960Mode(true)}
+                          onClick={() => {
+                            setChess960Mode(true);
+                            setRoomOddsPreset('none');
+                            setCustomFen('');
+                          }}
                           className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
                             chess960Mode
                               ? 'bg-safran/20 border-safran/55 text-safran font-semibold'
@@ -1006,10 +1110,23 @@ export function Lobby({
                       </summary>
                       <input
                         value={customFen}
-                        onChange={(e) => setCustomFen(e.target.value)}
+                        onChange={(e) => {
+                          setCustomFen(e.target.value);
+                          if (e.target.value.trim()) {
+                            setChess960Mode(false);
+                            setRoomOddsPreset('none');
+                          }
+                        }}
                         placeholder={t('lobby.customFenPlaceholder')}
-                        className="mt-2 w-full px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs text-metin focus:outline-none focus:border-ana"
+                        className={`mt-2 w-full px-3 py-2 rounded-xl bg-zemin border font-mono text-xs text-metin focus:outline-none ${
+                          customFenError ? 'border-tehlike' : 'border-cizgi focus:border-ana'
+                        }`}
                       />
+                      {customFenError && (
+                        <p role="alert" className="mt-1 text-[11px] text-tehlike font-medium">
+                          {customFenError}
+                        </p>
+                      )}
                     </details>
 
                     {/* İsteğe bağlı Avantaj / Handikap */}
@@ -1048,7 +1165,13 @@ export function Lobby({
                               <button
                                 key={p.id}
                                 type="button"
-                                onClick={() => setRoomOddsPreset(p.id)}
+                                onClick={() => {
+                                  setRoomOddsPreset(p.id);
+                                  if (p.id !== 'none') {
+                                    setChess960Mode(false);
+                                    setCustomFen('');
+                                  }
+                                }}
                                 title={lang === 'en' ? p.descEn : p.descTr}
                                 className={`px-2 py-1 rounded-lg border text-[11px] font-medium ${
                                   roomOddsPreset === p.id

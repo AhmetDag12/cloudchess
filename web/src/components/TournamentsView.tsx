@@ -54,6 +54,7 @@ interface TournamentsViewProps {
   profile: UserProfile | null;
   tournaments: TournamentSummary[];
   initialTournamentId?: string;
+  initialSimulId?: string;
   defaultClubId?: string;
   onClearDefaultClub?: () => void;
   fetchTournaments: () => Promise<{ ok: boolean; tournaments?: TournamentSummary[]; error?: string }>;
@@ -111,6 +112,7 @@ export function TournamentsView({
   profile,
   tournaments,
   initialTournamentId,
+  initialSimulId,
   defaultClubId,
   onClearDefaultClub,
   fetchTournaments,
@@ -137,7 +139,9 @@ export function TournamentsView({
   onOpenSettings,
 }: TournamentsViewProps) {
   const { t: tr } = useI18n();
-  const [sectionTab, setSectionTab] = useState<'tournaments' | 'simuls'>('tournaments');
+  const [sectionTab, setSectionTab] = useState<'tournaments' | 'simuls'>(
+    initialSimulId ? 'simuls' : 'tournaments'
+  );
   const [filter, setFilter] = useState<'active' | 'past'>('active');
   const [selectedId, setSelectedId] = useState<string | null>(initialTournamentId ?? null);
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
@@ -149,6 +153,9 @@ export function TournamentsView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [joinPassword, setJoinPassword] = useState('');
+  const [joinClubId, setJoinClubId] = useState<string>('');
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -176,8 +183,9 @@ export function TournamentsView({
   const [allowBerserk, setAllowBerserk] = useState(true);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const needsClubs = createOpen || detail?.format === 'team_battle';
   useEffect(() => {
-    if (!createOpen || !fetchClubs) return;
+    if (!needsClubs || !fetchClubs) return;
     let alive = true;
     void fetchClubs().then((res) => {
       if (alive && res.ok && res.clubs) setClubs(res.clubs);
@@ -185,7 +193,29 @@ export function TournamentsView({
     return () => {
       alive = false;
     };
-  }, [createOpen, fetchClubs]);
+  }, [needsClubs, fetchClubs]);
+
+  const eligibleJoinClubs = useMemo(() => {
+    if (!detail || detail.format !== 'team_battle' || !Array.isArray(detail.teamClubIds)) return [];
+    return clubs.filter((c) => c.isMember && detail.teamClubIds!.includes(c.id));
+  }, [clubs, detail]);
+
+  useEffect(() => {
+    if (eligibleJoinClubs.length === 1) {
+      setJoinClubId(eligibleJoinClubs[0].id);
+    } else if (eligibleJoinClubs.length > 1 && !eligibleJoinClubs.some((c) => c.id === joinClubId)) {
+      setJoinClubId(eligibleJoinClubs[0].id);
+    } else if (eligibleJoinClubs.length === 0) {
+      setJoinClubId('');
+    }
+  }, [eligibleJoinClubs, joinClubId]);
+
+  useEffect(() => {
+    if (initialSimulId) {
+      setSelectedId(null);
+      setSectionTab('simuls');
+    }
+  }, [initialSimulId]);
 
   useEffect(() => {
     if (defaultClubId) {
@@ -245,10 +275,16 @@ export function TournamentsView({
     if (!selectedId) {
       setLoadingDetail(false);
       setDetail(null);
+      setConfirmLeave(false);
+      setConfirmCancel(false);
       setConfirmDelete(false);
       setJoinPassword('');
+      setJoinClubId('');
       return;
     }
+    setConfirmLeave(false);
+    setConfirmCancel(false);
+    setConfirmDelete(false);
     void loadDetail(selectedId);
     return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
@@ -363,7 +399,11 @@ export function TournamentsView({
     if (!detail) return;
     setBusyAction(true);
     setActionError(null);
-    const res = await onJoinTournament(detail.id, detail.isPrivate ? joinPassword : undefined);
+    const res = await onJoinTournament(
+      detail.id,
+      detail.isPrivate ? joinPassword : undefined,
+      detail.format === 'team_battle' && joinClubId ? joinClubId : undefined
+    );
     setBusyAction(false);
     if (!res.ok || !res.tournament) {
       setActionError(res.error || uiText("Turnuvaya katılınamadı.", "Could not join tournament."));
@@ -375,6 +415,11 @@ export function TournamentsView({
 
   const handleLeave = async () => {
     if (!detail) return;
+    if (detail.status === 'running' && !confirmLeave) {
+      setConfirmLeave(true);
+      return;
+    }
+    setConfirmLeave(false);
     setBusyAction(true);
     setActionError(null);
     const res = await onLeaveTournament(detail.id);
@@ -401,6 +446,11 @@ export function TournamentsView({
 
   const handleCancel = async () => {
     if (!detail) return;
+    if (!confirmCancel) {
+      setConfirmCancel(true);
+      return;
+    }
+    setConfirmCancel(false);
     setBusyAction(true);
     setActionError(null);
     const res = await onCancelTournament(detail.id);
@@ -489,6 +539,7 @@ export function TournamentsView({
             onClick={() => (selectedId ? loadDetail(selectedId) : refreshList())}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title={uiText("Yenile", "Refresh")}
+            aria-label={uiText("Yenile", "Refresh")}
           >
             <RefreshCw
               className={`w-4 h-4 ${loadingList || loadingDetail ? 'animate-spin text-ana' : ''}`}
@@ -499,6 +550,7 @@ export function TournamentsView({
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title={uiText("Ayarlar", "Settings")}
+            aria-label={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -540,6 +592,7 @@ export function TournamentsView({
             <SimulPanel
               profile={profile}
               simuls={simuls}
+              initialSimulId={initialSimulId}
               fetchSimuls={fetchSimuls}
               fetchSimulDetail={fetchSimulDetail}
               onCreateSimul={onCreateSimul}
@@ -590,7 +643,9 @@ export function TournamentsView({
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] font-semibold text-metin">
                         {detail.format === 'swiss'
                           ? (isEnglish() ? `Swiss • Round ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}` : `Swiss • Tur ${detail.currentRound ?? 0}/${detail.totalRounds ?? 5}`)
-                          : 'Arena'}
+                          : detail.format === 'team_battle'
+                            ? uiText('Takım Savaşı', 'Team Battle')
+                            : 'Arena'}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-zemin border border-cizgi text-[11px] text-metin-soluk">
                         {detail.rated ? uiText("Puanlı", "Rated") : uiText("Dostluk", "Casual")}
@@ -684,12 +739,33 @@ export function TournamentsView({
                         type="button"
                         disabled={busyAction}
                         onClick={handleLeave}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-tehlike/50 text-xs font-semibold text-metin hover:text-tehlike transition-colors disabled:opacity-50"
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          confirmLeave
+                            ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                            : 'bg-yuzey-2 border-cizgi hover:border-tehlike/50 text-metin hover:text-tehlike'
+                        }`}
                       >
-                        <XCircle className="w-3.5 h-3.5" /> {uiText("Turnuvadan Ayrıl", "Leave tournament")}
+                        <XCircle className="w-3.5 h-3.5" />
+                        {confirmLeave
+                          ? uiText('Ayrılmayı Onayla', 'Confirm leave')
+                          : uiText("Turnuvadan Ayrıl", "Leave tournament")}
                       </button>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
+                        {detail.format === 'team_battle' && eligibleJoinClubs.length > 1 && (
+                          <select
+                            value={joinClubId}
+                            onChange={(e) => setJoinClubId(e.target.value)}
+                            aria-label={uiText('Temsil edilecek kulüp', 'Club to represent')}
+                            className="px-3 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                          >
+                            {eligibleJoinClubs.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                [{c.tag}] {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         {detail.isPrivate && (
                           <input
                             type="password"
@@ -744,9 +820,13 @@ export function TournamentsView({
                           type="button"
                           disabled={busyAction}
                           onClick={handleCancel}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-tehlike/15 border border-tehlike/40 text-tehlike text-xs font-semibold hover:bg-tehlike/25 disabled:opacity-50"
+                          className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                            confirmCancel
+                              ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                              : 'bg-tehlike/15 border-tehlike/40 text-tehlike hover:bg-tehlike/25'
+                          }`}
                         >
-                          {uiText("İptal Et", "Cancel")}
+                          {confirmCancel ? uiText('İptali Onayla', 'Confirm cancel') : uiText("İptal Et", "Cancel")}
                         </button>
                       )}
                       {(profile?.role === 'admin' || detail.status === 'upcoming') && (
@@ -849,9 +929,12 @@ export function TournamentsView({
                           </div>
                         ))}
                         {visibleRecentGames.map((g) => (
-                          <div
+                          <button
                             key={g.id}
-                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-zemin border border-cizgi text-xs"
+                            type="button"
+                            onClick={() => g.roomCode && onEnterRoom(g.roomCode, true)}
+                            disabled={!g.roomCode}
+                            className="w-full flex items-center justify-between gap-2 p-2 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 text-xs text-left transition-colors disabled:hover:border-cizgi"
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               {detail.format === 'swiss' && typeof g.round === 'number' && (
@@ -864,10 +947,11 @@ export function TournamentsView({
                                 {g.blackHandle}
                               </span>
                             </div>
-                            <span className="font-mono font-bold text-ana shrink-0">
-                              {g.result || '*'}
+                            <span className="inline-flex items-center gap-1.5 font-mono font-bold text-ana shrink-0">
+                              <span>{g.result || '*'}</span>
+                              {g.roomCode && <Eye className="w-3 h-3 text-metin-soluk" />}
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -877,6 +961,7 @@ export function TournamentsView({
                     format={detail.format}
                     currentRound={detail.currentRound}
                     totalRounds={detail.totalRounds}
+                    allowBerserk={detail.allowBerserk}
                   />
                 </div>
               </div>

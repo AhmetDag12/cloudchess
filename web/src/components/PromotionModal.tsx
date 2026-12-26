@@ -27,6 +27,9 @@ export function PromotionModal({ color, onSelect, onCancel }: PromotionModalProp
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={uiText("Terfi Taşını Seç", "Choose a promotion piece")}
       onClick={onCancel}
       className="absolute inset-0 z-30 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4 rounded-xl"
     >
@@ -36,9 +39,12 @@ export function PromotionModal({ color, onSelect, onCancel }: PromotionModalProp
       >
         <div className="text-center text-xs font-semibold text-metin-soluk">{uiText("Terfi Taşını Seç", "Choose a promotion piece")}</div>
         <div className="grid grid-cols-4 gap-2">
-          {PIECES.map((p) => (
+          {PIECES.map((p, idx) => (
             <button
               key={p.type}
+              type="button"
+              autoFocus={idx === 0}
+              aria-label={p.label}
               onClick={() => onSelect(p.type)}
               className="flex flex-col items-center justify-center w-16 h-16 rounded-xl bg-zemin hover:bg-safran/20 border border-cizgi hover:border-safran transition-colors"
             >

@@ -5,12 +5,14 @@ interface TournamentRulesCardProps {
   format?: TournamentFormat;
   currentRound?: number;
   totalRounds?: number;
+  allowBerserk?: boolean;
 }
 
 export function TournamentRulesCard({
   format,
   currentRound,
   totalRounds,
+  allowBerserk,
 }: TournamentRulesCardProps) {
   if (format === 'swiss') {
     return (
@@ -56,10 +58,12 @@ export function TournamentRulesCard({
         {uiText('• 2+ Üst Üste Galibiyet Serisi:', '• Winning streak of 2 or more')}{' '}
         <span className="font-mono font-bold text-safran">{uiText('+4 puan', '+4 points')}</span>
       </div>
-      <div>
-        {uiText('• ⚡ Berserk (yarı süre, artış yok): Galibiyette', '• ⚡ Berserk (half clock, no increment): Win adds')}{' '}
-        <span className="font-mono font-bold text-safran">{uiText('+1 bonus puan', '+1 bonus point')}</span>
-      </div>
+      {allowBerserk !== false && (
+        <div>
+          {uiText('• ⚡ Berserk (yarı süre, artış yok): Galibiyette', '• ⚡ Berserk (half clock, no increment): Win adds')}{' '}
+          <span className="font-mono font-bold text-safran">{uiText('+1 bonus puan', '+1 bonus point')}</span>
+        </div>
+      )}
       <div>
         {uiText('• Beraberlik:', '• Draw')}{' '}
         <span className="font-mono font-bold text-metin">{uiText('+1 puan', '+1 point')}</span>{' '}

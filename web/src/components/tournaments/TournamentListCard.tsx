@@ -31,6 +31,11 @@ export function TournamentListCard({ tournament: t, nowMs, onSelect }: Tournamen
                 Swiss {t.currentRound ?? 0}/{t.totalRounds ?? 5}
               </span>
             )}
+            {t.format === 'team_battle' && (
+              <span className="px-2 py-0.5 rounded-full bg-ana/15 border border-ana/35 text-ana text-[10px] font-bold">
+                {uiText('Takım Savaşı', 'Team Battle')}
+              </span>
+            )}
             {t.isPrivate && <Lock className="w-3 h-3 text-safran" />}
           </div>
           <h3 className="font-bold text-sm text-metin truncate">{t.name}</h3>

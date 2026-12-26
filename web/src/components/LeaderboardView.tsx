@@ -3,23 +3,35 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  ChevronLeft,
+  ChevronRight,
   Crown,
   Medal,
   RefreshCw,
   Search,
   Settings,
-  Trophy,
 } from 'lucide-react';
 import type { LeaderboardEntry } from '../../../shared/protocol';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
+const PAGE_SIZE = 50;
+
 interface LeaderboardViewProps {
   myHandle?: string;
-  fetchLeaderboard: (opts?: { limit?: number; activeOnly?: boolean }) => Promise<{
+  fetchLeaderboard: (opts?: {
+    limit?: number;
+    offset?: number;
+    activeOnly?: boolean;
+    onlineOnly?: boolean;
+    q?: string;
+  }) => Promise<{
     ok: boolean;
     entries?: LeaderboardEntry[];
     totalRanked?: number;
+    total?: number;
+    offset?: number;
+    hasMore?: boolean;
     myEntry?: LeaderboardEntry;
     myRank?: number;
     error?: string;
@@ -37,46 +49,68 @@ export function LeaderboardView({
   onOpenSettings,
 }: LeaderboardViewProps) {
   const [activeOnly, setActiveOnly] = useState(false);
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [totalRanked, setTotalRanked] = useState(0);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [myEntry, setMyEntry] = useState<LeaderboardEntry | undefined>(undefined);
   const [myRank, setMyRank] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedQuery(search.trim());
+      setOffset(0);
+    }, 260);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
   const loadVersion = useRef(0);
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
     setLoading(true);
     setError(null);
-    const res = await fetchLeaderboard({ limit: 50, activeOnly });
+    const res = await fetchLeaderboard({
+      limit: PAGE_SIZE,
+      offset,
+      activeOnly,
+      onlineOnly,
+      q: debouncedQuery || undefined,
+    });
     if (version !== loadVersion.current) return;
     if (!res.ok) {
       setError(res.error || uiText("Lider tablosu yüklenemedi.", "Could not load leaderboard."));
       setLoading(false);
       return;
     }
-    setEntries(res.entries ?? []);
+    const nextEntries = res.entries ?? [];
+    setEntries(nextEntries);
     setTotalRanked(res.totalRanked ?? 0);
+    setTotalFiltered(res.total ?? res.totalRanked ?? nextEntries.length);
+    setHasMore(Boolean(res.hasMore));
     setMyEntry(res.myEntry);
     setMyRank(res.myRank);
     setLoading(false);
-  }, [fetchLeaderboard, activeOnly]);
+  }, [fetchLeaderboard, activeOnly, onlineOnly, debouncedQuery, offset]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
-      (e) => e.handle.toLowerCase().includes(q) || e.username?.toLowerCase().includes(q)
-    );
-  }, [entries, search]);
+  const filtered = entries;
 
-  const top3 = useMemo(() => (search.trim() ? [] : entries.slice(0, 3)), [entries, search]);
+  const top3 = useMemo(
+    () => (debouncedQuery || onlineOnly || offset > 0 ? [] : entries.slice(0, 3)),
+    [entries, debouncedQuery, onlineOnly, offset]
+  );
+
+  const pageNum = Math.floor(offset / PAGE_SIZE) + 1;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
@@ -93,7 +127,7 @@ export function LeaderboardView({
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
               <StudioMenuIcon name="leaderboard" className="w-4 h-4 text-safran shrink-0" />
-              <span className="truncate">{uiText("Top 50 Lider Tablosu", "Top 50 players")}</span>
+              <span className="truncate">{uiText("Lider Tablosu", "Leaderboard")}</span>
             </h1>
             <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
               {uiText("Toplam", "Total")} {totalRanked.toLocaleString(uiText("tr-TR", "en-US"))} {uiText("sıralamalı oyuncu", "ranked players")}
@@ -108,6 +142,7 @@ export function LeaderboardView({
             disabled={loading}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin disabled:opacity-50"
             title={uiText("Yenile", "Refresh")}
+            aria-label={uiText("Yenile", "Refresh")}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-ana' : ''}`} />
           </button>
@@ -116,6 +151,7 @@ export function LeaderboardView({
             onClick={onOpenSettings}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
             title={uiText("Ayarlar", "Settings")}
+            aria-label={uiText("Ayarlar", "Settings")}
           >
             <Settings className="w-4 h-4 text-metin-soluk" />
           </button>
@@ -125,26 +161,41 @@ export function LeaderboardView({
       <main className="rankings flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 space-y-4">
         {/* Filtre & Arama */}
         <div className="ranking-filters flex flex-wrap items-center justify-between gap-2.5">
-          <div className="choice-bar" role="group" aria-label={uiText('Oyuncu filtresi', 'Player filter')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="choice-bar" role="group" aria-label={uiText('Oyuncu filtresi', 'Player filter')}>
+              <button
+                type="button"
+                aria-pressed={!activeOnly}
+                onClick={() => { setActiveOnly(false); setOffset(0); }}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${
+                  !activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+                }`}
+              >
+                {uiText("Tümü", "All")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeOnly}
+                onClick={() => { setActiveOnly(true); setOffset(0); }}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${
+                  activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+                }`}
+              >
+                {uiText("Aktif (1+ Maç)", "Active (1+ games)")}
+              </button>
+            </div>
             <button
               type="button"
-              aria-pressed={!activeOnly}
-              onClick={() => setActiveOnly(false)}
-              className={`px-3 py-1.5 rounded-lg transition-colors ${
-                !activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+              aria-pressed={onlineOnly}
+              onClick={() => { setOnlineOnly((v) => !v); setOffset(0); }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                onlineOnly
+                  ? 'bg-ana/15 border-ana text-ana'
+                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
               }`}
             >
-              {uiText("Tümü", "All")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeOnly}
-              onClick={() => setActiveOnly(true)}
-              className={`px-3 py-1.5 rounded-lg transition-colors ${
-                activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              {uiText("Aktif (1+ Maç)", "Active (1+ games)")}
+              <span className={`w-2 h-2 rounded-full ${onlineOnly ? 'bg-ana' : 'bg-metin-soluk/45'}`} />
+              {uiText('Sadece çevrimiçi', 'Online only')}
             </button>
           </div>
 
@@ -155,7 +206,7 @@ export function LeaderboardView({
               aria-label={uiText("Oyuncu ara", "Search players")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={uiText("Oyuncu ara (#kod veya ad)...", "Find a player by tag or name…")}
+              placeholder={uiText("Tüm oyuncularda ara (#kod veya ad)...", "Search all players by tag or name…")}
               className="w-full pl-8 pr-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
             />
           </div>
@@ -319,6 +370,29 @@ export function LeaderboardView({
                 );
               })}
             </div>
+            {(offset > 0 || hasMore) && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-yuzey-2 border-t border-cizgi text-xs">
+                <button
+                  type="button"
+                  disabled={offset === 0 || loading}
+                  onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-metin font-semibold disabled:opacity-40"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> {uiText('Önceki', 'Previous')}
+                </button>
+                <span className="font-mono text-[11px] text-metin-soluk tabular">
+                  {uiText(`Sayfa ${pageNum} / ${totalPages}`, `Page ${pageNum} of ${totalPages}`)}
+                </span>
+                <button
+                  type="button"
+                  disabled={!hasMore || loading}
+                  onClick={() => setOffset((o) => o + PAGE_SIZE)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-metin font-semibold disabled:opacity-40"
+                >
+                  {uiText('Sonraki', 'Next')} <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>

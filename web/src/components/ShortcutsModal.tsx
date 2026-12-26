@@ -1,17 +1,20 @@
 import { Keyboard, X } from 'lucide-react';
 import { useI18n, type I18nKey } from '../i18n';
 import { uiText } from '../i18n/language.ts';
+import { ModalShell } from './ModalShell';
 
 interface ShortcutsModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const SHORTCUTS: Array<{ keys: string[]; keyLabel: I18nKey }> = [
+const SHORTCUTS: Array<{ keys: string[]; keyLabel?: I18nKey; tr?: string; en?: string }> = [
   { keys: ['←', '→'], keyLabel: 'shortcuts.prevNext' },
   { keys: ['↑', '↓'], keyLabel: 'shortcuts.firstLast' },
   { keys: ['F'], keyLabel: 'shortcuts.flip' },
   { keys: ['K'], keyLabel: 'shortcuts.moveInput' },
+  { keys: ['H'], tr: 'İpucu göster (Bulmaca / Açılış)', en: 'Show hint (Puzzles / Openings)' },
+  { keys: ['Enter', 'Space'], tr: 'Başlat / sonraki (Fırtına, Koordinat, Tuzak)', en: 'Start / next (Storm, Coordinates, Traps)' },
   { keys: ['Z'], keyLabel: 'shortcuts.zen' },
   { keys: ['M'], keyLabel: 'shortcuts.mute' },
   { keys: ['?'], keyLabel: 'shortcuts.help' },
@@ -20,42 +23,38 @@ const SHORTCUTS: Array<{ keys: string[]; keyLabel: I18nKey }> = [
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   const { t } = useI18n();
-  if (!open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('shortcuts.title')}
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4"
+    <ModalShell
+      open={open}
+      label={t('shortcuts.title')}
+      onClose={onClose}
+      panelClassName="w-full max-w-sm bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
-          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
-            <Keyboard className="w-4 h-4 text-ana" />
-            {t('shortcuts.title')}
-          </div>
-          <button
-            type="button"
-            aria-label={uiText('Kapat', 'Close')}
-            onClick={onClose}
-            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
+        <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+          <Keyboard className="w-4 h-4 text-ana" />
+          {t('shortcuts.title')}
         </div>
+        <button
+          type="button"
+          aria-label={uiText('Kapat', 'Close')}
+          onClick={onClose}
+          className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        <div className="p-4 space-y-2.5 text-xs">
-          {SHORTCUTS.map((s) => (
+      <div className="p-4 space-y-2.5 text-xs">
+        {SHORTCUTS.map((s) => {
+          const label = s.keyLabel ? t(s.keyLabel) : uiText(s.tr ?? '', s.en ?? '');
+          return (
             <div
-              key={s.keyLabel}
+              key={s.keys.join('+')}
               className="flex items-center justify-between gap-3 py-1 border-b border-cizgi last:border-0"
             >
-              <span className="text-metin-soluk">{t(s.keyLabel)}</span>
+              <span className="text-metin-soluk">{label}</span>
               <div className="flex items-center gap-1 shrink-0">
                 {s.keys.map((k) => (
                   <kbd
@@ -67,9 +66,9 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                 ))}
               </div>
             </div>
-          ))}
-        </div>
+          );
+        })}
       </div>
-    </div>
+    </ModalShell>
   );
 }

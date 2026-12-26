@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
+  Cloud,
   Download,
   EyeOff,
   FileJson,
@@ -14,6 +15,7 @@ import {
   Monitor,
   Moon,
   RefreshCw,
+  RotateCcw,
   Scale,
   Settings,
   ShieldCheck,
@@ -30,6 +32,7 @@ import { useI18n } from '../i18n';
 import {
   BLINDFOLD_MODES,
   BOARD_THEMES,
+  DEFAULT_SETTINGS,
   PIECE_SETS,
   type AnimationSpeed,
   type PieceSet,
@@ -37,6 +40,7 @@ import {
 } from '../storage/settings';
 import type { Tema } from '../storage/tema';
 import { downloadLocalBackup, importLocalBackup } from '../utils/backup';
+import { cloudAnalysisEnabled, setCloudAnalysisEnabled } from '../utils/cloudEval';
 import {
   disableNotifications,
   enableNotifications,
@@ -51,6 +55,7 @@ import {
   type OfflineCacheGroupId,
   type OfflineCacheSummary,
 } from '../utils/offlineCache';
+import { ModalShell } from './ModalShell';
 
 interface SettingsModalProps {
   open: boolean;
@@ -121,7 +126,7 @@ function Switch({
       }`}
     >
       <div
-        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+        className={`w-5 h-5 rounded-full bg-zemin shadow-xs transition-transform ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
@@ -147,6 +152,7 @@ export function SettingsModal({
   const { lang, setLang, t } = useI18n();
   const [soundTheme, setSoundTheme] = useState<SoundTheme>(() => soundEngine.getTheme());
   const [volume, setVolume] = useState<number>(() => Math.round(soundEngine.getVolume() * 100));
+  const [cloudEnabled, setCloudEnabled] = useState<boolean>(() => cloudAnalysisEnabled());
   const [notifEnabled, setNotifEnabled] = useState<boolean>(() => getNotificationPref());
   const [notifStatusMsg, setNotifStatusMsg] = useState<string | null>(null);
   const [cacheOpen, setCacheOpen] = useState(false);
@@ -154,11 +160,11 @@ export function SettingsModal({
   const [cacheBusy, setCacheBusy] = useState<string | null>(null);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
   const [backupMode, setBackupMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
   const [backupMessage, setBackupMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-
-  if (!open) return null;
 
   const handleExportBackup = async () => {
     setBackupBusy('export');
@@ -169,8 +175,8 @@ export function SettingsModal({
         tone: 'ok',
         text:
           lang === 'en'
-            ? `Backup downloaded (${res.gamesCount} games, ${res.repertoireCount} repertoire cards).`
-            : `Yedek indirildi (${res.gamesCount} maç, ${res.repertoireCount} repertuvar kartı).`,
+            ? `Backup downloaded (${res.gamesCount} games, ${res.repertoireCount} repertoire cards, ${res.studiesCount} studies).`
+            : `Yedek indirildi (${res.gamesCount} maç, ${res.repertoireCount} repertuvar kartı, ${res.studiesCount} defter).`,
       });
     } catch {
       setBackupMessage({
@@ -193,13 +199,16 @@ export function SettingsModal({
         setBackupMessage({ tone: 'err', text: res.error });
         return;
       }
+      setCloudEnabled(cloudAnalysisEnabled());
+      setSoundTheme(soundEngine.getTheme());
+      setVolume(Math.round(soundEngine.getVolume() * 100));
       onBackupRestored?.();
       setBackupMessage({
         tone: 'ok',
         text:
           lang === 'en'
-            ? `Backup restored (${res.gamesImported} games, ${res.repertoireImported} cards, ${res.keysUpdated} settings/progress keys).`
-            : `Yedek geri yüklendi (${res.gamesImported} maç, ${res.repertoireImported} kart, ${res.keysUpdated} ayar/ilerleme anahtarı).`,
+            ? `Backup restored (${res.gamesImported} games, ${res.repertoireImported} cards, ${res.studiesImported} studies, ${res.keysUpdated} settings/progress keys).`
+            : `Yedek geri yüklendi (${res.gamesImported} maç, ${res.repertoireImported} kart, ${res.studiesImported} defter, ${res.keysUpdated} ayar/ilerleme anahtarı).`,
       });
     } catch {
       setBackupMessage({
@@ -208,6 +217,7 @@ export function SettingsModal({
       });
     } finally {
       setBackupBusy(null);
+      setConfirmReplace(false);
       if (backupInputRef.current) backupInputRef.current.value = '';
     }
   };
@@ -281,47 +291,63 @@ export function SettingsModal({
     soundEngine.setVolume(pct / 100);
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('settings.title')}
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
-          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
-            <Settings className="w-4 h-4 text-ana" />
-            {t('settings.title')}
-          </div>
-          <div className="flex items-center gap-1">
-            {onOpenShortcuts && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenShortcuts();
-                }}
-                className="p-1.5 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
-                title={t('shortcuts.title')}
-              >
-                <Keyboard className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              aria-label={uiText('Kapat', 'Close')}
-              className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+  const handleToggleCloudAnalysis = () => {
+    const next = !cloudEnabled;
+    setCloudAnalysisEnabled(next);
+    setCloudEnabled(next);
+  };
 
-        <div className="p-4 space-y-5 text-sm overflow-y-auto">
+  const handleResetDefaults = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
+    onChange({ ...DEFAULT_SETTINGS });
+    onChangeTema('sistem');
+    setCloudAnalysisEnabled(true);
+    setCloudEnabled(true);
+  };
+
+  return (
+    <ModalShell
+      open={open}
+      label={t('settings.title')}
+      onClose={onClose}
+      panelClassName="w-full max-w-md max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
+        <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+          <Settings className="w-4 h-4 text-ana" />
+          {t('settings.title')}
+        </div>
+        <div className="flex items-center gap-1">
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenShortcuts();
+              }}
+              aria-label={t('shortcuts.title')}
+              className="p-1.5 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+              title={t('shortcuts.title')}
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={uiText('Kapat', 'Close')}
+            className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-5 text-sm overflow-y-auto">
           {/* Dil / Language */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -464,6 +490,7 @@ export function SettingsModal({
                   <span className="text-[11px] text-metin-soluk shrink-0">{uiText("Ses Seviyesi", "Volume")}</span>
                   <input
                     type="range"
+                    aria-label={uiText("Ses Seviyesi", "Volume")}
                     min={10}
                     max={100}
                     step={5}
@@ -683,6 +710,7 @@ export function SettingsModal({
               ].map((opt) => (
                 <button
                   key={opt.depth}
+                  type="button"
                   onClick={() => onChange({ ...settings, analysisDepth: opt.depth })}
                   className={`py-1.5 rounded-lg text-xs font-medium border ${
                     settings.analysisDepth === opt.depth
@@ -693,6 +721,29 @@ export function SettingsModal({
                   {opt.label}
                 </button>
               ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-ana shrink-0" />
+                <div>
+                  <div className="font-medium text-metin">
+                    {uiText('Bulut Analiz & Syzygy Tablebase', 'Cloud analysis & Syzygy tablebase')}
+                  </div>
+                  <div className="text-[11px] text-metin-soluk">
+                    {uiText(
+                      'Açılış gezgini, bulut değerlendirme ve 7 taş oyunsonu sorguları',
+                      'Lichess cloud eval, opening explorer, and 7-piece endgame tablebase'
+                    )}
+                  </div>
+                </div>
+              </div>
+              <Switch
+                checked={cloudEnabled}
+                label={uiText('Bulut Analiz & Syzygy Tablebase', 'Cloud analysis & Syzygy tablebase')}
+                onClick={handleToggleCloudAnalysis}
+                accent="green"
+              />
             </div>
           </div>
 
@@ -711,8 +762,8 @@ export function SettingsModal({
             <div className="mt-2.5 space-y-2.5 text-xs px-1">
               <p className="text-[11px] text-metin-soluk leading-snug">
                 {uiText(
-                  'Kayıtlı maçlar, FSRS açılış kartları, ders ve hata antrenmanı ilerlemesi, açılış favorileri, defterler ve ayarlar tek bir JSON dosyasına aktarılır. Oturum anahtarları ve şifreler asla dahil edilmez.',
-                  'Exports saved games, FSRS opening cards, lesson and retry progress, opening favorites, notebooks, and settings into one JSON file. Session tokens and credentials are never included.'
+                  'Kayıtlı maçlar, FSRS açılış kartları, ders ve hata antrenmanı ilerlemesi, açılış favorileri, defterler, ses ve ayarlar tek bir JSON dosyasına aktarılır. Oturum anahtarları ve şifreler asla dahil edilmez.',
+                  'Exports saved games, FSRS opening cards, lesson and retry progress, opening favorites, notebooks, sound, and settings into one JSON file. Session tokens and credentials are never included.'
                 )}
               </p>
 
@@ -738,7 +789,10 @@ export function SettingsModal({
                       type="button"
                       role="radio"
                       aria-checked={backupMode === m}
-                      onClick={() => setBackupMode(m)}
+                      onClick={() => {
+                        setBackupMode(m);
+                        setConfirmReplace(false);
+                      }}
                       className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-colors ${
                         backupMode === m
                           ? 'bg-safran/20 border-safran/60 text-safran'
@@ -752,6 +806,15 @@ export function SettingsModal({
                   ))}
                 </div>
 
+                {backupMode === 'replace' && (
+                  <p className="text-[11px] text-tehlike leading-snug">
+                    {uiText(
+                      'Dikkat: Üzerine yazma modu mevcut yerel maçlarını, repertuvarını ve defterlerini seçilen yedekle tamamen değiştirir.',
+                      'Warning: Replace mode overwrites your existing local games, repertoire, and studies with the selected backup.'
+                    )}
+                  </p>
+                )}
+
                 <input
                   ref={backupInputRef}
                   type="file"
@@ -762,13 +825,25 @@ export function SettingsModal({
                 <button
                   type="button"
                   disabled={Boolean(backupBusy)}
-                  onClick={() => backupInputRef.current?.click()}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/60 font-semibold text-metin disabled:opacity-50"
+                  onClick={() => {
+                    if (backupMode === 'replace' && !confirmReplace) {
+                      setConfirmReplace(true);
+                      return;
+                    }
+                    backupInputRef.current?.click();
+                  }}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border font-semibold disabled:opacity-50 transition-colors ${
+                    backupMode === 'replace' && confirmReplace
+                      ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                      : 'bg-yuzey-2 border-cizgi hover:border-ana/60 text-metin'
+                  }`}
                 >
-                  <Upload className="w-3.5 h-3.5 text-ana" />
+                  <Upload className={`w-3.5 h-3.5 ${backupMode === 'replace' && confirmReplace ? '' : 'text-ana'}`} />
                   {backupBusy === 'import'
                     ? uiText('Yükleniyor...', 'Restoring...')
-                    : uiText('Yedekten Geri Yükle', 'Restore from backup')}
+                    : backupMode === 'replace' && confirmReplace
+                      ? uiText('Üzerine Yazmayı Onayla & Dosya Seç', 'Confirm Replace & Pick File')
+                      : uiText('Yedekten Geri Yükle', 'Restore from backup')}
                 </button>
               </div>
 
@@ -925,6 +1000,27 @@ export function SettingsModal({
             </div>
           </details>
 
+          {/* Ayarları Varsayılana Sıfırla */}
+          <div className="pt-2 border-t border-cizgi flex items-center justify-between gap-2">
+            <span className="text-[11px] text-metin-soluk">
+              {uiText('Yalnızca arayüz ve tahta tercihlerini sıfırlar.', 'Resets UI and board preferences only.')}
+            </span>
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                confirmReset
+                  ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                  : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              {confirmReset
+                ? uiText('Sıfırlamayı Onayla', 'Confirm Reset')
+                : uiText('Varsayılana Sıfırla', 'Reset defaults')}
+            </button>
+          </div>
+
           {onOpenLicenses && (
             <div className="pt-2 border-t border-cizgi">
               <button
@@ -946,7 +1042,6 @@ export function SettingsModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

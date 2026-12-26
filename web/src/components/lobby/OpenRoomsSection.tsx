@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CategoryIntro } from '../CategoryIntro';
 import { StudyArt } from '../StudyArt';
 import { Eye, Plus, RefreshCw } from 'lucide-react';
-import type { OpenRoomListing } from '../../../../shared/protocol';
+import type { OpenRoomListing, TimeControl } from '../../../../shared/protocol';
 import { uiText } from '../../i18n/language.ts';
 import { useI18n } from '../../i18n';
 import { formatTimeControl } from '../../utils/timeControl';
@@ -18,6 +18,16 @@ interface OpenRoomsSectionProps {
   onGoToPlay: () => void;
 }
 
+type SpeedFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'daily';
+
+function classifyRoomSpeed(tc: TimeControl): Exclude<SpeedFilter, 'all'> {
+  if (tc.daysPerMove) return 'daily';
+  const est = tc.initialMs + 40 * tc.incrementMs;
+  if (est < 180_000) return 'bullet';
+  if (est < 480_000) return 'blitz';
+  return 'rapid';
+}
+
 export function OpenRoomsSection({
   openRooms,
   joinCode,
@@ -27,11 +37,16 @@ export function OpenRoomsSection({
   onRefreshOpenRooms,
   onGoToPlay,
 }: OpenRoomsSectionProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [filter, setFilter] = useState<'all' | 'waiting' | 'playing'>('all');
+  const [speedFilter, setSpeedFilter] = useState<SpeedFilter>('all');
   const waiting = openRooms.filter(room => room.status === 'waiting').length;
-  const visibleRooms = openRooms.filter(room => filter === 'all' ||
-    (filter === 'waiting' ? room.status === 'waiting' : room.status !== 'waiting'));
+  const visibleRooms = openRooms.filter((room) => {
+    if (filter === 'waiting' && room.status !== 'waiting') return false;
+    if (filter === 'playing' && room.status === 'waiting') return false;
+    if (speedFilter !== 'all' && classifyRoomSpeed(room.timeControl) !== speedFilter) return false;
+    return true;
+  });
   const setJoinCode = onJoinCodeChange;
   const setSection = (_next: 'play') => onGoToPlay();
   return (
@@ -93,16 +108,41 @@ export function OpenRoomsSection({
 
   <div className="kart p-4 space-y-3">
     {openRooms.length > 0 && (
-      <div className="choice-bar" role="group" aria-label={t('nav.open')}>
-        {([
-          ['all', uiText('Tümü', 'All'), openRooms.length],
-          ['waiting', uiText('Bekleyen', 'Waiting'), waiting],
-          ['playing', uiText('Canlı', 'Live'), openRooms.length - waiting],
-        ] as const).map(([key, label, count]) => (
-          <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-            {label} · {count}
-          </button>
-        ))}
+      <div className="space-y-2">
+        <div className="choice-bar" role="group" aria-label={t('nav.open')}>
+          {([
+            ['all', uiText('Tümü', 'All'), openRooms.length],
+            ['waiting', uiText('Bekleyen', 'Waiting'), waiting],
+            ['playing', uiText('Canlı', 'Live'), openRooms.length - waiting],
+          ] as const).map(([key, label, count]) => (
+            <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {label} · {count}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]" role="group" aria-label={uiText('Tempo filtresi', 'Speed filter')}>
+          {([
+            ['all', uiText('Tüm tempolar', 'All speeds')],
+            ['bullet', 'Bullet'],
+            ['blitz', uiText('Yıldırım', 'Blitz')],
+            ['rapid', 'Rapid'],
+            ['daily', uiText('Günlük', 'Daily')],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={speedFilter === id}
+              onClick={() => setSpeedFilter(id)}
+              className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+                speedFilter === id
+                  ? 'bg-ana/15 border-ana text-ana'
+                  : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     )}
     {openRooms.length === 0 ? (
@@ -120,17 +160,34 @@ export function OpenRoomsSection({
       </div>
     ) : (
       <div className="room-list divide-y divide-cizgi">
-        {!visibleRooms.length && <div className="text-center py-4 text-sm">
-          <p role="status">{uiText('Bu filtrede oda yok.', 'No rooms match this filter.')}</p>
-          <button className="text-ana font-bold" onClick={() => setFilter('all')}>{uiText('Tüm odaları göster', 'Show all rooms')}</button>
+        {!visibleRooms.length && <div className="text-center py-4 text-sm space-y-1.5">
+          <p role="status" className="text-metin-soluk">{uiText('Bu filtrede oda yok.', 'No rooms match this filter.')}</p>
+          <button
+            type="button"
+            className="text-ana font-bold text-xs hover:underline"
+            onClick={() => {
+              setFilter('all');
+              setSpeedFilter('all');
+            }}
+          >
+            {uiText('Tüm odaları göster', 'Show all rooms')}
+          </button>
         </div>}
-        {visibleRooms.map((r) => (
+        {visibleRooms.map((r) => {
+          const isUnratedRoom = r.customFen || r.chess960Index !== undefined || Boolean(r.clockOdds) || !r.hostRating;
+          const joinerColorLabel =
+            r.colorPref === 'w'
+              ? lang === 'en' ? 'You play Black' : 'Siyah oynarsın'
+              : r.colorPref === 'b'
+                ? lang === 'en' ? 'You play White' : 'Beyaz oynarsın'
+                : lang === 'en' ? 'Random color' : 'Rastgele renk';
+          return (
           <div
             key={r.roomCode}
             className="py-2.5 flex items-center justify-between gap-3 text-xs"
           >
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono font-bold text-ana">{r.roomCode}</span>
                 <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi font-mono text-[10px] text-metin-soluk">
                   {formatTimeControl(
@@ -138,6 +195,20 @@ export function OpenRoomsSection({
                     r.timeControl.incrementMs,
                     r.timeControl.daysPerMove
                   )}
+                </span>
+                {r.status === 'waiting' && (
+                  <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-[10px] text-metin-soluk">
+                    {joinerColorLabel}
+                  </span>
+                )}
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                    isUnratedRoom
+                      ? 'bg-yuzey-2 text-metin-soluk'
+                      : 'bg-ana/10 text-ana'
+                  }`}
+                >
+                  {isUnratedRoom ? uiText('Puansız', 'Casual') : uiText('Puanlı', 'Rated')}
                 </span>
                 {r.clockOdds && (
                   <span className="px-1.5 py-0.5 rounded bg-ana/15 border border-ana/35 text-ana font-mono text-[10px] font-bold">
@@ -175,25 +246,29 @@ export function OpenRoomsSection({
             {r.status === 'waiting' ? (
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => handleJoinCode(false, r.roomCode)}
-                className="px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold shrink-0"
+                className="px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-45 text-ana-ustu font-semibold shrink-0"
               >
                 {t('lobby.join')}
               </button>
             ) : (
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => handleJoinCode(true, r.roomCode)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-45 text-metin font-medium shrink-0"
               >
                 <Eye className="w-3.5 h-3.5" /> {t('lobby.spectate')} ({r.spectatorCount})
               </button>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     )}
   </div>
 </section>
   );
 }
+

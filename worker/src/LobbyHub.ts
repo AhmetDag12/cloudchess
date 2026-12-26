@@ -1620,6 +1620,26 @@ export class LobbyHub extends DurableObject<Env> {
     return clubsHub.leaveClub(this.clubsHost(), authToken, clubId);
   }
 
+  updateClub(
+    authToken: string,
+    clubId: string,
+    opts: { description?: string; isPrivate?: boolean; pinnedNotice?: string }
+  ) {
+    return clubsHub.updateClub(this.clubsHost(), authToken, clubId, opts);
+  }
+
+  rotateClubInvite(authToken: string, clubId: string) {
+    return clubsHub.rotateClubInvite(this.clubsHost(), authToken, clubId);
+  }
+
+  kickClubMember(authToken: string, clubId: string, targetUserId: string) {
+    return clubsHub.kickClubMember(this.clubsHost(), authToken, clubId, targetUserId);
+  }
+
+  transferClubOwner(authToken: string, clubId: string, targetUserId: string) {
+    return clubsHub.transferClubOwner(this.clubsHost(), authToken, clubId, targetUserId);
+  }
+
   deleteClub(authToken: string, clubId: string) {
     return clubsHub.deleteClub(this.clubsHost(), authToken, clubId);
   }

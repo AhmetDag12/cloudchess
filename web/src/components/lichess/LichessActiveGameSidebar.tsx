@@ -9,11 +9,13 @@ import {
   Send,
   Undo2,
   X,
+  Zap,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import { LICHESS_HOST } from '../../lichess/auth';
 import type { LichessChatLine } from '../../lichess/boardApi';
 import { useI18n } from '../../i18n';
+import { uiText } from '../../i18n/language.ts';
 import { KeyboardMoveInput } from '../KeyboardMoveInput';
 import { StudioMenuIcon } from '../MenuIcons';
 import { MoveList } from '../MoveList';
@@ -33,11 +35,13 @@ interface LichessActiveGameSidebarProps {
   unsupportedVariant: boolean;
   onAnalyzeFinished: () => void;
   onBackToLobby: () => void;
+  onNewSeek?: () => void;
   goneRemainingSec: number | null;
   onClaimVictory: () => void;
   oppDrawOffered: boolean;
   onRespondDraw: (accept: boolean) => void;
   oppTakebackOffered: boolean;
+  myTakebackOffered?: boolean;
   onRespondTakeback: (accept: boolean) => void;
   sanMoves: string[];
   activePly: number;
@@ -73,11 +77,13 @@ export function LichessActiveGameSidebar({
   unsupportedVariant,
   onAnalyzeFinished,
   onBackToLobby,
+  onNewSeek,
   goneRemainingSec,
   onClaimVictory,
   oppDrawOffered,
   onRespondDraw,
   oppTakebackOffered,
+  myTakebackOffered = false,
   onRespondTakeback,
   sanMoves,
   activePly,
@@ -156,6 +162,16 @@ export function LichessActiveGameSidebar({
               >
                 <StudioMenuIcon name="analysis" active className="w-4 h-4 shrink-0" />
                 {t('lichess.analyzeStockfish')}
+              </button>
+            )}
+            {onNewSeek && (
+              <button
+                type="button"
+                onClick={onNewSeek}
+                className="btn-tok w-full bg-safran hover:opacity-95 text-safran-ustu inline-flex items-center justify-center gap-1.5 text-xs font-bold"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                {uiText('Yeni Rakip Ara', 'New Seek')}
               </button>
             )}
             <div className="grid grid-cols-2 gap-2">
@@ -300,11 +316,17 @@ export function LichessActiveGameSidebar({
               {canTakeback && (
                 <button
                   type="button"
-                  onClick={() => onRespondTakeback(true)}
-                  className="btn-tok btn-ikincil col-span-2 inline-flex items-center justify-center gap-1.5 text-xs"
+                  onClick={() => onRespondTakeback(!myTakebackOffered)}
+                  className={`btn-tok col-span-2 inline-flex items-center justify-center gap-1.5 text-xs ${
+                    myTakebackOffered
+                      ? 'bg-safran/25 border border-safran/60 text-metin font-semibold'
+                      : 'btn-ikincil'
+                  }`}
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  {t('lichess.takeback')}
+                  {myTakebackOffered
+                    ? `${t('lichess.takeback')} (${t('lobby.cancel')})`
+                    : t('lichess.takeback')}
                 </button>
               )}
             </>

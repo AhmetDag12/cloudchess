@@ -1,5 +1,5 @@
-import type { RefObject } from 'react';
-import { ArrowLeft, ArrowUpDown, ExternalLink, Settings, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { ArrowLeft, ArrowUpDown, ExternalLink, Focus, Settings, ShieldCheck } from 'lucide-react';
 import type { Color, Key } from '@lichess-org/chessground/types';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import { useI18n } from '../../i18n';
@@ -66,6 +66,7 @@ export interface LichessActiveGameViewProps {
   onRunGameAction: (fn: () => Promise<unknown>) => void;
   onAnalyzeFinished: () => void;
   onBackToLobby: () => void;
+  onNewSeek?: () => void;
   onOpenSettings: () => void;
 }
 
@@ -114,9 +115,21 @@ export function LichessActiveGameView({
   onRunGameAction,
   onAnalyzeFinished,
   onBackToLobby,
+  onNewSeek,
   onOpenSettings,
 }: LichessActiveGameViewProps) {
   const { t, lang } = useI18n();
+  const [zen, setZen] = useState(Boolean(settings.zenMode));
+  const resignTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resignTimerRef.current !== null) {
+        window.clearTimeout(resignTimerRef.current);
+        resignTimerRef.current = null;
+      }
+    };
+  }, []);
 
   if (!gameFull || !gameState) {
     return (
@@ -143,6 +156,7 @@ export function LichessActiveGameView({
               target="_blank"
               rel="noreferrer"
               className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+              aria-label={t('lichess.openOnLichess')}
               title={t('lichess.openOnLichess')}
             >
               <ExternalLink className="w-4 h-4" />
@@ -220,6 +234,7 @@ export function LichessActiveGameView({
   const oppDrawOffered = Boolean(myColor === 'w' ? gameState.bdraw : gameState.wdraw);
   const myDrawOffered = Boolean(myColor === 'w' ? gameState.wdraw : gameState.bdraw);
   const oppTakebackOffered = Boolean(myColor === 'w' ? gameState.btakeback : gameState.wtakeback);
+  const myTakebackOffered = Boolean(myColor === 'w' ? gameState.wtakeback : gameState.btakeback);
   const canTakeback = Boolean(!gameFull.rated && totalPlies > 0 && !isOver);
   const canAbort = Boolean(!isOver && totalPlies < 2);
   const statusInfo = formatLichessStatus(gameState.status, gameState.winner, lang);
@@ -252,11 +267,26 @@ export function LichessActiveGameView({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setZen((z) => !z)}
+            aria-pressed={zen}
+            aria-label={t('bot.zenMode')}
+            title={t('bot.zenMode')}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              zen
+                ? 'bg-safran border-safran text-safran-ustu'
+                : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin'
+            }`}
+          >
+            <Focus className="w-4 h-4" />
+          </button>
           <a
             href={`${lichessHost}/${gameFull.id}`}
             target="_blank"
             rel="noreferrer"
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            aria-label={t('lichess.openOnLichess')}
             title={t('lichess.openOnLichess')}
           >
             <ExternalLink className="w-4 h-4" />
@@ -281,7 +311,11 @@ export function LichessActiveGameView({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-3.5 items-start">
+      <main
+        className={`flex-1 w-full mx-auto p-2.5 sm:p-3 grid grid-cols-1 gap-3.5 items-start ${
+          zen && !isOver ? 'max-w-[640px]' : 'max-w-5xl lg:grid-cols-[auto_1fr]'
+        }`}
+      >
         <LichessActiveGameBoard
           gameId={gameFull.id}
           lichessHost={lichessHost}
@@ -332,62 +366,76 @@ export function LichessActiveGameView({
             onClearPendingPromo();
             onResetSig();
           }}
+          zen={zen && !isOver}
         />
 
-        <LichessActiveGameSidebar
-          gameId={gameFull.id}
-          isOver={isOver}
-          statusHeadline={statusInfo.headline}
-          claimStatus={claimStatus}
-          unsupportedVariant={unsupportedVariant}
-          onAnalyzeFinished={onAnalyzeFinished}
-          onBackToLobby={onBackToLobby}
-          goneRemainingSec={goneRemainingSec}
-          onClaimVictory={() =>
-            onRunGameAction(() => claimLichessVictory(session.accessToken, gameFull.id))
-          }
-          oppDrawOffered={oppDrawOffered}
-          onRespondDraw={(accept) =>
-            onRunGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, accept))
-          }
-          oppTakebackOffered={oppTakebackOffered}
-          onRespondTakeback={(accept) =>
-            onRunGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, accept))
-          }
-          sanMoves={replay.sanMoves}
-          activePly={activePly}
-          pgn={finishedPgn}
-          startTurn={replay.startTurn}
-          totalPlies={totalPlies}
-          onSelectPly={(ply) => onSelectPly(ply < 0 || ply >= totalPlies ? null : ply)}
-          isViewingLive={isViewingLive}
-          currentFen={replay.currentFen}
-          isMyTurnLive={isMyTurnLive}
-          hasPendingOptimistic={hasPendingOptimistic}
-          moveInputRef={moveInputRef}
-          onKeyboardMove={onKeyboardMove}
-          canAbort={canAbort}
-          onAbort={() => onRunGameAction(() => abortLichessGame(session.accessToken, gameFull.id))}
-          myDrawOffered={myDrawOffered}
-          resignConfirm={resignConfirm}
-          onResignClick={() => {
-            if (settings.confirmResign && !resignConfirm) {
-              onResignConfirmChange(true);
-              window.setTimeout(() => onResignConfirmChange(false), 3500);
-            } else {
-              onRunGameAction(() => resignLichessGame(session.accessToken, gameFull.id));
-              onResignConfirmChange(false);
+        {(!zen || isOver) && (
+          <LichessActiveGameSidebar
+            gameId={gameFull.id}
+            isOver={isOver}
+            statusHeadline={statusInfo.headline}
+            claimStatus={claimStatus}
+            unsupportedVariant={unsupportedVariant}
+            onAnalyzeFinished={onAnalyzeFinished}
+            onBackToLobby={onBackToLobby}
+            onNewSeek={onNewSeek}
+            goneRemainingSec={goneRemainingSec}
+            onClaimVictory={() =>
+              onRunGameAction(() => claimLichessVictory(session.accessToken, gameFull.id))
             }
-          }}
-          canTakeback={canTakeback}
-          chatListRef={chatListRef}
-          chatLines={chatLines}
-          chatInput={chatInput}
-          onChatInputChange={onChatInputChange}
-          onSendChat={onSendChat}
-          sendingChat={sendingChat}
-        />
+            oppDrawOffered={oppDrawOffered}
+            onRespondDraw={(accept) =>
+              onRunGameAction(() => respondLichessDraw(session.accessToken, gameFull.id, accept))
+            }
+            oppTakebackOffered={oppTakebackOffered}
+            myTakebackOffered={myTakebackOffered}
+            onRespondTakeback={(accept) =>
+              onRunGameAction(() => respondLichessTakeback(session.accessToken, gameFull.id, accept))
+            }
+            sanMoves={replay.sanMoves}
+            activePly={activePly}
+            pgn={finishedPgn}
+            startTurn={replay.startTurn}
+            totalPlies={totalPlies}
+            onSelectPly={(ply) => onSelectPly(ply < 0 || ply >= totalPlies ? null : ply)}
+            isViewingLive={isViewingLive}
+            currentFen={replay.currentFen}
+            isMyTurnLive={isMyTurnLive}
+            hasPendingOptimistic={hasPendingOptimistic}
+            moveInputRef={moveInputRef}
+            onKeyboardMove={onKeyboardMove}
+            canAbort={canAbort}
+            onAbort={() => onRunGameAction(() => abortLichessGame(session.accessToken, gameFull.id))}
+            myDrawOffered={myDrawOffered}
+            resignConfirm={resignConfirm}
+            onResignClick={() => {
+              if (settings.confirmResign && !resignConfirm) {
+                onResignConfirmChange(true);
+                if (resignTimerRef.current !== null) window.clearTimeout(resignTimerRef.current);
+                resignTimerRef.current = window.setTimeout(() => {
+                  resignTimerRef.current = null;
+                  onResignConfirmChange(false);
+                }, 3500);
+              } else {
+                if (resignTimerRef.current !== null) {
+                  window.clearTimeout(resignTimerRef.current);
+                  resignTimerRef.current = null;
+                }
+                onRunGameAction(() => resignLichessGame(session.accessToken, gameFull.id));
+                onResignConfirmChange(false);
+              }
+            }}
+            canTakeback={canTakeback}
+            chatListRef={chatListRef}
+            chatLines={chatLines}
+            chatInput={chatInput}
+            onChatInputChange={onChatInputChange}
+            onSendChat={onSendChat}
+            sendingChat={sendingChat}
+          />
+        )}
       </main>
     </div>
   );
 }
+

@@ -2,6 +2,7 @@ import { uiText } from '../i18n/language.ts';
 import { useState } from 'react';
 import { Flag, ShieldAlert, X } from 'lucide-react';
 import type { ReportCategory } from '../../../shared/protocol';
+import { ModalShell } from './ModalShell';
 
 interface ReportModalProps {
   open: boolean;
@@ -82,26 +83,26 @@ export function ReportModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={uiText("Oyuncuyu Şikayet Et", "Report player")}
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+    <ModalShell
+      open={open}
+      label={uiText("Oyuncuyu Şikayet Et", "Report player")}
+      onClose={onClose}
+      panelClassName="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
-          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
-            <ShieldAlert className="w-4 h-4 text-tehlike" />
-            {uiText("Oyuncuyu Şikayet Et", "Report player")}
-          </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2">
-            <X className="w-4 h-4" />
-          </button>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
+        <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+          <ShieldAlert className="w-4 h-4 text-tehlike" />
+          {uiText("Oyuncuyu Şikayet Et", "Report player")}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={uiText('Kapat', 'Close')}
+          className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs">
           <div className="p-2.5 rounded-xl bg-zemin border border-cizgi flex items-center justify-between">
@@ -177,7 +178,6 @@ export function ReportModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

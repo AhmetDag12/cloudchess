@@ -624,6 +624,7 @@ export interface ClubSummary {
   name: string;
   tag: string;
   description?: string;
+  pinnedNotice?: string;
   ownerUserId: string;
   ownerHandle: string;
   isPrivate: boolean;

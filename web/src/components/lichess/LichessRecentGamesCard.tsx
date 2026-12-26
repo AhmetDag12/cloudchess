@@ -61,8 +61,9 @@ export function LichessRecentGamesCard({
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-metin truncate">
                     <span
+                      aria-hidden="true"
                       className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
-                        isWhite ? 'bg-white border-metin-soluk' : 'bg-zinc-900 border-zinc-500'
+                        isWhite ? 'bg-[#f1efe9] border-cizgi' : 'bg-[#262421] border-metin-soluk'
                       }`}
                     />
                     <span className="truncate">

@@ -147,8 +147,8 @@ type ActiveScreen =
   | { kind: 'tv' }
   | { kind: 'lichess' }
   | { kind: 'leaderboard' }
-  | { kind: 'tournaments'; tournamentId?: string }
-  | { kind: 'clubs' };
+  | { kind: 'tournaments'; tournamentId?: string; simulId?: string }
+  | { kind: 'clubs'; inviteCode?: string };
 
 function ScreenFallback() {
   const { t } = useI18n();
@@ -189,7 +189,13 @@ function getInitialRouteState(): { screen: ActiveScreen; lobbySection: LobbySect
     return { screen: { kind: 'lobby' }, lobbySection: 'play' };
   }
   const sp = new URLSearchParams(window.location.search);
-  if (sp.has('room') || sp.has('tournament') || (hasPendingLichessOAuth() && (sp.has('code') || sp.has('error')))) {
+  if (
+    sp.has('room') ||
+    sp.has('tournament') ||
+    sp.has('simul') ||
+    sp.has('clubInvite') ||
+    (hasPendingLichessOAuth() && (sp.has('code') || sp.has('error')))
+  ) {
     return { screen: { kind: 'lobby' }, lobbySection: 'play' };
   }
   return routeToScreen(window.location.pathname);
@@ -456,9 +462,15 @@ export default function App() {
 
     const rawCode = params.get('room');
     const rawTournament = params.get('tournament');
+    const rawSimul = params.get('simul');
+    const rawClubInvite = params.get('clubInvite');
     if (rawCode === null) {
       if (rawTournament) {
         setScreen({ kind: 'tournaments', tournamentId: rawTournament.trim().toUpperCase() });
+      } else if (rawSimul) {
+        setScreen({ kind: 'tournaments', simulId: rawSimul.trim().toUpperCase() });
+      } else if (rawClubInvite) {
+        setScreen({ kind: 'clubs', inviteCode: rawClubInvite.trim().toUpperCase() });
       }
       return;
     }
@@ -644,7 +656,9 @@ export default function App() {
     (nav: Exclude<AppNavSection, 'room'>) => {
       if (
         window.location.search.includes('room=') ||
-        window.location.search.includes('tournament=')
+        window.location.search.includes('tournament=') ||
+        window.location.search.includes('simul=') ||
+        window.location.search.includes('clubInvite=')
       ) {
         window.history.replaceState({}, '', window.location.pathname);
       }
@@ -836,6 +850,7 @@ export default function App() {
 
           {screen.kind === 'bot' && (
             <BotGameView
+              key={`${screen.config.botId}-${screen.config.playerColor}-${screen.config.initialFen ?? ''}-${screen.config.timeControl?.initialMs ?? 0}-${screen.config.timeControl?.incrementMs ?? 0}`}
               config={screen.config}
               playerName={playerName}
               playerRating={social.profile?.rating.rating}
@@ -843,6 +858,7 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onToggleZen={toggleZenMode}
+              onChangeConfig={(cfg) => setScreen({ kind: 'bot', config: cfg })}
               onOpenFullAnalysis={(ctx) => setScreen({ kind: 'analysis', ctx })}
             />
           )}
@@ -1001,6 +1017,7 @@ export default function App() {
               profile={social.profile}
               tournaments={social.tournaments}
               initialTournamentId={screen.tournamentId}
+              initialSimulId={screen.simulId}
               defaultClubId={pendingClubTournamentId}
               onClearDefaultClub={() => setPendingClubTournamentId(undefined)}
               fetchTournaments={social.fetchTournaments}
@@ -1026,7 +1043,10 @@ export default function App() {
               onSelectPlayer={(uid) => setInspectUserId(uid)}
               onOpenAccount={() => setFriendsOpen(true)}
               onBack={() => {
-                if (window.location.search.includes('tournament=')) {
+                if (
+                  window.location.search.includes('tournament=') ||
+                  window.location.search.includes('simul=')
+                ) {
                   window.history.replaceState({}, '', window.location.pathname);
                 }
                 setScreen({ kind: 'lobby' });
@@ -1038,11 +1058,21 @@ export default function App() {
           {screen.kind === 'clubs' && (
             <ClubsView
               profile={social.profile}
+              initialInviteCode={screen.inviteCode}
+              onClearInitialInvite={() => {
+                if (window.location.search.includes('clubInvite=')) {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+              }}
               fetchClubs={social.fetchClubs}
               fetchClubDetail={social.fetchClubDetail}
               onCreateClub={social.createClub}
               onJoinClub={social.joinClub}
               onLeaveClub={social.leaveClub}
+              onUpdateClub={social.updateClub}
+              onRotateClubInvite={social.rotateClubInvite}
+              onKickClubMember={social.kickClubMember}
+              onTransferClubOwner={social.transferClubOwner}
               onDeleteClub={social.deleteClub}
               onCreateClubTournament={(cid) => {
                 setPendingClubTournamentId(cid);
@@ -1051,7 +1081,12 @@ export default function App() {
               onOpenTournament={(tid) => setScreen({ kind: 'tournaments', tournamentId: tid })}
               onSelectPlayer={(uid) => setInspectUserId(uid)}
               onOpenAccount={() => setFriendsOpen(true)}
-              onBack={() => setScreen({ kind: 'lobby' })}
+              onBack={() => {
+                if (window.location.search.includes('clubInvite=')) {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+                setScreen({ kind: 'lobby' });
+              }}
               onOpenSettings={() => setSettingsOpen(true)}
             />
           )}

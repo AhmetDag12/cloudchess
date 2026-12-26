@@ -1,5 +1,14 @@
 # CloudChess release notes
 
+## 5.6.0
+
+- **Live Play, Lobby & Bots**: Add Bullet presets (`1+1`, `2+1`), Open Rooms speed filter and color/rated badges, Chess960 vs odds/FEN guards, client FEN validation, live correspondence deadlines, optional bot clocks, custom FEN bot games, Maia download progress, post-game swap/rematch/next-bot/takeback controls, and exact `UCI_Elo` Stockfish fallback.
+- **Lichess & TV**: Add Zen mode, toggleable takeback cancel, premove cancel button (`Esc`), 1-click New Seek, own-clock low-time warning, TV frame history scrubber (`←`/`→`/`F`), optional live Stockfish eval bar, and channel matchup previews.
+- **Analysis & Insights**: Unify Stockfish/Maia analysis caching across `AnalysisSandboxView` and `ImportGamesModal`, add live MultiPV (1–3 lines), richer tactical/positional move explanations, Insights opening/side/time-control filters, and a direct Coach → Analysis → Retry loop.
+- **Openings, Lessons, Puzzles & Trainers**: Bridge multi-move RAV PGN repertoire export, expand to 34 opening traps with an interactive Trap Defense test and 154 curated opening notes covering 100% of starter lines, add FSRS manual override and session recap, add 6 Black-side positional studies (26 total) with search/side filters and keyboard input, add post-solve puzzle move scrubbing, 3 Puzzle Storm presets with Review Queue integration, and untimed/pieces-on-board Coordinate Trainer modes.
+- **Community & Worker Reliability**: Abort active rooms cleanly on tournament and simul cancellation, fix Swiss early-cancel Buchholz sorting, cache club average ratings and simul live board clocks, add Club Founder tools (edit description/privacy/pinned notice, rotate invite code, kick member, transfer ownership), add Team Battle club picker, `?simul=` and `?clubInvite=` deep links, and server-side Leaderboard search, pagination, and online-only filtering.
+- **Settings, Backup & Accessibility**: Add reusable focus-trapped `ModalShell` and `PieceColorSwatch`, back up sound and cloud-analysis preferences with studies count and replace confirmation, expose Cloud Analysis / Syzygy toggle and Reset-to-Defaults in Settings, and complete ARIA labels and Nane token consistency across views.
+
 ## 5.5.0
 
 - Compare saved opening replies against completed games by side. Add a move from the report, practice multiple valid alternatives and update the review schedule.
