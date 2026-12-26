@@ -4,6 +4,7 @@ import { uiText, isEnglish } from './i18n/language.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CloudGameRecord,
+  Color,
   CorrespondenceGameSummary,
   GameInvite,
   PublicUserProfile,
@@ -86,6 +87,11 @@ const EndgameTrainerView = lazy(() =>
 );
 const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const PracticeFromPositionModal = lazy(() =>
+  import('./components/PracticeFromPositionModal').then((m) => ({
+    default: m.PracticeFromPositionModal,
+  }))
 );
 const AccountFriendsDrawer = lazy(() =>
   import('./components/AccountFriendsDrawer').then((m) => ({ default: m.AccountFriendsDrawer }))
@@ -234,6 +240,11 @@ export default function App() {
   const [lichessAuthKey, setLichessAuthKey] = useState(0);
   const [lichessNotice, setLichessNotice] = useState<string | null>(null);
   const [activeLichessGame, setActiveLichessGame] = useState(false);
+  const [practiceTarget, setPracticeTarget] = useState<{
+    fen: string;
+    initialColor?: Color;
+    title?: string;
+  } | null>(null);
 
   const [historyList, setHistoryList] = useState<SavedGame[]>([]);
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
@@ -1258,6 +1269,19 @@ export default function App() {
               if (accepted) setInstallOpen(false);
             }}
             onClose={() => setInstallOpen(false)}
+          />
+        )}
+        {practiceTarget && (
+          <PracticeFromPositionModal
+            open={Boolean(practiceTarget)}
+            fen={practiceTarget.fen}
+            initialColor={practiceTarget.initialColor}
+            initialTitle={practiceTarget.title}
+            onClose={() => setPracticeTarget(null)}
+            onStart={(config) => {
+              setPracticeTarget(null);
+              setScreen({ kind: 'bot', config });
+            }}
           />
         )}
       </Suspense>

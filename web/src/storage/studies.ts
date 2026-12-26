@@ -1,9 +1,14 @@
 export const STUDIES_STORAGE_KEY = 'cloudchess_studies_v1';
+
+export type StudyChapterMode = 'normal' | 'interactive';
+
 export interface StudyChapter {
   id: string;
   title: string;
   initialFen?: string;
   pgn: string;
+  orientation?: 'white' | 'black';
+  mode?: StudyChapterMode;
   updatedAt: number;
 }
 
@@ -27,6 +32,12 @@ function sanitizeChapter(raw: unknown): StudyChapter | null {
     title: (r.title.trim() || 'Chapter').slice(0, 120),
     ...(typeof r.initialFen === 'string' && r.initialFen.trim()
       ? { initialFen: r.initialFen.trim().slice(0, 160) }
+      : {}),
+    ...(r.orientation === 'white' || r.orientation === 'black'
+      ? { orientation: r.orientation }
+      : {}),
+    ...(r.mode === 'normal' || r.mode === 'interactive'
+      ? { mode: r.mode }
       : {}),
     pgn: r.pgn,
     updatedAt: Number.isFinite(Number(r.updatedAt)) ? Number(r.updatedAt) : Date.now(),
@@ -112,19 +123,89 @@ export function generateStudyId(prefix = 'study'): string {
   return `${prefix}_${Date.now()}_${rand}`;
 }
 
+/** Splits a multi-game PGN text into individual study chapters. */
+export function splitPgnIntoChapters(rawPgn: string, fallbackPrefix = 'Chapter'): StudyChapter[] {
+  const normalized = (rawPgn || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+
+  // Split whenever a new PGN header block starts after movetext has appeared.
+  const chunks: string[] = [];
+  let buf: string[] = [];
+  let hasMoves = false;
+  for (const line of normalized.split('\n')) {
+    const trimmed = line.trim();
+    const isHeader = /^\[[A-Za-z0-9_]+\s+"[^"]*"\]$/.test(trimmed);
+    if (isHeader && hasMoves) {
+      const joined = buf.join('\n').trim();
+      if (joined) chunks.push(joined);
+      buf = [line];
+      hasMoves = false;
+      continue;
+    }
+    if (trimmed && !isHeader) hasMoves = true;
+    buf.push(line);
+  }
+  const tail = buf.join('\n').trim();
+  if (tail) chunks.push(tail);
+
+  const now = Date.now();
+  return chunks.map((chunk, idx) => {
+    const evMatch = chunk.match(/^\[Event\s+"([^"]*)"\]/m);
+    const chMatch = chunk.match(/^\[ChapterName\s+"([^"]*)"\]/m);
+    const whiteMatch = chunk.match(/^\[White\s+"([^"]*)"\]/m);
+    const blackMatch = chunk.match(/^\[Black\s+"([^"]*)"\]/m);
+    const fenMatch = chunk.match(/^\[FEN\s+"([^"]*)"\]/m);
+    const oriMatch = chunk.match(/^\[Orientation\s+"(white|black)"\]/im);
+
+    let title = chMatch?.[1]?.trim() || evMatch?.[1]?.trim() || '';
+    if (!title || title === '?') {
+      if (whiteMatch?.[1] && blackMatch?.[1]) {
+        title = `${whiteMatch[1]} vs ${blackMatch[1]}`;
+      } else {
+        title = `${fallbackPrefix} ${idx + 1}`;
+      }
+    }
+    const orientation = oriMatch
+      ? (oriMatch[1].toLowerCase() as 'white' | 'black')
+      : undefined;
+
+    return {
+      id: generateStudyId(`ch${idx}`),
+      title: title.slice(0, 120),
+      ...(fenMatch?.[1]?.trim() ? { initialFen: fenMatch[1].trim().slice(0, 160) } : {}),
+      ...(orientation ? { orientation } : {}),
+      pgn: chunk,
+      updatedAt: now + idx,
+    };
+  });
+}
+
 export function exportStudyToPgn(study: StudyRecord): string {
   const parts: string[] = [];
   for (const ch of study.chapters) {
     const body = ch.pgn.trim();
     if (!body) continue;
+    const safeTitle = ch.title.replace(/"/g, "'");
+    const safeEvent = `${study.title} — ${ch.title}`.replace(/"/g, "'");
     const hasEvent = /^\[Event\s+/m.test(body);
     if (hasEvent) {
-      parts.push(body);
+      const extraHeaders: string[] = [];
+      if (!/^\[ChapterName\s+/m.test(body)) {
+        extraHeaders.push(`[ChapterName "${safeTitle}"]`);
+      }
+      if (ch.orientation && !/^\[Orientation\s+/im.test(body)) {
+        extraHeaders.push(`[Orientation "${ch.orientation}"]`);
+      }
+      parts.push(extraHeaders.length > 0 ? `${extraHeaders.join('\n')}\n${body}` : body);
     } else {
       const headers = [
-        `[Event "${(study.title + ' — ' + ch.title).replace(/"/g, "'")}"]`,
+        `[Event "${safeEvent}"]`,
+        `[ChapterName "${safeTitle}"]`,
         '[Site "CloudChess Study"]',
       ];
+      if (ch.orientation) {
+        headers.push(`[Orientation "${ch.orientation}"]`);
+      }
       if (ch.initialFen) {
         headers.push('[SetUp "1"]', `[FEN "${ch.initialFen}"]`);
       }

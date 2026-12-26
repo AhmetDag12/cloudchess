@@ -5497,5 +5497,165 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
   assert.equal(replaced.cloudchess_cloud_analysis_v1, 'off');
 });
 
+test('5.7.0 Wave 1: variationTree [%cal]/[%csl]/[%clk]/[%eval] roundtrip, truncateFromNode and reorderSiblingVariation', async () => {
+  const {
+    parsePgnToTree,
+    serializeTreeToPgn,
+    setNodeShapes,
+    truncateFromNode,
+    reorderSiblingVariation,
+    addMoveToTree,
+    getMainlineNodes,
+  } = await import('../web/src/utils/variationTree.ts');
+
+  const rawPgn =
+    '1. e4 {[%eval 0.25] [%clk 0:05:00] [%csl Gd4,Re5] [%cal Gf1b5,Re4e5] Merkez kontrolu} e5 (1... c5 {Sicilya}) (1... e6 {Fransiz}) 2. Nf3 Nc6';
+  const parsed = parsePgnToTree(rawPgn);
+  const mainline = getMainlineNodes(parsed.tree);
+  assert.equal(mainline.length, 4);
+  const e4 = mainline[0];
+  assert.equal(e4.comment, 'Merkez kontrolu');
+  assert.equal(e4.evalTag, '0.25');
+  assert.equal(e4.clk, '0:05:00');
+  assert.equal(e4.shapes?.length, 4);
+  assert.deepEqual(
+    e4.shapes?.map((s) => `${s.brush}:${s.orig}${s.dest ?? ''}`),
+    ['green:d4', 'red:e5', 'green:f1b5', 'red:e4e5']
+  );
+
+  // Serialize & re-parse preserves shapes, clk, eval and human comment
+  const serialized = serializeTreeToPgn(parsed.tree);
+  assert.match(serialized, /\[%csl Gd4,Re5\]/);
+  assert.match(serialized, /\[%cal Gf1b5,Re4e5\]/);
+  assert.match(serialized, /\[%clk 0:05:00\]/);
+  assert.match(serialized, /Merkez kontrolu/);
+  const reparsed = parsePgnToTree(serialized);
+  const e4Again = getMainlineNodes(reparsed.tree)[0];
+  assert.equal(e4Again.shapes?.length, 4);
+  assert.equal(e4Again.comment, 'Merkez kontrolu');
+
+  // setNodeShapes updates shapes on root and move nodes
+  const withRootShape = setNodeShapes(parsed.tree, 'root', [{ orig: 'e2', dest: 'e4', brush: 'blue' }]);
+  assert.equal(withRootShape.rootShapes?.length, 1);
+
+  // reorderSiblingVariation swaps sibling variations (e.g. e6 above c5)
+  const e4ChildrenBefore = parsed.tree.nodes[e4.id].children;
+  assert.equal(e4ChildrenBefore.length, 3);
+  const e6Id = e4ChildrenBefore[2];
+  const reordered = reorderSiblingVariation(parsed.tree, e6Id, -1);
+  assert.equal(reordered.nodes[e4.id].children[1], e6Id);
+
+  // truncateFromNode drops all descendants after node
+  const truncated = truncateFromNode(parsed.tree, mainline[1].id);
+  assert.equal(getMainlineNodes(truncated).length, 2);
+  assert.equal(truncated.nodes[mainline[1].id].children.length, 0);
+
+  // Adding a new move after truncate works cleanly
+  const added = addMoveToTree(truncated, mainline[1].id, { from: 'f1', to: 'c4' });
+  assert.ok(added);
+  assert.equal(getMainlineNodes(added.tree).length, 3);
+});
+
+test('5.7.0 Wave 1: buildUnifiedPgn merges branches, NAGs, [%cal]/[%csl], [%clk] and Stockfish [%eval] losslessly', async () => {
+  const { parsePgnToTree, setNodeShapes, toggleNodeNag, getMainlineNodes } = await import(
+    '../web/src/utils/variationTree.ts'
+  );
+  const { buildUnifiedPgn } = await import('../web/src/utils/annotatedPgn.ts');
+
+  const parsed = parsePgnToTree('1. e4 {[%clk 0:03:00] Acilis} e5 (1... c5 {Yan dal}) 2. Nf3');
+  const main = getMainlineNodes(parsed.tree);
+  let tree = setNodeShapes(parsed.tree, main[0].id, [{ orig: 'e4', dest: 'd5', brush: 'green' }]);
+  tree = toggleNodeNag(tree, main[0].id, '!');
+
+  const fakeAnalysis = {
+    whiteAccuracy: 95,
+    blackAccuracy: 90,
+    moves: [
+      {
+        ply: 1,
+        san: 'e4',
+        uci: 'e2e4',
+        color: 'w',
+        classification: 'Good',
+        evalBefore: { cp: 20, depth: 14 },
+        evalAfter: { cp: 32, depth: 14 },
+        cpLoss: 0,
+      },
+      {
+        ply: 2,
+        san: 'e5',
+        uci: 'e7e5',
+        color: 'b',
+        classification: 'Good',
+        evalBefore: { cp: 32, depth: 14 },
+        evalAfter: { cp: 28, depth: 14 },
+        cpLoss: 0,
+      },
+      {
+        ply: 3,
+        san: 'Nf3',
+        uci: 'g1f3',
+        color: 'w',
+        classification: 'Best',
+        evalBefore: { cp: 28, depth: 14 },
+        evalAfter: { cp: 35, depth: 14 },
+        cpLoss: 0,
+      },
+    ],
+  };
+
+  const unified = buildUnifiedPgn({
+    tree,
+    analysis: fakeAnalysis,
+    headers: { White: 'Ali', Black: 'Veli', Result: '*' },
+    lang: 'tr',
+  });
+  assert.match(unified, /\[White "Ali"\]/);
+  assert.match(unified, /1\. e4 \$1/);
+  assert.match(unified, /\[%eval 0\.32\]/);
+  assert.match(unified, /\[%clk 0:03:00\]/);
+  assert.match(unified, /\[%cal Ge4d5\]/);
+  assert.match(unified, /Acilis/);
+  assert.match(unified, /\(1\.\.\. c5 \{Yan dal\}\)/);
+  assert.match(unified, /2\. Nf3/);
+});
+
+test('5.7.0 Wave 1: splitPgnIntoChapters and exportStudyToPgn preserve ChapterName and Orientation', async () => {
+  const { splitPgnIntoChapters, exportStudyToPgn } = await import('../web/src/storage/studies.ts');
+
+  const multiPgn = [
+    '[Event "Sicilian Lesson"]',
+    '[White "Carlsen"]',
+    '[Black "Nepo"]',
+    '[Orientation "black"]',
+    '',
+    '1. e4 c5 2. Nf3 d6 *',
+    '',
+    '[ChapterName "Endgame Drill"]',
+    '[SetUp "1"]',
+    '[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]',
+    '',
+    '1. e4 *',
+  ].join('\n');
+
+  const chapters = splitPgnIntoChapters(multiPgn, 'Bölüm');
+  assert.equal(chapters.length, 2);
+  assert.equal(chapters[0].title, 'Sicilian Lesson');
+  assert.equal(chapters[0].orientation, 'black');
+  assert.equal(chapters[1].title, 'Endgame Drill');
+  assert.equal(chapters[1].initialFen, '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
+
+  const exported = exportStudyToPgn({
+    id: 'study_1',
+    title: 'Test Study',
+    chapters,
+    createdAt: 1,
+    updatedAt: 2,
+  });
+  assert.match(exported, /\[ChapterName "Sicilian Lesson"\]/);
+  assert.match(exported, /\[Orientation "black"\]/);
+  assert.match(exported, /\[ChapterName "Endgame Drill"\]/);
+});
+
 
 

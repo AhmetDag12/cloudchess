@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpCircle,
   Check,
   ChevronFirst,
@@ -9,6 +11,8 @@ import {
   Copy,
   Download,
   MessageSquarePlus,
+  Pencil,
+  Scissors,
   Trash2,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -28,12 +32,17 @@ interface VariationMoveTreeProps {
   tree: VariationTree;
   activeNodeId: string;
   headers?: Record<string, string>;
+  unifiedPgn?: string;
   hideNavControls?: boolean;
+  maxHeightClass?: string;
   onSelectNode: (nodeId: string) => void;
   onToggleNag: (nodeId: string, nag: NagSymbol) => void;
   onSetComment: (nodeId: string, comment: string) => void;
   onPromoteVariation: (nodeId: string) => void;
+  onPromoteOneLevel?: (nodeId: string) => void;
   onDeleteVariation: (nodeId: string) => void;
+  onTruncateFromNode?: (nodeId: string) => void;
+  onReorderVariation?: (nodeId: string, direction: -1 | 1) => void;
 }
 
 function getMovePrefix(fenBefore: string, forceNumber: boolean): string {
@@ -55,6 +64,7 @@ function MoveChip({
   active: boolean;
   onSelect: (id: string) => void;
 }) {
+  const hasShapes = Boolean(node.shapes && node.shapes.length > 0);
   return (
     <button
       type="button"
@@ -70,6 +80,12 @@ function MoveChip({
       <span>{node.san}</span>
       {node.nags && node.nags.length > 0 && (
         <span className="text-[11px] font-bold text-ana ml-0.5">{node.nags.join('')}</span>
+      )}
+      {hasShapes && (
+        <Pencil
+          className="w-2.5 h-2.5 text-ana/80 ml-0.5 self-center shrink-0"
+          aria-hidden="true"
+        />
       )}
     </button>
   );
@@ -141,26 +157,58 @@ export function VariationMoveTree({
   tree,
   activeNodeId,
   headers,
+  unifiedPgn,
   hideNavControls = false,
+  maxHeightClass = 'h-52',
   onSelectNode,
   onToggleNag,
   onSetComment,
   onPromoteVariation,
+  onPromoteOneLevel,
   onDeleteVariation,
+  onTruncateFromNode,
+  onReorderVariation,
 }: VariationMoveTreeProps) {
   const { t, lang } = useI18n();
   const en = lang === 'en';
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [copied, setCopied] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const draftByNodeRef = useRef<Map<string, string>>(new Map());
 
   const activeNode = activeNodeId === 'root' ? null : tree.nodes[activeNodeId] ?? null;
   const onMainline = isNodeOnMainline(tree, activeNodeId);
   const mainline = getMainlineNodes(tree);
 
+  const siblings: string[] = activeNode
+    ? activeNode.parentId === 'root'
+      ? tree.rootChildren
+      : tree.nodes[activeNode.parentId]?.children ?? []
+    : [];
+  const siblingIndex = activeNode ? siblings.indexOf(activeNode.id) : -1;
+  const canMoveUp = siblingIndex > 0;
+  const canMoveDown = siblingIndex >= 0 && siblingIndex < siblings.length - 1;
+
+  // Restore unsaved draft if user navigated away and returned to the same node.
   useEffect(() => {
-    setCommentDraft(activeNodeId === 'root' ? tree.rootComment || '' : activeNode?.comment || '');
+    const saved = draftByNodeRef.current.get(activeNodeId);
+    if (saved !== undefined) {
+      setCommentDraft(saved);
+    } else {
+      setCommentDraft(activeNodeId === 'root' ? tree.rootComment || '' : activeNode?.comment || '');
+    }
   }, [activeNodeId, activeNode?.comment, tree.rootComment]);
+
+  // Auto-scroll active move into view inside the tree container.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || activeNodeId === 'root') return;
+    const el = container.querySelector<HTMLElement>(`[data-node-id="${activeNodeId}"]`);
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeNodeId]);
 
   const prevNodeId = activeNode ? activeNode.parentId : 'root';
   const nextNodeId =
@@ -176,7 +224,7 @@ export function VariationMoveTree({
     return cur;
   })();
 
-  const annotatedPgn = serializeTreeToPgn(tree, headers);
+  const annotatedPgn = unifiedPgn || serializeTreeToPgn(tree, headers);
 
   const handleCopy = async () => {
     if (await copyToClipboard(annotatedPgn)) {
@@ -196,8 +244,14 @@ export function VariationMoveTree({
   };
 
   const handleSaveComment = () => {
+    draftByNodeRef.current.delete(activeNodeId);
     onSetComment(activeNodeId, commentDraft);
     setCommentOpen(false);
+  };
+
+  const handleDraftChange = (val: string) => {
+    setCommentDraft(val);
+    draftByNodeRef.current.set(activeNodeId, val);
   };
 
   return (
@@ -248,14 +302,17 @@ export function VariationMoveTree({
       )}
 
       {/* Hamle ağacı alanı */}
-      <div className="h-52 overflow-y-auto p-2.5 text-xs flex flex-wrap items-baseline content-start gap-y-1">
+      <div
+        ref={scrollContainerRef}
+        className={`${maxHeightClass} overflow-y-auto p-2.5 text-xs flex flex-wrap items-baseline content-start gap-y-1`}
+      >
         {tree.rootComment && (
           <div className="w-full text-[11px] italic text-metin-soluk mb-1 pb-1 border-b border-cizgi/60">
             {tree.rootComment}
           </div>
         )}
         {tree.rootChildren.length === 0 ? (
-          <p className="w-full text-center text-metin-soluk py-8">{t('moves.empty')}</p>
+          <p className="w-full text-center text-metin-soluk py-6">{t('moves.empty')}</p>
         ) : (
           renderLineNodes(tree, tree.rootChildren[0], tree.initialFen, activeNodeId, onSelectNode)
         )}
@@ -294,26 +351,73 @@ export function VariationMoveTree({
               </button>
             </div>
 
-            {!onMainline && (
-              <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!onMainline && (
+                <>
+                  {onPromoteOneLevel && (
+                    <button
+                      type="button"
+                      onClick={() => onPromoteOneLevel(activeNode.id)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-cizgi bg-yuzey text-metin text-[11px] font-medium hover:border-ana/50"
+                      title={en ? 'Promote one level up' : 'Bir seviye yukarı çıkar'}
+                    >
+                      <ArrowUp className="w-3 h-3 text-ana" />
+                      {en ? 'Promote 1' : '1 Üste'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onPromoteVariation(activeNode.id)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-ana/40 bg-ana/10 text-ana text-[11px] font-semibold hover:bg-ana/20"
+                  >
+                    <ArrowUpCircle className="w-3 h-3" />
+                    {en ? 'Main line' : 'Ana hat yap'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteVariation(activeNode.id)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-tehlike/40 bg-tehlike/10 text-tehlike text-[11px] font-semibold hover:bg-tehlike/20"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    {en ? 'Delete branch' : 'Varyantı sil'}
+                  </button>
+                </>
+              )}
+              {onMainline && onTruncateFromNode && activeNode.children.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => onPromoteVariation(activeNode.id)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-ana/40 bg-ana/10 text-ana text-[11px] font-semibold hover:bg-ana/20"
+                  onClick={() => onTruncateFromNode(activeNode.id)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-tehlike/35 bg-yuzey text-tehlike text-[11px] font-medium hover:bg-tehlike/10"
                 >
-                  <ArrowUpCircle className="w-3 h-3" />
-                  {en ? 'Promote to main line' : 'Ana hat yap'}
+                  <Scissors className="w-3 h-3" />
+                  {en ? 'Delete after here' : 'Buradan sonrasını sil'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteVariation(activeNode.id)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-tehlike/40 bg-tehlike/10 text-tehlike text-[11px] font-semibold hover:bg-tehlike/20"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  {en ? 'Delete branch' : 'Varyantı sil'}
-                </button>
-              </div>
-            )}
+              )}
+              {onReorderVariation && siblings.length > 1 && (
+                <div className="inline-flex items-center gap-1 ml-auto">
+                  <button
+                    type="button"
+                    disabled={!canMoveUp}
+                    onClick={() => onReorderVariation(activeNode.id, -1)}
+                    className="p-1 rounded border border-cizgi bg-yuzey text-metin-soluk hover:text-metin disabled:opacity-35"
+                    title={en ? 'Move variation up' : 'Varyantı yukarı taşı'}
+                    aria-label={en ? 'Move variation up' : 'Varyantı yukarı taşı'}
+                  >
+                    <ArrowUp className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canMoveDown}
+                    onClick={() => onReorderVariation(activeNode.id, 1)}
+                    className="p-1 rounded border border-cizgi bg-yuzey text-metin-soluk hover:text-metin disabled:opacity-35"
+                    title={en ? 'Move variation down' : 'Varyantı aşağı taşı'}
+                    aria-label={en ? 'Move variation down' : 'Varyantı aşağı taşı'}
+                  >
+                    <ArrowDown className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
@@ -332,21 +436,24 @@ export function VariationMoveTree({
         )}
 
         {(commentOpen || (activeNodeId === 'root' && tree.rootComment)) && (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
+          <div className="flex items-end gap-1.5">
+            <textarea
+              rows={2}
               value={commentDraft}
-              onChange={(e) => setCommentDraft(e.target.value)}
+              onChange={(e) => handleDraftChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveComment();
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  handleSaveComment();
+                }
               }}
-              placeholder={en ? 'Write a move annotation...' : 'Hamle notu yaz...'}
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana"
+              placeholder={en ? 'Write a move annotation... (Ctrl+Enter to save)' : 'Hamle notu yaz... (Kaydetmek için Ctrl+Enter)'}
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana resize-y"
             />
             <button
               type="button"
               onClick={handleSaveComment}
-              className="px-2.5 py-1.5 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold"
+              className="px-2.5 py-1.5 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold shrink-0"
             >
               {en ? 'Save' : 'Kaydet'}
             </button>
@@ -361,14 +468,14 @@ export function VariationMoveTree({
               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             >
               {copied ? <Check className="w-3 h-3 text-ana" /> : <Copy className="w-3 h-3" />}{' '}
-              {en ? 'Copy Annotated PGN' : 'Açıklamalı PGN Kopyala'}
+              {en ? 'Copy PGN' : 'PGN Kopyala'}
             </button>
             <button
               type="button"
               onClick={handleDownload}
               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             >
-              <Download className="w-3 h-3" /> {t('moves.download')}
+              <Download className="w-3 h-3 text-ana" /> {en ? 'Download PGN' : 'PGN İndir'}
             </button>
           </div>
         )}

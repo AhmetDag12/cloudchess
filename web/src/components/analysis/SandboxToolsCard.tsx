@@ -16,6 +16,7 @@ interface SandboxToolsCardProps {
   initialFen?: string;
   clampedPly: number;
   pgn: string;
+  unifiedPgn?: string;
   opening: OpeningInfo | null;
   openingLabel?: string;
   currentFen: string;
@@ -38,6 +39,7 @@ export function SandboxToolsCard({
   initialFen,
   clampedPly,
   pgn,
+  unifiedPgn,
   opening,
   openingLabel,
   currentFen,
@@ -172,18 +174,20 @@ export function SandboxToolsCard({
             {en ? 'Copy SVG card link' : 'SVG Kart Linki Kopyala'}
           </span>
         </button>
-        {analysis && analysis.moves.length > 0 && (
+        {(unifiedPgn || (analysis && analysis.moves.length > 0)) && (
           <button
             type="button"
             onClick={() => {
-              const out = buildAnnotatedPgn({
-                analysis,
-                whiteName,
-                blackName,
-                result,
-                opening: opening ? { eco: opening.eco, name: opening.name } : undefined,
-                lang: en ? 'en' : 'tr',
-              });
+              const out =
+                unifiedPgn ||
+                buildAnnotatedPgn({
+                  analysis: analysis!,
+                  whiteName,
+                  blackName,
+                  result,
+                  opening: opening ? { eco: opening.eco, name: opening.name } : undefined,
+                  lang: en ? 'en' : 'tr',
+                });
               const safeSlug = `${whiteName}-${blackName}`
                 .toLowerCase()
                 .replace(/[^a-z0-9]+/g, '-')

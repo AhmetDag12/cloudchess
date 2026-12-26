@@ -3,7 +3,7 @@ import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/trainin
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Download, ImageDown, Plus, Sparkles } from 'lucide-react';
-import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis } from '../engine/analyzer';
+import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis, type MoveClass } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { getAllRepertoire, putRepertoireEntry } from '../storage/idb';
@@ -23,12 +23,14 @@ interface Props {
   userColor?: ReviewSide;
   opening: OpeningInfo | null;
   pgn?: string;
+  unifiedPgn?: string;
   result?: string;
   whiteName?: string;
   blackName?: string;
   finalFen?: string;
   selectedPly?: number;
   onJumpToPly: (ply: number) => void;
+  onSelectClass?: (cls: MoveClass) => void;
   onStartMistakeTrainer?: () => void;
   onPlayFromFen?: (fen: string) => void;
 }
@@ -58,12 +60,14 @@ export function SummaryCard({
   userColor,
   opening,
   pgn,
+  unifiedPgn,
   result,
   whiteName = uiText("Beyaz", "White"),
   blackName = uiText("Siyah", "Black"),
   finalFen,
   selectedPly,
   onJumpToPly,
+  onSelectClass,
   onStartMistakeTrainer,
   onPlayFromFen,
 }: Props) {
@@ -152,6 +156,7 @@ export function SummaryCard({
   };
 
   const annotatedPgnText = useMemo(() => {
+    if (unifiedPgn) return unifiedPgn;
     if (analysis.moves.length === 0) return '';
     return buildAnnotatedPgn({
       analysis,
@@ -161,7 +166,7 @@ export function SummaryCard({
       opening: opening ? { eco: opening.eco, name: opening.name } : undefined,
       lang: lang === 'en' ? 'en' : 'tr',
     });
-  }, [analysis, whiteName, blackName, result, opening, lang]);
+  }, [unifiedPgn, analysis, whiteName, blackName, result, opening, lang]);
 
   const practiceFen = useMemo(() => {
     const selectedMove = selectedPly ? analysis.moves.find((m) => m.ply === selectedPly) : undefined;
@@ -374,8 +379,8 @@ export function SummaryCard({
             (cls) => analysis.classCounts.w[cls] > 0 || analysis.classCounts.b[cls] > 0
           ).map((cls) => {
             const meta = MOVE_CLASS_META[cls];
-            return (
-              <div key={cls} className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 items-center">
+            const inner = (
+              <>
                 <span className={`font-medium flex items-center gap-2 ${meta.textClass}`}>
                   <MoveBadge classification={cls} size="xs" />
                   <span>{meta.shortLabel}</span>
@@ -386,6 +391,21 @@ export function SummaryCard({
                 <span className="text-center font-mono font-semibold text-metin">
                   {analysis.classCounts.b[cls]}
                 </span>
+              </>
+            );
+            return onSelectClass ? (
+              <button
+                key={cls}
+                type="button"
+                onClick={() => onSelectClass(cls)}
+                className="w-full grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 items-center text-left hover:bg-yuzey-2 transition-colors"
+                title={uiText('Bu sınıftaki hamleye git', 'Jump to move of this class')}
+              >
+                {inner}
+              </button>
+            ) : (
+              <div key={cls} className="grid grid-cols-[1fr_44px_44px] px-2.5 py-1.5 items-center">
+                {inner}
               </div>
             );
           })}

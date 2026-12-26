@@ -73,9 +73,12 @@ export interface AnalyzedMove {
   winAfterWhite: number;
   bestMoveUci: string;
   bestMoveSan: string;
+  best2Uci?: string;
   best2San?: string;
   best2Eval?: NormalizedEval;
   pvSan: string[];
+  pvUci?: string[];
+  afterPvUci?: string[];
   winDrop: number;
   cpLoss: number;
   accuracy: number;
@@ -570,9 +573,12 @@ export async function analyzePgn(
         winAfterWhite,
         bestMoveUci,
         bestMoveSan,
+        ...(best2Uci ? { best2Uci } : {}),
         ...(best2San ? { best2San } : {}),
         ...(best2 !== undefined ? { best2Eval: best2 } : {}),
         pvSan,
+        ...(before.pvUci.length > 0 ? { pvUci: before.pvUci.slice(0, 6) } : {}),
+        ...(after.pvUci.length > 0 ? { afterPvUci: after.pvUci.slice(0, 6) } : {}),
         winDrop,
         cpLoss,
         accuracy,

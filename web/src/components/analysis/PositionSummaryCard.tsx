@@ -7,8 +7,9 @@ interface PositionSummaryCardProps {
   en: boolean;
   showThreat: boolean;
   threatLoading: boolean;
-  threatMove: { uci: string; san: string; evalText?: string } | null;
+  threatMove: { uci: string; san: string; evalText?: string; pvSan?: string[]; pvUci?: string[] } | null;
   onToggleThreat: () => void;
+  onPlayThreatLine?: (ucis: string[]) => void;
 }
 
 function kingLabel(status: KingStatus, en: boolean): string {
@@ -24,6 +25,7 @@ export function PositionSummaryCard({
   threatLoading,
   threatMove,
   onToggleThreat,
+  onPlayThreatLine,
 }: PositionSummaryCardProps) {
   const summary = useMemo(() => {
     try {
@@ -89,6 +91,26 @@ export function PositionSummaryCard({
           </span>
         )}
       </div>
+      {showThreat && threatMove?.pvSan && threatMove.pvSan.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1 rounded-lg bg-tehlike/10 border border-tehlike/25 text-[10px] font-mono text-tehlike">
+          <span className="opacity-80">{en ? 'Threat line:' : 'Tehdit hattı:'}</span>
+          {threatMove.pvSan.slice(0, 4).map((san, idx) => (
+            <button
+              key={`${idx}-${san}`}
+              type="button"
+              onClick={() => {
+                if (onPlayThreatLine && threatMove.pvUci) {
+                  onPlayThreatLine(threatMove.pvUci.slice(0, idx + 1));
+                }
+              }}
+              className="px-1 rounded hover:bg-tehlike/20 transition-colors"
+              disabled={!onPlayThreatLine}
+            >
+              {san}
+            </button>
+          ))}
+        </div>
+      )}
 
       <details className="rounded-lg bg-zemin border border-cizgi px-2.5 py-1.5">
         <summary className="cursor-pointer font-semibold text-[11px] text-metin flex flex-wrap items-center justify-between gap-2">

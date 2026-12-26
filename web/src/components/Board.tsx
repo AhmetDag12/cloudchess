@@ -25,6 +25,7 @@ interface BoardProps {
   premoveEnabled?: boolean;
   lastMove?: [Key, Key];
   arrows?: DrawShape[];
+  userShapes?: DrawShape[];
   resetSignal?: number;
   /** Salt görüntüleme (TV, mini tahta) — sürükleme/çizim kapalı */
   viewOnly?: boolean;
@@ -35,6 +36,8 @@ interface BoardProps {
   className?: string;
   onMove?: (from: string, to: string, isPremove: boolean) => void;
   onPremoveSet?: () => void;
+  onPremoveUnset?: () => void;
+  onShapesChange?: (shapes: DrawShape[]) => void;
 }
 
 /** Tek bir chess.js örneğiyle sıra, şah durumu ve yasal hedefleri birlikte hesaplar. */
@@ -58,6 +61,14 @@ function analyzeFen(fen: string, needsMoves: boolean): {
   }
 }
 
+function shapesKey(shapes?: DrawShape[]): string {
+  if (!shapes || shapes.length === 0) return '';
+  return shapes
+    .map((s) => `${s.brush || 'green'}:${s.orig}${s.dest ? '>' + s.dest : ''}`)
+    .sort()
+    .join('|');
+}
+
 function BoardImpl({
   fen,
   orientation,
@@ -69,6 +80,7 @@ function BoardImpl({
   premoveEnabled = false,
   lastMove,
   arrows,
+  userShapes,
   resetSignal = 0,
   viewOnly = false,
   coordinates,
@@ -76,18 +88,26 @@ function BoardImpl({
   className = '',
   onMove,
   onPremoveSet,
+  onPremoveUnset,
+  onShapesChange,
 }: BoardProps) {
   const settings = useSettings();
   const containerRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<Api | null>(null);
+  const applyingShapesRef = useRef(false);
 
   const onMoveRef = useRef(onMove);
   const onPremoveSetRef = useRef(onPremoveSet);
+  const onPremoveUnsetRef = useRef(onPremoveUnset);
+  const onShapesChangeRef = useRef(onShapesChange);
   onMoveRef.current = onMove;
   onPremoveSetRef.current = onPremoveSet;
+  onPremoveUnsetRef.current = onPremoveUnset;
+  onShapesChangeRef.current = onShapesChange;
 
   const showCoords = coordinates ?? settings.showCoordinates;
   const animMs = ANIMATION_MS[settings.animation];
+  const userShapesKey = useMemo(() => shapesKey(userShapes), [userShapes]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -103,6 +123,11 @@ function BoardImpl({
         visible: true,
         eraseOnMovablePieceClick: true,
         autoShapes: arrows ?? [],
+        ...(userShapes !== undefined ? { shapes: userShapes } : {}),
+        onChange: (shapes: DrawShape[]) => {
+          if (applyingShapesRef.current) return;
+          onShapesChangeRef.current?.(shapes);
+        },
       },
       movable: {
         free: false,
@@ -119,6 +144,7 @@ function BoardImpl({
         castle: true,
         events: {
           set: () => onPremoveSetRef.current?.(),
+          unset: () => onPremoveUnsetRef.current?.(),
         },
       },
     });
@@ -179,6 +205,19 @@ function BoardImpl({
   useEffect(() => {
     apiRef.current?.set({ drawable: { autoShapes: arrows ?? [] } });
   }, [arrows]);
+
+  useEffect(() => {
+    if (userShapes === undefined) return;
+    const api = apiRef.current;
+    if (!api) return;
+    applyingShapesRef.current = true;
+    try {
+      api.setShapes(userShapes);
+    } finally {
+      applyingShapesRef.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userShapesKey, showCoords, viewOnly, userShapes !== undefined]);
 
   const activeTheme = theme ?? settings.boardTheme;
   const themeClass = activeTheme === 'brown' ? '' : `board-theme-${activeTheme}`;

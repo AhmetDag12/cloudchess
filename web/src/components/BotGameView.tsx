@@ -56,6 +56,14 @@ export interface BotConfig {
   blindfold?: BlindfoldMode;
   oddsLabel?: string;
   timeControl?: TimeControl;
+  mode?: 'match' | 'coach';
+  engineType?: 'maia' | 'stockfish';
+  customElo?: number;
+  stockfishLevel?: number;
+  coachEvalVisible?: boolean;
+  coachBlunderRetry?: boolean;
+  repertoireGuided?: boolean;
+  humanPacing?: boolean;
 }
 
 interface BotGameViewProps {

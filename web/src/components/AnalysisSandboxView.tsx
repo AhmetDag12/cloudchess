@@ -10,11 +10,16 @@ import {
   ArrowLeft,
   ArrowUpDown,
   BookMarked,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   FileText,
+  GraduationCap,
   Grid2x2,
+  Lightbulb,
   RotateCcw,
+  RotateCw,
   Settings,
 } from 'lucide-react';
 import { resolveUserColor } from '../utils/insightsEngine';
@@ -28,9 +33,18 @@ import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLi
 import { useOpening } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
-import { autosaveChapter, getStoredGame, putRepertoireEntries, updateStoredGameAnalysis } from '../storage/idb';
+import {
+  autosaveChapter,
+  getAllStoredGames,
+  getStoredGame,
+  putRepertoireEntries,
+  updateStoredGameAnalysis,
+  type StoredGameRecord,
+} from '../storage/idb';
 import type { UserSettings } from '../storage/settings';
+import type { StudyChapter } from '../storage/studies';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
+import { buildUnifiedPgn } from '../utils/annotatedPgn';
 import { importPgnIntoRepertoire } from '../utils/repertoire';
 import {
   buildAnalysisArrows,
@@ -39,9 +53,12 @@ import {
   isLegalPromotion,
 } from '../utils/chessHelpers';
 import {
+  fetchMasterGamePgn,
   queryLichessExplorer,
+  queryMyGamesExplorer,
   queryOfflineEcoMoves,
   type ExplorerMoveItem,
+  type ExplorerTopGameItem,
 } from '../utils/openingExplorer';
 import { Board } from './Board';
 import { BoardMoveControls } from './BoardMoveControls';
@@ -57,7 +74,11 @@ import { findNextCriticalPly, getCriticalPlies } from '../utils/criticalMoments'
 import { buildNullMoveFen } from '../utils/positionSummary';
 import { PositionSummaryCard } from './analysis/PositionSummaryCard';
 import { SandboxEngineLinesCard } from './analysis/SandboxEngineLinesCard';
-import { SandboxExplorerCard } from './analysis/SandboxExplorerCard';
+import {
+  SandboxExplorerCard,
+  type SandboxExplorerTab,
+  type TablebaseMoveRow,
+} from './analysis/SandboxExplorerCard';
 import { SandboxToolsCard } from './analysis/SandboxToolsCard';
 import { VariationMoveTree } from './analysis/VariationMoveTree';
 import {
@@ -74,11 +95,17 @@ import {
   getPathToNode,
   isNodeOnMainline,
   parsePgnToTree,
+  promoteVariation,
   promoteVariationToMainline,
+  reorderSiblingVariation,
   serializeTreeToPgn,
   setNodeComment,
+  setNodeShapes,
   STANDARD_START_FEN,
   toggleNodeNag,
+  truncateFromNode,
+  type AnnotationBrush,
+  type BoardAnnotationShape,
   type NagSymbol,
   type VariationTree,
 } from '../utils/variationTree';
@@ -174,7 +201,19 @@ export function AnalysisSandboxView({
   });
   const { tree, headers: pgnHeaders, activeNodeId } = treeState;
 
-  const [tracked, setTracked] = useState<{ studyId: string; chapterId: string; title: string } | null>(null);
+  const [tracked, setTracked] = useState<{
+    studyId: string;
+    chapterId: string;
+    title: string;
+    mode?: 'normal' | 'interactive';
+    orientation?: 'white' | 'black';
+    chapters?: StudyChapter[];
+  } | null>(null);
+  const [lessonStatus, setLessonStatus] = useState<{
+    kind: 'prompt' | 'wrong' | 'done';
+    hint?: string;
+    expectedSan?: string;
+  } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const lastTree = useRef(tree);
   const lastTarget = useRef(tracked);
@@ -212,17 +251,35 @@ export function AnalysisSandboxView({
   const [resetSig, setResetSig] = useState(0);
 
   // Canlı tek-konum değerlendirmesi (serbest varyant gezerken veya analiz üstünde isteğe bağlı MultiPV)
+  const baseLiveDepth = Math.max(12, Math.min(16, settings.analysisDepth));
   const [liveEval, setLiveEval] = useState<EngineEval | undefined>(undefined);
   const [showLiveDuringAnalysis, setShowLiveDuringAnalysis] = useState(false);
-  const [multiPvCount, setMultiPvCount] = useState<1 | 3>(3);
+  const [multiPvCount, setMultiPvCount] = useState<1 | 3 | 5>(3);
+  const [enginePaused, setEnginePaused] = useState(false);
+  const [targetDepth, setTargetDepth] = useState<number>(baseLiveDepth);
   const [cloudEnabled, setCloudEnabled] = useState(cloudAnalysisEnabled);
   const [forceLocal, setForceLocal] = useState(false);
+  const [explorerTab, setExplorerTab] = useState<SandboxExplorerTab>('masters');
+  const [lichessRating, setLichessRating] = useState<number | undefined>(undefined);
+  const [lichessSpeed, setLichessSpeed] = useState<string | undefined>(undefined);
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
+  const [explorerAuthRequired, setExplorerAuthRequired] = useState(false);
+  const [explorerTopGames, setExplorerTopGames] = useState<ExplorerTopGameItem[]>([]);
   const [tablebaseText, setTablebaseText] = useState<string | null>(null);
+  const [tablebaseMoves, setTablebaseMoves] = useState<TablebaseMoveRow[]>([]);
   const [repertoireNotice, setRepertoireNotice] = useState<{ added: number; side: 'w' | 'b' } | 'error' | null>(null);
   const [showThreat, setShowThreat] = useState(false);
-  const [threatMove, setThreatMove] = useState<{ uci: string; san: string; evalText?: string } | null>(null);
+  const [threatMove, setThreatMove] = useState<{
+    uci: string;
+    san: string;
+    evalText?: string;
+    pvSan?: string[];
+    pvUci?: string[];
+  } | null>(null);
   const [threatLoading, setThreatLoading] = useState(false);
+  const [threatPreviewFen, setThreatPreviewFen] = useState<string | null>(null);
+  const storedGamesRef = useRef<StoredGameRecord[] | null>(null);
+  const lessonReplyTimerRef = useRef<number | null>(null);
 
   const abortAnalysisRef = useRef<AbortController | null>(null);
   const liveSfRef = useRef<StockfishClient | null>(null);
@@ -371,25 +428,26 @@ export function AnalysisSandboxView({
     onHistoryUpdated?.();
   };
 
-  const runFullAnalysis = async () => {
+  const runFullAnalysis = async (overrideDepth?: number) => {
     if (!effectivePgn) return;
     abortAnalysisRef.current?.abort();
     const controller = new AbortController();
     abortAnalysisRef.current = controller;
 
+    const depth = overrideDepth ?? settings.analysisDepth;
     setAnalysis(null);
     setAnalysisError(null);
-    analysisDepthRef.current = settings.analysisDepth;
+    analysisDepthRef.current = depth;
     setAnalyzing({ cur: 0, total: 1 });
 
     try {
       const res = await analyzePgn(
         pgnWithClocks,
         (cur, total) => setAnalyzing({ cur, total }),
-        settings.analysisDepth,
+        depth,
         controller.signal,
         effectiveInitialFen,
-        cloudEnabled
+        overrideDepth ? false : cloudEnabled
       );
       if (controller.signal.aborted) return;
       setAnalysis(res);
@@ -459,6 +517,7 @@ export function AnalysisSandboxView({
     }
     return () => {
       cancelled = true;
+      if (lessonReplyTimerRef.current) window.clearTimeout(lessonReplyTimerRef.current);
       abortAnalysisRef.current?.abort();
       liveAbortRef.current?.abort();
       liveSfRef.current?.terminate();
@@ -470,12 +529,22 @@ export function AnalysisSandboxView({
   useEffect(() => {
     setForceLocal(false);
     setLiveEval(undefined);
+    setTargetDepth(baseLiveDepth);
     setRepertoireNotice(null);
-  }, [currentFen]);
+    setThreatPreviewFen(null);
+  }, [currentFen, baseLiveDepth]);
 
   // Analiz yoksa, yan varyanttaysak veya kullanıcı analiz üstünde canlı MultiPV açtıysa çalıştır
   useEffect(() => {
-    if ((showMainlineAnalysis && !showLiveDuringAnalysis) || analyzing || mistakeTrainerOpen) return;
+    if (
+      enginePaused ||
+      (showMainlineAnalysis && !showLiveDuringAnalysis) ||
+      analyzing ||
+      mistakeTrainerOpen
+    ) {
+      liveAbortRef.current?.abort();
+      return;
+    }
     liveAbortRef.current?.abort();
     const controller = new AbortController();
     liveAbortRef.current = controller;
@@ -492,7 +561,7 @@ export function AnalysisSandboxView({
         if (controller.signal.aborted) return;
         if (!liveSfRef.current) liveSfRef.current = new StockfishClient();
         const ev = await liveSfRef.current.evaluateFenMultiPv(currentFen, {
-          depth: Math.max(12, Math.min(16, settings.analysisDepth)),
+          depth: targetDepth,
           multiPv: multiPvCount,
           signal: controller.signal,
           onUpdate: (partial) => {
@@ -511,6 +580,7 @@ export function AnalysisSandboxView({
     };
   }, [
     currentFen,
+    enginePaused,
     showMainlineAnalysis,
     showLiveDuringAnalysis,
     analyzing,
@@ -518,71 +588,153 @@ export function AnalysisSandboxView({
     multiPvCount,
     cloudEnabled,
     forceLocal,
-    settings.analysisDepth,
+    targetDepth,
   ]);
 
-  // Lichess Açılış Kaşifi & Syzygy Oyunsonu (çevrimiçiyse, sessiz hata korumalı)
+  const pieceCount = useMemo(
+    () => currentFen.split(' ')[0].replace(/[^pnbrqkPNBRQK]/g, '').length,
+    [currentFen]
+  );
+  const isEndgame7 = pieceCount <= 7;
+
+  // Lichess Açılış Kaşifi (Masters / Lichess / Kendi Oyunlarım) & Syzygy Oyunsonu
   useEffect(() => {
     if (mistakeTrainerOpen) return;
     const controller = new AbortController();
 
-    const pieces = currentFen.split(' ')[0].replace(/[^pnbrqkPNBRQK]/g, '').length;
     setExplorerMoves([]);
+    setExplorerAuthRequired(false);
+    setExplorerTopGames([]);
     setTablebaseText(null);
+    setTablebaseMoves([]);
 
-    if (!cloudEnabled || !cloudAnalysisEnabled()) {
-      if (pieces > 7 && clampedPly <= 24) {
-        queryOfflineEcoMoves(currentFen).then((res) => {
-          if (!controller.signal.aborted) setExplorerMoves(res.moves.slice(0, 5));
-        }).catch(() => {});
-      }
-      return () => controller.abort();
-    }
-    if (pieces <= 7) {
+    if (isEndgame7) {
+      if (!cloudEnabled || !cloudAnalysisEnabled()) return () => controller.abort();
       fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(currentFen)}`, {
         signal: controller.signal,
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((data: { category?: string; dtm?: number; moves?: Array<{ san: string }> } | null) => {
-          if (controller.signal.aborted || !data?.category) return;
-          const map: Record<string, string> = {
-            win: uiText("Kazanıyor", "Winning"),
-            loss: uiText("Kaybediyor", "Losing"),
-            draw: uiText("Berabere", "Draw"),
-            'cursed-win': uiText("Teorik Galibiyet (50 hamle)", "Win blocked by the 50-move rule"),
-            'blessed-loss': uiText("Kurtarılabilir (50 hamle)", "Draw saved by the 50-move rule"),
-          };
-          const best = data.moves?.[0]?.san ? ` • ${t('analysis.bestMove')}: ${data.moves[0].san}` : '';
-          setTablebaseText(en
-            ? `Syzygy endgame · ${map[data.category] || data.category}${best}`
-            : `Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`);
-        })
-        .catch(() => {});
-    } else if (clampedPly <= 24) {
-      queryLichessExplorer(currentFen, 'masters', controller.signal)
-        .then(async (res) => {
-          if (controller.signal.aborted) return;
-          if (res.moves.length > 0) {
-            setExplorerMoves(res.moves.slice(0, 5));
-            return;
+        .then(
+          (
+            data: {
+              category?: string;
+              dtm?: number;
+              moves?: Array<{
+                uci?: string;
+                san: string;
+                category?: string;
+                dtz?: number | null;
+                dtm?: number | null;
+              }>;
+            } | null
+          ) => {
+            if (controller.signal.aborted || !data?.category) return;
+            const map: Record<string, string> = {
+              win: uiText('Kazanıyor', 'Winning'),
+              loss: uiText('Kaybediyor', 'Losing'),
+              draw: uiText('Berabere', 'Draw'),
+              'cursed-win': uiText('Teorik Galibiyet (50 hamle)', 'Win blocked by the 50-move rule'),
+              'blessed-loss': uiText('Kurtarılabilir (50 hamle)', 'Draw saved by the 50-move rule'),
+            };
+            const best = data.moves?.[0]?.san ? ` • ${t('analysis.bestMove')}: ${data.moves[0].san}` : '';
+            setTablebaseText(
+              en
+                ? `Syzygy endgame · ${map[data.category] || data.category}${best}`
+                : `Syzygy Oyunsonu: ${map[data.category] || data.category}${best}`
+            );
+            const rows: TablebaseMoveRow[] = (data.moves ?? [])
+              .filter((m): m is typeof m & { uci: string } => typeof m.uci === 'string' && m.uci.length >= 4)
+              .slice(0, 12)
+              .map((m) => ({
+                uci: m.uci,
+                san: m.san,
+                category: m.category ?? 'draw',
+                dtz: m.dtz ?? null,
+                dtm: m.dtm ?? null,
+              }));
+            setTablebaseMoves(rows);
           }
-          const ecoRes = await queryOfflineEcoMoves(currentFen);
-          if (!controller.signal.aborted) {
-            setExplorerMoves(ecoRes.moves.slice(0, 5));
-          }
-        })
+        )
         .catch(() => {});
+      return () => controller.abort();
     }
 
-    return () => controller.abort();
-  }, [currentFen, clampedPly, mistakeTrainerOpen, cloudEnabled, en]);
+    if (clampedPly > 40) return () => controller.abort();
 
-  // Rakip tehdidi (null-move) değerlendirmesi
+    if (explorerTab === 'my_games') {
+      const runMyGames = async () => {
+        try {
+          const games = storedGamesRef.current ?? (storedGamesRef.current = await getAllStoredGames());
+          if (controller.signal.aborted) return;
+          const res = queryMyGamesExplorer(currentFen, games);
+          setExplorerMoves(res.moves.slice(0, 8));
+        } catch {
+          // ignore
+        }
+      };
+      void runMyGames();
+      return () => controller.abort();
+    }
+
+    if (!cloudEnabled || !cloudAnalysisEnabled()) {
+      queryOfflineEcoMoves(currentFen)
+        .then((res) => {
+          if (!controller.signal.aborted) setExplorerMoves(res.moves.slice(0, 8));
+        })
+        .catch(() => {});
+      return () => controller.abort();
+    }
+
+    const filters =
+      explorerTab === 'lichess' && (lichessRating || lichessSpeed)
+        ? {
+            rating: lichessRating ?? 0,
+            speed: lichessSpeed ?? '',
+          }
+        : undefined;
+
+    queryLichessExplorer(
+      currentFen,
+      explorerTab,
+      controller.signal,
+      filters,
+      explorerTab === 'masters'
+    )
+      .then(async (res) => {
+        if (controller.signal.aborted) return;
+        setExplorerAuthRequired(Boolean(res.authRequired));
+        setExplorerTopGames(res.topGames ?? []);
+        if (res.moves.length > 0) {
+          setExplorerMoves(res.moves.slice(0, 8));
+          return;
+        }
+        const ecoRes = await queryOfflineEcoMoves(currentFen);
+        if (!controller.signal.aborted) {
+          setExplorerMoves(ecoRes.moves.slice(0, 8));
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [
+    currentFen,
+    clampedPly,
+    isEndgame7,
+    explorerTab,
+    lichessRating,
+    lichessSpeed,
+    mistakeTrainerOpen,
+    cloudEnabled,
+    en,
+  ]);
+
+  // Rakip tehdidi (null-move) değerlendirmesi — derinlik 12 + 4 hamlelik PV
   useEffect(() => {
     threatAbortRef.current?.abort();
     if (!showThreat || analyzing || mistakeTrainerOpen) {
       setThreatMove(null);
       setThreatLoading(false);
+      setThreatPreviewFen(null);
       return;
     }
     const nullFen = buildNullMoveFen(currentFen);
@@ -600,27 +752,42 @@ export function AnalysisSandboxView({
       try {
         if (!threatSfRef.current) threatSfRef.current = new StockfishClient();
         const ev = await threatSfRef.current.evaluateFenMultiPv(nullFen, {
-          depth: 10,
+          depth: 12,
           multiPv: 1,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        const bestUci = ev.bestMove || ev.lines?.[0]?.pvUci[0];
+        const rawPv = ev.lines?.[0]?.pvUci ?? ev.pvUci ?? (ev.bestMove ? [ev.bestMove] : []);
+        const bestUci = rawPv[0] || ev.bestMove;
         if (!bestUci || bestUci.length < 4) {
           setThreatMove(null);
           return;
         }
         const c = new Chess(nullFen);
-        const m = c.move({
-          from: bestUci.slice(0, 2),
-          to: bestUci.slice(2, 4),
-          ...(bestUci[4] ? { promotion: bestUci[4] as PromotionPiece } : {}),
-        });
-        if (m) {
+        const pvSan: string[] = [];
+        const pvUci: string[] = [];
+        for (const u of rawPv.slice(0, 4)) {
+          if (u.length < 4) break;
+          try {
+            const m = c.move({
+              from: u.slice(0, 2),
+              to: u.slice(2, 4),
+              ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+            });
+            if (!m) break;
+            pvSan.push(m.san);
+            pvUci.push(u);
+          } catch {
+            break;
+          }
+        }
+        if (pvSan.length > 0) {
           setThreatMove({
-            uci: bestUci,
-            san: m.san,
+            uci: pvUci[0],
+            san: pvSan[0],
             evalText: formatEvalScore(ev),
+            pvSan,
+            pvUci,
           });
         } else {
           setThreatMove(null);
@@ -757,6 +924,13 @@ export function AnalysisSandboxView({
     setAnalysis(null);
   };
 
+  const handlePromoteOneLevel = (nodeId: string) => {
+    setTreeState((prev) => ({
+      ...prev,
+      tree: promoteVariation(prev.tree, nodeId),
+    }));
+  };
+
   const handleDeleteVariation = (nodeId: string) => {
     setTreeState((prev) => {
       const res = deleteVariation(prev.tree, nodeId);
@@ -764,11 +938,195 @@ export function AnalysisSandboxView({
     });
   };
 
+  const handleTruncateFromNode = (nodeId: string) => {
+    setTreeState((prev) => ({
+      ...prev,
+      tree: truncateFromNode(prev.tree, nodeId),
+      activeNodeId: nodeId,
+    }));
+    setAnalysis(null);
+  };
+
+  const handleReorderVariation = (nodeId: string, dir: -1 | 1) => {
+    setTreeState((prev) => ({
+      ...prev,
+      tree: reorderSiblingVariation(prev.tree, nodeId, dir),
+    }));
+  };
+
+  const handlePlayLineFromPly = (plyBefore: number, ucis: string[]) => {
+    if (!ucis.length) return;
+    setTreeState((prev) => {
+      const baseNodeId = getNodeIdAtMainlinePly(prev.tree, Math.max(0, plyBefore));
+      const res = addLineToTree(prev.tree, baseNodeId, ucis);
+      return { ...prev, tree: res.tree, activeNodeId: res.nodeId };
+    });
+    document.querySelector('.board-stage')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const handlePlayThreatLine = (ucis: string[]) => {
+    const nullFen = buildNullMoveFen(currentFen);
+    if (!nullFen || !ucis.length) return;
+    try {
+      const c = new Chess(nullFen);
+      let last: ReturnType<Chess['move']> | null = null;
+      for (const u of ucis) {
+        if (u.length < 4) break;
+        last = c.move({
+          from: u.slice(0, 2),
+          to: u.slice(2, 4),
+          ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+        });
+      }
+      if (last) {
+        soundEngine.playForMove(last, c.isCheck());
+        setThreatPreviewFen(c.fen());
+      }
+    } catch {
+      // ignore invalid preview
+    }
+  };
+
+  const handleOpenTopGame = async (gameId: string) => {
+    const fetchedPgn = await fetchMasterGamePgn(gameId);
+    if (!fetchedPgn) return;
+    try {
+      const parsed = parsePgnToTree(fetchedPgn);
+      replacePosition(
+        {
+          pgn: getMainlinePgn(parsed.tree),
+          initialFen: parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
+          whiteName: parsed.headers.White !== '?' ? parsed.headers.White : undefined,
+          blackName: parsed.headers.Black !== '?' ? parsed.headers.Black : undefined,
+          result: parsed.headers.Result,
+        },
+        clampedPly,
+        parsed.headers
+      );
+    } catch {
+      // ignore malformed PGN
+    }
+  };
+
+  const loadStudyChapter = (
+    ch: StudyChapter,
+    trackMeta?: { studyId: string; chapters?: StudyChapter[] }
+  ) => {
+    if (lessonReplyTimerRef.current) {
+      window.clearTimeout(lessonReplyTimerRef.current);
+      lessonReplyTimerRef.current = null;
+    }
+    const parsed = parsePgnToTree(ch.pgn, ch.initialFen);
+    abortAnalysisRef.current?.abort();
+    sandboxId.current = null;
+    const isInteractive = ch.mode === 'interactive';
+    const orient = ch.orientation ?? 'white';
+    setFlipped(orient === 'black');
+
+    let startNodeId = isInteractive ? 'root' : parsed.lastMainlineNodeId;
+    if (isInteractive) {
+      const initTurn = parsed.tree.initialFen.split(' ')[1] === 'b' ? 'black' : 'white';
+      if (initTurn !== orient && parsed.tree.rootChildren[0]) {
+        startNodeId = parsed.tree.rootChildren[0];
+      }
+      const nextExpected =
+        startNodeId === 'root'
+          ? parsed.tree.rootChildren[0]
+          : parsed.tree.nodes[startNodeId]?.children[0];
+      setLessonStatus(nextExpected ? { kind: 'prompt' } : { kind: 'done' });
+    } else {
+      setLessonStatus(null);
+    }
+
+    setTreeState({
+      tree: parsed.tree,
+      headers: parsed.headers,
+      activeNodeId: startNodeId,
+    });
+    setReview({
+      pgn: getMainlinePgn(parsed.tree),
+      initialFen: parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
+      whiteName: parsed.headers.White,
+      blackName: parsed.headers.Black,
+      result: parsed.headers.Result,
+      openingLabel: ch.title,
+      userColor: null,
+    });
+    if (trackMeta) {
+      setTracked({
+        studyId: trackMeta.studyId,
+        chapterId: ch.id,
+        title: ch.title,
+        mode: ch.mode ?? 'normal',
+        orientation: orient,
+        chapters: trackMeta.chapters,
+      });
+      setSaveState('saved');
+    }
+    setAnalysis(null);
+    setAnalyzing(null);
+    setAnalysisError(null);
+    setLiveEval(undefined);
+  };
+
+  const checkInteractiveMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (tracked?.mode !== 'interactive' || lessonStatus?.kind === 'done') return false;
+    const expectedId =
+      activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+    const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
+    if (!expectedNode) {
+      setLessonStatus({ kind: 'done' });
+      return true;
+    }
+    const uci = `${from}${to}${promotion ?? ''}`;
+    if (expectedNode.uci === uci || (!promotion && expectedNode.uci.slice(0, 4) === uci)) {
+      try {
+        const probe = new Chess(currentFen);
+        const played = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+        soundEngine.playForMove(played, probe.isCheck());
+      } catch {
+        // ignore
+      }
+      setTreeState((prev) => ({ ...prev, activeNodeId: expectedNode.id }));
+      const replyId = expectedNode.children[0];
+      if (!replyId) {
+        setLessonStatus({ kind: 'done' });
+        return true;
+      }
+      const replyNode = tree.nodes[replyId];
+      const userTurnAfterMove = (tracked.orientation ?? 'white') === 'black' ? 'b' : 'w';
+      const replyTurn = expectedNode.fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
+      if (replyNode && replyTurn !== userTurnAfterMove) {
+        setLessonStatus({ kind: 'prompt' });
+        if (lessonReplyTimerRef.current) window.clearTimeout(lessonReplyTimerRef.current);
+        lessonReplyTimerRef.current = window.setTimeout(() => {
+          setTreeState((prev) => ({ ...prev, activeNodeId: replyId }));
+          const nextUserMove = replyNode.children[0];
+          setLessonStatus(nextUserMove ? { kind: 'prompt' } : { kind: 'done' });
+        }, 360);
+      } else {
+        setLessonStatus({ kind: 'prompt' });
+      }
+      return true;
+    }
+
+    const activeNode = activeNodeId === 'root' ? undefined : tree.nodes[activeNodeId];
+    setResetSig((n) => n + 1);
+    setLessonStatus({
+      kind: 'wrong',
+      hint: expectedNode.comment || activeNode?.comment || undefined,
+      expectedSan: expectedNode.san,
+    });
+    return true;
+  };
+
   const handleBoardMove = (from: string, to: string) => {
+    setThreatPreviewFen(null);
     if (isLegalPromotion(currentFen, from, to)) {
       setPendingPromo({ from, to });
       return;
     }
+    if (checkInteractiveMove(from, to)) return;
     applySandboxMove(from, to);
   };
 
@@ -798,6 +1156,7 @@ export function AnalysisSandboxView({
       abortAnalysisRef.current?.abort();
       sandboxId.current = null;
       setTracked(null);
+      setLessonStatus(null);
       setTreeState({
         tree: parsed.tree,
         headers: parsed.headers,
@@ -824,8 +1183,57 @@ export function AnalysisSandboxView({
     }
   };
 
+  const activeUserShapes = useMemo<DrawShape[]>(() => {
+    const raw =
+      activeNodeId === 'root' ? tree.rootShapes : tree.nodes[activeNodeId]?.shapes;
+    if (!raw || raw.length === 0) return [];
+    return raw.map((s) => ({
+      orig: s.orig as Key,
+      ...(s.dest ? { dest: s.dest as Key } : {}),
+      brush: s.brush,
+    }));
+  }, [tree, activeNodeId]);
+
+  const handleShapesChange = (shapes: DrawShape[]) => {
+    const validBrushes = new Set<AnnotationBrush>(['green', 'red', 'blue', 'yellow']);
+    const mapped: BoardAnnotationShape[] = [];
+    for (const s of shapes) {
+      if (!s.orig || typeof s.orig !== 'string') continue;
+      const brush: AnnotationBrush =
+        s.brush && validBrushes.has(s.brush as AnnotationBrush)
+          ? (s.brush as AnnotationBrush)
+          : 'green';
+      mapped.push({
+        orig: s.orig,
+        ...(s.dest && s.dest !== s.orig ? { dest: s.dest } : {}),
+        brush,
+      });
+    }
+    setTreeState((prev) => ({
+      ...prev,
+      tree: setNodeShapes(prev.tree, prev.activeNodeId, mapped),
+    }));
+  };
+
+  const unifiedPgn = useMemo(
+    () =>
+      buildUnifiedPgn({
+        tree,
+        analysis,
+        headers: {
+          ...pgnHeaders,
+          White: review.whiteName ?? pgnHeaders.White ?? whiteName,
+          Black: review.blackName ?? pgnHeaders.Black ?? blackName,
+          ...(review.result ? { Result: review.result } : {}),
+        },
+        lang,
+      }),
+    [tree, analysis, pgnHeaders, review.whiteName, review.blackName, review.result, whiteName, blackName, lang]
+  );
+
   const [maiaPreview, setMaiaPreview] = useState('');
   const arrows = useMemo(() => {
+    if (tracked?.mode === 'interactive' && lessonStatus?.kind !== 'done') return [];
     if (maiaPreview) return [{
       orig: maiaPreview.slice(0, 2) as Key, dest: maiaPreview.slice(2, 4) as Key, brush: 'blue' as const,
     }];
@@ -867,7 +1275,7 @@ export function AnalysisSandboxView({
       }
     }
     return base;
-  }, [maiaPreview, selectedAnalyzedMove, showMainlineAnalysis, liveEval, multiPvCount, showThreat, threatMove]);
+  }, [tracked?.mode, lessonStatus?.kind, maiaPreview, selectedAnalyzedMove, showMainlineAnalysis, liveEval, multiPvCount, showThreat, threatMove]);
 
   const activeEval = showMainlineAnalysis && analysis
     ? selectedAnalyzedMove
@@ -945,16 +1353,141 @@ export function AnalysisSandboxView({
           </button>
         </div>
       </header>
-      {tracked && <div className="px-3 py-1.5 flex items-center gap-2 text-xs border-b border-cizgi">
-        <span className="truncate">{tracked.title}</span>
-        <span role="status" className={saveState === 'failed' ? 'text-tehlike' : 'text-ana'}>
-          {saveState === 'failed' ? uiText('Kaydedilemedi', 'Save failed') :
-            saveState === 'saving' ? uiText('Kaydediliyor…', 'Saving…') : uiText('Otomatik kayıt açık', 'Autosave on')}
-        </span>
-        <button type="button" className="ml-auto text-metin-soluk underline" onClick={() => setTracked(null)}>
-          {uiText('Otomatik kaydı durdur', 'Stop autosaving')}
-        </button>
-      </div>}
+      {tracked && (() => {
+        const chList = tracked.chapters ?? [];
+        const chIdx = chList.findIndex((c) => c.id === tracked.chapterId);
+        const hasPrev = chIdx > 0;
+        const hasNext = chIdx >= 0 && chIdx < chList.length - 1;
+        return (
+          <div className="px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs border-b border-cizgi bg-yuzey-2/50">
+            {chList.length > 1 && chIdx >= 0 && (
+              <div className="inline-flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={!hasPrev}
+                  onClick={() => hasPrev && loadStudyChapter(chList[chIdx - 1], { studyId: tracked.studyId, chapters: chList })}
+                  className="p-1 rounded bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-35"
+                  title={en ? 'Previous chapter' : 'Önceki bölüm'}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-[11px] text-metin-soluk px-1">
+                  {en ? 'Ch' : 'Bölüm'} {chIdx + 1}/{chList.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={!hasNext}
+                  onClick={() => hasNext && loadStudyChapter(chList[chIdx + 1], { studyId: tracked.studyId, chapters: chList })}
+                  className="p-1 rounded bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-35"
+                  title={en ? 'Next chapter' : 'Sonraki bölüm'}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <span className="truncate font-medium">{tracked.title}</span>
+            {tracked.mode === 'interactive' && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold">
+                <GraduationCap className="w-3 h-3" /> {en ? 'Interactive lesson' : 'Etkileşimli ders'}
+              </span>
+            )}
+            <span role="status" className={saveState === 'failed' ? 'text-tehlike' : 'text-ana'}>
+              {saveState === 'failed'
+                ? uiText('Kaydedilemedi', 'Save failed')
+                : saveState === 'saving'
+                  ? uiText('Kaydediliyor…', 'Saving…')
+                  : uiText('Otomatik kayıt açık', 'Autosave on')}
+            </span>
+            <button
+              type="button"
+              className="ml-auto text-metin-soluk underline"
+              onClick={() => {
+                setTracked(null);
+                setLessonStatus(null);
+              }}
+            >
+              {uiText('Otomatik kaydı durdur', 'Stop autosaving')}
+            </button>
+          </div>
+        );
+      })()}
+      {tracked?.mode === 'interactive' && lessonStatus && (
+        <div
+          className={`px-3 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
+            lessonStatus.kind === 'done'
+              ? 'bg-ana/10 border-ana/35 text-ana'
+              : lessonStatus.kind === 'wrong'
+                ? 'bg-tehlike/10 border-tehlike/35 text-tehlike'
+                : 'bg-safran/10 border-safran/35 text-metin'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            {lessonStatus.kind === 'prompt' && (
+              <span className="font-medium">
+                {en
+                  ? 'Find the study mainline move on the board.'
+                  : 'Çalışmanın ana hat hamlesini tahtada oyna.'}
+              </span>
+            )}
+            {lessonStatus.kind === 'wrong' && (
+              <span className="font-medium">
+                {en ? 'Not the lesson move — try again.' : 'Ders hamlesi bu değil — tekrar dene.'}
+                {lessonStatus.hint && (
+                  <span className="ml-2 text-metin inline-flex items-center gap-1">
+                    <Lightbulb className="w-3.5 h-3.5 text-safran" />
+                    {lessonStatus.hint}
+                  </span>
+                )}
+              </span>
+            )}
+            {lessonStatus.kind === 'done' && (
+              <span className="font-semibold">
+                {en ? 'Chapter lesson complete!' : 'Bölüm dersi tamamlandı!'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {lessonStatus.kind === 'wrong' && lessonStatus.expectedSan && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextId =
+                    activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+                  if (nextId) {
+                    setTreeState((prev) => ({ ...prev, activeNodeId: nextId }));
+                    const afterId = tree.nodes[nextId]?.children[0];
+                    setLessonStatus(afterId ? { kind: 'prompt' } : { kind: 'done' });
+                  }
+                }}
+                className="px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin text-[11px] font-medium hover:border-ana/50"
+              >
+                {en ? `Show (${lessonStatus.expectedSan})` : `Göster (${lessonStatus.expectedSan})`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setTreeState((prev) => ({ ...prev, activeNodeId: 'root' }));
+                setLessonStatus({ kind: 'prompt' });
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin text-[11px] font-medium hover:border-ana/50"
+            >
+              <RotateCw className="w-3 h-3" /> {en ? 'Restart' : 'Baştan'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTracked((prev) => (prev ? { ...prev, mode: 'normal' } : null));
+                setLessonStatus(null);
+              }}
+              className="px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin-soluk text-[11px] hover:text-metin"
+            >
+              {en ? 'Free explore' : 'Serbest incele'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
         {showImport && (
@@ -1038,25 +1571,41 @@ export function AnalysisSandboxView({
               }
               evalBar={<EvalBar evaluation={activeEval} flipped={flipped} />}
               board={
-                <Board
-                  fill
-                  fen={currentFen}
-                  orientation={flipped ? 'black' : 'white'}
-                  theme={settings.boardTheme}
-                  movableColor="both"
-                  lastMove={currentLastMove}
-                  arrows={arrows}
-                  resetSignal={resetSig}
-                  onMove={handleBoardMove}
-                />
+                <div className="relative w-full h-full">
+                  <Board
+                    fill
+                    fen={threatPreviewFen ?? currentFen}
+                    orientation={flipped ? 'black' : 'white'}
+                    theme={settings.boardTheme}
+                    movableColor="both"
+                    lastMove={threatPreviewFen ? undefined : currentLastMove}
+                    arrows={threatPreviewFen ? [] : arrows}
+                    userShapes={threatPreviewFen ? [] : activeUserShapes}
+                    onShapesChange={threatPreviewFen ? undefined : handleShapesChange}
+                    resetSignal={resetSig}
+                    onMove={handleBoardMove}
+                  />
+                  {threatPreviewFen && (
+                    <button
+                      type="button"
+                      onClick={() => setThreatPreviewFen(null)}
+                      className="absolute top-2 left-2 z-20 px-2.5 py-1 rounded-lg bg-tehlike text-ana-ustu text-[11px] font-semibold shadow-md"
+                    >
+                      {en ? 'Threat preview · Back' : 'Tehdit önizlemesi · Geri dön'}
+                    </button>
+                  )}
+                </div>
               }
               overlay={
                 pendingPromo ? (
                   <PromotionModal
                     color={turnColor}
                     onSelect={(piece) => {
-                      applySandboxMove(pendingPromo.from, pendingPromo.to, piece);
+                      const promo = pendingPromo;
                       setPendingPromo(null);
+                      if (!checkInteractiveMove(promo.from, promo.to, piece)) {
+                        applySandboxMove(promo.from, promo.to, piece);
+                      }
                     }}
                     onCancel={() => {
                       setPendingPromo(null);
@@ -1103,15 +1652,21 @@ export function AnalysisSandboxView({
               }
             />
 
-            {/* Sağ kolon */}
+            {/* Sağ kolon — Masaüstünde 2 katmanlı (Üst: Motor/Explorer/Rapor, Alt: Her zaman görünür Varyasyon Ağacı) */}
             <div className="analysis-panel space-y-3 min-w-0">
               <div className="choice-bar" role="group" aria-label={uiText('Analiz bölümleri', 'Analysis sections')}>
                 {([
-                  ['coach', uiText('İncele', 'Review')],
-                  ['moves', uiText('Hamleler', 'Moves')],
-                  ['tools', uiText('Araçlar', 'Tools')],
-                ] as const).map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={panel === id} onClick={() => setPanel(id)}>
+                  ['coach', uiText('İncele', 'Review'), ''],
+                  ['moves', uiText('Hamleler', 'Moves'), 'lg:hidden'],
+                  ['tools', uiText('Araçlar', 'Tools'), ''],
+                ] as const).map(([id, label, extraClass]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={extraClass || undefined}
+                    aria-pressed={panel === id}
+                    onClick={() => setPanel(id)}
+                  >
                     {label}
                   </button>
                 ))}
@@ -1121,10 +1676,22 @@ export function AnalysisSandboxView({
                   fen={currentFen}
                   disabled={Boolean(analyzing)}
                   inputRef={moveInputRef}
-                  onPlayMove={(from, to, promotion) => applySandboxMove(from, to, promotion)}
+                  onPlayMove={(from, to, promotion) => {
+                    if (!checkInteractiveMove(from, to, promotion)) {
+                      applySandboxMove(from, to, promotion);
+                    }
+                  }}
                 />
               </div>
-              <section hidden={panel !== 'coach'} className="space-y-3">
+              <section
+                className={
+                  panel === 'coach'
+                    ? 'space-y-3'
+                    : panel === 'moves'
+                      ? 'hidden lg:block space-y-3'
+                      : 'hidden'
+                }
+              >
               {!mistakeTrainerOpen && (
                 <MoveNote
                   orientation={flipped ? 'black' : 'white'}
@@ -1170,6 +1737,7 @@ export function AnalysisSandboxView({
                 threatLoading={threatLoading}
                 threatMove={threatMove}
                 onToggleThreat={() => setShowThreat((s) => !s)}
+                onPlayThreatLine={handlePlayThreatLine}
               />
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
@@ -1203,7 +1771,7 @@ export function AnalysisSandboxView({
                   <button
                     disabled={Boolean(analyzing)}
                     onClick={() => {
-                      if (totalPlies) return runFullAnalysis();
+                      if (totalPlies) return void runFullAnalysis();
                       setShowImport(true);
                       requestAnimationFrame(() => importInput.current?.focus());
                     }}
@@ -1228,7 +1796,7 @@ export function AnalysisSandboxView({
                   onExploreLine={applySandboxLine} />
               )}
 
-              {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV) */}
+              {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV 1/3/5 + Pause + +4D) */}
               {showMainlineAnalysis && !analyzing && (
                 <button
                   type="button"
@@ -1253,8 +1821,16 @@ export function AnalysisSandboxView({
                   liveEval={liveEval}
                   multiPvCount={multiPvCount}
                   cloudEnabled={cloudEnabled}
-                  onToggleMultiPv={() => setMultiPvCount((c) => (c === 3 ? 1 : 3))}
+                  enginePaused={enginePaused}
+                  targetDepth={targetDepth}
+                  onToggleMultiPv={() => setMultiPvCount((c) => (c === 1 ? 3 : c === 3 ? 5 : 1))}
                   onForceLocal={() => setForceLocal(true)}
+                  onTogglePause={() => setEnginePaused((p) => !p)}
+                  onGoDeeper={() => {
+                    setEnginePaused(false);
+                    setForceLocal(true);
+                    setTargetDepth((d) => Math.min(22, Math.max(d, liveEval?.depth ?? d) + 4));
+                  }}
                   onToggleCloud={() => {
                     setForceLocal(false);
                     setLiveEval(undefined);
@@ -1266,11 +1842,24 @@ export function AnalysisSandboxView({
                 />
               )}
 
-              {/* Lichess Syzygy veya Açılış Kaşifi */}
+              {/* Lichess Syzygy Tam Tablo veya Açılış Kaşifi (Masters / Lichess / Kendi Oyunlarım) */}
               <SandboxExplorerCard
                 en={en}
+                isEndgame7={isEndgame7}
                 tablebaseText={tablebaseText}
+                tablebaseMoves={tablebaseMoves}
+                explorerTab={explorerTab}
+                onChangeExplorerTab={setExplorerTab}
+                lichessRating={lichessRating}
+                lichessSpeed={lichessSpeed}
+                onChangeLichessFilter={(rating, speed) => {
+                  setLichessRating(rating);
+                  setLichessSpeed(speed);
+                }}
                 explorerMoves={explorerMoves}
+                explorerAuthRequired={explorerAuthRequired}
+                explorerTopGames={explorerTopGames}
+                onOpenTopGame={(id) => void handleOpenTopGame(id)}
                 onPlayMove={applySandboxMove}
               />
 
@@ -1280,30 +1869,47 @@ export function AnalysisSandboxView({
                   analysis={analysis}
                   selectedPly={clampedPly}
                   pgn={pgnWithClocks}
+                  unifiedPgn={unifiedPgn}
                   opening={opening}
                   result={review.result}
                   whiteName={whiteName}
                   blackName={blackName}
                   finalFen={replay.fens[replay.fens.length - 1]}
                   onSelectPly={setSelectedPly}
+                  onPlayLineFromPly={handlePlayLineFromPly}
                   onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
                   onPlayFromFen={onPlayBotFromFen}
+                  onReanalyzeDeeper={() => void runFullAnalysis(Math.min(22, analysisDepthRef.current + 4))}
                 />
               ) : null}
 
               </section>
-              <section hidden={panel !== 'moves'} className="space-y-2">
+              <section
+                className={
+                  panel === 'moves'
+                    ? 'space-y-2'
+                    : 'hidden lg:block space-y-2'
+                }
+              >
                 <h2 className="section-label">{uiText('Hamleler ve varyantlar', 'Moves and variations')}</h2>
               <VariationMoveTree
                 tree={tree}
                 activeNodeId={activeNodeId}
                 headers={pgnHeaders}
+                unifiedPgn={unifiedPgn}
                 hideNavControls={true}
-                onSelectNode={(nodeId) => setTreeState((prev) => ({ ...prev, activeNodeId: nodeId }))}
+                maxHeightClass="h-64"
+                onSelectNode={(nodeId) => {
+                  setThreatPreviewFen(null);
+                  setTreeState((prev) => ({ ...prev, activeNodeId: nodeId }));
+                }}
                 onToggleNag={handleToggleNag}
                 onSetComment={handleSetComment}
                 onPromoteVariation={handlePromoteVariation}
+                onPromoteOneLevel={handlePromoteOneLevel}
                 onDeleteVariation={handleDeleteVariation}
+                onTruncateFromNode={handleTruncateFromNode}
+                onReorderVariation={handleReorderVariation}
               />
 
               </section>
@@ -1314,6 +1920,7 @@ export function AnalysisSandboxView({
                 initialFen={tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen}
                 clampedPly={clampedPly}
                 pgn={effectivePgn}
+                unifiedPgn={unifiedPgn}
                 opening={opening}
                 openingLabel={review.openingLabel}
                 currentFen={currentFen}
@@ -1355,38 +1962,26 @@ export function AnalysisSandboxView({
             open={studyOpen}
             currentInitialFen={tree.initialFen}
             currentAnnotatedPgn={chapterPgn}
-            onTrack={(studyId, chapter) => {
-              setTracked({ studyId, chapterId: chapter.id, title: chapter.title });
+            currentOrientation={flipped ? 'black' : 'white'}
+            onTrack={(studyId, chapter, allChapters) => {
+              setTracked({
+                studyId,
+                chapterId: chapter.id,
+                title: chapter.title,
+                mode: chapter.mode ?? 'normal',
+                orientation: chapter.orientation ?? (flipped ? 'black' : 'white'),
+                chapters: allChapters,
+              });
               setSaveState('saved');
             }}
             onRemove={(studyId, chapterId) => {
-              if (tracked?.studyId === studyId && (!chapterId || tracked.chapterId === chapterId)) setTracked(null);
+              if (tracked?.studyId === studyId && (!chapterId || tracked.chapterId === chapterId)) {
+                setTracked(null);
+                setLessonStatus(null);
+              }
             }}
             onClose={() => setStudyOpen(false)}
-            onLoadChapter={(ch) => {
-              const parsed = parsePgnToTree(ch.pgn, ch.initialFen);
-              abortAnalysisRef.current?.abort();
-              sandboxId.current = null;
-              setTreeState({
-                tree: parsed.tree,
-                headers: parsed.headers,
-                activeNodeId: parsed.lastMainlineNodeId,
-              });
-              setReview({
-                pgn: getMainlinePgn(parsed.tree),
-                initialFen:
-                  parsed.tree.initialFen === STANDARD_START_FEN ? undefined : parsed.tree.initialFen,
-                whiteName: parsed.headers.White,
-                blackName: parsed.headers.Black,
-                result: parsed.headers.Result,
-                openingLabel: ch.title,
-                userColor: null,
-              });
-              setAnalysis(null);
-              setAnalyzing(null);
-              setAnalysisError(null);
-              setLiveEval(undefined);
-            }}
+            onLoadChapter={(ch) => loadStudyChapter(ch)}
           />
         </Suspense>
       )}

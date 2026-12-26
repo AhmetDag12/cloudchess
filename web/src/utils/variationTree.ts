@@ -26,6 +26,28 @@ const CODE_TO_NAG: Record<number, NagSymbol> = Object.fromEntries(
   Object.entries(NAG_TO_CODE).map(([sym, code]) => [code, sym as NagSymbol])
 );
 
+export type AnnotationBrush = 'green' | 'red' | 'blue' | 'yellow';
+
+export interface BoardAnnotationShape {
+  orig: string;
+  dest?: string;
+  brush: AnnotationBrush;
+}
+
+const BRUSH_TO_CODE: Record<AnnotationBrush, string> = {
+  green: 'G',
+  red: 'R',
+  blue: 'B',
+  yellow: 'Y',
+};
+
+const CODE_TO_BRUSH: Record<string, AnnotationBrush> = {
+  G: 'green',
+  R: 'red',
+  B: 'blue',
+  Y: 'yellow',
+};
+
 export interface MoveNode {
   id: string;
   parentId: string | 'root';
@@ -35,6 +57,9 @@ export interface MoveNode {
   ply: number;
   comment?: string;
   nags?: NagSymbol[];
+  shapes?: BoardAnnotationShape[];
+  clk?: string;
+  evalTag?: string;
   children: string[];
 }
 
@@ -42,6 +67,7 @@ export interface VariationTree {
   initialFen: string;
   rootId: 'root';
   rootComment?: string;
+  rootShapes?: BoardAnnotationShape[];
   nodes: Record<string, MoveNode>;
   rootChildren: string[];
 }
@@ -296,6 +322,159 @@ export function deleteVariation(
   return { tree: nextTree, fallbackNodeId: parentId };
 }
 
+/** Deletes all descendants after `nodeId` (keeping `nodeId` itself). For 'root', clears the tree. */
+export function truncateFromNode(tree: VariationTree, nodeId: string | 'root'): VariationTree {
+  if (nodeId === 'root') {
+    return { ...tree, nodes: {}, rootChildren: [] };
+  }
+  const target = tree.nodes[nodeId];
+  if (!target || target.children.length === 0) return tree;
+
+  const toDelete = new Set<string>();
+  const stack = [...target.children];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (toDelete.has(id)) continue;
+    toDelete.add(id);
+    const n = tree.nodes[id];
+    if (n) {
+      for (const cid of n.children) stack.push(cid);
+    }
+  }
+
+  const nextNodes: Record<string, MoveNode> = {};
+  for (const [id, n] of Object.entries(tree.nodes)) {
+    if (!toDelete.has(id)) nextNodes[id] = n;
+  }
+  nextNodes[nodeId] = { ...target, children: [] };
+  return { ...tree, nodes: nextNodes };
+}
+
+/** Moves a node one slot earlier (`-1`) or later (`1`) among its parent's children. */
+export function reorderSiblingVariation(
+  tree: VariationTree,
+  nodeId: string,
+  direction: -1 | 1
+): VariationTree {
+  const node = tree.nodes[nodeId];
+  if (!node) return tree;
+  const siblings = getChildrenIds(tree, node.parentId);
+  const idx = siblings.indexOf(nodeId);
+  const targetIdx = idx + direction;
+  if (idx === -1 || targetIdx < 0 || targetIdx >= siblings.length) return tree;
+  const next = [...siblings];
+  const [moved] = next.splice(idx, 1);
+  next.splice(targetIdx, 0, moved);
+  return withChildrenIds(tree, node.parentId, next);
+}
+
+const VALID_SQUARE_RE = /^[a-h][1-8]$/;
+
+export function normalizeShapes(shapes: BoardAnnotationShape[] | undefined): BoardAnnotationShape[] {
+  if (!shapes || shapes.length === 0) return [];
+  const seen = new Set<string>();
+  const out: BoardAnnotationShape[] = [];
+  for (const s of shapes) {
+    const orig = s.orig?.toLowerCase();
+    if (!VALID_SQUARE_RE.test(orig)) continue;
+    const dest = s.dest && s.dest.toLowerCase() !== orig && VALID_SQUARE_RE.test(s.dest.toLowerCase())
+      ? s.dest.toLowerCase()
+      : undefined;
+    const brush: AnnotationBrush =
+      s.brush === 'red' || s.brush === 'blue' || s.brush === 'yellow' ? s.brush : 'green';
+    const key = `${brush}:${orig}:${dest || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(dest ? { orig, dest, brush } : { orig, brush });
+  }
+  return out;
+}
+
+export function setNodeShapes(
+  tree: VariationTree,
+  nodeId: string | 'root',
+  shapes: BoardAnnotationShape[]
+): VariationTree {
+  const normalized = normalizeShapes(shapes);
+  if (nodeId === 'root') {
+    return { ...tree, rootShapes: normalized.length > 0 ? normalized : undefined };
+  }
+  const node = tree.nodes[nodeId];
+  if (!node) return tree;
+  return {
+    ...tree,
+    nodes: {
+      ...tree.nodes,
+      [nodeId]: { ...node, shapes: normalized.length > 0 ? normalized : undefined },
+    },
+  };
+}
+
+export function parsePgnCommands(rawComment: string): {
+  text: string;
+  shapes: BoardAnnotationShape[];
+  clk?: string;
+  evalTag?: string;
+} {
+  const shapes: BoardAnnotationShape[] = [];
+  let clk: string | undefined;
+  let evalTag: string | undefined;
+
+  const text = rawComment
+    .replace(/\[%([a-zA-Z]+)\s+([^\]]*)\]/g, (_full, cmd: string, rawVal: string) => {
+      const key = cmd.toLowerCase();
+      const val = rawVal.trim();
+      if (key === 'cal') {
+        for (const item of val.split(',')) {
+          const tok = item.trim();
+          const m = tok.match(/^([GRBY])([a-h][1-8])([a-h][1-8])$/i);
+          if (m) {
+            const brush = CODE_TO_BRUSH[m[1].toUpperCase()] ?? 'green';
+            shapes.push({ orig: m[2].toLowerCase(), dest: m[3].toLowerCase(), brush });
+          }
+        }
+      } else if (key === 'csl') {
+        for (const item of val.split(',')) {
+          const tok = item.trim();
+          const m = tok.match(/^([GRBY])([a-h][1-8])$/i);
+          if (m) {
+            const brush = CODE_TO_BRUSH[m[1].toUpperCase()] ?? 'green';
+            shapes.push({ orig: m[2].toLowerCase(), brush });
+          }
+        }
+      } else if (key === 'clk' && val) {
+        clk = val;
+      } else if (key === 'eval' && val) {
+        evalTag = val;
+      }
+      return '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return { text, shapes: normalizeShapes(shapes), clk, evalTag };
+}
+
+export function stripPgnCommands(comment: string): string {
+  return comment.replace(/\[%[a-zA-Z]+[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export function formatShapesAsPgnCommands(shapes?: BoardAnnotationShape[]): string[] {
+  const normalized = normalizeShapes(shapes);
+  if (normalized.length === 0) return [];
+  const cal: string[] = [];
+  const csl: string[] = [];
+  for (const s of normalized) {
+    const code = BRUSH_TO_CODE[s.brush] || 'G';
+    if (s.dest) cal.push(`${code}${s.orig}${s.dest}`);
+    else csl.push(`${code}${s.orig}`);
+  }
+  const out: string[] = [];
+  if (csl.length > 0) out.push(`[%csl ${csl.join(',')}]`);
+  if (cal.length > 0) out.push(`[%cal ${cal.join(',')}]`);
+  return out;
+}
+
 export function setNodeComment(
   tree: VariationTree,
   nodeId: string | 'root',
@@ -478,12 +657,34 @@ export function parsePgnToTree(
       continue;
     }
     if (tok.type === 'comment') {
-      if (inVariationPendingFirstMove && stack.length > 0 && lastMoveId === stack[stack.length - 1].lastMoveId) {
-        // Attach comment to root or previous move cleanly
-        tree = setNodeComment(tree, lastMoveId, tok.value);
-      } else {
-        tree = setNodeComment(tree, lastMoveId, tok.value);
+      const parsed = parsePgnCommands(tok.value);
+      const targetId = lastMoveId;
+      if (parsed.text) {
+        const existing = targetId === 'root' ? tree.rootComment : tree.nodes[targetId]?.comment;
+        const combined = existing ? `${existing} ${parsed.text}` : parsed.text;
+        tree = setNodeComment(tree, targetId, combined);
       }
+      if (parsed.shapes.length > 0) {
+        const existingShapes = targetId === 'root' ? tree.rootShapes : tree.nodes[targetId]?.shapes;
+        tree = setNodeShapes(tree, targetId, [...(existingShapes ?? []), ...parsed.shapes]);
+      }
+      if (targetId !== 'root' && (parsed.clk || parsed.evalTag)) {
+        const node = tree.nodes[targetId];
+        if (node) {
+          tree = {
+            ...tree,
+            nodes: {
+              ...tree.nodes,
+              [targetId]: {
+                ...node,
+                ...(parsed.clk ? { clk: parsed.clk } : {}),
+                ...(parsed.evalTag ? { evalTag: parsed.evalTag } : {}),
+              },
+            },
+          };
+        }
+      }
+      void inVariationPendingFirstMove;
       continue;
     }
     if (tok.type === 'nag') {
@@ -532,6 +733,21 @@ function getMoveNumberInfo(fenBefore: string): { moveNum: number; turn: 'w' | 'b
   return { moveNum, turn };
 }
 
+function buildCommentBlock(
+  comment?: string,
+  shapes?: BoardAnnotationShape[],
+  clk?: string,
+  evalTag?: string
+): string {
+  const parts: string[] = [];
+  if (evalTag) parts.push(`[%eval ${evalTag}]`);
+  if (clk) parts.push(`[%clk ${clk}]`);
+  parts.push(...formatShapesAsPgnCommands(shapes));
+  if (comment) parts.push(comment.replace(/[{}]/g, '').trim());
+  const joined = parts.filter(Boolean).join(' ');
+  return joined ? `{${joined}}` : '';
+}
+
 function formatNodeToken(node: MoveNode, forceNumber: boolean, fenBefore: string): string {
   const { moveNum, turn } = getMoveNumberInfo(fenBefore);
   const prefix = turn === 'w' ? `${moveNum}. ` : forceNumber ? `${moveNum}... ` : '';
@@ -540,7 +756,8 @@ function formatNodeToken(node: MoveNode, forceNumber: boolean, fenBefore: string
     .filter((c): c is number => typeof c === 'number')
     .map((c) => ` $${c}`)
     .join('');
-  const comment = node.comment ? ` {${node.comment.replace(/[{}]/g, '')}}` : '';
+  const block = buildCommentBlock(node.comment, node.shapes, node.clk, node.evalTag);
+  const comment = block ? ` ${block}` : '';
   return `${prefix}${node.san}${nagCodes}${comment}`;
 }
 
@@ -571,7 +788,7 @@ function serializeLine(
       }
       needNum = true;
     } else {
-      needNum = Boolean(node.comment);
+      needNum = Boolean(node.comment || (node.shapes && node.shapes.length > 0) || node.clk || node.evalTag);
     }
 
     fenBefore = node.fenAfter;
@@ -594,8 +811,9 @@ export function serializeTreeToPgn(
     .map(([k, v]) => `[${k} "${v.replace(/"/g, '\\"')}"]`);
 
   const bodyParts: string[] = [];
-  if (tree.rootComment) {
-    bodyParts.push(`{${tree.rootComment.replace(/[{}]/g, '')}}`);
+  const rootBlock = buildCommentBlock(tree.rootComment, tree.rootShapes);
+  if (rootBlock) {
+    bodyParts.push(rootBlock);
   }
   if (tree.rootChildren.length > 0) {
     const main = serializeLine(tree, tree.rootChildren[0], tree.initialFen, true);

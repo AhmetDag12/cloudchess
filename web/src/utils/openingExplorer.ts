@@ -22,10 +22,21 @@ export interface ExplorerMoveItem {
   source: ExplorerSourceKind;
 }
 
+export interface ExplorerTopGameItem {
+  id: string;
+  white?: string;
+  whiteRating?: number;
+  black?: string;
+  blackRating?: number;
+  year?: number;
+  winner?: 'white' | 'black' | null;
+}
+
 export interface ExplorerResult {
   moves: ExplorerMoveItem[];
   source: ExplorerSourceKind;
   opening?: OpeningInfo | null;
+  topGames?: ExplorerTopGameItem[];
   authRequired?: boolean;
   error?: string;
 }
@@ -67,6 +78,7 @@ function copyEco(result: ExplorerResult): ExplorerResult {
     ...result,
     moves: result.moves.map(move => ({ ...move })),
     opening: result.opening ? { ...result.opening } : null,
+    ...(result.topGames ? { topGames: result.topGames.map((g) => ({ ...g })) } : {}),
   };
 }
 
@@ -141,8 +153,13 @@ export async function queryOfflineEcoMoves(fen: string): Promise<ExplorerResult>
 const remoteCache = new Map<string, { expires: number; result: ExplorerResult }>();
 let cooldown = 0;
 
-export function explorerUrl(fen: string, db: 'masters'|'lichess', filters?: BookFilters) {
-  const params = new URLSearchParams({ fen, topGames:'0', moves:'20' });
+export function explorerUrl(
+  fen: string,
+  db: 'masters' | 'lichess',
+  filters?: BookFilters,
+  includeTopGames = false
+) {
+  const params = new URLSearchParams({ fen, topGames: includeTopGames ? '4' : '0', moves: '20' });
   if (db === 'lichess' && filters) {
     if (filters.rating) params.set('ratings', String(filters.rating));
     if (filters.speed) params.set('speeds', filters.speed);
@@ -154,7 +171,8 @@ export async function queryLichessExplorer(
   fen: string,
   db: 'masters' | 'lichess',
   signal?: AbortSignal,
-  filters?: BookFilters
+  filters?: BookFilters,
+  includeTopGames = false
 ): Promise<ExplorerResult> {
   if (!cloudAnalysisEnabled()) return queryOfflineEcoMoves(fen);
   const bearer = resolveExplorerBearer();
@@ -165,7 +183,7 @@ export async function queryLichessExplorer(
       authRequired: true,
     };
   }
-  const url = explorerUrl(normFen(fen) + ' 0 1', db, filters);
+  const url = explorerUrl(normFen(fen) + ' 0 1', db, filters, includeTopGames);
   const hit = remoteCache.get(url);
   if (hit && hit.expires > Date.now()) return copyEco(hit.result);
   if (cooldown > Date.now()) return { source: db, moves: [], error: 'HTTP 429' };
@@ -196,6 +214,13 @@ export async function queryLichessExplorer(
     }
     const data = (await res.json()) as {
       opening?: OpeningInfo | null;
+      topGames?: Array<{
+        id?: string;
+        white?: { name?: string; rating?: number };
+        black?: { name?: string; rating?: number };
+        year?: number;
+        winner?: 'white' | 'black' | null;
+      }>;
       moves?: Array<{
         uci: string;
         san: string;
@@ -221,7 +246,26 @@ export async function queryLichessExplorer(
       openingName: m.opening ? `${m.opening.eco} ${m.opening.name}` : undefined,
       source: db,
     }));
-    const result = { moves, source: db, opening: data.opening ?? null };
+    const topGames: ExplorerTopGameItem[] | undefined = includeTopGames && Array.isArray(data.topGames)
+      ? data.topGames
+          .filter((g): g is NonNullable<typeof g> & { id: string } => typeof g?.id === 'string' && g.id.length > 0)
+          .slice(0, 4)
+          .map((g) => ({
+            id: g.id,
+            white: g.white?.name,
+            whiteRating: g.white?.rating,
+            black: g.black?.name,
+            blackRating: g.black?.rating,
+            year: g.year,
+            winner: g.winner ?? null,
+          }))
+      : undefined;
+    const result: ExplorerResult = {
+      moves,
+      source: db,
+      opening: data.opening ?? null,
+      ...(topGames ? { topGames } : {}),
+    };
     if (remoteCache.size >= 180) remoteCache.delete(remoteCache.keys().next().value!);
     remoteCache.set(url, { expires: Date.now() + 900000, result });
     return copyEco(result);
@@ -230,6 +274,29 @@ export async function queryLichessExplorer(
       return { moves: [], source: db };
     }
     return { moves: [], source: db, error: 'network_error' };
+  }
+}
+
+export async function fetchMasterGamePgn(gameId: string, signal?: AbortSignal): Promise<string | null> {
+  if (!cloudAnalysisEnabled()) return null;
+  const cleanId = gameId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId) return null;
+  const bearer = resolveExplorerBearer();
+  const headers: Record<string, string> = { Accept: 'application/x-chess-pgn, text/plain' };
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  try {
+    const res = await fetch(`https://explorer.lichess.ovh/masters/pgn/${cleanId}`, {
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: timeoutSignal(10000, signal),
+      headers,
+    });
+    if (!res.ok) return null;
+    const text = (await res.text()).trim();
+    return text || null;
+  } catch {
+    return null;
   }
 }
 

@@ -2,11 +2,12 @@ import { uiText, percent } from '../i18n/language.ts';
 import { Coach } from './Coach';
 import { trainableMoves, trainingLabel, type ReviewSide } from '../utils/training';
 import { useState } from 'react';
-import { BarChart3, FileSpreadsheet, Sparkles } from 'lucide-react';
-import { evalToWinPercent, type GameAnalysis } from '../engine/analyzer';
+import { BarChart3, FileSpreadsheet, RefreshCw, Sparkles } from 'lucide-react';
+import { evalToWinPercent, type GameAnalysis, type MoveClass } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
 import { useI18n } from '../i18n';
 import { AnalysisPanel } from './AnalysisPanel';
+import { GuidedReviewBar } from './analysis/GuidedReviewBar';
 import { EvalGraph } from './EvalGraph';
 import { SummaryCard } from './SummaryCard';
 import { TimeGraph } from './TimeGraph';
@@ -16,15 +17,18 @@ interface PostGameAnalysisSectionProps {
   userColor?: ReviewSide;
   selectedPly: number;
   pgn: string;
+  unifiedPgn?: string;
   opening: OpeningInfo | null;
   result?: string;
   whiteName?: string;
   blackName?: string;
   finalFen?: string;
   onSelectPly: (ply: number) => void;
+  onPlayLineFromPly?: (plyBefore: number, ucis: string[]) => void;
   onStartMistakeTrainer?: () => void;
   onOpenFullAnalysis?: () => void;
   onPlayFromFen?: (fen: string) => void;
+  onReanalyzeDeeper?: () => void;
 }
 
 export function PostGameAnalysisSection({
@@ -32,15 +36,18 @@ export function PostGameAnalysisSection({
   userColor,
   selectedPly,
   pgn,
+  unifiedPgn,
   opening,
   result,
   whiteName = uiText("Beyaz", "White"),
   blackName = uiText("Siyah", "Black"),
   finalFen,
   onSelectPly,
+  onPlayLineFromPly,
   onStartMistakeTrainer,
   onOpenFullAnalysis,
   onPlayFromFen,
+  onReanalyzeDeeper,
 }: PostGameAnalysisSectionProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'moves' | 'report'>('moves');
@@ -48,9 +55,26 @@ export function PostGameAnalysisSection({
   const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
   const initialWinWhite = analysis.initialEval ? evalToWinPercent(analysis.initialEval) : undefined;
 
+  const handleSelectClass = (cls: MoveClass) => {
+    const match =
+      analysis.moves.find((m) => m.classification === cls && m.ply > selectedPly) ??
+      analysis.moves.find((m) => m.classification === cls);
+    if (match) {
+      onSelectPly(match.ply);
+      setTab('moves');
+    }
+  };
+
   return (
     <div className="space-y-2.5">
       {trainableMistakes > 0 && <Coach moves={analysis.moves} side={userColor} jump={onSelectPly} />}
+      <GuidedReviewBar
+        moves={analysis.moves}
+        selectedPly={selectedPly}
+        onSelectPly={onSelectPly}
+        onPlayLineFromPly={onPlayLineFromPly}
+        onRetryOnBoard={onStartMistakeTrainer && trainableMistakes > 0 ? onStartMistakeTrainer : undefined}
+      />
       {/* Sabit kısa doğruluk özeti */}
       <div className="kart px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -71,13 +95,24 @@ export function PostGameAnalysisSection({
           </div>
         </div>
 
-        {(onStartMistakeTrainer && trainableMistakes > 0 || onOpenFullAnalysis) && (
+        {(onStartMistakeTrainer && trainableMistakes > 0 || onOpenFullAnalysis || onReanalyzeDeeper) && (
           <div className="flex flex-wrap items-center gap-1.5">
+            {onReanalyzeDeeper && (
+              <button
+                type="button"
+                onClick={onReanalyzeDeeper}
+                className="inline-flex items-center gap-1 px-2.5 min-h-9 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold text-[11px] transition-colors shrink-0 touch-manipulation"
+                title={lang === 'en' ? 'Re-analyze entire game at higher depth' : 'Maçı daha yüksek derinlikte yeniden tara'}
+              >
+                <RefreshCw className="w-3 h-3 text-ana" />
+                <span>{lang === 'en' ? 'Re-analyze deeper' : 'Daha derin tara'}</span>
+              </button>
+            )}
             {onStartMistakeTrainer && trainableMistakes > 0 && (
               <button
                 type="button"
                 onClick={onStartMistakeTrainer}
-                className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
+                className="inline-flex items-center gap-1 px-3 min-h-9 rounded-lg bg-safran text-safran-ustu font-bold text-[11px] hover:opacity-95 transition-opacity shrink-0 touch-manipulation"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>{trainingLabel(userColor, lang)} ({trainableMistakes})</span>
@@ -87,7 +122,7 @@ export function PostGameAnalysisSection({
               <button
                 type="button"
                 onClick={onOpenFullAnalysis}
-                className="inline-flex items-center gap-1 px-3 min-h-10 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold text-[11px] transition-colors shrink-0 touch-manipulation"
+                className="inline-flex items-center gap-1 px-3 min-h-9 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold text-[11px] transition-colors shrink-0 touch-manipulation"
               >
                 <span>{lang === 'en' ? 'Open in Analysis Studio (Maia)' : 'Maia ve tahtada detaylı incele'}</span>
               </button>
@@ -153,12 +188,14 @@ export function PostGameAnalysisSection({
           analysis={analysis}
           opening={opening}
           pgn={pgn}
+          unifiedPgn={unifiedPgn}
           result={result}
           whiteName={whiteName}
           blackName={blackName}
           finalFen={finalFen}
           selectedPly={selectedPly}
           onJumpToPly={onSelectPly}
+          onSelectClass={handleSelectClass}
           onStartMistakeTrainer={onStartMistakeTrainer}
           onPlayFromFen={onPlayFromFen}
         />

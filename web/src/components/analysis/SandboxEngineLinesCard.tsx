@@ -1,4 +1,4 @@
-import { Cloud, Cpu, Layers } from 'lucide-react';
+import { Cloud, Cpu, Layers, Pause, Play, TrendingUp } from 'lucide-react';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import type { EngineEval } from '../../engine/stockfish';
 import { formatEvalScore, uciLineToSan } from '../../utils/cloudEval';
@@ -7,11 +7,15 @@ interface SandboxEngineLinesCardProps {
   en: boolean;
   currentFen: string;
   liveEval?: EngineEval;
-  multiPvCount: 1 | 3;
+  multiPvCount: 1 | 3 | 5;
   cloudEnabled: boolean;
+  enginePaused?: boolean;
+  targetDepth?: number;
   onToggleMultiPv: () => void;
   onForceLocal: () => void;
   onToggleCloud: () => void;
+  onTogglePause?: () => void;
+  onGoDeeper?: () => void;
   onPlayMove: (from: string, to: string, promo?: PromotionPiece) => void;
   onPlayLine?: (ucis: string[]) => void;
 }
@@ -22,9 +26,13 @@ export function SandboxEngineLinesCard({
   liveEval,
   multiPvCount,
   cloudEnabled,
+  enginePaused = false,
+  targetDepth,
   onToggleMultiPv,
   onForceLocal,
   onToggleCloud,
+  onTogglePause,
+  onGoDeeper,
   onPlayMove,
   onPlayLine,
 }: SandboxEngineLinesCardProps) {
@@ -41,7 +49,7 @@ export function SandboxEngineLinesCard({
             },
           ]
         : [];
-  const dotClasses = ['bg-ana', 'bg-bilgi', 'bg-safran'];
+  const dotClasses = ['bg-ana', 'bg-bilgi', 'bg-safran', 'bg-metin-soluk', 'bg-tehlike'];
 
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
@@ -65,6 +73,7 @@ export function SandboxEngineLinesCard({
               ) : (
                 <>
                   <Cpu className="w-3 h-3" /> Stockfish D{liveEval.depth}
+                  {targetDepth && targetDepth > liveEval.depth ? `/${targetDepth}` : ''}
                 </>
               )}
             </span>
@@ -72,13 +81,39 @@ export function SandboxEngineLinesCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1 text-[10px]">
+          {onTogglePause && (
+            <button
+              type="button"
+              onClick={onTogglePause}
+              aria-pressed={enginePaused}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-semibold transition-colors ${
+                enginePaused
+                  ? 'bg-safran/15 border-safran/50 text-safran'
+                  : 'bg-zemin border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
+              }`}
+              title={enginePaused ? (en ? 'Resume engine' : 'Motoru devam ettir') : en ? 'Pause engine' : 'Motoru duraklat'}
+            >
+              {enginePaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            </button>
+          )}
+          {onGoDeeper && !enginePaused && (targetDepth ?? 16) < 22 && (
+            <button
+              type="button"
+              onClick={onGoDeeper}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-ana/50 text-ana font-semibold transition-colors"
+              title={en ? 'Analyze 4 plies deeper (max D22)' : '4 derinlik daha tara (maks D22)'}
+            >
+              <TrendingUp className="w-3 h-3" />
+              <span>+4D</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleMultiPv}
             className="px-2 py-0.5 rounded-md bg-zemin border border-cizgi hover:border-ana/50 text-metin font-semibold transition-colors"
             title={en ? 'Change number of candidate moves' : 'Aday hamle sayısını değiştir'}
           >
-            {multiPvCount === 3 ? (en ? '3 lines' : '3 Hat') : en ? '1 line' : '1 Hat'}
+            {multiPvCount} {en ? (multiPvCount === 1 ? 'line' : 'lines') : 'Hat'}
           </button>
           {liveEval?.source === 'cloud' && (
             <button

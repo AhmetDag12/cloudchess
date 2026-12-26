@@ -188,6 +188,185 @@ function formatRavLine(sans: string[], startMoveNum: number, startColor: 'w' | '
   return out.join(' ');
 }
 
+/** Builds a lossless unified PGN combining user variation tree (branches, NAGs, comments, [%cal]/[%csl]) with mainline Stockfish [%eval] and [%clk] tags. */
+export interface BuildUnifiedPgnOptions {
+  tree: import('./variationTree.ts').VariationTree;
+  analysis?: GameAnalysis | null;
+  headers?: Record<string, string>;
+  lang?: 'tr' | 'en';
+  includeEngineEval?: boolean;
+  includeEngineNotes?: boolean;
+  includeClocks?: boolean;
+}
+
+export function buildUnifiedPgn(opts: BuildUnifiedPgnOptions): string {
+  const {
+    tree,
+    analysis,
+    lang = 'tr',
+    includeEngineEval = true,
+    includeEngineNotes = true,
+    includeClocks = true,
+  } = opts;
+  const en = lang === 'en';
+  const outHeaders: Record<string, string> = { ...(opts.headers ?? {}) };
+  const startFenStd = isStandardStartFen(tree.initialFen);
+  if (!startFenStd) {
+    outHeaders.SetUp = '1';
+    outHeaders.FEN = tree.initialFen;
+  }
+  if (!outHeaders.Result) outHeaders.Result = '*';
+
+  const headerLines = Object.entries(outHeaders)
+    .filter(([, v]) => typeof v === 'string' && v.trim() !== '')
+    .map(([k, v]) => `[${k} "${escapeHeader(v)}"]`);
+
+  // Index mainline nodes by ply so engine evals align only when mainline matches analysis.
+  const analysisByPly = new Map<number, GameAnalysis['moves'][number]>();
+  const mainlineIds = new Set<string>();
+  if (analysis && analysis.moves.length > 0) {
+    let curId: string | undefined = tree.rootChildren[0];
+    let plyIdx = 0;
+    let aligned = true;
+    while (curId && plyIdx < analysis.moves.length) {
+      const node: import('./variationTree.ts').MoveNode | undefined = tree.nodes[curId];
+      const am = analysis.moves[plyIdx];
+      if (!node || (node.uci !== am.uci && node.san !== am.san)) {
+        aligned = false;
+        break;
+      }
+      mainlineIds.add(node.id);
+      analysisByPly.set(node.ply, am);
+      curId = node.children[0];
+      plyIdx++;
+    }
+    if (!aligned && mainlineIds.size === 0) {
+      analysisByPly.clear();
+    }
+  }
+
+  const getChildren = (parentId: string | 'root'): string[] =>
+    parentId === 'root' ? tree.rootChildren : tree.nodes[parentId]?.children ?? [];
+
+  const getMoveNumInfo = (fenBefore: string): { moveNum: number; turn: 'w' | 'b' } => {
+    const parts = fenBefore.split(' ');
+    return {
+      turn: parts[1] === 'b' ? 'b' : 'w',
+      moveNum: Math.max(1, Number.parseInt(parts[5] || '1', 10) || 1),
+    };
+  };
+
+  const formatCommentBlock = (
+    textParts: string[],
+    evalTag: string | undefined,
+    clkTag: string | undefined,
+    shapes: import('./variationTree.ts').BoardAnnotationShape[] | undefined
+  ): string => {
+    const parts: string[] = [];
+    if (includeEngineEval && evalTag) parts.push(`[%eval ${evalTag}]`);
+    if (includeClocks && clkTag) parts.push(`[%clk ${clkTag}]`);
+    if (shapes && shapes.length > 0) {
+      const cal: string[] = [];
+      const csl: string[] = [];
+      const codeMap: Record<string, string> = { green: 'G', red: 'R', blue: 'B', yellow: 'Y' };
+      for (const s of shapes) {
+        const c = codeMap[s.brush] || 'G';
+        if (s.dest) cal.push(`${c}${s.orig}${s.dest}`);
+        else csl.push(`${c}${s.orig}`);
+      }
+      if (csl.length > 0) parts.push(`[%csl ${csl.join(',')}]`);
+      if (cal.length > 0) parts.push(`[%cal ${cal.join(',')}]`);
+    }
+    for (const tp of textParts) {
+      const clean = sanitizeComment(tp);
+      if (clean) parts.push(clean);
+    }
+    return parts.length > 0 ? ` {${parts.join(' ')}}` : '';
+  };
+
+  const nagCodeMap: Record<string, number> = {
+    '!': 1, '?': 2, '!!': 3, '??': 4, '!?': 5, '?!': 6,
+    '=': 10, '⩲': 14, '⩱': 15, '±': 16, '∓': 17, '+-': 18, '-+': 19,
+  };
+
+  const serializeBranch = (firstNodeId: string, parentFen: string, forceNum: boolean): string => {
+    const out: string[] = [];
+    let curId: string | undefined = firstNodeId;
+    let fenBefore = parentFen;
+    let needNum = forceNum;
+    let guard = 0;
+
+    while (curId && guard++ < 1000) {
+      const node: import('./variationTree.ts').MoveNode | undefined = tree.nodes[curId];
+      if (!node) break;
+      const { moveNum, turn } = getMoveNumInfo(fenBefore);
+      const prefix = turn === 'w' ? `${moveNum}. ` : needNum ? `${moveNum}... ` : '';
+      const am = mainlineIds.has(node.id) ? analysisByPly.get(node.ply) : undefined;
+
+      // User NAGs take priority; otherwise fall back to engine classification NAG.
+      let nagStr = '';
+      if (node.nags && node.nags.length > 0) {
+        nagStr = node.nags
+          .map((n: string) => nagCodeMap[n])
+          .filter((c: number | undefined): c is number => typeof c === 'number')
+          .map((c: number) => ` $${c}`)
+          .join('');
+      } else if (am) {
+        const autoNag = classificationToNag(am.classification);
+        if (autoNag) nagStr = ` ${autoNag}`;
+      }
+
+      const evalTag = am ? formatEvalTag(am.evalAfter) : node.evalTag;
+      const textParts: string[] = [];
+      if (node.comment) textParts.push(node.comment);
+      if (includeEngineNotes && am && !node.comment) {
+        const expText = en ? am.explanation?.textEn : am.explanation?.textTr;
+        if (expText) textParts.push(expText);
+        const isErr =
+          am.classification === 'Inaccuracy' ||
+          am.classification === 'Mistake' ||
+          am.classification === 'Miss' ||
+          am.classification === 'Blunder';
+        if (isErr && am.bestMoveSan && am.bestMoveSan !== am.san) {
+          textParts.push(en ? `Best: ${am.bestMoveSan}` : `En iyi: ${am.bestMoveSan}`);
+        }
+      }
+      const commentStr = formatCommentBlock(textParts, evalTag, node.clk, node.shapes);
+      out.push(`${prefix}${node.san}${nagStr}${commentStr}`);
+
+      const siblings = getChildren(node.parentId);
+      if (siblings[0] === node.id && siblings.length > 1) {
+        for (const altId of siblings.slice(1)) {
+          const alt = serializeBranch(altId, fenBefore, true);
+          if (alt) out.push(`(${alt})`);
+        }
+        needNum = true;
+      } else {
+        needNum = Boolean(commentStr);
+      }
+
+      fenBefore = node.fenAfter;
+      curId = node.children[0];
+    }
+    return out.join(' ');
+  };
+
+  const bodyParts: string[] = [];
+  const rootBlock = formatCommentBlock(
+    tree.rootComment ? [tree.rootComment] : [],
+    undefined,
+    undefined,
+    tree.rootShapes
+  );
+  if (rootBlock) bodyParts.push(rootBlock.trim());
+  if (tree.rootChildren.length > 0) {
+    const main = serializeBranch(tree.rootChildren[0], tree.initialFen, true);
+    if (main) bodyParts.push(main);
+  }
+  const movetext = bodyParts.length > 0 ? `${bodyParts.join(' ')} ${outHeaders.Result}` : outHeaders.Result;
+  return headerLines.length > 0 ? `${headerLines.join('\n')}\n\n${movetext}` : movetext;
+}
+
 /** Triggers a browser file download for generated text/PGN content. */
 export function downloadTextFile(
   filename: string,
