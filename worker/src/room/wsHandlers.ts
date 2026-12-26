@@ -58,9 +58,31 @@ export interface ChessRoomHost {
   scheduleNextAlarm(): Promise<void>;
   isPlayerConnected(color: Color, exclude?: WebSocket): boolean;
   getSpectatorCount(exclude?: WebSocket): number;
-  buildStatePayload(exclude?: WebSocket): RoomStatePayload;
-  broadcast(msg: ServerMessage, exclude?: WebSocket): void;
+  buildStatePayload(
+    exclude?: WebSocket,
+    viewerRole?: Role,
+    viewerUserRole?: UserRole
+  ): RoomStatePayload;
+  broadcast(
+    msg: ServerMessage,
+    exclude?: WebSocket,
+    predicate?: (meta: SessionMeta) => boolean
+  ): void;
   broadcastState(exclude?: WebSocket): void;
+}
+
+function isRatedRoom(room: StoredRoom): boolean {
+  if (room.ratedOverride !== undefined) return room.ratedOverride;
+  return (
+    !room.initialFen &&
+    !room.clockOdds &&
+    !room.simulId &&
+    Boolean(
+      room.tokens.w?.userId &&
+        room.tokens.b?.userId &&
+        room.tokens.w.userId !== room.tokens.b.userId
+    )
+  );
 }
 
 function getStartingClocks(room: StoredRoom): { w: number; b: number } {
@@ -371,7 +393,7 @@ export async function handleRoomWebSocketMessage(
           type: 'welcome',
           role: assignedRole,
           token: assignedToken,
-          state: host.buildStatePayload(),
+          state: host.buildStatePayload(undefined, assignedRole, verifiedUser?.role),
         } satisfies ServerMessage)
       );
     } catch {
@@ -455,6 +477,8 @@ export async function handleRoomWebSocketMessage(
     const text = sanitizeChatText(msg.text, 240);
     if (!text) return;
     const isGuest = !meta.userId;
+    const isolateSpectator =
+      room.status === 'playing' && meta.role === 'spectator' && meta.userRole !== 'admin';
     const chatMsg: ChatMessage = {
       id: crypto.randomUUID(),
       sender: meta.handle || (isGuest ? `${meta.name} (Misafir)` : meta.name),
@@ -462,12 +486,21 @@ export async function handleRoomWebSocketMessage(
       userId: meta.userId,
       isGuest,
       title: meta.title,
+      channel: isolateSpectator ? 'spectators' : 'players',
       text,
       ts: now,
     };
     room.chat = [...room.chat.slice(-49), chatMsg];
     await host.save();
-    host.broadcast({ type: 'chat', message: chatMsg });
+    if (isolateSpectator) {
+      host.broadcast(
+        { type: 'chat', message: chatMsg },
+        undefined,
+        (targetMeta) => targetMeta.role === 'spectator' || targetMeta.userRole === 'admin'
+      );
+    } else {
+      host.broadcast({ type: 'chat', message: chatMsg });
+    }
     return;
   }
 
@@ -762,6 +795,10 @@ export async function handleRoomWebSocketMessage(
       sendError(ws, 'Turnuva ve simül maçlarında hamle geri alma kapalıdır.');
       return;
     }
+    if (isRatedRoom(room)) {
+      sendError(ws, 'Puanlı oyunlarda hamle geri alma kapalıdır. Yalnızca puansız oyunlarda kullanılabilir.');
+      return;
+    }
     if (host.chess.history().length === 0) return;
     room.takebackOfferedBy = room.takebackOfferedBy === meta.role ? undefined : meta.role;
     await host.save();
@@ -781,6 +818,10 @@ export async function handleRoomWebSocketMessage(
   if (msg.type === 'accept_takeback' && room.status === 'playing') {
     if (room.tournamentId || room.simulId) {
       sendError(ws, 'Turnuva ve simül maçlarında hamle geri alma kapalıdır.');
+      return;
+    }
+    if (isRatedRoom(room)) {
+      sendError(ws, 'Puanlı oyunlarda hamle geri alma kapalıdır. Yalnızca puansız oyunlarda kullanılabilir.');
       return;
     }
     if (room.takebackOfferedBy && room.takebackOfferedBy !== meta.role) {
@@ -925,7 +966,7 @@ export async function handleRoomWebSocketMessage(
               type: 'welcome',
               role: m.role,
               token: m.token,
-              state: host.buildStatePayload(),
+              state: host.buildStatePayload(undefined, m.role, m.userRole),
             } satisfies ServerMessage)
           );
         } catch {

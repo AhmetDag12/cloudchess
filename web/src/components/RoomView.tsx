@@ -6,6 +6,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import {
   BarChart3,
   BookOpen,
+  Check,
   Clock,
   Flag,
   Handshake,
@@ -17,7 +18,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { PromotionPiece, ReportCategory, UserRole } from '../../../shared/protocol';
+import type { PromotionPiece, ReportCategory, TimeControl, UserRole } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
@@ -94,6 +95,7 @@ interface RoomViewProps {
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
   onEnterRoom?: (roomCode: string, spectate: boolean) => void;
   onOpenTournament?: (tournamentId: string) => void;
+  onQuickMatch?: (tc: TimeControl) => void;
 }
 
 export function RoomView({
@@ -117,6 +119,7 @@ export function RoomView({
   onOpenFullAnalysis,
   onEnterRoom,
   onOpenTournament,
+  onQuickMatch,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
   const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, clearError, retryNow } = useChessRoom(
@@ -147,6 +150,13 @@ export function RoomView({
   const [flipped, setFlipped] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [pendingMoveConfirm, setPendingMoveConfirm] = useState<{
+    from: string;
+    to: string;
+    promotion?: PromotionPiece;
+    previewFen: string;
+    san: string;
+  } | null>(null);
   const [resignConfirm, setResignConfirm] = useState(false);
   const [abortCountdown, setAbortCountdown] = useState<number | null>(null);
   const [boardResetSignal, setBoardResetSignal] = useState(0);
@@ -155,6 +165,10 @@ export function RoomView({
   const [blindfoldOverride, setBlindfoldOverride] = useState<BlindfoldMode | undefined>(undefined);
   const [peeking, setPeeking] = useState(false);
   const [premoveQueued, setPremoveQueued] = useState(false);
+
+  useEffect(() => {
+    setPendingMoveConfirm(null);
+  }, [state?.ply, state?.status]);
 
   useEffect(() => {
     return () => {
@@ -460,38 +474,62 @@ export function RoomView({
     [send, showToast]
   );
 
+  const needsMoveConfirmation = useCallback(() => {
+    if (settings.confirmMove === 'always') return true;
+    if (
+      settings.confirmMove === 'correspondence' &&
+      Boolean(state?.timeControl.daysPerMove && state.timeControl.daysPerMove > 0)
+    ) {
+      return true;
+    }
+    return false;
+  }, [settings.confirmMove, state?.timeControl.daysPerMove]);
+
+  const queueOrSendMove = useCallback(
+    (from: string, to: string, promotion: PromotionPiece | undefined, isPremove: boolean) => {
+      if (!state) return;
+      const probe = new Chess(state.fen);
+      try {
+        const m = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+        if (!isPremove && needsMoveConfirmation()) {
+          setPendingMoveConfirm({
+            from,
+            to,
+            promotion,
+            previewFen: probe.fen(),
+            san: m.san,
+          });
+          return;
+        }
+        sendMoveOrReset({ type: 'move', from, to, ...(promotion ? { promotion } : {}) });
+      } catch {
+        setBoardResetSignal((n) => n + 1);
+      }
+    },
+    [state, needsMoveConfirmation, sendMoveOrReset]
+  );
+
   const handleBoardMove = useCallback(
     (from: string, to: string, isPremove: boolean) => {
       if (!state) return;
 
       if (isLegalPromotion(state.fen, from, to)) {
-        if (isPremove && settings.autoQueenPremove) {
-          sendMoveOrReset({ type: 'move', from, to, promotion: 'q' });
+        if (settings.alwaysAutoQueen || (isPremove && settings.autoQueenPremove)) {
+          queueOrSendMove(from, to, 'q', isPremove);
         } else {
           setPendingPromo({ from, to });
         }
         return;
       }
 
-      const probe = new Chess(state.fen);
-      try {
-        probe.move({ from, to });
-        sendMoveOrReset({ type: 'move', from, to });
-      } catch {
-        setBoardResetSignal((n) => n + 1);
-      }
+      queueOrSendMove(from, to, undefined, isPremove);
     },
-    [state, settings.autoQueenPremove, sendMoveOrReset]
+    [state, settings.alwaysAutoQueen, settings.autoQueenPremove, queueOrSendMove]
   );
 
   const confirmPromotion = (piece: PromotionPiece) => {
     if (!pendingPromo) return;
-    sendMoveOrReset({
-      type: 'move',
-      from: pendingPromo.from,
-      to: pendingPromo.to,
-      promotion: piece,
-    });
+    queueOrSendMove(pendingPromo.from, pendingPromo.to, piece, false);
     setPendingPromo(null);
   };
 
@@ -499,6 +537,33 @@ export function RoomView({
     setPendingPromo(null);
     setBoardResetSignal((n) => n + 1);
   };
+
+  const confirmPendingMove = useCallback(() => {
+    if (!pendingMoveConfirm) return;
+    const { from, to, promotion } = pendingMoveConfirm;
+    setPendingMoveConfirm(null);
+    sendMoveOrReset({ type: 'move', from, to, ...(promotion ? { promotion } : {}) });
+  }, [pendingMoveConfirm, sendMoveOrReset]);
+
+  const cancelPendingMove = useCallback(() => {
+    setPendingMoveConfirm(null);
+    setBoardResetSignal((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingMoveConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmPendingMove();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelPendingMove();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingMoveConfirm, confirmPendingMove, cancelPendingMove]);
 
   const handleResignClick = () => {
     if ((state?.ply ?? 0) < 2) {
@@ -790,6 +855,7 @@ export function RoomView({
                 syncKey={clockSyncKey}
                 fen={displayFen}
                 canAddFriend={canAddTopFriend}
+                zen={zen && role !== 'spectator' && topColor !== role}
                 onAddFriend={() => handleQuickAddFriend(topPlayer?.handle)}
               />
             }
@@ -808,23 +874,34 @@ export function RoomView({
             board={
               <Board
                 fill
-                fen={displayFen}
+                fen={pendingMoveConfirm ? pendingMoveConfirm.previewFen : displayFen}
                 orientation={orientation}
                 theme={settings.boardTheme}
                 blindfold={effectiveBlindfold}
                 playerColor={role === 'b' ? 'black' : 'white'}
                 peeking={peeking}
-                movableColor={movableColor}
+                movableColor={pendingMoveConfirm ? undefined : movableColor}
                 premoveEnabled={
-                  isViewingLive && state?.status === 'playing' && role !== 'spectator'
+                  settings.premoveEnabled &&
+                  !pendingMoveConfirm &&
+                  isViewingLive &&
+                  state?.status === 'playing' &&
+                  role !== 'spectator'
                 }
-                lastMove={displayLastMove}
+                lastMove={
+                  pendingMoveConfirm
+                    ? [pendingMoveConfirm.from as Key, pendingMoveConfirm.to as Key]
+                    : displayLastMove
+                }
                 arrows={arrows}
                 resetSignal={boardResetSignal}
                 onMove={handleBoardMove}
                 onPremoveSet={() => {
                   soundEngine.play('premove');
                   setPremoveQueued(true);
+                }}
+                onPremoveUnset={() => {
+                  setPremoveQueued(false);
                 }}
               />
             }
@@ -835,6 +912,28 @@ export function RoomView({
                   onSelect={confirmPromotion}
                   onCancel={cancelPromotion}
                 />
+              ) : pendingMoveConfirm ? (
+                <div className="pointer-events-none absolute top-2 inset-x-0 flex justify-center z-10 px-2">
+                  <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-yuzey/95 border border-ana/60 text-xs font-semibold text-metin shadow-lg">
+                    <span className="font-mono text-ana">{pendingMoveConfirm.san}</span>
+                    <button
+                      type="button"
+                      onClick={confirmPendingMove}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-ana text-ana-ustu hover:bg-ana-hover font-bold"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {uiText('Onayla', 'Confirm')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelPendingMove}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-metin"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      {uiText('İptal', 'Cancel')}
+                    </button>
+                  </div>
+                </div>
               ) : premoveQueued ? (
                 <div className="pointer-events-none absolute top-2 inset-x-0 flex justify-center z-10">
                   <button
@@ -871,6 +970,7 @@ export function RoomView({
                 syncKey={clockSyncKey}
                 fen={displayFen}
                 canAddFriend={canAddBottomFriend}
+                zen={zen && role !== 'spectator' && bottomColor !== role}
                 onAddFriend={() => handleQuickAddFriend(bottomPlayer?.handle)}
                 onLowTime={() => soundEngine.play('lowTime')}
               />
@@ -928,6 +1028,7 @@ export function RoomView({
               state.takebackOfferedBy !== role &&
               role !== 'spectator' &&
               state.status === 'playing' &&
+              state.rated === false &&
               !(state.tournamentId || state.simulId) && (
                 <div className="p-3 rounded-xl bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] flex items-center justify-between text-xs">
                   <span className="font-medium text-metin">{uiText("Rakip hamle geri almak istiyor.", "Your opponent requested a takeback.")}</span>
@@ -950,7 +1051,7 @@ export function RoomView({
                 </div>
               )}
 
-            {/* Oyun içi aksiyonlar (Turnuva/simülde geri alma, yazışmalıda +15s kapalı) */}
+            {/* Oyun içi aksiyonlar (Turnuva/simülde ve puanlı oyunda geri alma, yazışmalıda +15s kapalı) */}
             {state?.status === 'playing' &&
               role !== 'spectator' &&
               state.allowBerserk &&
@@ -968,8 +1069,9 @@ export function RoomView({
 
             {state?.status === 'playing' && role !== 'spectator' && (() => {
               const isEventRoom = Boolean(state.tournamentId || state.simulId);
+              const allowTakeback = !isEventRoom && state.rated === false;
               const isCorrespondence = Boolean(state.timeControl.daysPerMove && state.timeControl.daysPerMove > 0);
-              const actionCount = 2 + (!isEventRoom ? 1 : 0) + (!isCorrespondence ? 1 : 0);
+              const actionCount = 2 + (allowTakeback ? 1 : 0) + (!isCorrespondence ? 1 : 0);
               const gridCols =
                 actionCount === 4
                   ? 'grid-cols-2 sm:grid-cols-4'
@@ -978,7 +1080,7 @@ export function RoomView({
                     : 'grid-cols-2';
               return (
                 <div className={`match-actions grid ${gridCols} gap-1.5`}>
-                  {!isEventRoom && (
+                  {allowTakeback && (
                     <button
                       type="button"
                       disabled={state.ply === 0}
@@ -1038,10 +1140,10 @@ export function RoomView({
             {state?.status === 'playing' && role !== 'spectator' && (
               <KeyboardMoveInput
                 fen={state.fen}
-                disabled={!(isViewingLive && state.turn === role)}
+                disabled={!(isViewingLive && state.turn === role) || Boolean(pendingMoveConfirm)}
                 inputRef={moveInputRef}
                 onPlayMove={(from, to, promotion) =>
-                  sendMoveOrReset({ type: 'move', from, to, ...(promotion ? { promotion } : {}) })
+                  queueOrSendMove(from, to, promotion, false)
                 }
               />
             )}
@@ -1070,6 +1172,9 @@ export function RoomView({
                   lang={lang}
                   onRunAnalysis={runAnalysis}
                   onRematch={() => send({ type: 'rematch' })}
+                  onNewOpponent={
+                    onQuickMatch ? () => onQuickMatch(state.timeControl) : undefined
+                  }
                   onOpenTournament={onOpenTournament}
                   onOpenFullAnalysis={onOpenFullAnalysis}
                 />
@@ -1146,6 +1251,9 @@ export function RoomView({
                     myUserId={myUserId}
                     blockedUserIds={blockedUserIds}
                     isAdmin={isAdmin}
+                    isSpectatorIsolated={
+                      role === 'spectator' && state?.status === 'playing' && !isAdmin
+                    }
                     onDeleteMessage={(messageId) =>
                       send({ type: 'admin_delete_chat', messageId })
                     }

@@ -581,6 +581,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           colorPref?: ColorPreference;
           initialFen?: string;
           isPublic?: boolean;
+          rated?: boolean;
           hostName?: string;
           authToken?: string;
         }>(request);
@@ -722,6 +723,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
             initialFen: effectiveFen,
             chess960Index,
             isPublic: Boolean(body.isPublic),
+            rated: typeof body.rated === 'boolean' ? body.rated : undefined,
             hostName,
             hostHandle,
             hostTitle,

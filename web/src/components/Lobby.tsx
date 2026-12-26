@@ -153,6 +153,7 @@ const TEMPOS = {
   bullet: [clock(1, 0), clock(1, 1), clock(2, 1)],
   blitz: [clock(3, 0), clock(3, 2), clock(5, 0), clock(5, 3)],
   rapid: [clock(10, 0), clock(10, 5), clock(15, 10)],
+  classical: [clock(30, 0), clock(30, 20)],
   daily: [daily(1), daily(2), daily(3)],
 };
 type Tempo = keyof typeof TEMPOS;
@@ -160,11 +161,12 @@ const TEMPO_LABELS = {
   bullet: { tr: 'Bullet', en: 'Bullet' },
   blitz: { tr: 'Yıldırım', en: 'Blitz' },
   rapid: { tr: 'Rapid', en: 'Rapid' },
+  classical: { tr: 'Klasik', en: 'Classical' },
   daily: { tr: 'Günlük', en: 'Daily' },
 };
 
 function TempoIcon({speed}: {speed:Tempo}) {
-  const Icon = {bullet:Rocket, blitz:Zap, rapid:Timer, daily:Calendar}[speed];
+  const Icon = {bullet:Rocket, blitz:Zap, rapid:Timer, classical:Clock, daily:Calendar}[speed];
   return <Icon aria-hidden="true" size={18}/>;
 }
 
@@ -224,7 +226,7 @@ export function Lobby({
     onChangeSection?.(next);
   };
   const [tempo, setTempo] = useState<Tempo>('blitz');
-  const [tempoChoices, setTempoChoices] = useState({ bullet: 0, blitz: 3, rapid: 0, daily: 0 });
+  const [tempoChoices, setTempoChoices] = useState({ bullet: 0, blitz: 3, rapid: 0, classical: 0, daily: 0 });
   const [customMode, setCustomMode] = useState(false);
   const [customMin, setCustomMin] = useState(7);
   const [customInc, setCustomInc] = useState(3);
@@ -232,7 +234,7 @@ export function Lobby({
   useEffect(() => {
     const tc = siteConfig?.defaultTimeControl;
     if (!tc || timeChosen.current) return;
-    for (const speed of ['bullet', 'blitz', 'rapid'] as const) {
+    for (const speed of ['bullet', 'blitz', 'rapid', 'classical'] as const) {
       const index = TEMPOS[speed].findIndex(item =>
         item.tc.initialMs === tc.initialMs && item.tc.incrementMs === tc.incrementMs);
       if (index >= 0) {
@@ -252,6 +254,7 @@ export function Lobby({
   const [chess960IndexInput, setChess960IndexInput] = useState('');
   const [colorPref, setColorPref] = useState<ColorPreference>('random');
   const [isPublic, setIsPublic] = useState(true);
+  const [ratedRoom, setRatedRoom] = useState(true);
   const [customFen, setCustomFen] = useState('');
   const [roomOddsPreset, setRoomOddsPreset] = useState<OddsPresetId>('none');
   const [roomOddsColor, setRoomOddsColor] = useState<Color>('w');
@@ -446,6 +449,7 @@ export function Lobby({
             parsed960 !== undefined && Number.isFinite(parsed960) ? parsed960 : undefined,
           colorPref,
           isPublic,
+          rated: ratedRoom,
           initialFen: effectiveInitialFen,
           hostName: displayName,
         }),
@@ -902,14 +906,14 @@ export function Lobby({
                 {!customMode ? (
                   <div className="space-y-3">
                     <div role="group" aria-label={lang === 'en' ? 'Game speed' : 'Oyun temposu'}
-                      className="grid grid-cols-4 gap-1 rounded-xl border border-cizgi bg-zemin p-1">
+                      className="grid grid-cols-5 gap-1 rounded-xl border border-cizgi bg-zemin p-1">
                       {(Object.keys(TEMPOS) as Tempo[]).map((speed) => (
                         <button
                           key={speed}
                           type="button"
                           aria-pressed={speed === tempo}
                           onClick={() => { timeChosen.current = true; setTempo(speed); }}
-                          className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition-colors sm:flex-row sm:gap-1.5 ${
+                          className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] sm:text-xs font-bold transition-colors sm:flex-row sm:gap-1 ${
                             speed === tempo ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:bg-yuzey-2 hover:text-metin'
                           }`}
                         >
@@ -985,7 +989,7 @@ export function Lobby({
                   </div>
                 )}
 
-                {/* Renk seçimi + Açık Lobi anahtarı */}
+                {/* Renk seçimi + Açık Lobi / Puanlı-Puansız anahtarları */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="text-[11px] text-metin-soluk">{t('lobby.pieceColor')}</label>
@@ -1014,25 +1018,60 @@ export function Lobby({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zemin border border-cizgi">
-                    <div>
-                      <div className="text-xs font-medium text-metin">{t('lobby.showOpenRooms')}</div>
-                      <div className="text-[10px] text-metin-soluk">{t('lobby.showOpenRoomsDesc')}</div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch" aria-checked={isPublic} aria-label={t('lobby.showOpenRooms')}
-                      onClick={() => setIsPublic((v) => !v)}
-                      className={`w-10 h-5 rounded-full p-0.5 transition-colors ${
-                        isPublic ? 'bg-ana' : 'bg-cizgi'
-                      }`}
-                    >
-                      <div
-                        className={`w-4 h-4 rounded-full bg-zemin shadow-xs transition-transform ${
-                          isPublic ? 'translate-x-5' : 'translate-x-0'
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zemin border border-cizgi">
+                      <div>
+                        <div className="text-xs font-medium text-metin">
+                          {lang === 'en' ? 'Rated game' : 'Puanlı maç'}
+                        </div>
+                        <div className="text-[10px] text-metin-soluk">
+                          {ratedRoom
+                            ? lang === 'en'
+                              ? 'Affects Glicko-2 rating · takebacks disabled'
+                              : 'Glicko-2 puanını etkiler · geri alma kapalı'
+                            : lang === 'en'
+                              ? 'Casual · unrated, takebacks allowed'
+                              : 'Puansız (Casual) · geri alma serbest'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ratedRoom}
+                        aria-label={lang === 'en' ? 'Rated game' : 'Puanlı maç'}
+                        onClick={() => setRatedRoom((v) => !v)}
+                        className={`w-10 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
+                          ratedRoom ? 'bg-ana' : 'bg-cizgi'
                         }`}
-                      />
-                    </button>
+                      >
+                        <div
+                          className={`w-4 h-4 rounded-full bg-zemin shadow-xs transition-transform ${
+                            ratedRoom ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-zemin border border-cizgi">
+                      <div>
+                        <div className="text-xs font-medium text-metin">{t('lobby.showOpenRooms')}</div>
+                        <div className="text-[10px] text-metin-soluk">{t('lobby.showOpenRoomsDesc')}</div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch" aria-checked={isPublic} aria-label={t('lobby.showOpenRooms')}
+                        onClick={() => setIsPublic((v) => !v)}
+                        className={`w-10 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
+                          isPublic ? 'bg-ana' : 'bg-cizgi'
+                        }`}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded-full bg-zemin shadow-xs transition-transform ${
+                            isPublic ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
                 </div>
 

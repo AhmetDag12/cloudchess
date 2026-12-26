@@ -1,4 +1,4 @@
-import { BarChart3, RotateCcw, Trophy } from 'lucide-react';
+import { BarChart3, RotateCcw, Swords, Trophy } from 'lucide-react';
 import type { Role, RoomStatePayload } from '../../../../shared/protocol';
 import { isEnglish, uiText } from '../../i18n/language.ts';
 import type { GameAnalysis } from '../../engine/analyzer';
@@ -17,6 +17,7 @@ interface RoomFinishedCardProps {
   lang: string;
   onRunAnalysis: () => void;
   onRematch: () => void;
+  onNewOpponent?: () => void;
   onOpenTournament?: (tournamentId: string) => void;
   onOpenFullAnalysis?: (ctx: ReviewContext) => void;
 }
@@ -33,12 +34,15 @@ export function RoomFinishedCard({
   lang,
   onRunAnalysis,
   onRematch,
+  onNewOpponent,
   onOpenTournament,
   onOpenFullAnalysis,
 }: RoomFinishedCardProps) {
   const isEventRoom = Boolean(state.tournamentId || state.simulId);
+  const isCorrespondence = Boolean(state.timeControl.daysPerMove && state.timeControl.daysPerMove > 0);
   const showTournamentReturn = Boolean(state.tournamentId && onOpenTournament);
   const showRematch = role !== 'spectator' && !isEventRoom;
+  const showNewOpponent = Boolean(onNewOpponent && role !== 'spectator' && !isEventRoom && !isCorrespondence);
   const hasSecondaryAction = showTournamentReturn || showRematch;
 
   return (
@@ -96,6 +100,17 @@ export function RoomFinishedCard({
           </button>
         )}
       </div>
+
+      {showNewOpponent && onNewOpponent && (
+        <button
+          type="button"
+          onClick={onNewOpponent}
+          className="w-full min-h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin transition-colors"
+        >
+          <Swords className="w-3.5 h-3.5 text-ana" />
+          {lang === 'en' ? 'New opponent (same time control)' : 'Yeni Rakip (aynı tempoda)'}
+        </button>
+      )}
 
       {onOpenFullAnalysis && state.pgn && (
         <button

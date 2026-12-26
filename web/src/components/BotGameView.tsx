@@ -631,7 +631,7 @@ export function BotGameView({
     if (status !== 'playing' || chessRef.current.turn() !== config.playerColor || checkingBlunder || blunderAlert) return;
 
     if (isLegalPromotion(fen, from, to)) {
-      if (isPremove && settings.autoQueenPremove) {
+      if (settings.alwaysAutoQueen || (isPremove && settings.autoQueenPremove)) {
         commitPlayerMove(from, to, 'q');
       } else {
         setPendingPromo({ from, to });
@@ -1206,6 +1206,7 @@ export function BotGameView({
                 clockRunning={Boolean(config.timeControl) && status === 'playing' && totalPlies > 0 && chessRef.current.turn() === topColor}
                 syncKey={totalPlies}
                 fen={displayFen}
+                zen={zen && topColor === botColor}
               />
             }
             evalBar={
@@ -1235,13 +1236,13 @@ export function BotGameView({
                 playerColor={config.playerColor === 'b' ? 'black' : 'white'}
                 peeking={peeking}
                 movableColor={
-                  isViewingLive && status === 'playing' && !checkingBlunder && !blunderAlert && (Boolean(config.timeControl) || !botThinking)
+                  isViewingLive && status === 'playing' && !checkingBlunder && !blunderAlert && ((settings.premoveEnabled && Boolean(config.timeControl)) || !botThinking)
                     ? config.playerColor === 'w'
                       ? 'white'
                       : 'black'
                     : undefined
                 }
-                premoveEnabled={Boolean(config.timeControl) && status === 'playing' && isViewingLive && !analysis && !checkingBlunder && !blunderAlert}
+                premoveEnabled={settings.premoveEnabled && Boolean(config.timeControl) && status === 'playing' && isViewingLive && !analysis && !checkingBlunder && !blunderAlert}
                 lastMove={displayLastMove}
                 arrows={arrows}
                 resetSignal={resetSig}
@@ -1274,6 +1275,7 @@ export function BotGameView({
                 clockRunning={Boolean(config.timeControl) && status === 'playing' && totalPlies > 0 && chessRef.current.turn() === bottomColor}
                 syncKey={totalPlies}
                 fen={displayFen}
+                zen={zen && bottomColor === botColor}
               />
             }
             footer={

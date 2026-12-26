@@ -5445,11 +5445,11 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
     mergeBackupLocalStorage,
   } = await import('../web/src/utils/backup.ts');
 
-  assert.equal(BACKUP_APP_VERSION, '5.6.0');
+  assert.equal(BACKUP_APP_VERSION, '5.7.0');
   const validPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
-    appVersion: '5.6.0',
+    appVersion: '5.7.0',
     exportedAt: '2026-12-25T12:00:00.000Z',
     localStorage: {
       chess_muted: '0',
@@ -6002,6 +6002,67 @@ test('5.7.0 Wave 3: openingReview supports branch/cram queues, excludes suspende
   const q = [[entries[1]], [entries[2]], [entries[3]], [raw[0]]];
   const next = advanceQueue(q, q[0]);
   assert.equal(next[2][0].id, entries[1].id);
+});
+
+test('5.7.0 Wave 4: UserSettings ergonomics fields sanitize cleanly and remain backup-compatible', async () => {
+  const { DEFAULT_SETTINGS, sanitizeSettings } = await import('../web/src/storage/settings.ts');
+  const { BACKUP_FORMAT, BACKUP_SCHEMA_VERSION, sanitizeBackupPayload } = await import(
+    '../web/src/utils/backup.ts'
+  );
+
+  assert.equal(DEFAULT_SETTINGS.confirmMove, 'off');
+  assert.equal(DEFAULT_SETTINGS.alwaysAutoQueen, false);
+  assert.equal(DEFAULT_SETTINGS.premoveEnabled, true);
+
+  // Legacy settings without new keys fill safe defaults
+  const fromLegacy = sanitizeSettings({ boardTheme: 'nane', zenMode: true });
+  assert.equal(fromLegacy.boardTheme, 'nane');
+  assert.equal(fromLegacy.zenMode, true);
+  assert.equal(fromLegacy.confirmMove, 'off');
+  assert.equal(fromLegacy.alwaysAutoQueen, false);
+  assert.equal(fromLegacy.premoveEnabled, true);
+
+  // Invalid values are coerced safely
+  const coerced = sanitizeSettings({
+    confirmMove: 'bogus',
+    alwaysAutoQueen: 'yes',
+    premoveEnabled: 0,
+  });
+  assert.equal(coerced.confirmMove, 'off');
+  assert.equal(coerced.alwaysAutoQueen, false);
+  assert.equal(coerced.premoveEnabled, true);
+
+  // Valid new settings persist and pass backup sanitization
+  const custom = sanitizeSettings({
+    confirmMove: 'correspondence',
+    alwaysAutoQueen: true,
+    premoveEnabled: false,
+  });
+  assert.equal(custom.confirmMove, 'correspondence');
+  assert.equal(custom.alwaysAutoQueen, true);
+  assert.equal(custom.premoveEnabled, false);
+
+  const okBackup = sanitizeBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: '5.7.0',
+    exportedAt: '2026-12-26T12:00:00.000Z',
+    localStorage: { cloudchess_settings_v1: JSON.stringify(custom) },
+    games: [],
+    repertoire: [],
+  });
+  assert.equal(okBackup.ok, true);
+
+  const badBackup = sanitizeBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: '5.7.0',
+    exportedAt: '2026-12-26T12:00:00.000Z',
+    localStorage: { cloudchess_settings_v1: JSON.stringify({ confirmMove: 'invalid' }) },
+    games: [],
+    repertoire: [],
+  });
+  assert.equal(badBackup.ok, false);
 });
 
 

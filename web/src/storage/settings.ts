@@ -25,6 +25,7 @@ export type PieceSet =
 
 export type AnimationSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export type BlindfoldMode = 'off' | 'silhouettes' | 'opponent' | 'full';
+export type ConfirmMoveMode = 'off' | 'correspondence' | 'always';
 
 export const BLINDFOLD_MODES: Array<{
   id: BlindfoldMode;
@@ -65,6 +66,9 @@ export const BLINDFOLD_MODES: Array<{
 
 export interface UserSettings {
   autoQueenPremove: boolean;
+  alwaysAutoQueen: boolean;
+  premoveEnabled: boolean;
+  confirmMove: ConfirmMoveMode;
   boardTheme: BoardTheme;
   pieceSet: PieceSet;
   analysisDepth: number;
@@ -111,6 +115,9 @@ const KEY = 'cloudchess_settings_v1';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   autoQueenPremove: true,
+  alwaysAutoQueen: false,
+  premoveEnabled: true,
+  confirmMove: 'off',
   boardTheme: 'green',
   pieceSet: 'cburnett',
   analysisDepth: 12,
@@ -122,20 +129,79 @@ export const DEFAULT_SETTINGS: UserSettings = {
   blindfold: 'off',
 };
 
+export function sanitizeSettings(raw: unknown): UserSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_SETTINGS };
+  }
+  const obj = raw as Record<string, unknown>;
+  const parsed: UserSettings = {
+    ...DEFAULT_SETTINGS,
+    autoQueenPremove:
+      typeof obj.autoQueenPremove === 'boolean'
+        ? obj.autoQueenPremove
+        : DEFAULT_SETTINGS.autoQueenPremove,
+    alwaysAutoQueen:
+      typeof obj.alwaysAutoQueen === 'boolean'
+        ? obj.alwaysAutoQueen
+        : DEFAULT_SETTINGS.alwaysAutoQueen,
+    premoveEnabled:
+      typeof obj.premoveEnabled === 'boolean'
+        ? obj.premoveEnabled
+        : DEFAULT_SETTINGS.premoveEnabled,
+    confirmMove:
+      obj.confirmMove === 'off' ||
+      obj.confirmMove === 'correspondence' ||
+      obj.confirmMove === 'always'
+        ? obj.confirmMove
+        : DEFAULT_SETTINGS.confirmMove,
+    boardTheme: BOARD_THEMES.some((t) => t.id === obj.boardTheme)
+      ? (obj.boardTheme as BoardTheme)
+      : typeof obj.boardTheme === 'string'
+        ? 'brown'
+        : DEFAULT_SETTINGS.boardTheme,
+    pieceSet: PIECE_SETS.some((p) => p.id === obj.pieceSet)
+      ? (obj.pieceSet as PieceSet)
+      : DEFAULT_SETTINGS.pieceSet,
+    analysisDepth:
+      typeof obj.analysisDepth === 'number' &&
+      Number.isFinite(obj.analysisDepth) &&
+      obj.analysisDepth >= 8 &&
+      obj.analysisDepth <= 20
+        ? Math.round(obj.analysisDepth)
+        : DEFAULT_SETTINGS.analysisDepth,
+    confirmResign:
+      typeof obj.confirmResign === 'boolean' ? obj.confirmResign : DEFAULT_SETTINGS.confirmResign,
+    showCoordinates:
+      typeof obj.showCoordinates === 'boolean'
+        ? obj.showCoordinates
+        : DEFAULT_SETTINGS.showCoordinates,
+    showLegalMoves:
+      typeof obj.showLegalMoves === 'boolean'
+        ? obj.showLegalMoves
+        : DEFAULT_SETTINGS.showLegalMoves,
+    animation:
+      typeof obj.animation === 'string' && obj.animation in ANIMATION_MS
+        ? (obj.animation as AnimationSpeed)
+        : DEFAULT_SETTINGS.animation,
+    zenMode: typeof obj.zenMode === 'boolean' ? obj.zenMode : DEFAULT_SETTINGS.zenMode,
+    blindfold: BLINDFOLD_MODES.some((b) => b.id === obj.blindfold)
+      ? (obj.blindfold as BlindfoldMode)
+      : DEFAULT_SETTINGS.blindfold,
+  };
+  return parsed;
+}
+
 export function loadSettings(): UserSettings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) {
-      const lite = document.documentElement.classList.contains('lite') ||
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const lite =
+        (typeof document !== 'undefined' && document.documentElement.classList.contains('lite')) ||
+        (typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
       return lite ? { ...DEFAULT_SETTINGS, animation: 'off' } : DEFAULT_SETTINGS;
     }
-    const parsed = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as UserSettings;
-    if (!BOARD_THEMES.some((t) => t.id === parsed.boardTheme)) parsed.boardTheme = 'brown';
-    if (!PIECE_SETS.some((p) => p.id === parsed.pieceSet)) parsed.pieceSet = 'cburnett';
-    if (!(parsed.animation in ANIMATION_MS)) parsed.animation = 'normal';
-    if (!BLINDFOLD_MODES.some((b) => b.id === parsed.blindfold)) parsed.blindfold = 'off';
-    return parsed;
+    return sanitizeSettings(JSON.parse(raw));
   } catch {
     return DEFAULT_SETTINGS;
   }

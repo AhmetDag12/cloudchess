@@ -662,6 +662,22 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between gap-2">
               <div>
+                <div className="font-medium text-metin">{uiText("Ön Hamle (Premove)", "Premoves")}</div>
+                <div className="text-[11px] text-metin-soluk">
+                  {uiText("Rakip düşünürken sonraki hamleni önceden sıraya al", "Queue your next move while your opponent thinks")}
+                </div>
+              </div>
+              <Switch
+                checked={settings.premoveEnabled}
+                label={uiText("Ön Hamle (Premove)", "Premoves")}
+                onClick={() =>
+                  onChange({ ...settings, premoveEnabled: !settings.premoveEnabled })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div>
                 <div className="font-medium text-metin">{uiText("Premove Oto-Vezir", "Auto-queen on premoves")}</div>
                 <div className="text-[11px] text-metin-soluk">
                   {uiText("Premove terfisinde sormadan Vezir çıkar", "Promote to a queen automatically on a premove")}
@@ -674,6 +690,53 @@ export function SettingsModal({
                   onChange({ ...settings, autoQueenPremove: !settings.autoQueenPremove })
                 }
               />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-medium text-metin">{uiText("Her Zaman Oto-Vezir", "Always auto-queen")}</div>
+                <div className="text-[11px] text-metin-soluk">
+                  {uiText("Piyon terfisinde pencere açmadan doğrudan Vezir çıkar", "Promote pawns directly to a queen without prompting")}
+                </div>
+              </div>
+              <Switch
+                checked={settings.alwaysAutoQueen}
+                label={uiText("Her Zaman Oto-Vezir", "Always auto-queen")}
+                onClick={() =>
+                  onChange({ ...settings, alwaysAutoQueen: !settings.alwaysAutoQueen })
+                }
+              />
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div>
+                <div className="font-medium text-metin">{uiText("Hamle Onayı", "Move confirmation")}</div>
+                <div className="text-[11px] text-metin-soluk">
+                  {uiText("Göndermeden önce hamleyi tahtada önizle ve onayla", "Preview your move on the board and confirm before sending")}
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['off', uiText('Kapalı', 'Off')],
+                    ['correspondence', uiText('Yazışmalı', 'Daily')],
+                    ['always', uiText('Her Zaman', 'Always')],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => onChange({ ...settings, confirmMove: mode })}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition-colors ${
+                      settings.confirmMove === mode
+                        ? 'bg-yuzey-2 border-ana text-metin font-semibold'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center justify-between gap-2">

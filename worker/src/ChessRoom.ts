@@ -81,8 +81,9 @@ export class ChessRoom extends DurableObject<Env> {
       scheduleNextAlarm: () => self.scheduleNextAlarm(),
       isPlayerConnected: (color, exclude) => self.isPlayerConnected(color, exclude),
       getSpectatorCount: (exclude) => self.getSpectatorCount(exclude),
-      buildStatePayload: (exclude) => self.buildStatePayload(exclude),
-      broadcast: (msg, exclude) => self.broadcast(msg, exclude),
+      buildStatePayload: (exclude, viewerRole, viewerUserRole) =>
+        self.buildStatePayload(exclude, viewerRole, viewerUserRole),
+      broadcast: (msg, exclude, predicate) => self.broadcast(msg, exclude, predicate),
       broadcastState: (exclude) => self.broadcastState(exclude),
     };
   }
@@ -225,7 +226,7 @@ export class ChessRoom extends DurableObject<Env> {
       tournamentId: opts.tournamentId,
       simulId: opts.simulId,
       allowBerserk: opts.allowBerserk,
-      ratedOverride: opts.clockOdds || opts.simulId ? false : opts.rated,
+      ratedOverride: opts.clockOdds || opts.simulId || cleanFen || opts.rated === false ? false : undefined,
       clockOdds: opts.clockOdds,
       expectedPlayers: opts.expectedPlayers,
       chat: [],
@@ -931,7 +932,11 @@ export class ChessRoom extends DurableObject<Env> {
     }).length;
   }
 
-  private buildStatePayload(exclude?: WebSocket): RoomStatePayload {
+  private buildStatePayload(
+    exclude?: WebSocket,
+    viewerRole?: Role,
+    viewerUserRole?: UserRole
+  ): RoomStatePayload {
     const room = this.room!;
     const now = Date.now();
     const live = this.getLiveRemaining(now);
@@ -946,6 +951,12 @@ export class ChessRoom extends DurableObject<Env> {
           !room.clockOdds &&
           !room.simulId &&
           Boolean(room.tokens.w?.userId && room.tokens.b?.userId && room.tokens.w.userId !== room.tokens.b.userId);
+
+    const hideSpectatorChat =
+      room.status === 'playing' &&
+      viewerRole !== undefined &&
+      viewerRole !== 'spectator' &&
+      viewerUserRole !== 'admin';
 
     return {
       roomCode: room.roomCode,
@@ -1006,17 +1017,24 @@ export class ChessRoom extends DurableObject<Env> {
       berserk: room.berserk,
       tournamentId: room.tournamentId,
       simulId: room.simulId,
-      chat: room.chat,
+      chat: hideSpectatorChat
+        ? room.chat.filter((c) => c.channel !== 'spectators')
+        : room.chat,
     };
   }
 
-  private broadcast(msg: ServerMessage, exclude?: WebSocket) {
+  private broadcast(
+    msg: ServerMessage,
+    exclude?: WebSocket,
+    predicate?: (meta: SessionMeta) => boolean
+  ) {
     const str = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === exclude) continue;
       try {
         const meta = ws.deserializeAttachment() as SessionMeta;
         if (!meta?.authenticated) continue;
+        if (predicate && !predicate(meta)) continue;
         ws.send(str);
       } catch {
         // Kapanan sokete gönderimde tüm yayının durmasını engelle
@@ -1025,6 +1043,30 @@ export class ChessRoom extends DurableObject<Env> {
   }
 
   private broadcastState(exclude?: WebSocket) {
-    this.broadcast({ type: 'state', state: this.buildStatePayload(exclude) }, exclude);
+    const fullState = this.buildStatePayload(exclude);
+    const hasIsolatedChat =
+      fullState.status === 'playing' &&
+      fullState.chat.some((c) => c.channel === 'spectators');
+    if (!hasIsolatedChat) {
+      this.broadcast({ type: 'state', state: fullState }, exclude);
+      return;
+    }
+    const fullStr = JSON.stringify({ type: 'state', state: fullState } satisfies ServerMessage);
+    const playerState: RoomStatePayload = {
+      ...fullState,
+      chat: fullState.chat.filter((c) => c.channel !== 'spectators'),
+    };
+    const playerStr = JSON.stringify({ type: 'state', state: playerState } satisfies ServerMessage);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude) continue;
+      try {
+        const meta = ws.deserializeAttachment() as SessionMeta;
+        if (!meta?.authenticated) continue;
+        const canSeeSpectator = meta.role === 'spectator' || meta.userRole === 'admin';
+        ws.send(canSeeSpectator ? fullStr : playerStr);
+      } catch {
+        // ignore closed sockets
+      }
+    }
   }
 }

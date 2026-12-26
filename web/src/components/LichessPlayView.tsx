@@ -1021,7 +1021,7 @@ export function LichessPlayView({
     (from: string, to: string, isPremove?: boolean) => {
       if (!gameFull || !gameState || isLichessGameOver(gameState.status)) return;
       if (isLegalPromotion(replay.currentFen, from, to)) {
-        if (settings.autoQueenPremove && isPremove) {
+        if (settings.alwaysAutoQueen || (settings.autoQueenPremove && isPremove)) {
           submitUciMove(from, to, 'q');
           return;
         }
@@ -1030,7 +1030,7 @@ export function LichessPlayView({
       }
       submitUciMove(from, to);
     },
-    [gameFull, gameState, replay.currentFen, settings.autoQueenPremove, submitUciMove]
+    [gameFull, gameState, replay.currentFen, settings.alwaysAutoQueen, settings.autoQueenPremove, submitUciMove]
   );
 
   const handleKeyboardMove = useCallback(

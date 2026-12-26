@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronFirst,
@@ -22,6 +22,32 @@ interface MoveListProps {
   onSelectPly: (ply: number) => void;
 }
 
+function formatCompactClk(raw: string): string {
+  const parts = raw.trim().split(':');
+  if (parts.length === 3) {
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    const sec = parts[2].replace(/\.0+$/, '');
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${sec.padStart(2, '0')}`;
+    return `${m}:${sec.padStart(2, '0')}`;
+  }
+  return raw.trim();
+}
+
+function extractPgnClocks(pgn: string): string[] {
+  if (!pgn || !pgn.includes('[%clk')) return [];
+  const body = pgn
+    .replace(/^\[[^\]]*\]\s*$/gm, ' ')
+    .replace(/\([^()]*\)/g, ' ');
+  const clocks: string[] = [];
+  const rx = /\[%clk\s+([0-9:.]+)\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(body)) !== null) {
+    clocks.push(formatCompactClk(m[1]));
+  }
+  return clocks;
+}
+
 export function MoveList({
   moves,
   activePly,
@@ -34,6 +60,8 @@ export function MoveList({
   const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+
+  const moveClocks = useMemo(() => extractPgnClocks(pgn), [pgn]);
 
   useEffect(() => {
     const container = listRef.current;
@@ -50,29 +78,29 @@ export function MoveList({
 
   const pairs: Array<{
     num: number;
-    w?: { san: string; ply: number };
-    b?: { san: string; ply: number };
+    w?: { san: string; ply: number; clk?: string };
+    b?: { san: string; ply: number; clk?: string };
   }> = [];
 
   if (startTurn === 'b' && moves.length > 0) {
     pairs.push({
       num: 1,
       w: undefined,
-      b: { san: moves[0], ply: 1 },
+      b: { san: moves[0], ply: 1, clk: moveClocks[0] },
     });
     for (let i = 1; i < moves.length; i += 2) {
       pairs.push({
         num: Math.floor((i + 1) / 2) + 1,
-        w: { san: moves[i], ply: i + 1 },
-        b: moves[i + 1] ? { san: moves[i + 1], ply: i + 2 } : undefined,
+        w: { san: moves[i], ply: i + 1, clk: moveClocks[i] },
+        b: moves[i + 1] ? { san: moves[i + 1], ply: i + 2, clk: moveClocks[i + 1] } : undefined,
       });
     }
   } else {
     for (let i = 0; i < moves.length; i += 2) {
       pairs.push({
         num: i / 2 + 1,
-        w: { san: moves[i], ply: i + 1 },
-        b: moves[i + 1] ? { san: moves[i + 1], ply: i + 2 } : undefined,
+        w: { san: moves[i], ply: i + 1, clk: moveClocks[i] },
+        b: moves[i + 1] ? { san: moves[i + 1], ply: i + 2, clk: moveClocks[i + 1] } : undefined,
       });
     }
   }
@@ -157,13 +185,18 @@ export function MoveList({
                     type="button"
                     data-ply={m.ply}
                     onClick={() => onSelectPly(m.ply)}
-                    className={`px-2.5 py-1.5 text-left font-medium font-mono transition-colors touch-manipulation ${
+                    className={`px-2 py-1.5 flex items-center justify-between gap-1 text-left font-medium font-mono transition-colors touch-manipulation ${
                       activePly === m.ply
                         ? 'bg-safran/25 text-metin font-bold'
                         : 'hover:bg-yuzey-2/70 text-metin'
                     }`}
                   >
-                    {m.san}
+                    <span className="truncate">{m.san}</span>
+                    {m.clk && (
+                      <span className="text-[10px] font-normal text-metin-soluk tabular shrink-0">
+                        {m.clk}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <span key={i} className="px-2.5 py-1.5 text-metin-soluk font-mono select-none">

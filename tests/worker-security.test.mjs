@@ -2639,3 +2639,147 @@ test('21. Cancelling a running simul aborts active ChessRoom boards cleanly', as
   }
 });
 
+test('22. Spectator chat is isolated from active players while playing, visible post-game, and rated games reject takebacks', async () => {
+  const pW = await registerE2eUser('SpecIsoW', '192.0.2.101');
+  const pB = await registerE2eUser('SpecIsoB', '192.0.2.102');
+  const spec1 = await registerE2eUser('SpecIso1', '192.0.2.103');
+  const spec2 = await registerE2eUser('SpecIso2', '192.0.2.104');
+
+  const createRes = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: { ...pW.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      initialMs: 180_000,
+      incrementMs: 2_000,
+      colorPref: 'w',
+      isPublic: false,
+      rated: true,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const { roomCode } = await createRes.json();
+
+  const wSock = await openRoomSocket(roomCode, pW.auth, false);
+  const bSock = await openRoomSocket(roomCode, pB.auth, false);
+  const s1 = await openRoomSocket(roomCode, spec1.auth, true);
+  const s2 = await openRoomSocket(roomCode, spec2.auth, true);
+  try {
+    const startState =
+      bSock.welcome.state.status === 'playing'
+        ? bSock.welcome.state
+        : (await bSock.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing')).state;
+    assert.equal(startState.rated, true);
+
+    // Play 2 moves
+    wSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'e2', to: 'e4' }));
+    await bSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+    bSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
+    await wSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+
+    // Spectator sends a chat message -> other spectator sees it with channel='spectators'
+    const secretText = 'Izleyici ozel yorumu Nf3 oyna';
+    s1.conn.ws.send(JSON.stringify({ type: 'chat', text: secretText }));
+    const specChatEvt = await s2.conn.waitFor(
+      (m) => m.type === 'chat' && m.message?.text === secretText
+    );
+    assert.equal(specChatEvt.message.channel, 'spectators');
+
+    // Trigger a state broadcast via a move and confirm active players do NOT see spectator chat
+    wSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'g1', to: 'f3' }));
+    const ply3ForB = await bSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 3);
+    assert.equal(
+      ply3ForB.state.chat.some((c) => c.text === secretText),
+      false,
+      'Active player must not see spectator chat while playing'
+    );
+
+    // Rated game rejects takeback offer
+    wSock.conn.ws.send(JSON.stringify({ type: 'offer_takeback' }));
+    const errEvt = await wSock.conn.waitFor((m) => m.type === 'error');
+    assert.match(errEvt.message, /Puanlı oyunlarda|geri alma/i);
+
+    // Finish the game -> spectator chat becomes visible to players in finished state
+    bSock.conn.ws.send(JSON.stringify({ type: 'resign' }));
+    const finishedForW = await wSock.conn.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'finished'
+    );
+    assert.equal(
+      finishedForW.state.chat.some((c) => c.text === secretText),
+      true,
+      'Spectator chat should become visible once the game finishes'
+    );
+  } finally {
+    wSock.conn.close();
+    bSock.conn.close();
+    s1.conn.close();
+    s2.conn.close();
+  }
+});
+
+test('23. Casual room (rated: false) allows takebacks and leaves Glicko-2 ratings unchanged', async () => {
+  const pW = await registerE2eUser('CasualW', '192.0.2.105');
+  const pB = await registerE2eUser('CasualB', '192.0.2.106');
+
+  const createRes = await apiFetch('/api/rooms', {
+    method: 'POST',
+    headers: { ...pW.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      initialMs: 1_800_000,
+      incrementMs: 0,
+      colorPref: 'w',
+      isPublic: false,
+      rated: false,
+    }),
+  });
+  assert.equal(createRes.status, 200);
+  const { roomCode } = await createRes.json();
+
+  const wSock = await openRoomSocket(roomCode, pW.auth, false);
+  const bSock = await openRoomSocket(roomCode, pB.auth, false);
+  try {
+    const startState =
+      bSock.welcome.state.status === 'playing'
+        ? bSock.welcome.state
+        : (await bSock.conn.waitFor((m) => m.type === 'state' && m.state.status === 'playing')).state;
+    assert.equal(startState.rated, false);
+
+    // Play 2 moves, then White requests takeback and Black accepts -> ply reverts
+    wSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'd2', to: 'd4' }));
+    await bSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+    bSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'd7', to: 'd5' }));
+    await wSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+
+    wSock.conn.ws.send(JSON.stringify({ type: 'offer_takeback' }));
+    await bSock.conn.waitFor((m) => m.type === 'state' && m.state.takebackOfferedBy === 'w');
+    bSock.conn.ws.send(JSON.stringify({ type: 'accept_takeback' }));
+    const reverted = await wSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 0);
+    assert.equal(reverted.state.ply, 0);
+
+    // Replay 4 plies and finish via resignation -> verify zero rating change
+    wSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'e2', to: 'e4' }));
+    await bSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 1);
+    bSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'e7', to: 'e5' }));
+    await wSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 2);
+    wSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'g1', to: 'f3' }));
+    await bSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 3);
+    bSock.conn.ws.send(JSON.stringify({ type: 'move', from: 'b8', to: 'c6' }));
+    await wSock.conn.waitFor((m) => m.type === 'state' && m.state.ply === 4);
+
+    bSock.conn.ws.send(JSON.stringify({ type: 'resign' }));
+    const finished = await wSock.conn.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'finished'
+    );
+    assert.equal(finished.state.result, '1-0');
+    assert.equal(finished.state.ratingDeltas, undefined);
+
+    const meW = await apiFetch('/api/auth/me', { headers: pW.auth }).then((r) => r.json());
+    const meB = await apiFetch('/api/auth/me', { headers: pB.auth }).then((r) => r.json());
+    assert.equal(meW.profile.rating.ratedGames, 0);
+    assert.equal(meB.profile.rating.ratedGames, 0);
+  } finally {
+    wSock.conn.close();
+    bSock.conn.close();
+  }
+});
+
+

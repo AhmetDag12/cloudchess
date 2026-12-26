@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Color, Key } from '@lichess-org/chessground/types';
 import type { PlayerTitle, PromotionPiece } from '../../../../shared/protocol';
-import type { BoardTheme } from '../../storage/settings';
+import { useSettings, type BoardTheme } from '../../storage/settings';
 import { soundEngine } from '../../audio/sounds';
 import { uiText } from '../../i18n/language.ts';
 import { Board } from '../Board';
@@ -107,6 +107,7 @@ export function LichessActiveGameBoard({
   onCancelPromo,
   zen = false,
 }: LichessActiveGameBoardProps) {
+  const settings = useSettings();
   const [hasPremove, setHasPremove] = useState(false);
   const [premoveCancelSig, setPremoveCancelSig] = useState(0);
 
@@ -221,6 +222,7 @@ export function LichessActiveGameBoard({
           clockRunning={clockRunning}
           syncKey={clockSyncKey}
           fen={displayFen}
+          zen={zen && topColor !== myColor}
           onLowTime={topColor === myColor ? () => soundEngine.play('lowTime') : undefined}
         />
       }
@@ -237,13 +239,18 @@ export function LichessActiveGameBoard({
                 ? 'white'
                 : 'black'
           }
-          premoveEnabled={gameStreamConnected && !unsupportedVariant && !isOver && isViewingLive}
+          premoveEnabled={
+            settings.premoveEnabled && gameStreamConnected && !unsupportedVariant && !isOver && isViewingLive
+          }
           lastMove={displayLastMove}
           resetSignal={resetSig + premoveCancelSig}
           onMove={onBoardMove}
           onPremoveSet={() => {
             setHasPremove(true);
             soundEngine.play('premove');
+          }}
+          onPremoveUnset={() => {
+            setHasPremove(false);
           }}
         />
       }
@@ -269,6 +276,7 @@ export function LichessActiveGameBoard({
           clockRunning={clockRunning}
           syncKey={clockSyncKey}
           fen={displayFen}
+          zen={zen && bottomColor !== myColor}
           onLowTime={bottomColor === myColor ? () => soundEngine.play('lowTime') : undefined}
         />
       }

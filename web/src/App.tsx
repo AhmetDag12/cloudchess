@@ -856,6 +856,10 @@ export default function App() {
                 window.history.replaceState({}, '', '/tournaments');
                 setScreen({ kind: 'tournaments', tournamentId: tid });
               }}
+              onQuickMatch={(tc) => {
+                leaveToLobby();
+                social.joinQueue('', tc);
+              }}
             />
           )}
 

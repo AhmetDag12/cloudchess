@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Ban, Flag, Send, Trash2 } from 'lucide-react';
+import { Ban, Eye, Flag, Send, Trash2 } from 'lucide-react';
 import type { ChatMessage } from '../../../shared/protocol';
 import { scrollContainerToBottom } from '../utils/scrollContainer';
 import { TitleBadge } from './TitleBadge';
@@ -11,6 +11,7 @@ export function ChatBox({
   myUserId,
   blockedUserIds,
   isAdmin = false,
+  isSpectatorIsolated = false,
   onDeleteMessage,
   onBlockUser,
   onReportMessage,
@@ -20,6 +21,7 @@ export function ChatBox({
   myUserId?: string;
   blockedUserIds?: Set<string>;
   isAdmin?: boolean;
+  isSpectatorIsolated?: boolean;
   onDeleteMessage?: (messageId: string) => void;
   onBlockUser?: (userId: string, handle: string) => void;
   onReportMessage?: (userId: string | undefined, senderHandle: string) => void;
@@ -44,6 +46,17 @@ export function ChatBox({
 
   return (
     <div className="flex flex-col h-56 bg-yuzey border border-cizgi rounded-xl overflow-hidden">
+      {isSpectatorIsolated && (
+        <div className="flex items-center gap-1.5 px-3 py-1.5 bg-safran/10 border-b border-cizgi text-[11px] text-metin-soluk">
+          <Eye className="w-3.5 h-3.5 text-safran shrink-0" />
+          <span className="leading-snug">
+            {uiText(
+              'İzleyici kanalı: Aktif oyuncular maç bitene kadar bu mesajları göremez.',
+              'Spectator channel: Active players cannot see these messages until the game ends.'
+            )}
+          </span>
+        </div>
+      )}
       <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
         {visibleMessages.length === 0 && (
           <p className="text-metin-soluk text-center py-8">{uiText("Henüz mesaj yok.", "No messages yet.")}</p>
@@ -60,8 +73,8 @@ export function ChatBox({
                 {m.isGuest && !m.sender.includes(uiText("(Misafir)", "(Guest)")) && (
                   <span className="ml-1 text-[10px] text-metin-soluk">{uiText("(misafir)", "(guest)")}</span>
                 )}
-                {m.role === 'spectator' && (
-                  <span className="ml-1 text-[10px] text-metin-soluk">{uiText("(izleyici)", "(spectator)")}</span>
+                {(m.role === 'spectator' || m.channel === 'spectators') && (
+                  <span className="ml-1 text-[10px] text-safran">{uiText("(izleyici)", "(spectator)")}</span>
                 )}
                 <span className="text-metin-soluk">: </span>
                 <span className="text-metin break-words">{m.text}</span>

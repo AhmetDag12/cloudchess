@@ -7,7 +7,7 @@ import type { MistakeCardRecord, RepertoireEntry, StoredGameRecord } from '../st
 
 export const BACKUP_FORMAT = 'cloudchess-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
-export const BACKUP_APP_VERSION = '5.6.0' as const;
+export const BACKUP_APP_VERSION = '5.7.0' as const;
 
 /**
  * Strictly allowlisted non-secret localStorage keys included in backups.
@@ -152,6 +152,20 @@ function validStorageValue(key: string, value: string): boolean {
   if (key.startsWith(RETRY_PREFIX)) {
     return 'deck' in data && typeof data.deck === 'string' && 'queue' in data &&
       Array.isArray(data.queue) && 'results' in data && Array.isArray(data.results);
+  }
+  if (key === 'cloudchess_settings_v1') {
+    const s = data as Record<string, unknown>;
+    if (
+      s.confirmMove !== undefined &&
+      s.confirmMove !== 'off' &&
+      s.confirmMove !== 'correspondence' &&
+      s.confirmMove !== 'always'
+    ) {
+      return false;
+    }
+    if (s.alwaysAutoQueen !== undefined && typeof s.alwaysAutoQueen !== 'boolean') return false;
+    if (s.premoveEnabled !== undefined && typeof s.premoveEnabled !== 'boolean') return false;
+    return true;
   }
   if (key === 'cloudchess_endgame_progress_v1' || key === 'cloudchess_positional_progress_v1') {
     return 'completedIds' in data && Array.isArray(data.completedIds) &&

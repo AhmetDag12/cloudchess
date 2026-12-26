@@ -26,6 +26,7 @@ interface PlayerBarProps {
   syncKey: number;
   fen: string;
   canAddFriend?: boolean;
+  zen?: boolean;
   onAddFriend?: () => void;
   onLowTime?: () => void;
 }
@@ -105,6 +106,7 @@ export function PlayerBar({
   syncKey,
   fen,
   canAddFriend = false,
+  zen = false,
   onAddFriend,
   onLowTime,
 }: PlayerBarProps) {
@@ -173,7 +175,7 @@ export function PlayerBar({
           : 'bg-yuzey border-cizgi'
       }`}
     >
-      {avatar && <img src={avatar} alt="" width={28} height={28} className="size-7 rounded-lg object-contain shrink-0" />}
+      {avatar && !zen && <img src={avatar} alt="" width={28} height={28} className="size-7 rounded-lg object-contain shrink-0" />}
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
@@ -184,27 +186,30 @@ export function PlayerBar({
           <span
             className={`inline-block w-3 h-3 rounded-sm border shrink-0 ${
               side === 'w'
-                ? 'bg-slate-100 border-slate-400'
-                : 'bg-slate-950 border-slate-500'
+                ? 'bg-zemin border-metin-soluk'
+                : 'bg-metin border-metin-soluk'
             }`}
             title={side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
           />
-          <TitleBadge title={title} size="xs" />
-          <span title={handle || name} className={`font-semibold text-metin ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}>
-            {handle || name}
+          {!zen && <TitleBadge title={title} size="xs" />}
+          <span
+            title={zen ? uiText('Zen Modu', 'Zen mode') : handle || name}
+            className={`font-semibold text-metin ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}
+          >
+            {zen ? uiText('Rakip', 'Opponent') : handle || name}
           </span>
-          {isGuest && !handle && (
+          {!zen && isGuest && !handle && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
               {uiText("Misafir", "Guest")}
             </span>
           )}
-          {rating !== undefined && (
+          {!zen && rating !== undefined && (
             <span className="font-mono text-[11px] text-metin-soluk shrink-0 tabular">
               ({rating}
               {rd && rd > 110 ? '?' : ''})
             </span>
           )}
-          {ratingDelta !== undefined && (
+          {!zen && ratingDelta !== undefined && (
             <span
               className={`font-mono text-[11px] font-bold shrink-0 tabular ${
                 ratingDelta > 0
@@ -217,7 +222,7 @@ export function PlayerBar({
               {ratingDelta > 0 ? `+${ratingDelta}` : ratingDelta}
             </span>
           )}
-          {canAddFriend && onAddFriend && (
+          {!zen && canAddFriend && onAddFriend && (
             <button
               onClick={onAddFriend}
               title={uiText("Arkadaş Ekle", "Add friend")}

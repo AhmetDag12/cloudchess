@@ -73,6 +73,7 @@ export interface ChatMessage {
   userId?: string;
   isGuest?: boolean;
   title?: PlayerTitle;
+  channel?: 'players' | 'spectators';
   text: string;
   ts: number;
 }
