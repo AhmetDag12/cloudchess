@@ -1468,8 +1468,20 @@ export function AnalysisSandboxView({
             <button
               type="button"
               onClick={() => {
-                setTreeState((prev) => ({ ...prev, activeNodeId: 'root' }));
-                setLessonStatus({ kind: 'prompt' });
+                if (lessonReplyTimerRef.current) {
+                  window.clearTimeout(lessonReplyTimerRef.current);
+                  lessonReplyTimerRef.current = null;
+                }
+                const orient = tracked.orientation ?? 'white';
+                const initTurn = tree.initialFen.split(' ')[1] === 'b' ? 'black' : 'white';
+                const startNodeId =
+                  initTurn !== orient && tree.rootChildren[0] ? tree.rootChildren[0] : 'root';
+                const nextExpected =
+                  startNodeId === 'root'
+                    ? tree.rootChildren[0]
+                    : tree.nodes[startNodeId]?.children[0];
+                setTreeState((prev) => ({ ...prev, activeNodeId: startNodeId }));
+                setLessonStatus(nextExpected ? { kind: 'prompt' } : { kind: 'done' });
               }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin text-[11px] font-medium hover:border-ana/50"
             >
@@ -1590,7 +1602,7 @@ export function AnalysisSandboxView({
                     <button
                       type="button"
                       onClick={() => setThreatPreviewFen(null)}
-                      className="absolute top-2 left-2 z-20 px-2.5 py-1 rounded-lg bg-tehlike text-ana-ustu text-[11px] font-semibold shadow-md"
+                      className="absolute top-2 left-2 z-20 px-2.5 py-1 rounded-lg bg-tehlike text-tehlike-ustu text-[11px] font-semibold shadow-md"
                     >
                       {en ? 'Threat preview · Back' : 'Tehdit önizlemesi · Geri dön'}
                     </button>

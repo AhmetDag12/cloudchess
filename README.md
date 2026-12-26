@@ -15,19 +15,22 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 
 | Goal | Where to start |
 | --- | --- |
-| Play a person | [Find a match](https://cloudchess.online), share a private room or [browse open games](https://cloudchess.online/open). Try Chess960, correspondence chess and time odds. |
-| Play a bot | [Choose a bot](https://cloudchess.online/bot), your color and optional piece odds. Maia runs locally after its model loads. Stockfish provides the fallback. |
-| Improve a move | [Open the analysis board](https://cloudchess.online/analysis), paste a PGN or FEN, compare variations and save a study. |
-| Practice an opening | In [Openings](https://cloudchess.online/openings), choose **My Games** to find gaps, save alternatives and practice replies. |
-| Train | [Solve puzzles](https://cloudchess.online/puzzles/training), [try Storm](https://cloudchess.online/puzzles/storm) or [study lessons](https://cloudchess.online/lessons). |
-| Plan a week | [Insights](https://cloudchess.online/insights) groups recurring mistakes and suggests practice from analyzed games. |
+| Play a person | [Find a match](https://cloudchess.online) (Rated or Casual, Bullet through Classical 30+20), share a private room or [browse open games](https://cloudchess.online/open). Try Chess960, correspondence chess and time odds. |
+| Play a bot | [Choose a Maia bot, custom Elo (600–2600) or Stockfish 1–8](https://cloudchess.online/bot), switch between Match and **Coach mode**, add a clock, pick a starting opening/repertoire/endgame/FEN or optional piece odds. |
+| Improve a move | [Open Analysis Studio](https://cloudchess.online/analysis), paste a PGN or FEN, draw persistent arrows (`[%cal]`/`[%csl]`), run live MultiPV (1/3/5), inspect Masters/Lichess/My Games & Syzygy, scrub the Eval Graph or build interactive studies. |
+| Practice an opening | In [Openings](https://cloudchess.online/openings), browse your visual **Repertoire Tree**, drill branches or Cram mode, detect transposition gaps, train multi-move **Opening Traps** and compare against **My Games**. |
+| Train | [Solve puzzles](https://cloudchess.online/puzzles/training), [try Storm](https://cloudchess.online/puzzles/storm), drill coordinates or [study 26 positional & endgame lessons](https://cloudchess.online/lessons). |
+| Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
-## What's new in 5.5.0
+## What's new in 5.7.0
 
-The repertoire report compares the first 12 moves of up to 200 recent game records. It counts decisions in completed games with a standard start and a known player color. Each position counts once per game. Coverage measures whether you saved a reply, even if you played a different move. Add a played reply directly from the report or practice up to ten frequent deviations.
+- **Analysis Studio & Interactive Studies:** Right-click arrows and square highlights persist on every node and export as standard PGN `[%cal]`/`[%csl]`. Switch MultiPV (`1`/`3`/`5`), pause or deepen (`+4D`) Stockfish, preview opponent threats, scrub the interactive Eval Graph, load Masters top games, view full Syzygy DTZ/DTM tables, walk games with a Guided Review bar, and study chapters in **Interactive Lesson** mode.
+- **Insights & Unified FSRS Mistake Coach:** Import Lichess games with server evaluations (`&evals=true`), inspect 6 skill pillars (Opening, Tactics, Endgame, Accuracy, Time, Resilience), sort openings by worst score/accuracy/exit eval, and drill recurring mistakes via a single **FSRS (`mistake_cards`)** queue with 3-ply continuations and 50cp alternative tolerance.
+- **Repertoire Tree & Maia Coach Mode:** Browse your repertoire as a collapsible visual tree with transposition badges, Branch & Cram drills, DAG gap probability summation, and multi-move Opening Traps. Play bots in **Coach Mode** with 2-tier hints, live EvalBar, ≥150cp blunder retry, continue-from-ply, realistic think pacing, repertoire-guided sparring, custom Maia Elo (600–2600), Stockfish Lv.1–8, and a 5-way Start Position Picker.
+- **Live Play Polish:** Rated/Casual room toggle, Classical tempos (`30+0`, `30+20`), server-side spectator chat isolation during active games, rated takeback protection, Move Confirmation (`off`/`correspondence`/`always`), Always Auto-Queen, Premove toggle, Zen opponent masking, `[%clk]` timestamps in the move list, and post-game **New opponent** matching.
 
-The app now prepares these moves in a background worker, reduces the Stockfish hash table on smaller devices and uses system fonts in low-resource mode. The Android build bundles puzzles, lessons, opening data and Stockfish. See the [release notes](CHANGELOG.md) for earlier versions.
+See the [release notes](CHANGELOG.md) for 5.6.0 and earlier versions.
 
 ## Data and privacy
 

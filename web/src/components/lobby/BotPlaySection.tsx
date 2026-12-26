@@ -16,7 +16,7 @@ import {
   MAIA_BOTS,
   type BotPersonalityId,
 } from '../../engine/maia';
-import { ENDGAME_LESSONS } from '../../data/endgameLessons';
+import type { EndgameLesson } from '../../data/endgameLessons';
 import { useI18n } from '../../i18n';
 import { percent } from '../../i18n/language.ts';
 import { getAllRepertoire, type RepertoireEntry } from '../../storage/idb';
@@ -139,7 +139,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
 
   const [startKind, setStartKind] = useState<StartPositionKind>('standard');
   const [openingPresetId, setOpeningPresetId] = useState<string>(CURATED_OPENINGS[0].id);
-  const [endgameLessonId, setEndgameLessonId] = useState<string>(ENDGAME_LESSONS[0].id);
+  const [endgameLessons, setEndgameLessons] = useState<EndgameLesson[]>([]);
+  const [endgameLessonId, setEndgameLessonId] = useState<string>('');
   const [repertoireEntries, setRepertoireEntries] = useState<RepertoireEntry[]>([]);
   const [repertoireId, setRepertoireId] = useState<string>('');
   const [customFen, setCustomFen] = useState('');
@@ -151,6 +152,23 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       // ignore storage errors
     }
   }, [botId, botColorPref]);
+
+  useEffect(() => {
+    if (startKind !== 'endgame' || endgameLessons.length > 0) return;
+    let active = true;
+    import('../../data/endgameLessons')
+      .then((mod) => {
+        if (!active) return;
+        setEndgameLessons(mod.ENDGAME_LESSONS);
+        if (mod.ENDGAME_LESSONS.length > 0 && !endgameLessonId) {
+          setEndgameLessonId(mod.ENDGAME_LESSONS[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [startKind, endgameLessons.length, endgameLessonId]);
 
   useEffect(() => {
     if (startKind !== 'repertoire') return;
@@ -177,7 +195,13 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
     const trimmed = customFen.trim();
     if (!trimmed) return { valid: true, error: null as string | null };
     try {
-      new Chess(trimmed);
+      const probe = new Chess(trimmed);
+      if (probe.isGameOver()) {
+        return {
+          valid: false,
+          error: en ? 'The game is already over in this FEN.' : 'Bu FEN konumunda oyun zaten sona ermiş.',
+        };
+      }
       return { valid: true, error: null as string | null };
     } catch {
       return {
@@ -508,17 +532,23 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
               )}
 
               {startKind === 'endgame' && (
-                <select
-                  value={endgameLessonId}
-                  onChange={(e) => setEndgameLessonId(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
-                >
-                  {ENDGAME_LESSONS.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {en ? l.titleEn : l.titleTr} ({l.goal === 'win' ? (en ? 'Win' : 'Kazanç') : (en ? 'Draw' : 'Berabere')})
-                    </option>
-                  ))}
-                </select>
+                endgameLessons.length > 0 ? (
+                  <select
+                    value={endgameLessonId}
+                    onChange={(e) => setEndgameLessonId(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg bg-yuzey border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                  >
+                    {endgameLessons.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {en ? l.titleEn : l.titleTr} ({l.goal === 'win' ? (en ? 'Win' : 'Kazanç') : (en ? 'Draw' : 'Berabere')})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-[11px] text-metin-soluk">
+                    {en ? 'Loading endgame lessons…' : 'Oyunsonu dersleri yükleniyor…'}
+                  </p>
+                )
               )}
 
               {startKind === 'fen' && (
@@ -687,7 +717,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
                   oddsLabel = entry.openingName || (en ? 'Repertoire' : 'Repertuvar');
                 }
               } else if (startKind === 'endgame') {
-                const lesson = ENDGAME_LESSONS.find((l) => l.id === endgameLessonId);
+                const lesson = endgameLessons.find((l) => l.id === endgameLessonId);
                 if (lesson) {
                   initialFen = lesson.fen;
                   chosen = lesson.playerColor;

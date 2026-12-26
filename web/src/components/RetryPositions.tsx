@@ -122,28 +122,29 @@ export function RetryPositions({ games, owner, initialActive = false, ...actions
     return set;
   }, [cardMap]);
 
-  const focus = useMemo(() => coachFocus([...games.values()]), [games]);
+  const gameList = useMemo(() => [...games.values()], [games]);
+  const focus = useMemo(() => coachFocus(gameList), [gameList]);
   const focusedCards = useMemo(
     () =>
       focus
-        ? retryPositions(coachSample([...games.values()]).slice(0, 10), '', 12, {
+        ? retryPositions(coachSample(gameList).slice(0, 10), '', 12, {
             motif: focus.motif,
             suspendedIds,
           })
         : [],
-    [games, focus, suspendedIds]
+    [gameList, focus, suspendedIds]
   );
 
   const due = useMemo(
     () =>
-      retryPositions([...games.values()], phase, 12, {
+      retryPositions(gameList, phase, 12, {
         severity,
         color: colorFilter,
         suspendedIds,
         dueAt: (card) => mistakeCardDueMs(cardMap.get(reviewKey(card))),
         now,
       }),
-    [games, phase, severity, colorFilter, suspendedIds, cardMap, now]
+    [gameList, phase, severity, colorFilter, suspendedIds, cardMap, now]
   );
 
   const focused = review === focusedCards;
@@ -184,23 +185,23 @@ export function RetryPositions({ games, owner, initialActive = false, ...actions
 
   const allCardsUnbounded = useMemo(
     () =>
-      retryPositions([...games.values()], '', 200, {
+      retryPositions(gameList, '', 200, {
         severity,
         color: colorFilter,
         suspendedIds,
       }),
-    [games, severity, colorFilter, suspendedIds]
+    [gameList, severity, colorFilter, suspendedIds]
   );
   const free = useMemo(
     () =>
       !active
         ? []
-        : retryPositions([...games.values()], phase, 12, {
+        : retryPositions(gameList, phase, 12, {
             severity,
             color: colorFilter,
             suspendedIds,
           }),
-    [games, phase, active, severity, colorFilter, suspendedIds]
+    [gameList, phase, active, severity, colorFilter, suspendedIds]
   );
   const cards = review ?? free;
 

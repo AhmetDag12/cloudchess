@@ -4,6 +4,19 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.7.0
+
+- **Analiz Stüdyosu & Etkileşimli Çalışma Defteri:** Tahtaya çizilen ok ve kare vurguları düğüm bazında saklanır ve standart `[%cal]`/`[%csl]` PGN olarak dışa aktarılır. Canlı MultiPV (`1`/`3`/`5`), motor duraklatma ve `+4D` derinleştirme, rakip tehdit önizlemesi, sürüklenebilir değerlendirme grafiği, Masters örnek maç yükleme, tam Syzygy DTZ/DTM tablosu, Rehberli İnceleme çubuğu ve **Etkileşimli Ders** modu eklendi.
+- **İçgörüler & Birleşik FSRS Hata Koçu:** Lichess maçları sunucu değerlendirmeleriyle (`&evals=true`) içe aktarılır. 6 beceri sütunu (Açılış, Taktik, Oyunsonu, Doğruluk, Zaman, Dayanıklılık), sıralanabilir açılış detayları, karma çalışma sırası ve 3 hamlelik devam + 50cp alternatif toleranslı birleşik **FSRS Hata Koçu (`mistake_cards`)** eklendi.
+- **Görsel Repertuvar Ağacı & Maia Koç Modu:** Açılır-kapanır görsel repertuvar ağacı, transpozisyon rozeti, Dal & Sıkı Çalışma (Cram) modları, DAG boşluk olasılığı toplama ve çok hamleli Açılış Tuzakları eklendi. Bot arenasına **Koç Modu** (2 aşamalı ipucu, canlı EvalBar, ≥150cp büyük hata tekrarı, istenen hamleden devam), gerçekçi insan temposu, repertuvar rehberli sparring, özel Maia Elo (`600–2600`), Stockfish Sv.`1–8` ve 5 seçenekli Başlangıç Konumu Seçicisi eklendi.
+- **Canlı Oyun İyileştirmeleri:** Puanlı/Puansız oda seçimi, Klasik tempolar (`30+0`, `30+20`), maç sırasında sunucu taraflı izleyici sohbeti izolasyonu, puanlı maçlarda geri alma engeli, Hamle Onayı (`Kapalı`/`Yazışmalı`/`Her zaman`), Her Zaman Otomatik Vezir, Ön Hamle aç/kapat, Zen modunda rakip bilgisi gizleme, hamle listesinde `[%clk]` saat damgaları ve maç sonu **Yeni Rakip** eşleştirmesi eklendi.
+
+## 5.6.0
+
+- **Birleşik Analiz Önbelleği & Akıllı Açıklamalar:** Maç analizi tek IndexedDB önbelleğinde saklanır; kritik anlardan doğrudan Hata Koçu’na ve Konumdan Oyna akışına geçilir.
+- **Repertuvar & Eğitim Derinliği:** 34 açılış tuzağı, 154 açılış notu, RAV varyantlı PGN dışa aktarımı, FSRS aralık özelleştirme ve 26 konumsal ders eklendi.
+- **Canlı Oyun, Topluluk & Erişilebilirlik:** Bot saatleri ve FEN desteği, ortak `ModalShell` odak yönetimi ve klavye erişilebilirliği güçlendirildi.
+
 ## 5.5.0
 
 - Düşük donanım veya veri tasarrufu modunda sistem yazı tipleri kullanılır. Stockfish önbelleği cihaz kapasitesine göre 8, 16 veya 32 MB olur.
@@ -46,9 +59,9 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 - **Açık ve koyu temalar + TR/EN dil desteği:** `web/src/storage/tema.ts` ile Açık, Koyu ve Sistem görünümleri; **9 tahta teması**, **9 SVG taş seti** ve tam Türkçe / İngilizce arayüz (`web/src/i18n/index.tsx`).
 - **Gelişmiş Tipografi, Hissiyat ve Erişilebilirlik:** Yerel paketlenen `@fontsource-variable/montserrat`, `@fontsource-variable/figtree` ve `@fontsource/martian-mono` yazı tipleri (`OFL-1.1`), dokunsal titreşim, `<10s` sakin saat nabzı, `prefers-reduced-motion` desteği, **`K` kısayoluyla SAN/UCI klavye hamle girişi** (`KeyboardMoveInput.tsx`) ve `aria-live` anonsları.
-- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici modu ve pasif yönetici **Fair Play** inceleme sırası.
+- **Oyun Modları, Turnuvalar & Topluluk:** Canlı eşleştirme (Glicko-2), **Puanlı / Puansız odalar**, **Klasik tempolar (30+0, 30+20)**, **Özel Saat Handikapı**, **Yazışmalı satranç** (1–3 gün/hamle + DO alarmları), **Chess960** (`shared/chess960.ts`), **Arena (Berserk) & İsviçre (Swiss / Buchholz) & Kulüp Takım Savaşları (`team_battle`)** turnuvaları, **Simultane Gösteriler (`SimulPanel.tsx`)**, **Kulüpler & Takımlar** (`ClubsView.tsx`), arkadaşlık/sohbet, izleyici sohbet izolasyonu ve pasif yönetici **Fair Play** inceleme sırası.
 - **Güvenlik, Dayanıklılık ve Cloudflare Altyapısı:** `ErrorBoundary` (`vite:preloadError`), **Yerel Veri Yedekleme & Geri Yükleme** (gizli anahtarları dışlayan JSON dışa/içe aktarım), opsiyonel **Cloudflare Turnstile**, **Web Push (VAPID + RFC 8291)**, günlük Cron bakımı (`0 3 * * *`), çerezsiz Web Analytics, ilk-mesaj WS kimlik doğrulaması, 32 parçalı kalıcı hız sınırı, sunucu saat otoritesi, `ADMIN_ACCOUNT_CODES` Worker Secret ve sıkı CSP başlıkları.
-- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, **Stockfish WASM** analizi, **Görsel Tahta Düzenleyici** (`BoardEditorModal.tsx`), **Dallanan Varyant Ağacı (RAV/NAG/yorum) & Yerel Çalışma Defteri** (`StudyNotebookDrawer.tsx`), **Kilit Anlar** & **PNG/SVG maç paylaşım kartları** (`/api/share/board.svg`), Lichess bulmacaları + **Günlük Seri** + **10 Başarım Rozeti**, Hata Antrenörü, Koordinat Hızı ve Canlı TV.
+- **Botlar, Analiz ve Antrenman:** **Maia-3** bot kişilikleri, özel Elo (`600–2600`), **Stockfish 1–8** ve **Koç Modu**, **Stockfish WASM MultiPV** analizi, **Görsel Tahta Düzenleyici** (`BoardEditorModal.tsx`), **Dallanan Varyant Ağacı (RAV/NAG/yorum/`[%cal]`/`[%csl]`) & Etkileşimli Çalışma Defteri** (`StudyNotebookDrawer.tsx`), **Görsel Repertuvar Ağacı (FSRS)**, **6 Sütunlu İçgörüler & Birleşik FSRS Hata Koçu**, Lichess bulmacaları, Koordinat Hızı ve Canlı TV.
 - **PWA & Tek Tıkla Davet:** `vite-plugin-pwa` + `push-sw.js`, WebP hero önbellekleme, çevrimdışı bot/analiz ve tek tıkla kopyalanabilir veya WhatsApp üzerinden paylaşılabilir davet bağlantıları.
 
 ## Proje Yapısı
@@ -57,7 +70,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 - `worker/` — Cloudflare Workers API, Web Push, SVG kart, Swiss/Arena/Team Battle/Simul/Fair Play modülleri ve Durable Objects (`LobbyHub`, `ChessRoom`).
 - `shared/` — İstemci ve sunucu arasında paylaşılan protokol (`protocol.ts`) ve Chess960 (`chess960.ts`).
 - `scripts/` — Taş seti (`setup-pieces.mjs`), bulmaca veri hazırlama (`build-puzzles.mjs`), asset doğrulama (`ensure-web-assets.mjs`), Maia-3 ONNX doğrulama (`verify-maia-onnx.mjs`), pratik kitap (`practical-book.py --summary`) ve güvenlik/CSP lint (`lint.mjs`).
-- `tests/` — Birim testleri (`unit.test.mjs`, **162/162**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **17/17**).
+- `tests/` — Birim testleri (`unit.test.mjs`, **180/180**) ve Worker uçtan uca güvenlik testleri (`worker-security.test.mjs`, **23/23**).
 
 ## Geliştirme, Güvenlik Kontrolü ve Test
 

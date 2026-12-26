@@ -102,11 +102,15 @@ export function LeaderboardView({
     void load();
   }, [load]);
 
-  const filtered = entries;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return entries;
+    return entries.filter((e) => e.handle.toLowerCase().includes(q));
+  }, [entries, search]);
 
   const top3 = useMemo(
-    () => (debouncedQuery || onlineOnly || offset > 0 ? [] : entries.slice(0, 3)),
-    [entries, debouncedQuery, onlineOnly, offset]
+    () => (search.trim() || debouncedQuery || onlineOnly || offset > 0 ? [] : entries.slice(0, 3)),
+    [entries, search, debouncedQuery, onlineOnly, offset]
   );
 
   const pageNum = Math.floor(offset / PAGE_SIZE) + 1;

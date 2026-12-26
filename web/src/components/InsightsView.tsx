@@ -144,7 +144,7 @@ export function InsightsView({
         if (!active) return;
         setGames(rows);
         setDueMistakesCount(mCards.filter((c) => isMistakeCardDue(c, now)).length);
-        setDueRepertoireCount(repEntries.filter((r) => r.dueAt <= now).length);
+        setDueRepertoireCount(repEntries.filter((r) => !r.suspended && r.dueAt <= now).length);
       })
       .finally(() => {
         if (active) setLoading(false);
