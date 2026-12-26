@@ -1,8 +1,11 @@
 import { Chess } from 'chess.js';
 import type { StoredGameRecord, PersistedMistakeRecord } from '../storage/idb.ts';
 
-interface RetryFilter {
+export interface RetryFilter {
   motif?: string;
+  severity?: 'all' | 'blunder' | 'mistake_plus';
+  color?: 'all' | 'w' | 'b';
+  suspendedIds?: Set<string>;
   dueAt?: (card: PersistedMistakeRecord) => number | undefined;
   now?: number;
 }
@@ -37,7 +40,12 @@ export function retryPositions(games: StoredGameRecord[], phase: string, limit =
     };
     for (const m of game.analysisSummary?.mistakes ?? []) {
       if (m.color !== game.userColor || !m.bestMoveUci || !m.fenBefore || (phase && m.phase !== phase)) continue;
+      if (filter.color && filter.color !== 'all' && m.color !== filter.color) continue;
+      if (filter.severity === 'blunder' && m.classification !== 'Blunder' && m.classification !== 'Miss') continue;
+      if (filter.severity === 'mistake_plus' && m.classification === 'Inaccuracy') continue;
       if (filter.motif && m.motif !== filter.motif) continue;
+      const cardId = `${m.fenBefore.split(' ', 4).join(' ')}:${m.bestMoveUci}`;
+      if (filter.suspendedIds?.has(cardId)) continue;
       if (filter.dueAt && (filter.dueAt(m) ?? Infinity) > now) continue;
       const key = m.fenBefore.split(' ',4).join(' ');
       if (inGame.has(key)) continue;

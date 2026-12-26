@@ -3,7 +3,7 @@ import { validPuzzleQueue, readPuzzleQueue, mergePuzzleQueues } from './puzzleRe
 import { validSchedule } from './mistakeCoach.ts';
 import { uiText } from '../i18n/language.ts';
 import { mergeStudies, sanitizeStudies, parseStudies, STUDIES_STORAGE_KEY } from '../storage/studies.ts';
-import type { RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
+import type { MistakeCardRecord, RepertoireEntry, StoredGameRecord } from '../storage/idb.ts';
 
 export const BACKUP_FORMAT = 'cloudchess-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
@@ -61,6 +61,7 @@ export interface CloudChessBackupV1 {
   localStorage: Record<string, string>;
   games: StoredGameRecord[];
   repertoire: RepertoireEntry[];
+  mistakeCards?: MistakeCardRecord[];
 }
 
 function isValidStoredGame(raw: unknown): raw is StoredGameRecord {
@@ -80,6 +81,24 @@ function isValidStoredGame(raw: unknown): raw is StoredGameRecord {
 function validCardDate(value: unknown): boolean {
   return value instanceof Date ? Number.isFinite(value.getTime()) :
     typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function isValidMistakeCardRecord(raw: unknown): raw is MistakeCardRecord {
+  if (!raw || typeof raw !== 'object') return false;
+  const c = raw as Partial<MistakeCardRecord>;
+  return (
+    typeof c.id === 'string' &&
+    c.id.trim().length > 0 &&
+    c.memory !== undefined &&
+    c.memory !== null &&
+    typeof c.memory === 'object' &&
+    validCardDate(c.memory.due) &&
+    (c.memory.last_review === undefined || validCardDate(c.memory.last_review)) &&
+    (c.suspended === undefined || typeof c.suspended === 'boolean') &&
+    [c.lastReviewedAt, c.attempts, c.cleanSolves].every(
+      (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0
+    )
+  );
 }
 
 function isValidRepertoireEntry(raw: unknown): raw is RepertoireEntry {
@@ -161,13 +180,19 @@ export function sanitizeBackupPayload(
     return { ok: false, error: uiText('Yedek sürümü desteklenmiyor.', 'Unsupported backup schema version.') };
   }
 
-  const { localStorage: values, games, repertoire } = obj;
+  const { localStorage: values, games, repertoire, mistakeCards } = obj;
   const invalid = {
     ok: false,
     error: uiText('Yedek eksik veya bozuk. Veriler değiştirilmedi.', 'Incomplete or corrupt backup. No data was changed.'),
   } as const;
-  if (!values || typeof values !== 'object' || Array.isArray(values) ||
-      !validRecords(games, isValidStoredGame) || !validRecords(repertoire, isValidRepertoireEntry)) {
+  if (
+    !values ||
+    typeof values !== 'object' ||
+    Array.isArray(values) ||
+    !validRecords(games, isValidStoredGame) ||
+    !validRecords(repertoire, isValidRepertoireEntry) ||
+    (mistakeCards !== undefined && !validRecords(mistakeCards, isValidMistakeCardRecord))
+  ) {
     return invalid;
   }
 
@@ -200,6 +225,21 @@ export function sanitizeBackupPayload(
           },
         };
       }),
+      ...(mistakeCards !== undefined
+        ? {
+            mistakeCards: mistakeCards.map((card) => ({
+              ...card,
+              memory: {
+                ...card.memory,
+                due: new Date(card.memory.due),
+                last_review:
+                  card.memory.last_review === undefined
+                    ? undefined
+                    : new Date(card.memory.last_review),
+              },
+            })),
+          }
+        : {}),
     },
   };
 }
@@ -508,8 +548,14 @@ export async function importLocalBackup(
   const clean = sanitizeBackupPayload(parsed);
   if (!clean.ok) return clean;
 
-  const { games, repertoire, localStorage: incoming } = clean.data;
-  if (mode === 'replace' && !games.length && !repertoire.length && !Object.keys(incoming).length) {
+  const { games, repertoire, mistakeCards, localStorage: incoming } = clean.data;
+  if (
+    mode === 'replace' &&
+    !games.length &&
+    !repertoire.length &&
+    !(mistakeCards && mistakeCards.length) &&
+    !Object.keys(incoming).length
+  ) {
     return { ok: false, error: uiText('Boş yedekle verilerin üzerine yazılamaz.', 'Cannot replace data with an empty backup.') };
   }
 
@@ -541,7 +587,7 @@ export async function importLocalBackup(
       undo.push([target, current[key]]);
     }
     const studies = parseStudies(incoming[STUDIES_STORAGE_KEY] ?? '[]');
-    const counts = await idb.restoreBackupStores(games, repertoire, mode, studies);
+    const counts = await idb.restoreBackupStores(games, repertoire, mode, studies, mistakeCards);
     return { ok: true, ...counts, studiesImported: studies.length, keysUpdated: Object.keys(next).length };
   } catch {
     let restored = true;

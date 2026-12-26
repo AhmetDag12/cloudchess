@@ -1,4 +1,4 @@
-import type { StoredGameRecord } from '../storage/idb.ts';
+import type { PieceLetter, StoredGameRecord } from '../storage/idb.ts';
 
 export interface AccuracyTrendPoint {
   gameId: string;
@@ -32,7 +32,9 @@ export interface OpeningInsightStat {
   losses: number;
   winRate: number;
   avgAccuracy: number | null;
+  avgOpeningExitCp: number | null;
   sampleGameId?: string;
+  gameIds: string[];
 }
 
 export interface TimePressureInsight {
@@ -44,6 +46,74 @@ export interface TimePressureInsight {
   normalMistakes: number;
   normalRate: number;
   multiplier: number | null;
+}
+
+export interface AdvantageConversionInsight {
+  opportunities: number;
+  converted: number;
+  rate: number | null;
+}
+
+export interface ResourcefulnessInsight {
+  opportunities: number;
+  saved: number;
+  rate: number | null;
+}
+
+export interface PieceAccuracyItem {
+  piece: PieceLetter;
+  moves: number;
+  errors: number;
+  accuracy: number | null;
+}
+
+export interface TimeBehaviorInsight {
+  hasData: boolean;
+  fastMistakes: number;
+  lowClockMistakes: number;
+  phaseTimePct: [number, number, number] | null;
+}
+
+export interface TerminationBucket {
+  wins: number;
+  losses: number;
+  draws: number;
+  total: number;
+}
+
+export interface TerminationSplitInsight {
+  hasData: boolean;
+  checkmate: TerminationBucket;
+  resign: TerminationBucket;
+  timeout: TerminationBucket;
+  draw: TerminationBucket;
+  other: TerminationBucket;
+}
+
+export interface RatingBandRow {
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  scoreRate: number | null;
+  avgAccuracy: number | null;
+}
+
+export interface OpponentBandInsight {
+  hasData: boolean;
+  lower: RatingBandRow;
+  equal: RatingBandRow;
+  higher: RatingBandRow;
+}
+
+export interface TiltInsight {
+  hasData: boolean;
+  normalGames: number;
+  normalScoreRate: number | null;
+  afterLossGames: number;
+  afterLossScoreRate: number | null;
+  afterStreakGames: number;
+  afterStreakScoreRate: number | null;
 }
 
 export interface BestMomentHighlight {
@@ -88,6 +158,14 @@ export interface PersonalInsightsReport {
   weakestPhase: 'opening' | 'middlegame' | 'endgame' | null;
   topMistakeMotifs: TacticalBlindSpot[];
   timePressure: TimePressureInsight;
+  advantageConversion: AdvantageConversionInsight;
+  resourcefulness: ResourcefulnessInsight;
+  pieceAccuracy: PieceAccuracyItem[];
+  weakestPiece: PieceLetter | null;
+  timeBehavior: TimeBehaviorInsight;
+  terminationSplit: TerminationSplitInsight;
+  opponentBands: OpponentBandInsight;
+  tilt: TiltInsight;
   openingsWhite: OpeningInsightStat[];
   openingsBlack: OpeningInsightStat[];
   classTotals: Record<import('../engine/analyzer.ts').MoveClass, number>;
@@ -282,10 +360,51 @@ export function computePersonalInsights(
     losses: number;
     accSum: number;
     accCount: number;
+    exitCpSum: number;
+    exitCpCount: number;
     sampleGameId?: string;
+    gameIds: string[];
   };
   const openingsWhiteMap = new Map<string, OpeningAccBucket>();
   const openingsBlackMap = new Map<string, OpeningAccBucket>();
+
+  let advOpp = 0;
+  let advConverted = 0;
+  let resOpp = 0;
+  let resSaved = 0;
+  let fastMistakesTotal = 0;
+  const phaseTimeMsTotal: [number, number, number] = [0, 0, 0];
+
+  const PIECE_ORDER: PieceLetter[] = ['p', 'n', 'b', 'r', 'q', 'k'];
+  const pieceTotals: Record<PieceLetter, { moves: number; errors: number; accSum: number }> = {
+    p: { moves: 0, errors: 0, accSum: 0 },
+    n: { moves: 0, errors: 0, accSum: 0 },
+    b: { moves: 0, errors: 0, accSum: 0 },
+    r: { moves: 0, errors: 0, accSum: 0 },
+    q: { moves: 0, errors: 0, accSum: 0 },
+    k: { moves: 0, errors: 0, accSum: 0 },
+  };
+
+  const makeTermBucket = (): TerminationBucket => ({ wins: 0, losses: 0, draws: 0, total: 0 });
+  const termSplit = {
+    checkmate: makeTermBucket(),
+    resign: makeTermBucket(),
+    timeout: makeTermBucket(),
+    draw: makeTermBucket(),
+    other: makeTermBucket(),
+  };
+  let termCount = 0;
+
+  type BandAcc = { games: number; wins: number; draws: number; losses: number; accSum: number; accCount: number };
+  const makeBand = (): BandAcc => ({ games: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accCount: 0 });
+  const bandAccs = { lower: makeBand(), equal: makeBand(), higher: makeBand() };
+
+  let consecutiveLosses = 0;
+  const tiltAcc = {
+    normal: { games: 0, score: 0 },
+    afterLoss: { games: 0, score: 0 },
+    afterStreak: { games: 0, score: 0 },
+  };
 
   const classTotals: Record<import('../engine/analyzer.ts').MoveClass, number> = {
     Brilliant: 0,
@@ -309,6 +428,60 @@ export function computePersonalInsights(
       color === 'w'
         ? (summary?.whiteAccuracy ?? g.whiteAccuracy)
         : (summary?.blackAccuracy ?? g.blackAccuracy);
+    const outcome = outcomeForColor(g.result, color);
+
+    // Tilt tracking (based on consecutive losses prior to this game)
+    if (outcome !== null) {
+      const pts = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
+      if (consecutiveLosses === 0) {
+        tiltAcc.normal.games++;
+        tiltAcc.normal.score += pts;
+      } else {
+        tiltAcc.afterLoss.games++;
+        tiltAcc.afterLoss.score += pts;
+        if (consecutiveLosses >= 2) {
+          tiltAcc.afterStreak.games++;
+          tiltAcc.afterStreak.score += pts;
+        }
+      }
+      consecutiveLosses = outcome === 'loss' ? consecutiveLosses + 1 : 0;
+    }
+
+    // Termination split
+    if (g.termination && outcome !== null) {
+      const tLow = g.termination.toLowerCase();
+      const bucket =
+        tLow === 'checkmate' || tLow === 'mate'
+          ? termSplit.checkmate
+          : tLow === 'resign' || tLow === 'resigned'
+            ? termSplit.resign
+            : tLow === 'timeout' || tLow === 'outoftime' || tLow === 'time'
+              ? termSplit.timeout
+              : tLow === 'draw' || tLow === 'stalemate' || outcome === 'draw'
+                ? termSplit.draw
+                : termSplit.other;
+      bucket.total++;
+      if (outcome === 'win') bucket.wins++;
+      else if (outcome === 'loss') bucket.losses++;
+      else bucket.draws++;
+      termCount++;
+    }
+
+    // Opponent rating band
+    const userElo = color === 'w' ? g.whiteElo : g.blackElo;
+    const oppElo = color === 'w' ? g.blackElo : g.whiteElo;
+    if (typeof userElo === 'number' && typeof oppElo === 'number' && outcome !== null) {
+      const diff = oppElo - userElo;
+      const b = diff < -75 ? bandAccs.lower : diff > 75 ? bandAccs.higher : bandAccs.equal;
+      b.games++;
+      if (outcome === 'win') b.wins++;
+      else if (outcome === 'draw') b.draws++;
+      else b.losses++;
+      if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
+        b.accSum += playerAcc;
+        b.accCount++;
+      }
+    }
 
     const hasDeep = Boolean(summary);
     const hasAnalysis = hasDeep || typeof playerAcc === 'number';
@@ -329,6 +502,43 @@ export function computePersonalInsights(
     }
 
     if (summary) {
+      // Advantage conversion (+300cp) & Resourcefulness (-300cp)
+      if (summary.evalExtrema && outcome !== null) {
+        const userPeak = color === 'w' ? summary.evalExtrema.maxW : -summary.evalExtrema.minW;
+        const userTrough = color === 'w' ? summary.evalExtrema.minW : -summary.evalExtrema.maxW;
+        if (userPeak >= 300) {
+          advOpp++;
+          if (outcome === 'win') advConverted++;
+        }
+        if (userTrough <= -300) {
+          resOpp++;
+          if (outcome === 'win' || outcome === 'draw') resSaved++;
+        }
+      }
+
+      // Piece-level accuracy
+      const sidePieces = summary.pieceStats?.[color];
+      if (sidePieces) {
+        for (const p of PIECE_ORDER) {
+          const b = sidePieces[p];
+          if (!b) continue;
+          pieceTotals[p].moves += b.moves || 0;
+          pieceTotals[p].errors += b.errors || 0;
+          pieceTotals[p].accSum += b.accSum || 0;
+        }
+      }
+
+      // Time behavior (impulsive mistakes & phase time distribution)
+      if (summary.timeBehavior) {
+        fastMistakesTotal += summary.timeBehavior.fastMistakes?.[color] || 0;
+        const pt = summary.timeBehavior.phaseTimeMs?.[color];
+        if (pt) {
+          phaseTimeMsTotal[0] += pt[0] || 0;
+          phaseTimeMsTotal[1] += pt[1] || 0;
+          phaseTimeMsTotal[2] += pt[2] || 0;
+        }
+      }
+
       const counts = summary.classCounts?.[color];
       if (counts) {
         for (const cls of Object.keys(classTotals) as Array<keyof typeof classTotals>) {
@@ -416,17 +626,24 @@ export function computePersonalInsights(
         losses: 0,
         accSum: 0,
         accCount: 0,
+        exitCpSum: 0,
+        exitCpCount: 0,
         sampleGameId: g.id,
+        gameIds: [],
       };
       bucket.games++;
       bucket.sampleGameId = g.id;
-      const res = outcomeForColor(g.result, color);
-      if (res === 'win') bucket.wins++;
-      else if (res === 'draw') bucket.draws++;
-      else if (res === 'loss') bucket.losses++;
+      bucket.gameIds.push(g.id);
+      if (outcome === 'win') bucket.wins++;
+      else if (outcome === 'draw') bucket.draws++;
+      else if (outcome === 'loss') bucket.losses++;
       if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
         bucket.accSum += playerAcc;
         bucket.accCount++;
+      }
+      if (typeof summary?.evalExtrema?.openingExitCp === 'number') {
+        bucket.exitCpSum += color === 'w' ? summary.evalExtrema.openingExitCp : -summary.evalExtrema.openingExitCp;
+        bucket.exitCpCount++;
       }
       targetMap.set(key, bucket);
     }
@@ -490,9 +707,53 @@ export function computePersonalInsights(
         losses: o.losses,
         winRate: Math.round(((o.wins + o.draws * 0.5) / Math.max(1, o.games)) * 100),
         avgAccuracy: o.accCount > 0 ? Number((o.accSum / o.accCount).toFixed(1)) : null,
+        avgOpeningExitCp: o.exitCpCount > 0 ? Math.round(o.exitCpSum / o.exitCpCount) : null,
         sampleGameId: o.sampleGameId,
+        gameIds: [...o.gameIds].reverse(),
       }))
       .sort((a, b) => b.games - a.games || b.winRate - a.winRate);
+
+  const pieceAccuracy: PieceAccuracyItem[] = PIECE_ORDER.map((piece) => {
+    const b = pieceTotals[piece];
+    return {
+      piece,
+      moves: b.moves,
+      errors: b.errors,
+      accuracy: b.moves > 0 ? Number((b.accSum / b.moves).toFixed(1)) : null,
+    };
+  });
+  let weakestPiece: PieceLetter | null = null;
+  let weakestPieceAcc = Infinity;
+  for (const item of pieceAccuracy) {
+    if (item.moves >= 5 && item.accuracy !== null && item.accuracy < weakestPieceAcc) {
+      weakestPieceAcc = item.accuracy;
+      weakestPiece = item.piece;
+    }
+  }
+
+  const totalPhaseMs = phaseTimeMsTotal[0] + phaseTimeMsTotal[1] + phaseTimeMsTotal[2];
+  const phaseTimePct: [number, number, number] | null =
+    totalPhaseMs > 0
+      ? [
+          Math.round((phaseTimeMsTotal[0] / totalPhaseMs) * 100),
+          Math.round((phaseTimeMsTotal[1] / totalPhaseMs) * 100),
+          Math.max(
+            0,
+            100 -
+              Math.round((phaseTimeMsTotal[0] / totalPhaseMs) * 100) -
+              Math.round((phaseTimeMsTotal[1] / totalPhaseMs) * 100)
+          ),
+        ]
+      : null;
+
+  const finalizeBand = (b: BandAcc): RatingBandRow => ({
+    games: b.games,
+    wins: b.wins,
+    draws: b.draws,
+    losses: b.losses,
+    scoreRate: b.games > 0 ? Math.round(((b.wins + b.draws * 0.5) / b.games) * 100) : null,
+    avgAccuracy: b.accCount > 0 ? Number((b.accSum / b.accCount).toFixed(1)) : null,
+  });
 
   const totalClassifiedMoves = Object.values(classTotals).reduce((s, n) => s + n, 0);
   const bestMoments = [...bestMomentsRaw]
@@ -524,6 +785,52 @@ export function computePersonalInsights(
       normalMistakes,
       normalRate: Number((normalRate * 100).toFixed(1)),
       multiplier,
+    },
+    advantageConversion: {
+      opportunities: advOpp,
+      converted: advConverted,
+      rate: advOpp > 0 ? Math.round((advConverted / advOpp) * 100) : null,
+    },
+    resourcefulness: {
+      opportunities: resOpp,
+      saved: resSaved,
+      rate: resOpp > 0 ? Math.round((resSaved / resOpp) * 100) : null,
+    },
+    pieceAccuracy,
+    weakestPiece,
+    timeBehavior: {
+      hasData: fastMistakesTotal > 0 || lowClockMistakes > 0 || phaseTimePct !== null,
+      fastMistakes: fastMistakesTotal,
+      lowClockMistakes,
+      phaseTimePct,
+    },
+    terminationSplit: {
+      hasData: termCount > 0,
+      ...termSplit,
+    },
+    opponentBands: {
+      hasData: bandAccs.lower.games + bandAccs.equal.games + bandAccs.higher.games > 0,
+      lower: finalizeBand(bandAccs.lower),
+      equal: finalizeBand(bandAccs.equal),
+      higher: finalizeBand(bandAccs.higher),
+    },
+    tilt: {
+      hasData: tiltAcc.normal.games > 0 && tiltAcc.afterLoss.games > 0,
+      normalGames: tiltAcc.normal.games,
+      normalScoreRate:
+        tiltAcc.normal.games > 0
+          ? Math.round((tiltAcc.normal.score / tiltAcc.normal.games) * 100)
+          : null,
+      afterLossGames: tiltAcc.afterLoss.games,
+      afterLossScoreRate:
+        tiltAcc.afterLoss.games > 0
+          ? Math.round((tiltAcc.afterLoss.score / tiltAcc.afterLoss.games) * 100)
+          : null,
+      afterStreakGames: tiltAcc.afterStreak.games,
+      afterStreakScoreRate:
+        tiltAcc.afterStreak.games > 0
+          ? Math.round((tiltAcc.afterStreak.score / tiltAcc.afterStreak.games) * 100)
+          : null,
     },
     openingsWhite: finalizeOpenings(openingsWhiteMap),
     openingsBlack: finalizeOpenings(openingsBlackMap),

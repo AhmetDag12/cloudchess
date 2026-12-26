@@ -8,6 +8,8 @@ export interface SavedGame {
   userColor?: 'w' | 'b' | null;
   whiteName?: string;
   blackName?: string;
+  whiteElo?: number;
+  blackElo?: number;
   result: string;
   termination?: string;
   opening: string;

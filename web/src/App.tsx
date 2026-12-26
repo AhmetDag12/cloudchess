@@ -953,6 +953,7 @@ export default function App() {
               }
               onOpenOpenings={() => setScreen({ kind: 'openings', initialTab: 'repertoire' })}
               onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
+              onPlayFromFen={(fen) => setPracticeTarget({ fen })}
             />
           )}
 

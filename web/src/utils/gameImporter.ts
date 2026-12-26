@@ -2,8 +2,9 @@ import { timeoutSignal } from './abort.ts';
 import { uiText, isEnglish } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 import { loadOpeningsDict } from '../hooks/useOpening.ts';
-import { detectOpeningSync } from './pgnParser.ts';
+import { detectOpeningSync, normalizeTermination } from './pgnParser.ts';
 export { parseMultiPgn } from './pgnParser.ts';
+import { buildAnalysisSummaryFromPgnEvals } from './analysisPersistence.ts';
 import { loadLichessSession } from '../lichess/auth.ts';
 import type { StoredGameRecord } from '../storage/idb.ts';
 
@@ -92,7 +93,7 @@ export async function importLichessGames(
   const token = opts?.token || loadLichessSession()?.accessToken;
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(
     cleanUser
-  )}?max=${max}&pgnInJson=true&clocks=true&opening=true&evals=false`;
+  )}?max=${max}&pgnInJson=true&clocks=true&opening=true&evals=true`;
 
   const headers: Record<string, string> = {
     Accept: 'application/x-ndjson',
@@ -154,6 +155,21 @@ export async function importLichessGames(
         effectivePgn = c.pgn();
       }
 
+      const initFen = g.initialFen && g.initialFen !== 'startpos' ? g.initialFen : undefined;
+      const evalSummary = buildAnalysisSummaryFromPgnEvals(
+        effectivePgn,
+        initFen,
+        eco || openingName ? { eco: eco || '', name: openingName || '' } : null
+      );
+      const whiteElo =
+        typeof g.players?.white?.rating === 'number' && Number.isFinite(g.players.white.rating)
+          ? g.players.white.rating
+          : undefined;
+      const blackElo =
+        typeof g.players?.black?.rating === 'number' && Number.isFinite(g.players.black.rating)
+          ? g.players.black.rating
+          : undefined;
+
       out.push({
         id: `lichess_${g.id}`,
         source: 'lichess',
@@ -162,15 +178,24 @@ export async function importLichessGames(
         roomCode: 'LICHESS',
         whiteName,
         blackName,
+        ...(whiteElo !== undefined ? { whiteElo } : {}),
+        ...(blackElo !== undefined ? { blackElo } : {}),
         userColor,
         userUsername: cleanUser,
         result,
-        termination: g.status,
+        termination: normalizeTermination(g.status, result) ?? g.status,
         timeControl: tc,
         opening,
         eco,
         pgn: effectivePgn,
-        initialFen: g.initialFen && g.initialFen !== 'startpos' ? g.initialFen : undefined,
+        initialFen: initFen,
+        ...(evalSummary
+          ? {
+              analysisSummary: evalSummary,
+              whiteAccuracy: evalSummary.whiteAccuracy,
+              blackAccuracy: evalSummary.blackAccuracy,
+            }
+          : {}),
       });
     } catch {
       // bozuk satırı atla
@@ -253,6 +278,21 @@ export async function importChessComGames(
 
       const opening =
         openingEco && openingName ? `${openingEco} ${openingName}` : openingName || '';
+      const rawTerm =
+        g.white?.result === 'win'
+          ? g.black?.result
+          : g.black?.result === 'win'
+            ? g.white?.result
+            : g.white?.result || g.black?.result;
+      const termination = normalizeTermination(rawTerm, result);
+      const whiteElo =
+        typeof g.white?.rating === 'number' && Number.isFinite(g.white.rating)
+          ? g.white.rating
+          : undefined;
+      const blackElo =
+        typeof g.black?.rating === 'number' && Number.isFinite(g.black.rating)
+          ? g.black.rating
+          : undefined;
 
       out.push({
         id: `chesscom_${extId}`,
@@ -262,9 +302,12 @@ export async function importChessComGames(
         roomCode: 'CHESSCOM',
         whiteName,
         blackName,
+        ...(whiteElo !== undefined ? { whiteElo } : {}),
+        ...(blackElo !== undefined ? { blackElo } : {}),
         userColor,
         userUsername: username.trim(),
         result,
+        ...(termination ? { termination } : {}),
         timeControl: g.time_control,
         opening,
         eco: openingEco,

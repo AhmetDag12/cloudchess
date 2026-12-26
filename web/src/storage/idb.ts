@@ -5,6 +5,8 @@ import type { SavedGame } from './history';
 
 export type GameSource = 'cloudchess' | 'bot' | 'lichess' | 'chesscom' | 'pgn';
 
+export type PieceLetter = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+
 export interface PersistedMistakeRecord {
   ply: number;
   color: 'w' | 'b';
@@ -18,10 +20,17 @@ export interface PersistedMistakeRecord {
   winDrop: number;
   cpLoss: number;
   clockSec?: number;
+  spentSec?: number;
+  piece?: PieceLetter;
   fenBefore: string;
+  prevMoveUci?: string;
   playedSan: string;
   bestMoveUci: string;
   bestMoveSan: string;
+  best2Uci?: string;
+  best2San?: string;
+  best2CpDiff?: number;
+  refutationPvUci?: string[];
   pvSan?: string[];
 }
 
@@ -30,6 +39,25 @@ export interface TimePressureStats {
   lowClockMistakes: { w: number; b: number };
   normalMoves: { w: number; b: number };
   normalMistakes: { w: number; b: number };
+}
+
+export interface EvalExtremaSummary {
+  maxW: number;
+  minW: number;
+  openingExitCp?: number;
+}
+
+export interface PieceStatBucket {
+  moves: number;
+  errors: number;
+  accSum: number;
+}
+
+export type SidePieceStats = Record<PieceLetter, PieceStatBucket>;
+
+export interface TimeBehaviorSummary {
+  fastMistakes: { w: number; b: number };
+  phaseTimeMs: { w: [number, number, number]; b: [number, number, number] };
 }
 
 export interface PersistedHighlightRecord {
@@ -60,6 +88,18 @@ export interface PersistedAnalysisSummary {
   mistakes: PersistedMistakeRecord[];
   highlights?: PersistedHighlightRecord[];
   timePressureStats?: TimePressureStats;
+  evalExtrema?: EvalExtremaSummary;
+  pieceStats?: { w: SidePieceStats; b: SidePieceStats };
+  timeBehavior?: TimeBehaviorSummary;
+}
+
+export interface MistakeCardRecord {
+  id: string;
+  memory: import('ts-fsrs').Card;
+  suspended?: boolean;
+  lastReviewedAt: number;
+  attempts: number;
+  cleanSolves: number;
 }
 
 export interface StoredGameRecord extends SavedGame {
@@ -95,10 +135,11 @@ export interface RepertoireEntry {
 }
 
 const DB_NAME = 'cloudchess_db_v1';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_STUDIES = 'studies';
 const STORE_GAMES = 'games';
 const STORE_REPERTOIRE = 'repertoire';
+const STORE_MISTAKE_CARDS = 'mistake_cards';
 const STORE_META = 'meta';
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -147,6 +188,9 @@ function openDb(): Promise<IDBDatabase | null> {
           }
           if (!db.objectStoreNames.contains(STORE_STUDIES)) {
             db.createObjectStore(STORE_STUDIES, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_MISTAKE_CARDS)) {
+            db.createObjectStore(STORE_MISTAKE_CARDS, { keyPath: 'id' });
           }
           if (!db.objectStoreNames.contains(STORE_META)) {
             db.createObjectStore(STORE_META, { keyPath: 'key' });
@@ -505,35 +549,126 @@ export function autosaveChapter(studyId: string, chapterId: string, pgn: string,
   });
 }
 
+export async function getAllMistakeCards(): Promise<MistakeCardRecord[]> {
+  const db = await openDb();
+  if (!db) return [];
+  try {
+    const tx = db.transaction(STORE_MISTAKE_CARDS, 'readonly');
+    const rows = (await reqToPromise(tx.objectStore(STORE_MISTAKE_CARDS).getAll())) as MistakeCardRecord[];
+    return rows.map((row) => ({
+      ...row,
+      memory: {
+        ...row.memory,
+        due: row.memory.due instanceof Date ? row.memory.due : new Date(row.memory.due),
+        last_review:
+          row.memory.last_review === undefined
+            ? undefined
+            : row.memory.last_review instanceof Date
+              ? row.memory.last_review
+              : new Date(row.memory.last_review),
+      },
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function putMistakeCard(card: MistakeCardRecord): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(STORE_MISTAKE_CARDS, 'readwrite');
+    tx.objectStore(STORE_MISTAKE_CARDS).put(card);
+    await txDone(tx);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function putMistakeCards(cards: MistakeCardRecord[]): Promise<void> {
+  if (cards.length === 0) return;
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(STORE_MISTAKE_CARDS, 'readwrite');
+    const store = tx.objectStore(STORE_MISTAKE_CARDS);
+    for (const card of cards) store.put(card);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+export async function deleteMistakeCard(id: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(STORE_MISTAKE_CARDS, 'readwrite');
+    tx.objectStore(STORE_MISTAKE_CARDS).delete(id);
+    await txDone(tx);
+  } catch {
+    // ignore
+  }
+}
+
+async function mergeMistakeCards(store: IDBObjectStore, cards: MistakeCardRecord[]) {
+  let imported = 0;
+  for (const card of cards) {
+    const existing = (await reqToPromise(store.get(card.id))) as MistakeCardRecord | undefined;
+    if (!existing) {
+      store.put(card);
+      imported++;
+    } else if (card.lastReviewedAt > existing.lastReviewedAt) {
+      store.put({
+        ...card,
+        attempts: Math.max(existing.attempts, card.attempts),
+        cleanSolves: Math.max(existing.cleanSolves, card.cleanSolves),
+      });
+      imported++;
+    }
+  }
+  return imported;
+}
+
 // Read the full stores in one snapshot. UI history limits and fallback empty
 // lists would silently turn an incomplete read into a destructive backup.
 export async function readBackupStores(): Promise<{
   games: StoredGameRecord[];
   repertoire: RepertoireEntry[];
   studies: StudyRecord[];
+  mistakeCards: MistakeCardRecord[];
 }> {
   const db = await studyDb();
-  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES], 'readonly');
-  const [games, repertoire, studies] = await Promise.all([
+  const tx = db.transaction(
+    [STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES, STORE_MISTAKE_CARDS],
+    'readonly'
+  );
+  const [games, repertoire, studies, mistakeCards] = await Promise.all([
     reqToPromise(tx.objectStore(STORE_GAMES).getAll()),
     reqToPromise(tx.objectStore(STORE_REPERTOIRE).getAll()),
     reqToPromise(tx.objectStore(STORE_STUDIES).getAll()),
+    reqToPromise(tx.objectStore(STORE_MISTAKE_CARDS).getAll()),
     txDone(tx),
   ]);
-  return { games, repertoire, studies };
+  return { games, repertoire, studies, mistakeCards };
 }
 
 export async function restoreBackupStores(
   games: StoredGameRecord[],
   repertoire: RepertoireEntry[],
   mode: 'merge' | 'replace',
-  studies: StudyRecord[]
+  studies: StudyRecord[],
+  mistakeCards?: MistakeCardRecord[]
 ) {
   const db = await studyDb();
-  const tx = db.transaction([STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES], 'readwrite');
+  const tx = db.transaction(
+    [STORE_GAMES, STORE_REPERTOIRE, STORE_STUDIES, STORE_MISTAKE_CARDS],
+    'readwrite'
+  );
   const gameStore = tx.objectStore(STORE_GAMES);
   const cardStore = tx.objectStore(STORE_REPERTOIRE);
   const studyStore = tx.objectStore(STORE_STUDIES);
+  const mistakeStore = tx.objectStore(STORE_MISTAKE_CARDS);
   try {
     let repertoireImported = repertoire.length;
     if (mode === 'replace') {
@@ -541,6 +676,10 @@ export async function restoreBackupStores(
       gameStore.clear();
       cardStore.clear();
       studyStore.clear();
+      if (mistakeCards !== undefined) {
+        mistakeStore.clear();
+        for (const mc of mistakeCards) mistakeStore.add(mc);
+      }
       for (const study of studies) studyStore.add(study);
       for (const game of games) gameStore.add(indexedGame(game));
       for (const entry of repertoire) cardStore.add(entry);
@@ -551,6 +690,9 @@ export async function restoreBackupStores(
       }
       await mergeStoredGames(gameStore, games);
       repertoireImported = await mergeRepertoire(cardStore, repertoire);
+      if (mistakeCards && mistakeCards.length) {
+        await mergeMistakeCards(mistakeStore, mistakeCards);
+      }
     }
     await txDone(tx);
     return { gamesImported: games.length, repertoireImported };

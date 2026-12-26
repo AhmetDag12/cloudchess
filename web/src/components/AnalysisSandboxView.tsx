@@ -1549,6 +1549,7 @@ export function AnalysisSandboxView({
             analysis={analysis}
             theme={settings.boardTheme}
             onClose={() => setMistakeTrainerOpen(false)}
+            onPlayFromFen={onPlayBotFromFen}
           />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">

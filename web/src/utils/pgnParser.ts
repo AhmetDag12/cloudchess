@@ -1,6 +1,33 @@
 import { uiText } from '../i18n/language.ts';
 import { Chess } from 'chess.js';
 import type { StoredGameRecord } from '../storage/idb.ts';
+import { buildAnalysisSummaryFromPgnEvals } from './analysisPersistence.ts';
+
+function parseElo(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const n = Number.parseInt(raw.trim(), 10);
+  return Number.isFinite(n) && n >= 100 && n <= 4000 ? n : undefined;
+}
+
+export function normalizeTermination(raw: string | undefined, result: string): string | undefined {
+  const lower = (raw || '').trim().toLowerCase();
+  if (lower.includes('mate') || lower === 'checkmated') return 'checkmate';
+  if (lower.includes('resign')) return 'resign';
+  if (lower.includes('time') || lower === 'outoftime' || lower === 'timeout') return 'timeout';
+  if (
+    lower.includes('draw') ||
+    lower.includes('stalemate') ||
+    lower.includes('repetition') ||
+    lower.includes('insufficient') ||
+    lower.includes('agreed') ||
+    lower.includes('50move')
+  ) {
+    return 'draw';
+  }
+  if (result === '1/2-1/2') return 'draw';
+  if (!lower || lower === 'normal') return undefined;
+  return 'other';
+}
 
 export function normFen(fen: string): string {
   return fen.split(' ').slice(0, 4).join(' ');
@@ -85,7 +112,10 @@ export function parseMultiPgn(
     const headers = chess.getHeaders();
     const whiteName = headers.White || uiText("Beyaz", "White");
     const blackName = headers.Black || uiText("Siyah", "Black");
+    const whiteElo = parseElo(headers.WhiteElo);
+    const blackElo = parseElo(headers.BlackElo);
     const result = headers.Result || '*';
+    const termination = normalizeTermination(headers.Termination, result);
     const rawDate = headers.UTCDate || headers.Date;
     let isoDate = new Date().toISOString();
     if (rawDate && /^\d{4}\.\d{2}\.\d{2}$/.test(rawDate)) {
@@ -105,6 +135,13 @@ export function parseMultiPgn(
           : undefined
       : undefined;
 
+    const pgnOut = chess.pgn();
+    const pgnEvalSummary = buildAnalysisSummaryFromPgnEvals(
+      chunk,
+      headers.FEN || undefined,
+      eco || openingName ? { eco: eco || '', name: openingName || '' } : null
+    );
+
     const fingerprint = JSON.stringify([
       whiteName, blackName, rawDate, headers.UTCTime || headers.Time,
       headers.Site, headers.Event, headers.Round, headers.FEN, result, moves,
@@ -118,14 +155,24 @@ export function parseMultiPgn(
       roomCode: 'PGN',
       whiteName,
       blackName,
+      ...(whiteElo !== undefined ? { whiteElo } : {}),
+      ...(blackElo !== undefined ? { blackElo } : {}),
       userColor,
       userUsername: opts?.focusUsername?.trim() || undefined,
       result,
+      ...(termination ? { termination } : {}),
       timeControl: headers.TimeControl,
       opening,
       eco,
-      pgn: chess.pgn(),
+      pgn: pgnOut,
       initialFen: headers.FEN || undefined,
+      ...(pgnEvalSummary
+        ? {
+            analysisSummary: pgnEvalSummary,
+            whiteAccuracy: pgnEvalSummary.whiteAccuracy,
+            blackAccuracy: pgnEvalSummary.blackAccuracy,
+          }
+        : {}),
     });
   }
 

@@ -4591,7 +4591,12 @@ test('backup preserves all games and rolls back incomplete or failed replacement
   ]) {
     assert.equal((await restore(invalid)).ok, false);
   }
-  assert.deepEqual(await db.readBackupStores(), { games: backup.games, repertoire: backup.repertoire, studies: [] });
+  assert.deepEqual(await db.readBackupStores(), {
+    games: backup.games,
+    repertoire: backup.repertoire,
+    studies: [],
+    mistakeCards: [],
+  });
   assert.equal(localStorage.getItem(progress), saved);
 
   const adding = t.mock.method(IDBObjectStore.prototype, 'add', () => { throw new Error('write failed'); });
@@ -5655,6 +5660,194 @@ test('5.7.0 Wave 1: splitPgnIntoChapters and exportStudyToPgn preserve ChapterNa
   assert.match(exported, /\[ChapterName "Sicilian Lesson"\]/);
   assert.match(exported, /\[Orientation "black"\]/);
   assert.match(exported, /\[ChapterName "Endgame Drill"\]/);
+});
+
+test('5.7.0 Wave 2: buildAnalysisSummaryFromPgnEvals and parseMultiPgn extract Elo, termination, and server [%eval] summary', async () => {
+  const { parseMultiPgn } = await import('../web/src/utils/pgnParser.ts');
+  const { buildAnalysisSummaryFromPgnEvals } = await import('../web/src/utils/analysisPersistence.ts');
+
+  const pgn = [
+    '[Event "Rated Blitz"]',
+    '[White "Alice"]',
+    '[Black "Bob"]',
+    '[WhiteElo "1800"]',
+    '[BlackElo "1950"]',
+    '[Result "1-0"]',
+    '[Termination "Time forfeit"]',
+    '',
+    '1. e4 {[%eval 0.25]} e5 {[%eval 0.30]} 2. Nf3 {[%eval 0.28]} Nc6 {[%eval 0.35]} 3. Bb5 {[%eval 0.30]} a6 {[%eval 3.80]} 4. Ba4 {[%eval 3.50]} Nf6 {[%eval 4.00]} 1-0',
+  ].join('\n');
+
+  const parsed = parseMultiPgn(pgn, { focusUsername: 'Alice' });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].whiteElo, 1800);
+  assert.equal(parsed[0].blackElo, 1950);
+  assert.equal(parsed[0].termination, 'timeout');
+  assert.ok(parsed[0].analysisSummary);
+  assert.ok(parsed[0].analysisSummary.evalExtrema);
+  assert.ok(parsed[0].analysisSummary.evalExtrema.maxW >= 380);
+
+  const direct = buildAnalysisSummaryFromPgnEvals(pgn);
+  assert.ok(direct);
+  assert.ok(direct.whiteAccuracy > 70);
+  assert.ok(direct.pieceStats?.w.p.moves >= 1);
+});
+
+test('5.7.0 Wave 2: computePersonalInsights computes Aimchess pillars (conversion, resourcefulness, pieces, tilt, rating bands, termination)', async () => {
+  const { computePersonalInsights } = await import('../web/src/utils/insightsEngine.ts');
+
+  const baseClass = {
+    Brilliant: 0, Great: 0, Best: 5, Book: 2, Good: 3, Miss: 0, Inaccuracy: 1, Mistake: 0, Blunder: 0,
+  };
+  const mkPiece = (moves, errors, accSum) => ({
+    p: { moves, errors, accSum },
+    n: { moves: 6, errors: 2, accSum: 360 },
+    b: { moves: 2, errors: 0, accSum: 190 },
+    r: { moves: 2, errors: 0, accSum: 185 },
+    q: { moves: 1, errors: 0, accSum: 95 },
+    k: { moves: 1, errors: 0, accSum: 90 },
+  });
+
+  const games = [
+    {
+      id: 'g1', source: 'lichess', date: '2026-12-01T10:00:00Z', roomCode: 'L',
+      whiteName: 'Me', blackName: 'Opp1', whiteElo: 1600, blackElo: 1450,
+      userColor: 'w', result: '1-0', termination: 'checkmate', opening: 'C50 Italian Game', pgn: '1. e4 e5 1-0',
+      analysisSummary: {
+        analyzedAt: '2026-12-01T10:00:00Z', depth: 14, whiteAccuracy: 90, blackAccuracy: 70,
+        whiteAcpl: 15, blackAcpl: 45, phaseAccuracy: { opening: { w: 92 }, middlegame: { w: 88 }, endgame: {} },
+        classCounts: { w: baseClass, b: baseClass }, mistakes: [],
+        evalExtrema: { maxW: 450, minW: -20, openingExitCp: 120 },
+        pieceStats: { w: mkPiece(8, 0, 740), b: mkPiece(8, 1, 600) },
+        timeBehavior: { fastMistakes: { w: 1, b: 0 }, phaseTimeMs: { w: [20000, 60000, 20000], b: [20000, 60000, 20000] } },
+      },
+    },
+    {
+      id: 'g2', source: 'lichess', date: '2026-12-02T10:00:00Z', roomCode: 'L',
+      whiteName: 'Me', blackName: 'Opp2', whiteElo: 1600, blackElo: 1750,
+      userColor: 'w', result: '0-1', termination: 'resign', opening: 'C50 Italian Game', pgn: '1. e4 e5 0-1',
+      analysisSummary: {
+        analyzedAt: '2026-12-02T10:00:00Z', depth: 14, whiteAccuracy: 68, blackAccuracy: 88,
+        whiteAcpl: 55, blackAcpl: 18, phaseAccuracy: { opening: { w: 80 }, middlegame: { w: 62 }, endgame: {} },
+        classCounts: { w: baseClass, b: baseClass }, mistakes: [],
+        evalExtrema: { maxW: 320, minW: -500, openingExitCp: -40 },
+        pieceStats: { w: mkPiece(6, 1, 500), b: mkPiece(6, 0, 540) },
+      },
+    },
+    {
+      id: 'g3', source: 'lichess', date: '2026-12-03T10:00:00Z', roomCode: 'L',
+      whiteName: 'Opp3', blackName: 'Me', whiteElo: 1610, blackElo: 1600,
+      userColor: 'b', result: '1/2-1/2', termination: 'draw', opening: 'B20 Sicilian Defense', pgn: '1. e4 c5 1/2-1/2',
+      analysisSummary: {
+        analyzedAt: '2026-12-03T10:00:00Z', depth: 14, whiteAccuracy: 80, blackAccuracy: 82,
+        whiteAcpl: 30, blackAcpl: 28, phaseAccuracy: { opening: { b: 85 }, middlegame: { b: 80 }, endgame: {} },
+        classCounts: { w: baseClass, b: baseClass }, mistakes: [],
+        evalExtrema: { maxW: 410, minW: -10, openingExitCp: 30 }, // black was -410 and saved a draw!
+        pieceStats: { w: mkPiece(6, 0, 500), b: mkPiece(6, 0, 520) },
+      },
+    },
+  ];
+
+  const report = computePersonalInsights(games, ['Me']);
+  // g1 (+450 won) & g2 (+320 lost) => 1/2 = 50%
+  assert.equal(report.advantageConversion.opportunities, 2);
+  assert.equal(report.advantageConversion.converted, 1);
+  assert.equal(report.advantageConversion.rate, 50);
+
+  // g2 (-500 lost) & g3 (black faced maxW=410 => -410, drew) => 1/2 = 50%
+  assert.equal(report.resourcefulness.opportunities, 2);
+  assert.equal(report.resourcefulness.saved, 1);
+  assert.equal(report.resourcefulness.rate, 50);
+
+  // Weakest piece should be Knight (60% avg across >=5 moves)
+  assert.equal(report.weakestPiece, 'n');
+  assert.equal(report.timeBehavior.fastMistakes, 1);
+  assert.deepEqual(report.timeBehavior.phaseTimePct, [20, 60, 20]);
+  assert.equal(report.terminationSplit.checkmate.wins, 1);
+  assert.equal(report.terminationSplit.resign.losses, 1);
+  assert.equal(report.opponentBands.lower.wins, 1);
+  assert.equal(report.opponentBands.higher.losses, 1);
+  assert.equal(report.opponentBands.equal.draws, 1);
+  assert.equal(report.tilt.afterLossGames, 1);
+  assert.equal(report.tilt.afterLossScoreRate, 50);
+  assert.equal(report.openingsWhite[0].gameIds.length, 2);
+  assert.equal(report.openingsWhite[0].avgOpeningExitCp, 40);
+});
+
+test('5.7.0 Wave 2: mistakeFsrs scheduling, best2 good_alt grading, legacy migration, and backup mistakeCards', async () => {
+  const {
+    Rating,
+    scheduleMistakeCard,
+    gradeMistakeAttempt,
+    migrateLegacyMistakeSchedule,
+    toggleSuspendMistakeCard,
+    isMistakeCardDue,
+  } = await import('../web/src/utils/mistakeFsrs.ts');
+  const { evaluateRetryAttempt } = await import('../web/src/utils/retrySession.ts');
+  const { BACKUP_FORMAT, BACKUP_SCHEMA_VERSION, sanitizeBackupPayload } = await import(
+    '../web/src/utils/backup.ts'
+  );
+
+  // best2 within <= 50cp counts as good_alt (no fail), > 50cp counts as wrong
+  const startFen = new Chess().fen();
+  assert.deepEqual(
+    evaluateRetryAttempt(startFen, 'd2d4', 'e2e4', false, { best2Uci: 'd2d4', best2CpDiff: 35 }),
+    { outcome: 'good_alt', san: 'd4' }
+  );
+  assert.deepEqual(
+    evaluateRetryAttempt(startFen, 'd2d4', 'e2e4', false, { best2Uci: 'd2d4', best2CpDiff: 85 }),
+    { outcome: 'wrong', san: 'd4' }
+  );
+
+  // FSRS scheduling & suspend
+  const now = Date.UTC(2026, 11, 26, 12, 0, 0);
+  assert.equal(gradeMistakeAttempt(true, 0, 3000), Rating.Easy);
+  assert.equal(gradeMistakeAttempt(true, 1, 3000), Rating.Hard);
+  assert.equal(gradeMistakeAttempt(false, 0, 3000), Rating.Again);
+
+  const card1 = scheduleMistakeCard(undefined, `${startFen.split(' ', 4).join(' ')}:e2e4`, Rating.Good, now);
+  assert.equal(card1.attempts, 1);
+  assert.equal(card1.cleanSolves, 1);
+  assert.ok(card1.memory.due.getTime() > now);
+  assert.equal(isMistakeCardDue(card1, now), false);
+
+  const suspended = toggleSuspendMistakeCard(card1, card1.id, true, now);
+  assert.equal(isMistakeCardDue(suspended, card1.memory.due.getTime() + 1000), false);
+
+  // Legacy schedule migration
+  const migrated = migrateLegacyMistakeSchedule(
+    { [`${startFen.split(' ', 4).join(' ')}:e2e4`]: { level: 3, due: now + 7 * 86400_000 } },
+    now
+  );
+  assert.equal(migrated.length, 1);
+  assert.equal(migrated[0].memory.scheduled_days, 7);
+
+  // Backup sanitization accepts both with and without mistakeCards (backward compatible)
+  const serializedCard = JSON.parse(JSON.stringify(card1));
+  const okWithCards = sanitizeBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: '5.7.0',
+    exportedAt: new Date(now).toISOString(),
+    localStorage: {},
+    games: [],
+    repertoire: [],
+    mistakeCards: [serializedCard],
+  });
+  assert.equal(okWithCards.ok, true);
+  assert.equal(okWithCards.data.mistakeCards?.length, 1);
+  assert.ok(okWithCards.data.mistakeCards[0].memory.due instanceof Date);
+
+  const okLegacy = sanitizeBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: '5.6.0',
+    exportedAt: new Date(now).toISOString(),
+    localStorage: {},
+    games: [],
+    repertoire: [],
+  });
+  assert.equal(okLegacy.ok, true);
 });
 
 

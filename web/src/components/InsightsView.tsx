@@ -1,7 +1,7 @@
 import { CategoryIntro } from './CategoryIntro';
 import { RetryPositions } from './RetryPositions';
 import { uiText, percent } from '../i18n/language.ts';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -17,7 +17,16 @@ import {
 import type { UserProfile } from '../../../shared/protocol';
 import { useI18n } from '../i18n';
 import { reviewNames } from '../utils/reviewNames';
-import { getAllStoredGames, type StoredGameRecord } from '../storage/idb';
+import {
+  getAllMistakeCards,
+  getAllRepertoire,
+  getAllStoredGames,
+  type MistakeCardRecord,
+  type PieceLetter,
+  type RepertoireEntry,
+  type StoredGameRecord,
+} from '../storage/idb';
+import { isMistakeCardDue } from '../utils/mistakeFsrs';
 import {
   computePersonalInsights,
   filterInsightGames,
@@ -27,6 +36,7 @@ import {
   type InsightDateRange,
   type InsightFilterState,
   type InsightSpeedFilter,
+  type OpeningInsightStat,
   type WeeklyPuzzlePlan,
 } from '../utils/insightsEngine';
 import { MOVE_CLASSES } from '../engine/analyzer';
@@ -45,6 +55,7 @@ interface InsightsViewProps {
   onStartThemedPuzzles: (theme: string, planDate?: string) => void;
   onOpenOpenings?: () => void;
   onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
+  onPlayFromFen?: (fen: string) => void;
 }
 
 const DEFAULT_INSIGHT_FILTER: InsightFilterState = {
@@ -84,6 +95,17 @@ const MOTIF_LABELS_TR: Record<string, string> = {
   get positional() { return uiText("Pozisyonel Hata", "Positional mistake"); },
 };
 
+const PIECE_LABELS: Record<PieceLetter, { tr: string; en: string }> = {
+  p: { tr: 'Piyon', en: 'Pawn' },
+  n: { tr: 'At', en: 'Knight' },
+  b: { tr: 'Fil', en: 'Bishop' },
+  r: { tr: 'Kale', en: 'Rook' },
+  q: { tr: 'Vezir', en: 'Queen' },
+  k: { tr: 'Şah', en: 'King' },
+};
+
+type OpeningSortMode = 'games' | 'worst_score' | 'worst_acc' | 'exit_eval';
+
 export function InsightsView({
   profile,
   libraryVersion = 0,
@@ -95,20 +117,34 @@ export function InsightsView({
   onStartThemedPuzzles,
   onOpenOpenings,
   onOpenLessons,
+  onPlayFromFen,
 }: InsightsViewProps) {
   const { t, lang } = useI18n();
   const [report, setReport] = useState<'overview' | 'patterns' | 'openings' | 'week'>('overview');
   const [games, setGames] = useState<StoredGameRecord[]>([]);
+  const [dueMistakesCount, setDueMistakesCount] = useState(0);
+  const [dueRepertoireCount, setDueRepertoireCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedSide, setOpeningSide] = useState<'w' | 'b' | null>(null);
+  const [openingSort, setOpeningSort] = useState<OpeningSortMode>('games');
+  const [showAllOpenings, setShowAllOpenings] = useState(false);
+  const [expandedOpeningKey, setExpandedOpeningKey] = useState<string | null>(null);
   const [filter, setFilter] = useState<InsightFilterState>(DEFAULT_INSIGHT_FILTER);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getAllStoredGames(500)
-      .then((rows) => {
-        if (active) setGames(rows);
+    const now = Date.now();
+    Promise.all([
+      getAllStoredGames(500),
+      getAllMistakeCards().catch((): MistakeCardRecord[] => []),
+      getAllRepertoire().catch((): RepertoireEntry[] => []),
+    ])
+      .then(([rows, mCards, repEntries]) => {
+        if (!active) return;
+        setGames(rows);
+        setDueMistakesCount(mCards.filter((c) => isMistakeCardDue(c, now)).length);
+        setDueRepertoireCount(repEntries.filter((r) => r.dueAt <= now).length);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -167,7 +203,20 @@ export function InsightsView({
     lang === 'en' ? MOTIF_LABELS_EN[motif] || motif : MOTIF_LABELS_TR[motif] || motif;
 
   const openingSide = selectedSide ?? (insights.openingsWhite.length || !insights.openingsBlack.length ? 'w' : 'b');
-  const openingList = openingSide === 'w' ? insights.openingsWhite : insights.openingsBlack;
+  const openingList = useMemo(() => {
+    const raw = openingSide === 'w' ? insights.openingsWhite : insights.openingsBlack;
+    const list: OpeningInsightStat[] = [...raw];
+    if (openingSort === 'worst_score') {
+      list.sort((a, b) => a.winRate - b.winRate || b.games - a.games);
+    } else if (openingSort === 'worst_acc') {
+      list.sort((a, b) => (a.avgAccuracy ?? 999) - (b.avgAccuracy ?? 999) || b.games - a.games);
+    } else if (openingSort === 'exit_eval') {
+      list.sort((a, b) => (a.avgOpeningExitCp ?? 9999) - (b.avgOpeningExitCp ?? 9999) || b.games - a.games);
+    } else {
+      list.sort((a, b) => b.games - a.games || b.winRate - a.winRate);
+    }
+    return list;
+  }, [openingSide, insights.openingsWhite, insights.openingsBlack, openingSort]);
 
   // Sparkline SVG koordinatlari
   const sparkline = useMemo(() => {
@@ -331,6 +380,7 @@ export function InsightsView({
 
             <section hidden={report !== 'overview'} className="space-y-4">
             {insights.deepAnalyzedGames > 0 && <RetryPositions key={ownerId} owner={ownerId} initialActive={initialRetryOpen}
+              onPlayFromFen={onPlayFromFen}
               analyze={(target) => {
                 const rec = target.gameId ? gameById.get(target.gameId) : undefined;
                 if (target.pgn || rec?.pgn) {
@@ -538,6 +588,211 @@ export function InsightsView({
                 )}
               </div>
             </div>
+
+            {/* Aimchess Düzeyi Performans Sütunları */}
+            {(insights.advantageConversion.opportunities > 0 ||
+              insights.resourcefulness.opportunities > 0 ||
+              insights.pieceAccuracy.some((p) => p.moves > 0) ||
+              insights.timeBehavior.hasData ||
+              insights.terminationSplit.hasData ||
+              insights.opponentBands.hasData ||
+              insights.tilt.hasData) && (
+              <div className="space-y-3">
+                {/* Üst Satır: Avantaj Dönüştürme, Savunma Direnci, Dürtüsel vs Zaman Sıkışması & Tilt */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                  <div className="kart p-3.5 space-y-1">
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Advantage conversion (+3.0)' : 'Avantaj dönüştürme (+3.0)'}
+                    </div>
+                    <div className="text-xl font-extrabold font-mono text-ana tabular">
+                      {insights.advantageConversion.rate !== null
+                        ? percent(insights.advantageConversion.rate)
+                        : '—'}
+                    </div>
+                    <div className="text-[10px] text-metin-soluk font-mono">
+                      {insights.advantageConversion.converted}/{insights.advantageConversion.opportunities}{' '}
+                      {lang === 'en' ? 'winning games' : 'kazanç maç'}
+                    </div>
+                  </div>
+
+                  <div className="kart p-3.5 space-y-1">
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Resourcefulness (−3.0)' : 'Savunma direnci (−3.0)'}
+                    </div>
+                    <div className="text-xl font-extrabold font-mono text-safran tabular">
+                      {insights.resourcefulness.rate !== null
+                        ? percent(insights.resourcefulness.rate)
+                        : '—'}
+                    </div>
+                    <div className="text-[10px] text-metin-soluk font-mono">
+                      {insights.resourcefulness.saved}/{insights.resourcefulness.opportunities}{' '}
+                      {lang === 'en' ? 'saved (W/D)' : 'kurtarılan'}
+                    </div>
+                  </div>
+
+                  <div className="kart p-3.5 space-y-1">
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Impulsive vs Time trouble' : 'Dürtüsel vs Zaman sıkışması'}
+                    </div>
+                    <div className="text-sm font-extrabold font-mono text-metin tabular flex items-baseline gap-2">
+                      <span className="text-tehlike">{insights.timeBehavior.fastMistakes}</span>
+                      <span className="text-[10px] text-metin-soluk font-sans">≤5s</span>
+                      <span className="text-cizgi">/</span>
+                      <span className="text-safran">{insights.timeBehavior.lowClockMistakes}</span>
+                      <span className="text-[10px] text-metin-soluk font-sans">&lt;30s</span>
+                    </div>
+                    {insights.timeBehavior.phaseTimePct && (
+                      <div className="text-[10px] text-metin-soluk font-mono">
+                        {lang === 'en' ? 'Time' : 'Süre'}: {insights.timeBehavior.phaseTimePct[0]}% /{' '}
+                        {insights.timeBehavior.phaseTimePct[1]}% / {insights.timeBehavior.phaseTimePct[2]}%
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="kart p-3.5 space-y-1">
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Tilt impact (after loss)' : 'Kayıp sonrası (Tilt) etkisi'}
+                    </div>
+                    <div className="text-sm font-extrabold font-mono tabular flex items-baseline gap-2">
+                      <span className="text-ana">
+                        {insights.tilt.normalScoreRate !== null ? percent(insights.tilt.normalScoreRate) : '—'}
+                      </span>
+                      <span className="text-[10px] text-metin-soluk">→</span>
+                      <span
+                        className={
+                          insights.tilt.afterLossScoreRate !== null &&
+                          insights.tilt.normalScoreRate !== null &&
+                          insights.tilt.afterLossScoreRate < insights.tilt.normalScoreRate - 8
+                            ? 'text-tehlike'
+                            : 'text-metin'
+                        }
+                      >
+                        {insights.tilt.afterLossScoreRate !== null ? percent(insights.tilt.afterLossScoreRate) : '—'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-metin-soluk">
+                      {insights.tilt.afterStreakGames > 0 && insights.tilt.afterStreakScoreRate !== null
+                        ? lang === 'en'
+                          ? `After 2+ losses: ${percent(insights.tilt.afterStreakScoreRate)} (${insights.tilt.afterStreakGames}g)`
+                          : `2+ kayıp sonrası: ${percent(insights.tilt.afterStreakScoreRate)} (${insights.tilt.afterStreakGames} maç)`
+                        : lang === 'en'
+                          ? `${insights.tilt.afterLossGames} games after a loss`
+                          : `Kayıp sonrası ${insights.tilt.afterLossGames} maç`}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Alt Satır: Taş Bazlı Doğruluk + Bitiriş & Rakip Puan Bandı */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                  {insights.pieceAccuracy.some((p) => p.moves > 0) && (
+                    <div className="kart p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-metin">
+                          {lang === 'en' ? 'Piece accuracy & errors' : 'Taş bazlı doğruluk ve hata'}
+                        </span>
+                        {insights.weakestPiece && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-safran/15 border border-safran/40 text-safran">
+                            {lang === 'en' ? 'Focus' : 'Odak'}:{' '}
+                            {lang === 'en'
+                              ? PIECE_LABELS[insights.weakestPiece].en
+                              : PIECE_LABELS[insights.weakestPiece].tr}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {insights.pieceAccuracy.map((item) => {
+                          const isWeak = insights.weakestPiece === item.piece;
+                          return (
+                            <div
+                              key={item.piece}
+                              className={`p-2 rounded-xl border ${
+                                isWeak ? 'bg-safran/10 border-safran/40' : 'bg-zemin border-cizgi'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-metin">
+                                  {lang === 'en' ? PIECE_LABELS[item.piece].en : PIECE_LABELS[item.piece].tr}
+                                </span>
+                                <span className="font-mono font-bold text-ana">
+                                  {item.accuracy !== null ? percent(item.accuracy) : '—'}
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-mono text-metin-soluk mt-0.5">
+                                {item.moves} {lang === 'en' ? 'moves' : 'hamle'} · {item.errors}{' '}
+                                {lang === 'en' ? 'err' : 'hata'}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {(insights.terminationSplit.hasData || insights.opponentBands.hasData) && (
+                    <div className="kart p-4 space-y-3">
+                      {insights.terminationSplit.hasData && (
+                        <div className="space-y-1.5">
+                          <div className="font-bold text-metin">
+                            {lang === 'en' ? 'How games end' : 'Bitiriş dağılımı'}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-center">
+                            {([
+                              ['checkmate', lang === 'en' ? 'Mate' : 'Mat'],
+                              ['resign', lang === 'en' ? 'Resign' : 'Terk'],
+                              ['timeout', lang === 'en' ? 'Time' : 'Süre'],
+                              ['draw', lang === 'en' ? 'Draw' : 'Berabere'],
+                            ] as const).map(([key, label]) => {
+                              const b = insights.terminationSplit[key];
+                              return (
+                                <div key={key} className="p-2 rounded-lg bg-zemin border border-cizgi">
+                                  <div className="text-[10px] text-metin-soluk">{label}</div>
+                                  <div className="font-mono font-bold text-sm text-metin">{b.total}</div>
+                                  {key !== 'draw' && b.total > 0 && (
+                                    <div className="text-[9px] font-mono text-metin-soluk">
+                                      <span className="text-ana">{b.wins}W</span> /{' '}
+                                      <span className="text-tehlike">{b.losses}L</span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {insights.opponentBands.hasData && (
+                        <div className="space-y-1.5">
+                          <div className="font-bold text-metin">
+                            {lang === 'en' ? 'By opponent rating' : 'Rakip puan bandına göre'}
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-center">
+                            {([
+                              ['lower', lang === 'en' ? 'Lower (<-75)' : 'Düşük (<-75)'],
+                              ['equal', lang === 'en' ? 'Similar (±75)' : 'Denk (±75)'],
+                              ['higher', lang === 'en' ? 'Higher (>+75)' : 'Yüksek (>+75)'],
+                            ] as const).map(([key, label]) => {
+                              const b = insights.opponentBands[key];
+                              return (
+                                <div key={key} className="p-2 rounded-lg bg-zemin border border-cizgi">
+                                  <div className="text-[10px] text-metin-soluk truncate">{label}</div>
+                                  <div className="font-mono font-bold text-sm text-ana">
+                                    {b.scoreRate !== null ? percent(b.scoreRate) : '—'}
+                                  </div>
+                                  <div className="text-[9px] font-mono text-metin-soluk">
+                                    {b.games} {lang === 'en' ? 'g' : 'm'}
+                                    {b.avgAccuracy !== null ? ` · ${percent(b.avgAccuracy)}` : ''}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             </section>
             <section hidden={report !== 'patterns'} className="space-y-4">
@@ -782,85 +1037,184 @@ export function InsightsView({
             <div className="kart p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-metin">{t('insights.openingsTitle')}</span>
-                <div className="inline-flex p-0.5 rounded-lg bg-zemin border border-cizgi text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setOpeningSide('w')}
-                    className={`px-2.5 py-1 rounded-md transition-colors ${
-                      openingSide === 'w' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
-                    }`}
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={lang === 'en' ? 'Sort openings' : 'Açılış sıralama'}
+                    value={openingSort}
+                    onChange={(e) => setOpeningSort(e.target.value as OpeningSortMode)}
+                    className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin"
                   >
-                    {t('lobby.white')} ({insights.openingsWhite.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpeningSide('b')}
-                    className={`px-2.5 py-1 rounded-md transition-colors ${
-                      openingSide === 'b' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
-                    }`}
-                  >
-                    {t('lobby.black')} ({insights.openingsBlack.length})
-                  </button>
+                    <option value="games">{lang === 'en' ? 'Most played' : 'En çok oynanan'}</option>
+                    <option value="worst_score">{lang === 'en' ? 'Lowest score' : 'En düşük skor'}</option>
+                    <option value="worst_acc">{lang === 'en' ? 'Lowest accuracy' : 'En düşük doğruluk'}</option>
+                    <option value="exit_eval">{lang === 'en' ? 'Worst opening exit' : 'En kötü çıkış eval'}</option>
+                  </select>
+                  <div className="inline-flex p-0.5 rounded-lg bg-zemin border border-cizgi text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpeningSide('w');
+                        setExpandedOpeningKey(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        openingSide === 'w' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
+                      }`}
+                    >
+                      {t('lobby.white')} ({insights.openingsWhite.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpeningSide('b');
+                        setExpandedOpeningKey(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        openingSide === 'b' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk'
+                      }`}
+                    >
+                      {t('lobby.black')} ({insights.openingsBlack.length})
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {openingList.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-cizgi text-[11px] text-metin-soluk">
-                        <th className="py-1.5 pr-2 font-medium">{t('insights.openingCol')}</th>
-                        <th className="py-1.5 px-2 font-medium text-right">{t('insights.gamesCol')}</th>
-                        <th className="py-1.5 px-2 font-medium text-right">W/D/L</th>
-                        <th className="py-1.5 px-2 font-medium text-right">{t('insights.scoreCol')}</th>
-                        <th className="py-1.5 pl-2 font-medium text-right">{t('analysis.accuracyShort')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-cizgi/60">
-                      {openingList.slice(0, 12).map((op) => {
-                        const sample = op.sampleGameId ? gameById.get(op.sampleGameId) : undefined;
-                        return (
-                          <tr
-                            key={`${op.eco}-${op.name}`}
-                            className={sample ? 'hover:bg-yuzey-2/60 transition-colors cursor-pointer' : ''}
-                            onClick={() => {
-                              if (!sample) return;
-                              onAnalyzeGame({
-                                id: sample.id,
-                                userColor: sample.userColor,
-                                pgn: sample.pgn,
-                                initialFen: sample.initialFen,
-                                result: sample.result,
-                                whiteName: sample.whiteName,
-                                blackName: sample.blackName,
-                                openingLabel: sample.opening,
-                                autoAnalyze: !sample.analysisSummary,
-                              });
-                            }}
-                          >
-                            <td className="py-2 pr-2 font-medium text-metin">
-                              {op.eco ? (
-                                <span className="font-mono text-[10px] text-safran mr-1.5">
-                                  {op.eco}
-                                </span>
-                              ) : null}
-                              <span>{op.name}</span>
-                            </td>
-                            <td className="py-2 px-2 text-right font-mono">{op.games}</td>
-                            <td className="py-2 px-2 text-right font-mono text-[11px] text-metin-soluk">
-                              {op.wins}/{op.draws}/{op.losses}
-                            </td>
-                            <td className="py-2 px-2 text-right font-mono font-bold text-ana">
-                              {percent(op.winRate)}
-                            </td>
-                            <td className="py-2 pl-2 text-right font-mono text-metin-soluk">
-                              {op.avgAccuracy !== null ? percent(op.avgAccuracy) : '—'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="space-y-2">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-cizgi text-[11px] text-metin-soluk">
+                          <th className="py-1.5 pr-2 font-medium">{t('insights.openingCol')}</th>
+                          <th className="py-1.5 px-2 font-medium text-right">{t('insights.gamesCol')}</th>
+                          <th className="py-1.5 px-2 font-medium text-right">W/D/L</th>
+                          <th className="py-1.5 px-2 font-medium text-right">{t('insights.scoreCol')}</th>
+                          <th className="py-1.5 px-2 font-medium text-right">{t('analysis.accuracyShort')}</th>
+                          <th className="py-1.5 pl-2 font-medium text-right">
+                            {lang === 'en' ? 'Exit' : 'Çıkış'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-cizgi/60">
+                        {(showAllOpenings ? openingList.slice(0, 40) : openingList.slice(0, 18)).map((op) => {
+                          const rowKey = `${op.eco}-${op.name}`;
+                          const isExpanded = expandedOpeningKey === rowKey;
+                          const exitPawns =
+                            op.avgOpeningExitCp !== null
+                              ? `${op.avgOpeningExitCp >= 0 ? '+' : ''}${(op.avgOpeningExitCp / 100).toFixed(1)}`
+                              : '—';
+                          return (
+                            <Fragment key={rowKey}>
+                              <tr
+                                className="hover:bg-yuzey-2/60 transition-colors cursor-pointer"
+                                onClick={() =>
+                                  setExpandedOpeningKey((prev) => (prev === rowKey ? null : rowKey))
+                                }
+                              >
+                                <td className="py-2 pr-2 font-medium text-metin">
+                                  {op.eco ? (
+                                    <span className="font-mono text-[10px] text-safran mr-1.5">
+                                      {op.eco}
+                                    </span>
+                                  ) : null}
+                                  <span>{op.name}</span>
+                                </td>
+                                <td className="py-2 px-2 text-right font-mono">{op.games}</td>
+                                <td className="py-2 px-2 text-right font-mono text-[11px] text-metin-soluk">
+                                  {op.wins}/{op.draws}/{op.losses}
+                                </td>
+                                <td className="py-2 px-2 text-right font-mono font-bold text-ana">
+                                  {percent(op.winRate)}
+                                </td>
+                                <td className="py-2 px-2 text-right font-mono text-metin-soluk">
+                                  {op.avgAccuracy !== null ? percent(op.avgAccuracy) : '—'}
+                                </td>
+                                <td
+                                  className={`py-2 pl-2 text-right font-mono text-[11px] ${
+                                    op.avgOpeningExitCp === null
+                                      ? 'text-metin-soluk'
+                                      : op.avgOpeningExitCp >= 50
+                                        ? 'text-ana'
+                                        : op.avgOpeningExitCp <= -50
+                                          ? 'text-tehlike'
+                                          : 'text-metin-soluk'
+                                  }`}
+                                >
+                                  {exitPawns}
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr key={`${rowKey}-games`} className="bg-zemin/80">
+                                  <td colSpan={6} className="p-2.5">
+                                    <div className="space-y-1.5">
+                                      <div className="text-[11px] font-semibold text-metin-soluk">
+                                        {lang === 'en'
+                                          ? `Games in ${op.name} (${op.gameIds.length})`
+                                          : `${op.name} maçların (${op.gameIds.length})`}
+                                      </div>
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                        {op.gameIds.slice(0, 8).map((gid) => {
+                                          const rec = gameById.get(gid);
+                                          if (!rec) return null;
+                                          const opp = rec.userColor === 'w' ? rec.blackName : rec.whiteName;
+                                          const acc =
+                                            rec.userColor === 'w'
+                                              ? (rec.analysisSummary?.whiteAccuracy ?? rec.whiteAccuracy)
+                                              : (rec.analysisSummary?.blackAccuracy ?? rec.blackAccuracy);
+                                          return (
+                                            <button
+                                              key={gid}
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                onAnalyzeGame({
+                                                  id: rec.id,
+                                                  userColor: rec.userColor,
+                                                  pgn: rec.pgn,
+                                                  initialFen: rec.initialFen,
+                                                  result: rec.result,
+                                                  whiteName: rec.whiteName,
+                                                  blackName: rec.blackName,
+                                                  openingLabel: rec.opening,
+                                                  autoAnalyze: !rec.analysisSummary,
+                                                });
+                                              }}
+                                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-left text-[11px] transition-colors"
+                                            >
+                                              <span className="truncate text-metin">
+                                                vs {opp || '?'} · <span className="font-mono">{rec.result}</span>
+                                              </span>
+                                              <span className="font-mono text-metin-soluk shrink-0">
+                                                {typeof acc === 'number' ? percent(acc) : rec.date.slice(0, 10)} →
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {openingList.length > 18 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllOpenings((v) => !v)}
+                      className="text-xs font-semibold text-metin-soluk hover:text-metin"
+                    >
+                      {showAllOpenings
+                        ? lang === 'en'
+                          ? 'Show fewer'
+                          : 'Daha az göster'
+                        : lang === 'en'
+                          ? `Show all (${Math.min(40, openingList.length)})`
+                          : `Tümünü göster (${Math.min(40, openingList.length)})`}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-metin-soluk py-2">{t('insights.noOpeningData')}</p>
@@ -879,7 +1233,58 @@ export function InsightsView({
             </div>
 
             </section>
-            <section hidden={report !== 'week'} className="weekly-study">
+            <section hidden={report !== 'week'} className="weekly-study space-y-3">
+            {/* Harmanlanmış Sakin Çalışma Özeti */}
+            <div className="kart p-4 space-y-2.5">
+              <div className="text-xs font-bold text-metin">
+                {lang === 'en' ? 'Today’s blended study queue' : 'Bugünün harmanlanmış çalışma listesi'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setReport('overview')}
+                  className="p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left space-y-0.5 transition-colors"
+                >
+                  <div className="text-[11px] text-metin-soluk">
+                    {lang === 'en' ? 'Mistake Coach (FSRS)' : 'Hata Koçu (FSRS)'}
+                  </div>
+                  <div className="font-mono font-bold text-ana">
+                    {dueMistakesCount} {lang === 'en' ? 'due cards' : 'vadesi gelen kart'}
+                  </div>
+                </button>
+                {onOpenOpenings && (
+                  <button
+                    type="button"
+                    onClick={onOpenOpenings}
+                    className="p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left space-y-0.5 transition-colors"
+                  >
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Opening Repertoire (FSRS)' : 'Açılış Repertuvarı (FSRS)'}
+                    </div>
+                    <div className="font-mono font-bold text-ana">
+                      {dueRepertoireCount} {lang === 'en' ? 'due moves' : 'vadesi gelen hamle'}
+                    </div>
+                  </button>
+                )}
+                {insights.weakestPhase && onOpenLessons && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      insights.weakestPhase === 'opening' && onOpenOpenings
+                        ? onOpenOpenings()
+                        : onOpenLessons(insights.weakestPhase === 'endgame' ? 'endgame' : 'positional')
+                    }
+                    className="p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-safran/60 text-left space-y-0.5 transition-colors"
+                  >
+                    <div className="text-[11px] text-metin-soluk">
+                      {lang === 'en' ? 'Weakest phase focus' : 'Zayıf faz dersi'}
+                    </div>
+                    <div className="font-semibold text-safran">{phaseLabel(insights.weakestPhase)} →</div>
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="kart p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-metin">

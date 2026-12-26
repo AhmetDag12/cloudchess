@@ -62,6 +62,7 @@ export function updateRound(state: RetrySession, action:'advance'|'help'|'solve'
 export type RetryAttemptOutcome =
   | { outcome: 'invalid' }
   | { outcome: 'wrong'; san: string }
+  | { outcome: 'good_alt'; san: string }
   | { outcome: 'advance'; san: string; fenAfter: string; from: string; to: string }
   | {
       outcome: 'solved';
@@ -76,7 +77,8 @@ export function evaluateRetryAttempt(
   fen: string,
   uci: string,
   targetLan: string,
-  hasNextUserMove: boolean
+  hasNextUserMove: boolean,
+  opts?: { best2Uci?: string; best2CpDiff?: number }
 ): RetryAttemptOutcome {
   try {
     const board = new Chess(fen);
@@ -102,6 +104,13 @@ export function evaluateRetryAttempt(
         from: move.from,
         to: move.to,
       };
+    }
+    if (
+      opts?.best2Uci &&
+      move.lan === opts.best2Uci &&
+      (opts.best2CpDiff === undefined || opts.best2CpDiff <= 50)
+    ) {
+      return { outcome: 'good_alt', san: move.san };
     }
     return { outcome: 'wrong', san: move.san };
   } catch {
