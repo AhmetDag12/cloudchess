@@ -4,6 +4,12 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.10.0
+
+- **10 İnteraktif Açılış Ustalık Kursu (51 Derin Bölüm, 670+ Hamle Açıklaması):** Açılışlar ekranına tembel yüklenen **Kurslar** sekmesi eklendi (5 Siyah: **Sicilya Najdorf** amiral gemisi 6 bölüm, **Caro-Kann**, **Fransız**, **Şah Hint**, **Slav & Yarı-Slav**; 5 Beyaz: **İtalyan**, **İspanyol / Ruy Lopez**, **Vezir Gambiti**, **Londra Sistemi**, **İngiliz & Katalan**). Her kursta *Neden Oynanır?*, piyon yapısı, ideal taş kareleri, 4 **Altın Kural**, her hamlede kısa TR/EN açıklama, renk kodlu oklar, tıklanabilir **"Rakip şimdi ne yapabilir?"** canlı tehdit önizlemeleri, **"Neden X değil?"** tuzak uyarıları, aktif hatırlama **Test** modu (`cloudchess_course_progress_v1`, yedekleme uyumlu), tek tık **FSRS Repertuara Ekle** ve tabiyadan **Bot’la Pratik Yap** desteği yer alır.
+- **Kaşif’te Rakip Yanıt Okları & 421 Açılış Notu:** `openingArrows.ts` **56 benzersiz küratörlü açılış diyagramına** çıkarıldı ve Açılış Kaşifi’ne rakibin en keskin yanıtlarını kırmızı/sarı oklarla gösteren **"Rakip yanıtları"** düğmesi eklendi. `openingNotes.ts` **421 doğrulanmış hamle notuna** genişletildi.
+- **Oyunsonu "Akılda Kalsın" Pratik Kuralları & 16 Altın Kural Cep Rehberi:** Tüm **110 oyunsonu dersine** (30 çekirdek ders + 10 teknik grubu) akılda kalıcı motto, pratik kural ve sık yapılan hata uyarısı eklendi (ders içi açılır kart + ders sonu otomatik özet kartı) ve doğrudan oynanabilir derslere bağlanan 16 maddelik **Pratik Oyunsonu Cep Rehberi** eklendi.
+
 ## 5.9.0
 
 - **Açılış Ok Motoru, 16 Hazır Paket, 44 Tuzak & 202 Not:** Açılış Kaşifi, Rehberli Varyant Çalışması ve Tuzak Savunması için transpozisyon duyarlı **"Oklarla anlat"** motoru (`openingArrows.ts`), `[%cal]`/`[%csl]` oklarıyla zenginleştirilmiş **16 başlangıç repertuvar paketi** (8 Beyaz + 8 Siyah) ve tek tık **"Oklarla incele"** turu, **202 küratörlü açılış notu** ve **44 açılış tuzağı** eklendi.

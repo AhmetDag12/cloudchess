@@ -5445,7 +5445,7 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
     mergeBackupLocalStorage,
   } = await import('../web/src/utils/backup.ts');
 
-  assert.equal(BACKUP_APP_VERSION, '5.9.0');
+  assert.equal(BACKUP_APP_VERSION, '5.10.0');
   const validPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -6591,6 +6591,119 @@ test('5.9.0: openingArrows, 44 traps, 30 Lichess-style tactics lessons, annotate
   assert.equal(dossier.firstMovesBlackVsE4[0].san, 'c6');
   assert.equal(dossier.firstMovesBlackVsD4[0].san, 'Nf6');
 });
+
+test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical takeaways & 16-rule pocket guide, 56 arrows, opponent reply arrows, and 421 opening notes', async () => {
+  const { Chess } = await import('chess.js');
+  const {
+    OPENING_COURSES,
+    replayCourseChapter,
+    courseChapterToRepertoireEntries,
+    findCourseForOpeningName,
+  } = await import('../web/src/data/openingCourses/index.ts');
+  const { ENDGAME_LESSONS } = await import('../web/src/data/endgameLessons.ts');
+  const {
+    CORE_ENDGAME_TAKEAWAYS,
+    PRACTICAL_ENDGAME_RULES,
+    getEndgameTakeaway,
+  } = await import('../web/src/data/endgameTakeaways.ts');
+  const {
+    getCuratedOpeningArrowCount,
+    getOpponentThreatArrows,
+  } = await import('../web/src/utils/openingArrows.ts');
+  const { openingNotes } = await import('../web/src/data/openingNotes.ts');
+  const { BACKUP_ALLOWED_LS_KEYS } = await import('../web/src/utils/backup.ts');
+
+  // 1. All 10 opening courses & 51 chapters valid under strict chess.js
+  assert.equal(OPENING_COURSES.length, 10);
+  const sqRe = /^[a-h][1-8]$/;
+  const seenCourseIds = new Set();
+  const seenChapterIds = new Set();
+  let totalSteps = 0;
+
+  for (const course of OPENING_COURSES) {
+    assert.ok(!seenCourseIds.has(course.id), `duplicate course id ${course.id}`);
+    seenCourseIds.add(course.id);
+    assert.ok(course.whyPlayTr.length > 40 && course.whyPlayEn.length > 40);
+    assert.ok(course.goldenRules.length >= 4);
+    assert.ok(course.chapters.length >= 5);
+
+    for (const ch of course.chapters) {
+      assert.ok(!seenChapterIds.has(ch.id), `duplicate chapter id ${ch.id}`);
+      seenChapterIds.add(ch.id);
+      assert.ok(ch.takeawaysTr.length >= 1 && ch.takeawaysEn.length >= 1);
+
+      const replayed = replayCourseChapter(ch);
+      totalSteps += replayed.length;
+      for (const s of replayed) {
+        assert.ok(s.whyTr.trim().length > 0 && s.whyEn.trim().length > 0);
+        for (const a of s.arrows) {
+          assert.match(a.orig, sqRe);
+          if (a.dest) assert.match(a.dest, sqRe);
+        }
+        if (s.pitfall) {
+          const b = new Chess(s.fenBefore);
+          b.move(s.pitfall.badSan, { strict: true });
+          for (const a of s.pitfall.arrows ?? []) {
+            assert.match(a.orig, sqRe);
+            if (a.dest) assert.match(a.dest, sqRe);
+          }
+        }
+        for (const th of s.opponentThreats ?? []) {
+          const b = new Chess(s.fenAfter);
+          b.move(th.san, { strict: true });
+          for (const a of th.arrows) {
+            assert.match(a.orig, sqRe);
+            if (a.dest) assert.match(a.dest, sqRe);
+          }
+          if (th.jumpChapterId) {
+            assert.ok(course.chapters.some((c) => c.id === th.jumpChapterId));
+          }
+        }
+      }
+
+      const fsrsEntries = courseChapterToRepertoireEntries(course, ch, 'tr');
+      assert.ok(fsrsEntries.length >= 2);
+      assert.ok(fsrsEntries.every((e) => e.color === course.side && e.note && (e.shapes?.length ?? 0) >= 1));
+    }
+  }
+  assert.equal(seenChapterIds.size, 51);
+  assert.ok(totalSteps >= 650);
+  assert.equal(findCourseForOpeningName('Sicilian Defense: Najdorf')?.id, 'course_sicilian_najdorf');
+
+  // 2. All 110 endgame lessons covered by practical takeaways & all 16 pocket rules link to valid lessons
+  assert.equal(Object.keys(CORE_ENDGAME_TAKEAWAYS).length, 30);
+  const lessonIds = new Set(ENDGAME_LESSONS.map((l) => l.id));
+  for (const lesson of ENDGAME_LESSONS) {
+    const tk = getEndgameTakeaway(lesson);
+    assert.ok(tk.mottoTr.length > 8 && tk.mottoEn.length > 8);
+    assert.ok(tk.practicalRuleTr.length > 20 && tk.practicalRuleEn.length > 20);
+    assert.ok(tk.commonMistakeTr.length > 15 && tk.commonMistakeEn.length > 15);
+  }
+  assert.equal(PRACTICAL_ENDGAME_RULES.length, 16);
+  for (const rule of PRACTICAL_ENDGAME_RULES) {
+    assert.ok(lessonIds.has(rule.lessonId), `broken practical rule lessonId ${rule.lessonId}`);
+  }
+
+  // 3. Curated arrows >= 56, opponent threat arrows deduplicate, opening notes >= 420, backup allowlist includes course progress
+  assert.ok(getCuratedOpeningArrowCount() >= 56);
+  const oppArrows = getOpponentThreatArrows(
+    [
+      { uci: 'e2e4', san: 'e4' },
+      { uci: 'c1e3', san: 'Be3' },
+      { uci: 'c1g5', san: 'Bg5' },
+    ],
+    [{ orig: 'e2', dest: 'e4', brush: 'green' }]
+  );
+  assert.equal(oppArrows.length, 2);
+  assert.equal(oppArrows[0].orig, 'c1');
+  assert.equal(oppArrows[0].dest, 'e3');
+  assert.equal(oppArrows[0].brush, 'red');
+  assert.equal(oppArrows[1].brush, 'yellow');
+
+  assert.ok(Object.keys(openingNotes).length >= 420);
+  assert.ok(BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_course_progress_v1'));
+});
+
 
 
 

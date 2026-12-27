@@ -23,13 +23,13 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
-## What's new in 5.9.0
+## What's new in 5.10.0
 
-- **Visual Opening Arrows, 16 Starter Packs, 44 Traps & 202 Notes:** Transposition-aware **"Explain with arrows"** diagrams across Opening Explorer, Line Workout, and Trap Defense; **16 arrow-annotated Starter Repertoire Packs** (8 White + 8 Black) with 1-click **"Arrow tour"**; **202 curated move notes** and **44 opening traps**.
-- **30 Lichess-Style Interactive Tactics & Checkmate Lessons + Annotated Studies:** New **Tactics & Patterns** tab in Lessons covering 12 Checkmate Patterns, 12 Tactical Motifs, and 6 Opening Principles with visual teaching arrows, 3-tier hints, and `clean`/`assisted` mastery; visual teaching arrows on all 30 core Endgame Lessons and **32 arrow-annotated Positional Studies**.
-- **Deeper ChessBase Desk, Player Dossier & Local DB:** Live **"Concept arrows"** overlay in Analysis Studio (`PositionSummaryCard`), **First-Move Tendencies** (`1. White`, `vs 1.e4`, `vs 1.d4`) in Player Dossier, and 1-click **Smart Filter Presets** + aggregate W/D/L & Avg Accuracy strip in Local Game DB Search.
+- **10 Interactive Opening Masterclass Courses (51 Chapters):** New **Courses** tab in Openings covering Sicilian Najdorf, Italian, Ruy Lopez, Queen's Gambit, London, English & Catalan, Caro-Kann, French, King's Indian, and Slav & Semi-Slav — with "Why play it?", Golden Rules, move-by-move TR/EN notes, color-coded arrows, clickable **"What can the opponent do next?"** threat previews, **"Why NOT X?"** pitfall previews, active-recall quizzes, 1-click FSRS repertoire import, and Bot sparring from tabiyas.
+- **Explorer Opponent-Reply Arrows & 421 Curated Move Notes:** **56 curated opening arrow diagrams**, an **"Opponent replies"** red/yellow overlay toggle in Opening Explorer, and **421 verified bilingual move notes**.
+- **Endgame Practical Takeaways & 16-Rule Pocket Guide:** Memorable motto, practical rule, and common-mistake warning on **all 110 endgame lessons** (in-lesson card + automatic post-solve banner) plus a filterable **16-Rule Practical Endgame Pocket Guide** linked directly to playable lessons.
 
-See the [release notes](CHANGELOG.md) for 5.8.0 and earlier versions.
+See the [release notes](CHANGELOG.md) for 5.9.0 and earlier versions.
 
 ## Data and privacy
 

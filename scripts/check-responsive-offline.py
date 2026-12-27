@@ -138,6 +138,12 @@ def main():
         expect(page.get_by_text("0/30").first).to_be_visible()
         expect(page.get_by_role("button", name="Explain with arrows")).to_be_visible()
         page.get_by_role("button", name="Endgames & technique").click()
+        page.get_by_role("button", name="Practical rules").click()
+        rules_dialog = page.get_by_role("dialog", name="Practical Endgame Rules Pocket Guide")
+        expect(rules_dialog).to_be_visible()
+        expect(rules_dialog.get_by_text("The Lucena Bridge")).to_be_visible()
+        rules_dialog.get_by_role("button", name="Close").click()
+        expect(rules_dialog).to_have_count(0)
 
         ctx.set_offline(True)
         page.evaluate("window.dispatchEvent(new Event('offline'))")
@@ -147,7 +153,18 @@ def main():
         ctx.set_offline(False)
         page.evaluate("window.dispatchEvent(new Event('online'))")
         expect(page.locator("[data-offline-banner='true']")).to_have_count(0)
-        print("Offline status banner, tactics lessons & offline positional study switching OK")
+        print("Offline status banner, practical rules guide, tactics & positional switching OK")
+
+        # 4b. Opening Courses tab (Sicilian Najdorf masterclass) & Explorer opponent-reply arrows
+        page.goto(f"{base}/openings", wait_until="domcontentloaded")
+        expect(page.get_by_role("button", name="Opponent replies")).to_be_visible()
+        page.get_by_role("button", name="Courses").click()
+        expect(page.get_by_text("Opening Masterclass Courses")).to_be_visible()
+        page.get_by_text("Sicilian Defense: Najdorf Masterclass").click()
+        expect(page.get_by_text("Golden rules to remember")).to_be_visible()
+        page.get_by_role("button", name="Learn with arrows").first.click()
+        expect(page.get_by_text("Key takeaways (Remember this!)")).to_be_visible()
+        print("Opening Masterclass Courses (Najdorf) & Opponent replies toggle OK")
 
         # 5. CoachContinuation trap/defense preview & Open on main board handoff
         page.goto(f"{base}/analysis", wait_until="domcontentloaded")
