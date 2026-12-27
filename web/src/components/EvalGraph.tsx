@@ -7,6 +7,7 @@ interface EvalGraphProps {
   moves: AnalyzedMove[];
   selectedPly: number;
   initialWinWhite?: number;
+  initialCp?: number;
   onSelectPly: (ply: number) => void;
 }
 
@@ -14,13 +15,12 @@ function formatEvalShort(m: AnalyzedMove): string {
   const ev = m.evalAfter;
   if (ev.mated === 'b') return '1-0';
   if (ev.mated === 'w') return '0-1';
-  if (ev.mate !== undefined) return `M${Math.abs(ev.mate)}`;
+  if (ev.mate !== undefined) return `${ev.mate > 0 ? '+' : '-'}M${Math.abs(ev.mate)}`;
   const cp = ev.cp ?? 0;
   return `${cp > 0 ? '+' : ''}${(cp / 100).toFixed(1)}`;
 }
 
-function evalToClampedCp(m: AnalyzedMove): number {
-  const ev = m.evalAfter;
+function evalToClampedCp(ev: AnalyzedMove['evalAfter']): number {
   if (ev.mated === 'b') return 800;
   if (ev.mated === 'w') return -800;
   if (ev.mate !== undefined) return ev.mate > 0 ? 750 : -750;
@@ -47,7 +47,7 @@ const MARKER_META: Partial<Record<MoveClass, { color: string; r: number; symbol:
 
 const LEGEND_ORDER: MoveClass[] = ['Brilliant', 'Great', 'Inaccuracy', 'Mistake', 'Miss', 'Blunder'];
 
-export function EvalGraph({ moves, selectedPly, initialWinWhite, onSelectPly }: EvalGraphProps) {
+export function EvalGraph({ moves, selectedPly, initialWinWhite, initialCp, onSelectPly }: EvalGraphProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [mode, setMode] = useState<'win' | 'cp'>('win');
   const draggingRef = useRef(false);
@@ -89,11 +89,17 @@ export function EvalGraph({ moves, selectedPly, initialWinWhite, onSelectPly }: 
     typeof initialWinWhite === 'number' && Number.isFinite(initialWinWhite)
       ? initialWinWhite
       : (moves[0]?.winBeforeWhite ?? 50);
+  const startCp =
+    typeof initialCp === 'number' && Number.isFinite(initialCp)
+      ? Math.max(-800, Math.min(800, initialCp))
+      : moves[0]?.evalBefore
+        ? evalToClampedCp(moves[0].evalBefore)
+        : 0;
 
   const values =
     mode === 'win'
       ? [startWin, ...moves.map((m) => m.winAfterWhite)]
-      : [0, ...moves.map((m) => evalToClampedCp(m))];
+      : [startCp, ...moves.map((m) => evalToClampedCp(m.evalAfter))];
 
   const total = values.length - 1;
   const xOf = (ply: number) => (total <= 0 ? 0 : (ply / total) * W);
@@ -305,7 +311,7 @@ export function EvalGraph({ moves, selectedPly, initialWinWhite, onSelectPly }: 
             if (!meta) return null;
             const isFocused = m.ply === focusMove?.ply;
             const cx = xOf(m.ply);
-            const cy = yOf(mode === 'win' ? m.winAfterWhite : evalToClampedCp(m));
+            const cy = yOf(mode === 'win' ? m.winAfterWhite : evalToClampedCp(m.evalAfter));
             return (
               <g key={m.ply}>
                 {isFocused && (

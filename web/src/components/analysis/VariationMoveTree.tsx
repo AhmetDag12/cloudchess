@@ -28,13 +28,19 @@ import {
   type VariationTree,
 } from '../../utils/variationTree';
 
+import type { AnalyzedMove, GameAnalysis } from '../../engine/analyzer';
+import { MoveBadge } from '../MoveBadge';
+
 interface VariationMoveTreeProps {
   tree: VariationTree;
   activeNodeId: string;
   headers?: Record<string, string>;
   unifiedPgn?: string;
+  analysis?: GameAnalysis | null;
   hideNavControls?: boolean;
+  hideMoveNumbers?: boolean;
   maxHeightClass?: string;
+  commentFocusSignal?: number;
   onSelectNode: (nodeId: string) => void;
   onToggleNag: (nodeId: string, nag: NagSymbol) => void;
   onSetComment: (nodeId: string, comment: string) => void;
@@ -53,24 +59,58 @@ function getMovePrefix(fenBefore: string, forceNumber: boolean): string {
   return forceNumber ? `${num}...` : '';
 }
 
+function shortAnalyzedEval(mv?: AnalyzedMove): string | null {
+  if (!mv) return null;
+  const ev = mv.evalAfter;
+  if (ev.mate !== undefined) return `${ev.mate > 0 ? '+' : '-'}M${Math.abs(ev.mate)}`;
+  if (ev.cp !== undefined) return `${ev.cp > 0 ? '+' : ''}${(ev.cp / 100).toFixed(1)}`;
+  return null;
+}
+
+function isShortInlineVariation(tree: VariationTree, startId: string): boolean {
+  let cur: string | undefined = startId;
+  let count = 0;
+  while (cur && count <= 3) {
+    const node: MoveNode | undefined = tree.nodes[cur];
+    if (!node) break;
+    if (node.comment || node.children.length > 1) return false;
+    count++;
+    cur = node.children[0];
+  }
+  return count > 0 && count <= 2;
+}
+
 function MoveChip({
   node,
   prefix,
   active,
+  analyzed,
   onSelect,
 }: {
   node: MoveNode;
   prefix: string;
   active: boolean;
+  analyzed?: AnalyzedMove;
   onSelect: (id: string) => void;
 }) {
   const hasShapes = Boolean(node.shapes && node.shapes.length > 0);
+  const showClassBadge =
+    analyzed &&
+    analyzed.classification !== 'Good' &&
+    analyzed.classification !== 'Best' &&
+    analyzed.classification !== 'Book';
+  const evalChip = node.evalTag
+    ? node.evalTag
+    : showClassBadge
+      ? shortAnalyzedEval(analyzed)
+      : null;
+
   return (
     <button
       type="button"
       data-node-id={node.id}
       onClick={() => onSelect(node.id)}
-      className={`inline-flex items-baseline gap-0.5 px-1.5 py-0.5 rounded font-mono text-[12px] transition-colors touch-manipulation ${
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono text-[12px] transition-colors touch-manipulation ${
         active
           ? 'bg-safran/30 text-metin font-bold ring-1 ring-safran/60'
           : 'hover:bg-yuzey-2 text-metin'
@@ -78,8 +118,14 @@ function MoveChip({
     >
       {prefix && <span className="text-metin-soluk text-[10px] mr-0.5 font-normal">{prefix}</span>}
       <span>{node.san}</span>
+      {showClassBadge && analyzed && (
+        <MoveBadge classification={analyzed.classification} size="xs" />
+      )}
       {node.nags && node.nags.length > 0 && (
         <span className="text-[11px] font-bold text-ana ml-0.5">{node.nags.join('')}</span>
+      )}
+      {evalChip && (
+        <span className="text-[9px] font-mono text-metin-soluk ml-0.5 opacity-80">{evalChip}</span>
       )}
       {hasShapes && (
         <Pencil
@@ -97,6 +143,7 @@ function renderLineNodes(
   parentFen: string,
   activeNodeId: string,
   onSelect: (id: string) => void,
+  analyzedByNodeId: Map<string, AnalyzedMove>,
   depth = 0
 ): React.ReactNode[] {
   const els: React.ReactNode[] = [];
@@ -118,6 +165,7 @@ function renderLineNodes(
           node={node}
           prefix={prefix}
           active={activeNodeId === node.id}
+          analyzed={analyzedByNodeId.get(node.id)}
           onSelect={onSelect}
         />
         {node.comment && (
@@ -130,16 +178,29 @@ function renderLineNodes(
 
     if (siblings[0] === node.id && siblings.length > 1) {
       for (const altId of siblings.slice(1)) {
-        els.push(
-          <div
-            key={`var-${altId}`}
-            className="w-full border-l-2 border-ana/40 pl-2 my-1 text-[11px] flex flex-wrap items-baseline gap-y-0.5 bg-zemin/40 rounded-r py-0.5"
-          >
-            <span className="text-metin-soluk mr-0.5">(</span>
-            {renderLineNodes(tree, altId, fenBefore, activeNodeId, onSelect, depth + 1)}
-            <span className="text-metin-soluk">)</span>
-          </div>
-        );
+        if (isShortInlineVariation(tree, altId)) {
+          els.push(
+            <span
+              key={`var-${altId}`}
+              className="inline-flex flex-wrap items-baseline gap-0.5 mx-0.5 px-1 rounded bg-zemin/60 border border-cizgi/50 text-[11px]"
+            >
+              <span className="text-metin-soluk">(</span>
+              {renderLineNodes(tree, altId, fenBefore, activeNodeId, onSelect, analyzedByNodeId, depth + 1)}
+              <span className="text-metin-soluk">)</span>
+            </span>
+          );
+        } else {
+          els.push(
+            <div
+              key={`var-${altId}`}
+              className="w-full border-l-2 border-ana/40 pl-2 my-1 text-[11px] flex flex-wrap items-baseline gap-y-0.5 bg-zemin/40 rounded-r py-0.5"
+            >
+              <span className="text-metin-soluk mr-0.5">(</span>
+              {renderLineNodes(tree, altId, fenBefore, activeNodeId, onSelect, analyzedByNodeId, depth + 1)}
+              <span className="text-metin-soluk">)</span>
+            </div>
+          );
+        }
       }
       forceNum = true;
     } else {
@@ -158,8 +219,10 @@ export function VariationMoveTree({
   activeNodeId,
   headers,
   unifiedPgn,
+  analysis,
   hideNavControls = false,
   maxHeightClass = 'h-52',
+  commentFocusSignal = 0,
   onSelectNode,
   onToggleNag,
   onSetComment,
@@ -176,6 +239,14 @@ export function VariationMoveTree({
   const [copied, setCopied] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const draftByNodeRef = useRef<Map<string, string>>(new Map());
+  const prevCommentSignalRef = useRef(commentFocusSignal);
+
+  useEffect(() => {
+    if (commentFocusSignal > prevCommentSignalRef.current) {
+      setCommentOpen(true);
+    }
+    prevCommentSignalRef.current = commentFocusSignal;
+  }, [commentFocusSignal]);
 
   const activeNode = activeNodeId === 'root' ? null : tree.nodes[activeNodeId] ?? null;
   const onMainline = isNodeOnMainline(tree, activeNodeId);
@@ -254,6 +325,16 @@ export function VariationMoveTree({
     draftByNodeRef.current.set(activeNodeId, val);
   };
 
+  const analyzedByNodeId = (() => {
+    const map = new Map<string, AnalyzedMove>();
+    if (!analysis) return map;
+    for (const mv of analysis.moves) {
+      const node = mainline[mv.ply - 1];
+      if (node) map.set(node.id, mv);
+    }
+    return map;
+  })();
+
   return (
     <div className="bg-yuzey border border-cizgi rounded-xl overflow-hidden flex flex-col">
       {!hideNavControls && (
@@ -314,7 +395,14 @@ export function VariationMoveTree({
         {tree.rootChildren.length === 0 ? (
           <p className="w-full text-center text-metin-soluk py-6">{t('moves.empty')}</p>
         ) : (
-          renderLineNodes(tree, tree.rootChildren[0], tree.initialFen, activeNodeId, onSelectNode)
+          renderLineNodes(
+            tree,
+            tree.rootChildren[0],
+            tree.initialFen,
+            activeNodeId,
+            onSelectNode,
+            analyzedByNodeId
+          )
         )}
       </div>
 

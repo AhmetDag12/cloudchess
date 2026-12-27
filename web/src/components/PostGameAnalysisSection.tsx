@@ -12,6 +12,8 @@ import { EvalGraph } from './EvalGraph';
 import { SummaryCard } from './SummaryCard';
 import { TimeGraph } from './TimeGraph';
 
+import type { AnalyzedMove } from '../engine/analyzer';
+
 interface PostGameAnalysisSectionProps {
   analysis: GameAnalysis;
   userColor?: ReviewSide;
@@ -23,9 +25,11 @@ interface PostGameAnalysisSectionProps {
   whiteName?: string;
   blackName?: string;
   finalFen?: string;
+  hideMoveList?: boolean;
   onSelectPly: (ply: number) => void;
   onPlayLineFromPly?: (plyBefore: number, ucis: string[]) => void;
   onStartMistakeTrainer?: () => void;
+  onRetryMoveInline?: (move: AnalyzedMove) => void;
   onOpenFullAnalysis?: () => void;
   onPlayFromFen?: (fen: string) => void;
   onReanalyzeDeeper?: () => void;
@@ -42,9 +46,11 @@ export function PostGameAnalysisSection({
   whiteName = uiText("Beyaz", "White"),
   blackName = uiText("Siyah", "Black"),
   finalFen,
+  hideMoveList = false,
   onSelectPly,
   onPlayLineFromPly,
   onStartMistakeTrainer,
+  onRetryMoveInline,
   onOpenFullAnalysis,
   onPlayFromFen,
   onReanalyzeDeeper,
@@ -54,6 +60,12 @@ export function PostGameAnalysisSection({
 
   const trainableMistakes = trainableMoves(analysis.moves, userColor).length;
   const initialWinWhite = analysis.initialEval ? evalToWinPercent(analysis.initialEval) : undefined;
+  const initialCp =
+    analysis.initialEval?.mate !== undefined
+      ? analysis.initialEval.mate > 0
+        ? 750
+        : -750
+      : analysis.initialEval?.cp;
 
   const handleSelectClass = (cls: MoveClass) => {
     const match =
@@ -73,7 +85,16 @@ export function PostGameAnalysisSection({
         selectedPly={selectedPly}
         onSelectPly={onSelectPly}
         onPlayLineFromPly={onPlayLineFromPly}
-        onRetryOnBoard={onStartMistakeTrainer && trainableMistakes > 0 ? onStartMistakeTrainer : undefined}
+        onRetryOnBoard={
+          onRetryMoveInline
+            ? (mv) => {
+                if (mv) onRetryMoveInline(mv);
+                else onStartMistakeTrainer?.();
+              }
+            : onStartMistakeTrainer && trainableMistakes > 0
+              ? () => onStartMistakeTrainer()
+              : undefined
+        }
       />
       {/* Sabit kısa doğruluk özeti */}
       <div className="kart px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -131,7 +152,7 @@ export function PostGameAnalysisSection({
         )}
       </div>
 
-      {/* İki sekmeli kompakt panel: Hamleler & Grafik | Maç Raporu */}
+      {/* İki sekmeli kompakt panel: Grafik & Özet | Maç Raporu */}
       <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
         <button
           type="button"
@@ -143,7 +164,7 @@ export function PostGameAnalysisSection({
           }`}
         >
           <BarChart3 className="w-3.5 h-3.5" />
-          <span>{t('analysis.tabMoves')}</span>
+          <span>{hideMoveList ? (lang === 'en' ? 'Eval & Time' : 'Grafikler') : t('analysis.tabMoves')}</span>
         </button>
         <button
           type="button"
@@ -165,6 +186,7 @@ export function PostGameAnalysisSection({
             moves={analysis.moves}
             selectedPly={selectedPly}
             initialWinWhite={initialWinWhite}
+            initialCp={initialCp}
             onSelectPly={onSelectPly}
           />
           <TimeGraph
@@ -173,14 +195,16 @@ export function PostGameAnalysisSection({
             selectedPly={selectedPly}
             onSelectPly={onSelectPly}
           />
-          <AnalysisPanel
-            analysis={analysis}
-            selectedPly={selectedPly}
-            pgn={pgn}
-            hideNavControls
-            hideCoachHeader
-            onSelectPly={onSelectPly}
-          />
+          {!hideMoveList && (
+            <AnalysisPanel
+              analysis={analysis}
+              selectedPly={selectedPly}
+              pgn={pgn}
+              hideNavControls
+              hideCoachHeader
+              onSelectPly={onSelectPly}
+            />
+          )}
         </div>
       ) : (
         <SummaryCard

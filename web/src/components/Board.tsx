@@ -34,10 +34,13 @@ interface BoardProps {
   /** BoardStage içinde kapsayıcıyı tam doldurur */
   fill?: boolean;
   className?: string;
+  /** Analiz/Defter modunda hamle denerken kayıtlı okların silinmesini önler */
+  eraseOnMovablePieceClick?: boolean;
   onMove?: (from: string, to: string, isPremove: boolean) => void;
   onPremoveSet?: () => void;
   onPremoveUnset?: () => void;
   onShapesChange?: (shapes: DrawShape[]) => void;
+  onSelectSquare?: (key: Key | undefined) => void;
 }
 
 /** Tek bir chess.js örneğiyle sıra, şah durumu ve yasal hedefleri birlikte hesaplar. */
@@ -86,10 +89,12 @@ function BoardImpl({
   coordinates,
   fill = false,
   className = '',
+  eraseOnMovablePieceClick,
   onMove,
   onPremoveSet,
   onPremoveUnset,
   onShapesChange,
+  onSelectSquare,
 }: BoardProps) {
   const settings = useSettings();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -100,11 +105,14 @@ function BoardImpl({
   const onPremoveSetRef = useRef(onPremoveSet);
   const onPremoveUnsetRef = useRef(onPremoveUnset);
   const onShapesChangeRef = useRef(onShapesChange);
+  const onSelectSquareRef = useRef(onSelectSquare);
   onMoveRef.current = onMove;
   onPremoveSetRef.current = onPremoveSet;
   onPremoveUnsetRef.current = onPremoveUnset;
   onShapesChangeRef.current = onShapesChange;
+  onSelectSquareRef.current = onSelectSquare;
 
+  const shouldEraseOnClick = eraseOnMovablePieceClick ?? !onShapesChange;
   const showCoords = coordinates ?? settings.showCoordinates;
   const animMs = ANIMATION_MS[settings.animation];
   const userShapesKey = useMemo(() => shapesKey(userShapes), [userShapes]);
@@ -118,10 +126,15 @@ function BoardImpl({
       coordinates: showCoords,
       animation: { enabled: animMs > 0, duration: animMs },
       highlight: { lastMove: true, check: true },
+      events: {
+        select: (key: Key) => {
+          onSelectSquareRef.current?.(key);
+        },
+      },
       drawable: {
         enabled: !viewOnly,
         visible: true,
-        eraseOnMovablePieceClick: true,
+        eraseOnMovablePieceClick: shouldEraseOnClick,
         autoShapes: arrows ?? [],
         ...(userShapes !== undefined ? { shapes: userShapes } : {}),
         onChange: (shapes: DrawShape[]) => {
@@ -134,6 +147,7 @@ function BoardImpl({
         showDests: settings.showLegalMoves,
         events: {
           after: (orig: Key, dest: Key, meta: MoveMetadata) => {
+            onSelectSquareRef.current?.(undefined);
             onMoveRef.current?.(orig, dest, Boolean(meta?.premove));
           },
         },
@@ -151,7 +165,7 @@ function BoardImpl({
     return () => apiRef.current?.destroy();
     // Koordinat değişimi DOM'u yeniden kurmayı gerektirir
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCoords, viewOnly]);
+  }, [showCoords, viewOnly, shouldEraseOnClick]);
 
   // Görünüm tercihleri değişince (animasyon / hedef noktaları) yeniden kurmadan uygula
   useEffect(() => {

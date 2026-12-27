@@ -46,6 +46,7 @@ interface StudyNotebookDrawerProps {
   onClose: () => void;
   onLoadChapter: (chapter: StudyChapter) => void;
   onTrack: (studyId: string, chapter: StudyChapter, allChapters?: StudyChapter[]) => void;
+  onChapterMetaChange?: (studyId: string, chapter: StudyChapter, allChapters?: StudyChapter[]) => void;
   onRemove: (studyId: string, chapterId?: string) => void;
 }
 
@@ -57,12 +58,14 @@ export function StudyNotebookDrawer({
   onClose,
   onLoadChapter,
   onTrack,
+  onChapterMetaChange,
   onRemove,
 }: StudyNotebookDrawerProps) {
   const { lang } = useI18n();
   const en = lang === 'en';
   const [studies, setStudies] = useState<StudyRecord[]>([]);
   const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
+  const [studyQuery, setStudyQuery] = useState('');
   const [newStudyTitle, setNewStudyTitle] = useState('');
   const [newChapterTitle, setNewChapterTitle] = useState('');
   const [renamingStudy, setRenamingStudy] = useState(false);
@@ -214,29 +217,37 @@ export function StudyNotebookDrawer({
   const handleToggleChapterOrientation = (ch: StudyChapter) => {
     if (!activeStudy) return;
     const nextOri: 'white' | 'black' = ch.orientation === 'black' ? 'white' : 'black';
+    const updatedCh: StudyChapter = { ...ch, orientation: nextOri, updatedAt: Date.now() };
+    const nextChapters = activeStudy.chapters.map((c) => (c.id === ch.id ? updatedCh : c));
     void commit(() => editStudy(activeStudy.id, (study) => {
       if (!study) throw new Error('Missing study');
       return {
         ...study,
-        chapters: study.chapters.map((c) => (c.id === ch.id ? { ...c, orientation: nextOri, updatedAt: Date.now() } : c)),
+        chapters: study.chapters.map((c) => (c.id === ch.id ? updatedCh : c)),
       };
-    }), activeStudy.id, en ? `Orientation: ${nextOri}` : `Tahta yönü: ${nextOri === 'black' ? 'Siyah' : 'Beyaz'}`, () => {});
+    }), activeStudy.id, en ? `Orientation: ${nextOri}` : `Tahta yönü: ${nextOri === 'black' ? 'Siyah' : 'Beyaz'}`, () => {
+      onChapterMetaChange?.(activeStudy.id, updatedCh, nextChapters);
+    });
   };
 
   const handleToggleChapterMode = (ch: StudyChapter) => {
     if (!activeStudy) return;
     const nextMode = ch.mode === 'interactive' ? 'normal' : 'interactive';
+    const updatedCh: StudyChapter = { ...ch, mode: nextMode, updatedAt: Date.now() };
+    const nextChapters = activeStudy.chapters.map((c) => (c.id === ch.id ? updatedCh : c));
     void commit(() => editStudy(activeStudy.id, (study) => {
       if (!study) throw new Error('Missing study');
       return {
         ...study,
-        chapters: study.chapters.map((c) => (c.id === ch.id ? { ...c, mode: nextMode, updatedAt: Date.now() } : c)),
+        chapters: study.chapters.map((c) => (c.id === ch.id ? updatedCh : c)),
       };
     }), activeStudy.id,
       nextMode === 'interactive'
         ? (en ? 'Interactive lesson mode enabled.' : 'Etkileşimli ders modu açıldı.')
         : (en ? 'Normal study mode enabled.' : 'Normal çalışma moduna geçildi.'),
-      () => {});
+      () => {
+        onChapterMetaChange?.(activeStudy.id, updatedCh, nextChapters);
+      });
   };
 
   const handleImportPgnFile = async (file: File) => {
@@ -384,21 +395,40 @@ export function StudyNotebookDrawer({
             </p>
           ) : (
             <>
+              {studies.length >= 3 && (
+                <input
+                  type="search"
+                  value={studyQuery}
+                  onChange={(e) => setStudyQuery(e.target.value)}
+                  placeholder={en ? 'Filter studies or chapters...' : 'Defter veya bölüm ara...'}
+                  aria-label={en ? 'Filter studies' : 'Defterlerde ara'}
+                  className="w-full px-3 py-1.5 rounded-xl bg-zemin border border-cizgi text-xs text-metin focus:outline-none focus:border-ana"
+                />
+              )}
               <div className="flex flex-wrap gap-1.5">
-                {studies.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setActiveStudyId(s.id)}
-                    className={`px-2.5 py-1.5 rounded-lg border font-semibold transition-colors ${
-                      s.id === activeStudyId
-                        ? 'bg-safran/20 border-safran/60 text-safran'
-                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                    }`}
-                  >
-                    {s.title} <span className="font-mono text-[10px] opacity-75">({s.chapters.length})</span>
-                  </button>
-                ))}
+                {studies
+                  .filter((s) => {
+                    const q = studyQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      s.title.toLowerCase().includes(q) ||
+                      s.chapters.some((c) => c.title.toLowerCase().includes(q))
+                    );
+                  })
+                  .map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setActiveStudyId(s.id)}
+                      className={`px-2.5 py-1.5 rounded-lg border font-semibold transition-colors ${
+                        s.id === activeStudyId
+                          ? 'bg-safran/20 border-safran/60 text-safran'
+                          : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {s.title} <span className="font-mono text-[10px] opacity-75">({s.chapters.length})</span>
+                    </button>
+                  ))}
               </div>
 
               {activeStudy && (

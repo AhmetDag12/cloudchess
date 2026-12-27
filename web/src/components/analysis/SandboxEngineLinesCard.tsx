@@ -1,6 +1,7 @@
-import { Cloud, Cpu, Layers, Pause, Play, TrendingUp } from 'lucide-react';
+import { Cloud, Cpu, Layers, Pause, Play, TrendingUp, Zap } from 'lucide-react';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import type { EngineEval } from '../../engine/stockfish';
+import { computeBuddySharpness } from '../../utils/chessbaseAnalysis';
 import { formatEvalScore, uciLineToSan } from '../../utils/cloudEval';
 
 interface SandboxEngineLinesCardProps {
@@ -18,6 +19,7 @@ interface SandboxEngineLinesCardProps {
   onGoDeeper?: () => void;
   onPlayMove: (from: string, to: string, promo?: PromotionPiece) => void;
   onPlayLine?: (ucis: string[]) => void;
+  onPreviewUcis?: (ucis: string[] | null) => void;
 }
 
 export function SandboxEngineLinesCard({
@@ -35,6 +37,7 @@ export function SandboxEngineLinesCard({
   onGoDeeper,
   onPlayMove,
   onPlayLine,
+  onPreviewUcis,
 }: SandboxEngineLinesCardProps) {
   const candidateLines =
     liveEval?.lines && liveEval.lines.length > 0
@@ -49,12 +52,17 @@ export function SandboxEngineLinesCard({
             },
           ]
         : [];
+  const turn: 'w' | 'b' = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const buddy = computeBuddySharpness(liveEval?.lines, turn);
   const dotClasses = ['bg-ana', 'bg-bilgi', 'bg-safran', 'bg-metin-soluk', 'bg-tehlike'];
 
   return (
-    <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+    <div
+      className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2"
+      onMouseLeave={() => onPreviewUcis?.(null)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-metin">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-metin">
           <Layers className="w-3.5 h-3.5 text-ana" />
           <span>{en ? 'Candidate moves' : 'Aday Hamleler'}</span>
           {liveEval && (
@@ -78,6 +86,23 @@ export function SandboxEngineLinesCard({
               )}
             </span>
           )}
+          {buddy && (
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                buddy.kind === 'only_move'
+                  ? 'bg-tehlike/15 border-tehlike/45 text-tehlike'
+                  : buddy.kind === 'sharp'
+                    ? 'bg-safran/15 border-safran/45 text-safran'
+                    : buddy.kind === 'clear'
+                      ? 'bg-ana/15 border-ana/40 text-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk'
+              }`}
+              title={`${en ? buddy.descEn : buddy.descTr} (Δ ${(buddy.gapCp / 100).toFixed(1)})`}
+            >
+              <Zap className="w-2.5 h-2.5" />
+              {en ? buddy.labelEn : buddy.labelTr}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1 text-[10px]">
@@ -91,7 +116,7 @@ export function SandboxEngineLinesCard({
                   ? 'bg-safran/15 border-safran/50 text-safran'
                   : 'bg-zemin border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
               }`}
-              title={enginePaused ? (en ? 'Resume engine' : 'Motoru devam ettir') : en ? 'Pause engine' : 'Motoru duraklat'}
+              title={enginePaused ? (en ? 'Resume engine (Space)' : 'Motoru devam ettir (Boşluk)') : en ? 'Pause engine (Space)' : 'Motoru duraklat (Boşluk)'}
             >
               {enginePaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
             </button>
@@ -184,7 +209,11 @@ export function SandboxEngineLinesCard({
                 <button
                   type="button"
                   disabled={!firstUci || firstUci.length < 4}
+                  onMouseEnter={() => firstUci && onPreviewUcis?.([firstUci])}
+                  onFocus={() => firstUci && onPreviewUcis?.([firstUci])}
+                  onBlur={() => onPreviewUcis?.(null)}
                   onClick={() => {
+                    onPreviewUcis?.(null);
                     if (!firstUci || firstUci.length < 4) return;
                     onPlayMove(
                       firstUci.slice(0, 2),
@@ -210,7 +239,11 @@ export function SandboxEngineLinesCard({
                       <button
                         key={`${moveIdx}-${san}`}
                         type="button"
+                        onMouseEnter={() => onPreviewUcis?.(line.pvUci.slice(0, moveIdx + 1))}
+                        onFocus={() => onPreviewUcis?.(line.pvUci.slice(0, moveIdx + 1))}
+                        onBlur={() => onPreviewUcis?.(null)}
                         onClick={() => {
+                          onPreviewUcis?.(null);
                           const prefix = line.pvUci.slice(0, moveIdx + 1);
                           if (onPlayLine && prefix.length > 1) {
                             onPlayLine(prefix);
@@ -226,7 +259,7 @@ export function SandboxEngineLinesCard({
                         className="px-1 rounded hover:bg-ana/15 hover:text-ana transition-colors"
                         title={
                           moveIdx === 0
-                            ? (en ? 'Play this move' : 'Bu hamleyi oyna')
+                            ? (en ? 'Play this move (hover to preview)' : 'Bu hamleyi oyna (üzerine gelerek önizle)')
                             : (en ? 'Play line up to here as variation' : 'Bu hamleye kadar varyasyon olarak oyna')
                         }
                       >

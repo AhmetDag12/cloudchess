@@ -36,8 +36,9 @@ interface SandboxExplorerCardProps {
   explorerMoves: ExplorerMoveItem[];
   explorerAuthRequired?: boolean;
   explorerTopGames?: ExplorerTopGame[];
-  onOpenTopGame?: (gameId: string) => void;
+  onOpenTopGame?: (gameId: string, startReplay?: boolean) => void;
   onPlayMove: (from: string, to: string, promo?: PromotionPiece) => void;
+  onPreviewUci?: (uci: string | null) => void;
 }
 
 function wdlBadgeClass(cat: string): string {
@@ -75,6 +76,7 @@ export function SandboxExplorerCard({
   explorerTopGames = [],
   onOpenTopGame,
   onPlayMove,
+  onPreviewUci,
 }: SandboxExplorerCardProps) {
   const isOfflineEco = explorerMoves.length > 0 && explorerMoves.every((m) => m.source === 'offline_eco');
 
@@ -128,7 +130,10 @@ export function SandboxExplorerCard({
       )}
 
       {!isEndgame7 && (onChangeExplorerTab || explorerMoves.length > 0) && (
-        <div className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2">
+        <div
+          className="bg-yuzey border border-cizgi rounded-xl p-3 space-y-2"
+          onMouseLeave={() => onPreviewUci?.(null)}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold text-metin-soluk">
               <BookOpen className="w-3.5 h-3.5 text-ana" />
@@ -231,13 +236,17 @@ export function SandboxExplorerCard({
                   <button
                     key={em.uci}
                     type="button"
-                    onClick={() =>
+                    onMouseEnter={() => onPreviewUci?.(em.uci)}
+                    onFocus={() => onPreviewUci?.(em.uci)}
+                    onBlur={() => onPreviewUci?.(null)}
+                    onClick={() => {
+                      onPreviewUci?.(null);
                       onPlayMove(
                         em.uci.slice(0, 2),
                         em.uci.slice(2, 4),
                         em.uci.length > 4 ? (em.uci[4] as PromotionPiece) : undefined
-                      )
-                    }
+                      );
+                    }}
                     className={`w-full grid ${
                       em.source === 'offline_eco'
                         ? 'grid-cols-[54px_1fr]'
@@ -295,21 +304,33 @@ export function SandboxExplorerCard({
                 <span>{en ? 'Top games' : 'Örnek usta oyunları'}</span>
               </div>
               {explorerTopGames.slice(0, 4).map((g) => (
-                <button
+                <div
                   key={g.id}
-                  type="button"
-                  onClick={() => onOpenTopGame(g.id)}
-                  className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-zemin/60 hover:bg-yuzey-2 text-[10px] text-metin transition-colors"
+                  className="flex items-center gap-1 rounded-lg bg-zemin/60 hover:bg-yuzey-2 transition-colors"
                 >
-                  <span className="truncate">
-                    {g.white || '?'} {g.whiteRating ? `(${g.whiteRating})` : ''} – {g.black || '?'}{' '}
-                    {g.blackRating ? `(${g.blackRating})` : ''}
-                  </span>
-                  <span className="font-mono text-metin-soluk shrink-0">
-                    {g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½'}
-                    {g.year ? ` · ${g.year}` : ''}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTopGame(g.id, false)}
+                    className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-metin text-left"
+                  >
+                    <span className="truncate">
+                      {g.white || '?'} {g.whiteRating ? `(${g.whiteRating})` : ''} – {g.black || '?'}{' '}
+                      {g.blackRating ? `(${g.blackRating})` : ''}
+                    </span>
+                    <span className="font-mono text-metin-soluk shrink-0">
+                      {g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½'}
+                      {g.year ? ` · ${g.year}` : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTopGame(g.id, true)}
+                    className="px-1.5 py-1 mr-1 rounded bg-ana/15 text-ana hover:bg-ana/25 text-[9px] font-bold shrink-0"
+                    title={en ? 'Start ChessBase Replay Training on this game' : 'Bu maçta Tekrar Antrenmanı (Hamle Tahmini) başlat'}
+                  >
+                    {en ? 'Guess' : 'Tahmin'}
+                  </button>
+                </div>
               ))}
             </div>
           )}

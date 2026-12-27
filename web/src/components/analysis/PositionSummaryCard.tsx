@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { AlertTriangle, ShieldAlert, Sparkles } from 'lucide-react';
+import { AlertTriangle, Compass, ShieldAlert, Sparkles } from 'lucide-react';
+import { analyzePositionConcepts } from '../../utils/chessbaseAnalysis';
 import { summarizePosition, type KingStatus } from '../../utils/positionSummary';
 
 interface PositionSummaryCardProps {
@@ -10,6 +11,7 @@ interface PositionSummaryCardProps {
   threatMove: { uci: string; san: string; evalText?: string; pvSan?: string[]; pvUci?: string[] } | null;
   onToggleThreat: () => void;
   onPlayThreatLine?: (ucis: string[]) => void;
+  onPreviewThreatLine?: (ucis: string[] | null) => void;
 }
 
 function kingLabel(status: KingStatus, en: boolean): string {
@@ -26,6 +28,7 @@ export function PositionSummaryCard({
   threatMove,
   onToggleThreat,
   onPlayThreatLine,
+  onPreviewThreatLine,
 }: PositionSummaryCardProps) {
   const summary = useMemo(() => {
     try {
@@ -34,6 +37,11 @@ export function PositionSummaryCard({
       return null;
     }
   }, [fen]);
+
+  const conceptReport = useMemo(
+    () => analyzePositionConcepts(fen, showThreat ? threatMove?.san : null),
+    [fen, showThreat, threatMove?.san]
+  );
 
   if (!summary) return null;
 
@@ -52,7 +60,10 @@ export function PositionSummaryCard({
           : `Siyah +${Math.abs(summary.materialDiff)}`;
 
   return (
-    <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 space-y-2 text-xs">
+    <div
+      className="bg-yuzey border border-cizgi rounded-xl p-2.5 space-y-2 text-xs"
+      onMouseLeave={() => onPreviewThreatLine?.(null)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -98,7 +109,11 @@ export function PositionSummaryCard({
             <button
               key={`${idx}-${san}`}
               type="button"
+              onMouseEnter={() => threatMove.pvUci && onPreviewThreatLine?.(threatMove.pvUci.slice(0, idx + 1))}
+              onFocus={() => threatMove.pvUci && onPreviewThreatLine?.(threatMove.pvUci.slice(0, idx + 1))}
+              onBlur={() => onPreviewThreatLine?.(null)}
               onClick={() => {
+                onPreviewThreatLine?.(null);
                 if (onPlayThreatLine && threatMove.pvUci) {
                   onPlayThreatLine(threatMove.pvUci.slice(0, idx + 1));
                 }
@@ -116,7 +131,12 @@ export function PositionSummaryCard({
         <summary className="cursor-pointer font-semibold text-[11px] text-metin flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3 h-3 text-ana" />
-            {en ? 'Position summary' : 'Anlık konum özeti'}
+            {en ? 'Plans, threats & concepts' : 'Planlar, tehditler & kavramlar'}
+            {conceptReport.structure && (
+              <span className="px-1.5 py-0.5 rounded bg-ana/10 border border-ana/30 text-[10px] text-ana font-semibold">
+                {en ? conceptReport.structure.labelEn : conceptReport.structure.labelTr}
+              </span>
+            )}
           </span>
           <span className="font-mono text-[10px] text-metin-soluk">
             {matText}
@@ -129,7 +149,30 @@ export function PositionSummaryCard({
           </span>
         </summary>
 
-        <div className="mt-2 pt-2 border-t border-cizgi space-y-1.5 text-[11px]">
+        <div className="mt-2 pt-2 border-t border-cizgi space-y-2 text-[11px]">
+          {(conceptReport.plans.length > 0 || conceptReport.concepts.length > 0 || conceptReport.threats.length > 0) && (
+            <div className="space-y-1.5">
+              {conceptReport.threats.map((item, i) => (
+                <div key={`t-${i}`} className="flex items-start gap-1.5 text-tehlike">
+                  <ShieldAlert className="w-3 h-3 mt-0.5 shrink-0" />
+                  <span>{en ? item.en : item.tr}</span>
+                </div>
+              ))}
+              {conceptReport.plans.map((item, i) => (
+                <div key={`p-${i}`} className="flex items-start gap-1.5 text-metin">
+                  <Compass className="w-3 h-3 mt-0.5 text-ana shrink-0" />
+                  <span>{en ? item.en : item.tr}</span>
+                </div>
+              ))}
+              {conceptReport.concepts.map((item, i) => (
+                <div key={`c-${i}`} className="flex items-start gap-1.5 text-metin-soluk">
+                  <Sparkles className="w-3 h-3 mt-0.5 text-safran shrink-0" />
+                  <span>{en ? item.en : item.tr}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {hasAnyHanging && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-tehlike font-semibold">

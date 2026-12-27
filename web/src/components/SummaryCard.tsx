@@ -37,6 +37,14 @@ interface Props {
 
 function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
   const scored = moves
+    .filter(
+      (m) =>
+        m.classification === 'Blunder' ||
+        m.classification === 'Miss' ||
+        m.classification === 'Mistake' ||
+        m.classification === 'Brilliant' ||
+        m.classification === 'Great'
+    )
     .map((m) => {
       let score = m.winDrop;
       if (m.classification === 'Brilliant') score += 45;
@@ -45,12 +53,11 @@ function extractKeyMoments(moves: AnalyzedMove[]): AnalyzedMove[] {
       else if (m.classification === 'Miss') score += 32;
       else if (m.classification === 'Mistake') score += 16;
       return { move: m, score };
-    })
-    .filter((x) => x.score >= 12);
+    });
 
   scored.sort((a, b) => b.score - a.score);
   return scored
-    .slice(0, 5)
+    .slice(0, 6)
     .map((x) => x.move)
     .sort((a, b) => a.ply - b.ply);
 }

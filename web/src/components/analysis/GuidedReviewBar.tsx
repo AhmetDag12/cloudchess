@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Play, RotateCcw, Sparkles } from 'lucide-react';
 import type { AnalyzedMove } from '../../engine/analyzer';
 import { useI18n } from '../../i18n';
+import { extractUnifiedKeyMoments } from '../../utils/chessbaseAnalysis';
 import { MoveBadge } from '../MoveBadge';
 
 interface GuidedReviewBarProps {
@@ -9,7 +10,7 @@ interface GuidedReviewBarProps {
   selectedPly: number;
   onSelectPly: (ply: number) => void;
   onPlayLineFromPly?: (plyBefore: number, ucis: string[]) => void;
-  onRetryOnBoard?: () => void;
+  onRetryOnBoard?: (move?: AnalyzedMove) => void;
 }
 
 export function GuidedReviewBar({
@@ -22,17 +23,7 @@ export function GuidedReviewBar({
   const { lang } = useI18n();
   const en = lang === 'en';
 
-  const critical = useMemo(
-    () =>
-      moves.filter(
-        (m) =>
-          m.classification === 'Blunder' ||
-          m.classification === 'Miss' ||
-          m.classification === 'Mistake' ||
-          m.classification === 'Brilliant'
-      ),
-    [moves]
-  );
+  const critical = useMemo(() => extractUnifiedKeyMoments(moves), [moves]);
 
   if (critical.length === 0) return null;
 
@@ -102,7 +93,8 @@ export function GuidedReviewBar({
             </span>
             {activeCritical.bestMoveSan &&
               activeCritical.bestMoveSan !== activeCritical.san &&
-              activeCritical.classification !== 'Brilliant' && (
+              activeCritical.classification !== 'Brilliant' &&
+              activeCritical.classification !== 'Great' && (
                 <span className="text-metin-soluk truncate">
                   → <strong className="font-mono text-ana">{activeCritical.bestMoveSan}</strong>
                 </span>
@@ -124,16 +116,18 @@ export function GuidedReviewBar({
                 {en ? 'Play line' : 'Devamını oynat'}
               </button>
             )}
-            {onRetryOnBoard && activeCritical.classification !== 'Brilliant' && (
-              <button
-                type="button"
-                onClick={onRetryOnBoard}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold hover:bg-safran/25 transition-colors"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-                {en ? 'Retry' : 'Tekrar dene'}
-              </button>
-            )}
+            {onRetryOnBoard &&
+              activeCritical.classification !== 'Brilliant' &&
+              activeCritical.classification !== 'Great' && (
+                <button
+                  type="button"
+                  onClick={() => onRetryOnBoard(activeCritical)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-safran/15 border border-safran/40 text-safran text-[10px] font-semibold hover:bg-safran/25 transition-colors"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  {en ? 'Retry on board' : 'Tahtada dene'}
+                </button>
+              )}
           </div>
         </div>
       ) : (

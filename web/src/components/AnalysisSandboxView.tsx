@@ -10,10 +10,14 @@ import {
   ArrowLeft,
   ArrowUpDown,
   BookMarked,
+  Brain,
+  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Crosshair,
   Download,
+  Eraser,
   FileText,
   GraduationCap,
   Grid2x2,
@@ -21,12 +25,16 @@ import {
   RotateCcw,
   RotateCw,
   Settings,
+  Sparkles,
+  Trophy,
+  Wand2,
+  X,
 } from 'lucide-react';
 import { resolveUserColor } from '../utils/insightsEngine';
 import { reviewNames } from '../utils/reviewNames';
 import type { Color, PromotionPiece, UserProfile } from '../../../shared/protocol';
 import { soundEngine } from '../audio/sounds';
-import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
+import { analyzePgn, type AnalyzedMove, type GameAnalysis } from '../engine/analyzer';
 import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLichessCloudEval } from '../utils/cloudEval';
@@ -45,6 +53,12 @@ import type { UserSettings } from '../storage/settings';
 import type { StudyChapter } from '../storage/studies';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { buildUnifiedPgn } from '../utils/annotatedPgn';
+import {
+  gradeReplayGuess,
+  injectTacticalAnalysisIntoTree,
+  lineScoreForTurnCp,
+  type ReplayGuessResult,
+} from '../utils/chessbaseAnalysis';
 import { importPgnIntoRepertoire } from '../utils/repertoire';
 import {
   buildAnalysisArrows,
@@ -73,6 +87,7 @@ import { PromotionModal } from './PromotionModal';
 import { findNextCriticalPly, getCriticalPlies } from '../utils/criticalMoments';
 import { buildNullMoveFen } from '../utils/positionSummary';
 import { PositionSummaryCard } from './analysis/PositionSummaryCard';
+import { ReplayTrainingBar, type ReplayTrainingSide } from './analysis/ReplayTrainingBar';
 import { SandboxEngineLinesCard } from './analysis/SandboxEngineLinesCard';
 import {
   SandboxExplorerCard,
@@ -98,7 +113,6 @@ import {
   promoteVariation,
   promoteVariationToMainline,
   reorderSiblingVariation,
-  serializeTreeToPgn,
   setNodeComment,
   setNodeShapes,
   STANDARD_START_FEN,
@@ -214,15 +228,34 @@ export function AnalysisSandboxView({
     hint?: string;
     expectedSan?: string;
   } | null>(null);
+  const [analysis, setAnalysis] = useState<GameAnalysis | null>(() => initial?.initialAnalysis ?? null);
+  const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
+  const [resetSig, setResetSig] = useState(0);
+
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const lastTree = useRef(tree);
   const lastTarget = useRef(tracked);
-  const chapterPgn = useMemo(() => tracked || studyOpen ? serializeTreeToPgn(tree, {
-    ...pgnHeaders,
-    White: review.whiteName ?? pgnHeaders.White ?? whiteName,
-    Black: review.blackName ?? pgnHeaders.Black ?? blackName,
-    ...(review.result ? { Result: review.result } : {}),
-  }) : '', [tracked, studyOpen, tree, pgnHeaders, review, whiteName, blackName]);
+  const chapterPgn = useMemo(
+    () =>
+      tracked || studyOpen
+        ? buildUnifiedPgn({
+            tree,
+            analysis,
+            headers: {
+              ...pgnHeaders,
+              White: review.whiteName ?? pgnHeaders.White ?? whiteName,
+              Black: review.blackName ?? pgnHeaders.Black ?? blackName,
+              ...(review.result ? { Result: review.result } : {}),
+            },
+            lang,
+          })
+        : '',
+    [tracked, studyOpen, tree, analysis, pgnHeaders, review.whiteName, review.blackName, review.result, whiteName, blackName, lang]
+  );
 
   useEffect(() => {
     const changed = lastTree.current !== tree && lastTarget.current === tracked;
@@ -241,14 +274,6 @@ export function AnalysisSandboxView({
       window.clearTimeout(timer);
     };
   }, [tracked, tree, chapterPgn]);
-
-  const [analysis, setAnalysis] = useState<GameAnalysis | null>(() => initial?.initialAnalysis ?? null);
-  const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
-  const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [flipped, setFlipped] = useState(false);
-  const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
-  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
-  const [resetSig, setResetSig] = useState(0);
 
   // Canlı tek-konum değerlendirmesi (serbest varyant gezerken veya analiz üstünde isteğe bağlı MultiPV)
   const baseLiveDepth = Math.max(12, Math.min(16, settings.analysisDepth));
@@ -278,6 +303,52 @@ export function AnalysisSandboxView({
   } | null>(null);
   const [threatLoading, setThreatLoading] = useState(false);
   const [threatPreviewFen, setThreatPreviewFen] = useState<string | null>(null);
+
+  // ChessBase 5.8.0: Hover önizleme, Destekli Analiz, Görünmez Hesaplama, Tekrar Antrenmanı, Satır İçi Tekrar
+  const [hoverPreview, setHoverPreview] = useState<{
+    fen: string;
+    lastMove?: [Key, Key];
+    arrow?: DrawShape;
+  } | null>(null);
+  const [assistedAnalysis, setAssistedAnalysis] = useState(false);
+  const [assistedShapes, setAssistedShapes] = useState<DrawShape[]>([]);
+  const [calcMode, setCalcMode] = useState(false);
+  const [calcMoves, setCalcMoves] = useState<Array<{ uci: string; san: string; fenAfter: string }>>([]);
+  const [calcEvalText, setCalcEvalText] = useState<string | null>(null);
+  const [calcChecking, setCalcChecking] = useState(false);
+  const [tacticalNotice, setTacticalNotice] = useState<string | null>(null);
+  const [commentFocusSignal, setCommentFocusSignal] = useState(0);
+  const [inlineRetry, setInlineRetry] = useState<{
+    move: AnalyzedMove;
+    status: 'prompt' | 'wrong' | 'solved';
+    triedSan?: string;
+  } | null>(null);
+  const [replayTraining, setReplayTraining] = useState<{
+    active: boolean;
+    side: ReplayTrainingSide;
+    manualDetour: boolean;
+    savedNodeId: string | null;
+    attempts: number;
+    totalScore: number;
+    exactMatches: number;
+    hintPiece: string | null;
+    lastFeedback: {
+      playedSan: string;
+      gameSan: string;
+      result: ReplayGuessResult;
+    } | null;
+  }>({
+    active: false,
+    side: 'w',
+    manualDetour: false,
+    savedNodeId: null,
+    attempts: 0,
+    totalScore: 0,
+    exactMatches: 0,
+    hintPiece: null,
+    lastFeedback: null,
+  });
+
   const storedGamesRef = useRef<StoredGameRecord[] | null>(null);
   const lessonReplyTimerRef = useRef<number | null>(null);
 
@@ -286,6 +357,7 @@ export function AnalysisSandboxView({
   const liveAbortRef = useRef<AbortController | null>(null);
   const threatSfRef = useRef<StockfishClient | null>(null);
   const threatAbortRef = useRef<AbortController | null>(null);
+  const assistedAbortRef = useRef<AbortController | null>(null);
 
   const mainlineNodes = useMemo(() => getMainlineNodes(tree), [tree]);
   const mainlinePgn = useMemo(() => getMainlinePgn(tree), [tree]);
@@ -523,6 +595,7 @@ export function AnalysisSandboxView({
       liveSfRef.current?.terminate();
       threatAbortRef.current?.abort();
       threatSfRef.current?.terminate();
+      assistedAbortRef.current?.abort();
     };
   }, []);
 
@@ -532,6 +605,11 @@ export function AnalysisSandboxView({
     setTargetDepth(baseLiveDepth);
     setRepertoireNotice(null);
     setThreatPreviewFen(null);
+    setHoverPreview(null);
+    setAssistedShapes([]);
+    setCalcMoves([]);
+    setCalcEvalText(null);
+    assistedAbortRef.current?.abort();
   }, [currentFen, baseLiveDepth]);
 
   // Analiz yoksa, yan varyanttaysak veya kullanıcı analiz üstünde canlı MultiPV açtıysa çalıştır
@@ -855,6 +933,26 @@ export function AnalysisSandboxView({
       }
       if (e.key === 'f' || e.key === 'F') setFlipped((f) => !f);
       if (e.key === 't' || e.key === 'T') setShowThreat((s) => !s);
+      if (e.key === ' ') {
+        e.preventDefault();
+        setEnginePaused((p) => !p);
+      }
+      if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        setCommentFocusSignal((n) => n + 1);
+      }
+      const nagKeys: Record<string, NagSymbol> = {
+        '1': '!',
+        '2': '?',
+        '3': '!!',
+        '4': '??',
+        '5': '!?',
+        '6': '?!',
+      };
+      if (nagKeys[e.key] && activeNodeId !== 'root') {
+        e.preventDefault();
+        setTreeState((prev) => ({ ...prev, tree: toggleNodeNag(prev.tree, prev.activeNodeId, nagKeys[e.key]) }));
+      }
       if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         moveInputRef.current?.focus();
@@ -862,7 +960,7 @@ export function AnalysisSandboxView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [totalPlies, mistakeTrainerOpen, analysis, clampedPly, editorOpen, studyOpen]);
+  }, [totalPlies, mistakeTrainerOpen, analysis, clampedPly, editorOpen, studyOpen, activeNodeId]);
 
   const applySandboxMove = (from: string, to: string, promotion?: PromotionPiece) => {
     try {
@@ -987,7 +1085,359 @@ export function AnalysisSandboxView({
     }
   };
 
-  const handleOpenTopGame = async (gameId: string) => {
+  const handlePreviewUcis = (ucis: string[] | null) => {
+    if (!ucis || ucis.length === 0) {
+      setHoverPreview(null);
+      return;
+    }
+    try {
+      const c = new Chess(currentFen);
+      let last: ReturnType<Chess['move']> | null = null;
+      for (const u of ucis) {
+        if (u.length < 4) break;
+        last = c.move({
+          from: u.slice(0, 2),
+          to: u.slice(2, 4),
+          ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+        });
+      }
+      if (!last) return;
+      const firstUci = ucis[0];
+      setHoverPreview({
+        fen: c.fen(),
+        lastMove: [last.from as Key, last.to as Key],
+        arrow:
+          ucis.length === 1 && firstUci.length >= 4
+            ? { orig: firstUci.slice(0, 2) as Key, dest: firstUci.slice(2, 4) as Key, brush: 'blue' }
+            : undefined,
+      });
+    } catch {
+      setHoverPreview(null);
+    }
+  };
+
+  const handlePreviewThreatLine = (ucis: string[] | null) => {
+    if (!ucis || ucis.length === 0) {
+      setHoverPreview(null);
+      return;
+    }
+    const nullFen = buildNullMoveFen(currentFen);
+    if (!nullFen) return;
+    try {
+      const c = new Chess(nullFen);
+      let last: ReturnType<Chess['move']> | null = null;
+      for (const u of ucis) {
+        if (u.length < 4) break;
+        last = c.move({
+          from: u.slice(0, 2),
+          to: u.slice(2, 4),
+          ...(u[4] ? { promotion: u[4] as PromotionPiece } : {}),
+        });
+      }
+      if (!last) return;
+      setHoverPreview({
+        fen: c.fen(),
+        lastMove: [last.from as Key, last.to as Key],
+      });
+    } catch {
+      setHoverPreview(null);
+    }
+  };
+
+  // ChessBase Assisted Analysis: color-code legal destination squares when selecting a piece
+  const handleSelectBoardSquare = (sq: Key | undefined) => {
+    assistedAbortRef.current?.abort();
+    if (!assistedAnalysis || !sq || calcMode || (replayTraining.active && !replayTraining.manualDetour) || inlineRetry) {
+      setAssistedShapes([]);
+      return;
+    }
+    try {
+      const c = new Chess(currentFen);
+      const legal = c.moves({ verbose: true }).filter((m) => m.from === sq);
+      if (legal.length === 0) {
+        setAssistedShapes([]);
+        return;
+      }
+      // Deduplicate promotion targets by preferring queen for square coloring
+      const byDest = new Map<string, string>();
+      for (const m of legal) {
+        const uci = `${m.from}${m.to}${m.promotion ?? ''}`;
+        if (!byDest.has(m.to) || m.promotion === 'q') {
+          byDest.set(m.to, uci);
+        }
+      }
+      const ucis = Array.from(byDest.values());
+      const controller = new AbortController();
+      assistedAbortRef.current = controller;
+      const turn: 'w' | 'b' = c.turn();
+
+      void (async () => {
+        try {
+          if (!liveSfRef.current) liveSfRef.current = new StockfishClient();
+          const lines = await liveSfRef.current.evaluatePieceMoves(currentFen, ucis, 8, controller.signal);
+          if (controller.signal.aborted || lines.length === 0) return;
+          const bestOverall =
+            liveEval?.lines?.[0]
+              ? lineScoreForTurnCp(liveEval.lines[0], turn)
+              : Math.max(...lines.map((l) => lineScoreForTurnCp(l, turn)));
+          const shapes: DrawShape[] = [];
+          for (const line of lines) {
+            const u = line.pvUci[0];
+            if (!u || u.length < 4) continue;
+            const dest = u.slice(2, 4) as Key;
+            const drop = bestOverall - lineScoreForTurnCp(line, turn);
+            const brush = drop <= 45 ? 'green' : drop <= 145 ? 'yellow' : 'red';
+            shapes.push({ orig: dest, brush });
+          }
+          setAssistedShapes(shapes);
+        } catch {
+          // aborted
+        }
+      })();
+    } catch {
+      setAssistedShapes([]);
+    }
+  };
+
+  // ChessBase Assisted Calculation (invisible mental moves)
+  const calcTipFen = calcMoves.length > 0 ? calcMoves[calcMoves.length - 1].fenAfter : currentFen;
+
+  const tryRecordCalcMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (!calcMode) return false;
+    try {
+      const c = new Chess(calcTipFen);
+      const m = c.move({ from, to, ...(promotion ? { promotion } : {}) });
+      if (!m) {
+        setResetSig((n) => n + 1);
+        return true;
+      }
+      soundEngine.playForMove(m, c.isCheck());
+      setCalcMoves((prev) => [
+        ...prev,
+        { uci: `${from}${to}${promotion ?? ''}`, san: m.san, fenAfter: c.fen() },
+      ]);
+      setCalcEvalText(null);
+      setResetSig((n) => n + 1);
+      return true;
+    } catch {
+      setResetSig((n) => n + 1);
+      return true;
+    }
+  };
+
+  const handleVerifyCalc = async () => {
+    if (calcMoves.length === 0 || calcChecking) return;
+    setCalcChecking(true);
+    try {
+      if (!liveSfRef.current) liveSfRef.current = new StockfishClient();
+      const ev = await liveSfRef.current.evaluateFen(calcTipFen, 11);
+      setCalcEvalText(formatEvalScore(ev));
+    } catch {
+      setCalcEvalText(null);
+    } finally {
+      setCalcChecking(false);
+    }
+  };
+
+  const handleApplyCalcToBoard = () => {
+    if (calcMoves.length === 0) return;
+    const ucis = calcMoves.map((m) => m.uci);
+    setCalcMode(false);
+    setCalcMoves([]);
+    setCalcEvalText(null);
+    applySandboxLine(ucis);
+  };
+
+  // ChessBase Tactical Analysis: auto-annotate tree with NAGs, refutation lines, arrows & notes
+  const handleTacticalAnalysis = async () => {
+    if (analyzing) return;
+    let targetAnalysis = analysis;
+    if (!targetAnalysis) {
+      if (!effectivePgn) return;
+      await runFullAnalysis();
+      return;
+    }
+    const res = injectTacticalAnalysisIntoTree(tree, targetAnalysis, lang);
+    setTreeState((prev) => ({ ...prev, tree: res.tree }));
+    setTacticalNotice(
+      en
+        ? `Tactical Analysis added ${res.annotatedCount} annotated moments & variation lines.`
+        : `Taktik Analiz ${res.annotatedCount} kritik ana varyant, ok ve not ekledi.`
+    );
+    window.setTimeout(() => setTacticalNotice(null), 4000);
+  };
+
+  // ChessBase Replay Training (Guess the Move)
+  const startReplayTraining = (sideOverride?: ReplayTrainingSide, customTree?: VariationTree) => {
+    const tUse = customTree ?? tree;
+    const ml = getMainlineNodes(tUse);
+    if (ml.length === 0) return;
+    const side: ReplayTrainingSide =
+      sideOverride ??
+      (review.result === '0-1' ? 'b' : review.result === '1-0' ? 'w' : userColor ?? 'w');
+    if (lessonReplyTimerRef.current) {
+      window.clearTimeout(lessonReplyTimerRef.current);
+      lessonReplyTimerRef.current = null;
+    }
+    setFlipped(side === 'b');
+    setCalcMode(false);
+    setInlineRetry(null);
+    setAssistedAnalysis(false);
+    setShowThreat(false);
+
+    let startNodeId = 'root';
+    const initTurn: Color = tUse.initialFen.split(' ')[1] === 'b' ? 'b' : 'w';
+    if (side !== 'both' && initTurn !== side && tUse.rootChildren[0]) {
+      startNodeId = tUse.rootChildren[0];
+    }
+    setTreeState((prev) => ({ ...prev, tree: tUse, activeNodeId: startNodeId }));
+    setReplayTraining({
+      active: true,
+      side,
+      manualDetour: false,
+      savedNodeId: null,
+      attempts: 0,
+      totalScore: 0,
+      exactMatches: 0,
+      hintPiece: null,
+      lastFeedback: null,
+    });
+  };
+
+  const advanceReplayAfterNode = (playedNodeId: string, side: ReplayTrainingSide) => {
+    const nextOpponentId = tree.nodes[playedNodeId]?.children[0];
+    if (!nextOpponentId) return;
+    const nextNode = tree.nodes[nextOpponentId];
+    if (!nextNode) return;
+    const nextTurn: Color = tree.nodes[playedNodeId].fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
+    if (side !== 'both' && nextTurn !== side) {
+      if (lessonReplyTimerRef.current) window.clearTimeout(lessonReplyTimerRef.current);
+      lessonReplyTimerRef.current = window.setTimeout(() => {
+        setTreeState((prev) => ({ ...prev, activeNodeId: nextOpponentId }));
+      }, 360);
+    }
+  };
+
+  const checkReplayTrainingMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (!replayTraining.active || replayTraining.manualDetour) return false;
+    const expectedId =
+      activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+    const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
+    if (!expectedNode) return true;
+
+    const uci = `${from}${to}${promotion ?? ''}`;
+    let playedSan = uci;
+    try {
+      const probe = new Chess(currentFen);
+      const played = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+      playedSan = played.san;
+      soundEngine.playForMove(played, probe.isCheck());
+    } catch {
+      setResetSig((n) => n + 1);
+      return true;
+    }
+
+    const analyzedAtPly = onMainline ? analysis?.moves[clampedPly] : undefined;
+    let cpLoss = uci === expectedNode.uci ? 0 : 90;
+    if (uci !== expectedNode.uci && analyzedAtPly?.bestMoveUci === uci) {
+      cpLoss = 0;
+    } else if (uci !== expectedNode.uci && liveEval?.lines && liveEval.lines.length > 0) {
+      const turn: Color = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
+      const topScore = lineScoreForTurnCp(liveEval.lines[0], turn);
+      const matchLine = liveEval.lines.find((l) => l.pvUci[0] === uci);
+      if (matchLine) {
+        cpLoss = Math.max(0, topScore - lineScoreForTurnCp(matchLine, turn));
+      }
+    }
+
+    const result = gradeReplayGuess({
+      playedUci: uci,
+      gameMoveUci: expectedNode.uci,
+      bestMoveUci: analyzedAtPly?.bestMoveUci ?? liveEval?.bestMove,
+      cpLoss,
+    });
+
+    setReplayTraining((prev) => ({
+      ...prev,
+      attempts: prev.attempts + 1,
+      totalScore: prev.totalScore + result.score,
+      exactMatches: prev.exactMatches + (result.grade === 'exact' ? 1 : 0),
+      hintPiece: null,
+      lastFeedback: { playedSan, gameSan: expectedNode.san, result },
+    }));
+
+    setTreeState((prev) => ({ ...prev, activeNodeId: expectedNode.id }));
+    advanceReplayAfterNode(expectedNode.id, replayTraining.side);
+    return true;
+  };
+
+  const handleReplaySkip = () => {
+    const expectedId =
+      activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+    const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
+    if (!expectedNode) return;
+    setTreeState((prev) => ({ ...prev, activeNodeId: expectedNode.id }));
+    setReplayTraining((prev) => ({ ...prev, hintPiece: null }));
+    advanceReplayAfterNode(expectedNode.id, replayTraining.side);
+  };
+
+  const handleReplayHint = () => {
+    const expectedId =
+      activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+    const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
+    if (!expectedNode) return;
+    const sq = expectedNode.uci.slice(0, 2);
+    setReplayTraining((prev) => ({
+      ...prev,
+      hintPiece: en ? `Look at the piece on ${sq}` : `${sq} karesindeki taşa dikkat et`,
+    }));
+  };
+
+  // Inline "Find the best move" directly on Analysis Studio board (without replacing view)
+  const startInlineRetry = (mv: AnalyzedMove) => {
+    const targetBeforePly = Math.max(0, mv.ply - 1);
+    const nodeBefore = getNodeIdAtMainlinePly(tree, targetBeforePly);
+    setTreeState((prev) => ({ ...prev, activeNodeId: nodeBefore }));
+    setInlineRetry({ move: mv, status: 'prompt' });
+    setReplayTraining((prev) => ({ ...prev, active: false }));
+    setCalcMode(false);
+  };
+
+  const checkInlineRetryMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (!inlineRetry || inlineRetry.status === 'solved') return false;
+    const uci = `${from}${to}${promotion ?? ''}`;
+    const best = inlineRetry.move.bestMoveUci;
+    const best2 = inlineRetry.move.best2Uci;
+    const closeAlt = Boolean(
+      best2 &&
+        best2 === uci &&
+        inlineRetry.move.best2Eval?.cp !== undefined &&
+        inlineRetry.move.evalBefore.cp !== undefined &&
+        Math.abs(inlineRetry.move.evalBefore.cp - inlineRetry.move.best2Eval.cp) <= 50
+    );
+
+    let playedSan = uci;
+    try {
+      const probe = new Chess(currentFen);
+      const played = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
+      playedSan = played.san;
+      soundEngine.playForMove(played, probe.isCheck());
+    } catch {
+      setResetSig((n) => n + 1);
+      return true;
+    }
+
+    if (uci === best || (!promotion && best?.slice(0, 4) === uci) || closeAlt) {
+      setInlineRetry({ move: inlineRetry.move, status: 'solved', triedSan: playedSan });
+      applySandboxMove(from, to, promotion);
+      return true;
+    }
+    setResetSig((n) => n + 1);
+    setInlineRetry({ move: inlineRetry.move, status: 'wrong', triedSan: playedSan });
+    return true;
+  };
+
+  const handleOpenTopGame = async (gameId: string, startReplay = false) => {
     const fetchedPgn = await fetchMasterGamePgn(gameId);
     if (!fetchedPgn) return;
     try {
@@ -1000,9 +1450,14 @@ export function AnalysisSandboxView({
           blackName: parsed.headers.Black !== '?' ? parsed.headers.Black : undefined,
           result: parsed.headers.Result,
         },
-        clampedPly,
+        startReplay ? 0 : clampedPly,
         parsed.headers
       );
+      if (startReplay) {
+        const res = parsed.headers.Result;
+        const side: ReplayTrainingSide = res === '0-1' ? 'b' : 'w';
+        startReplayTraining(side, parsed.tree);
+      }
     } catch {
       // ignore malformed PGN
     }
@@ -1022,6 +1477,10 @@ export function AnalysisSandboxView({
     const isInteractive = ch.mode === 'interactive';
     const orient = ch.orientation ?? 'white';
     setFlipped(orient === 'black');
+    setThreatPreviewFen(null);
+    setHoverPreview(null);
+    setInlineRetry(null);
+    setReplayTraining((prev) => ({ ...prev, active: false }));
 
     let startNodeId = isInteractive ? 'root' : parsed.lastMainlineNodeId;
     if (isInteractive) {
@@ -1069,17 +1528,38 @@ export function AnalysisSandboxView({
     setLiveEval(undefined);
   };
 
+  // Multi-branch Interactive Lesson check: accepts main line OR valid sibling branches
   const checkInteractiveMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
     if (tracked?.mode !== 'interactive' || lessonStatus?.kind === 'done') return false;
-    const expectedId =
-      activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
-    const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
-    if (!expectedNode) {
+    const candidateIds =
+      activeNodeId === 'root' ? tree.rootChildren : tree.nodes[activeNodeId]?.children ?? [];
+    if (candidateIds.length === 0) {
       setLessonStatus({ kind: 'done' });
       return true;
     }
     const uci = `${from}${to}${promotion ?? ''}`;
-    if (expectedNode.uci === uci || (!promotion && expectedNode.uci.slice(0, 4) === uci)) {
+    const matchedId = candidateIds.find((id) => {
+      const n = tree.nodes[id];
+      return n && (n.uci === uci || (!promotion && n.uci.slice(0, 4) === uci));
+    });
+    const matchedNode = matchedId ? tree.nodes[matchedId] : undefined;
+    const primaryNode = tree.nodes[candidateIds[0]];
+
+    if (matchedNode) {
+      // If author explicitly tagged a sibling branch with '?' or '??', show its comment as wrong-move explanation!
+      const isTrapWrongBranch =
+        matchedNode.id !== primaryNode?.id &&
+        Boolean(matchedNode.nags?.some((nag) => nag === '?' || nag === '??'));
+      if (isTrapWrongBranch) {
+        setResetSig((n) => n + 1);
+        setLessonStatus({
+          kind: 'wrong',
+          hint: matchedNode.comment || primaryNode?.comment || undefined,
+          expectedSan: primaryNode?.san,
+        });
+        return true;
+      }
+
       try {
         const probe = new Chess(currentFen);
         const played = probe.move({ from, to, ...(promotion ? { promotion } : {}) });
@@ -1087,15 +1567,15 @@ export function AnalysisSandboxView({
       } catch {
         // ignore
       }
-      setTreeState((prev) => ({ ...prev, activeNodeId: expectedNode.id }));
-      const replyId = expectedNode.children[0];
+      setTreeState((prev) => ({ ...prev, activeNodeId: matchedNode.id }));
+      const replyId = matchedNode.children[0];
       if (!replyId) {
         setLessonStatus({ kind: 'done' });
         return true;
       }
       const replyNode = tree.nodes[replyId];
       const userTurnAfterMove = (tracked.orientation ?? 'white') === 'black' ? 'b' : 'w';
-      const replyTurn = expectedNode.fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
+      const replyTurn = matchedNode.fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
       if (replyNode && replyTurn !== userTurnAfterMove) {
         setLessonStatus({ kind: 'prompt' });
         if (lessonReplyTimerRef.current) window.clearTimeout(lessonReplyTimerRef.current);
@@ -1114,18 +1594,24 @@ export function AnalysisSandboxView({
     setResetSig((n) => n + 1);
     setLessonStatus({
       kind: 'wrong',
-      hint: expectedNode.comment || activeNode?.comment || undefined,
-      expectedSan: expectedNode.san,
+      hint: primaryNode?.comment || activeNode?.comment || undefined,
+      expectedSan: primaryNode?.san,
     });
     return true;
   };
 
   const handleBoardMove = (from: string, to: string) => {
     setThreatPreviewFen(null);
-    if (isLegalPromotion(currentFen, from, to)) {
+    setHoverPreview(null);
+    setAssistedShapes([]);
+    const activeFenForMove = calcMode ? calcTipFen : currentFen;
+    if (isLegalPromotion(activeFenForMove, from, to)) {
       setPendingPromo({ from, to });
       return;
     }
+    if (tryRecordCalcMove(from, to)) return;
+    if (checkInlineRetryMove(from, to)) return;
+    if (checkReplayTrainingMove(from, to)) return;
     if (checkInteractiveMove(from, to)) return;
     applySandboxMove(from, to);
   };
@@ -1134,6 +1620,11 @@ export function AnalysisSandboxView({
     const raw = importText.trim();
     if (!raw) return;
     setImportErr(null);
+    setThreatPreviewFen(null);
+    setShowThreat(false);
+    setHoverPreview(null);
+    setInlineRetry(null);
+    setReplayTraining((prev) => ({ ...prev, active: false }));
 
     // Önce FEN dene
     if (raw.split(' ').length >= 4 && raw.includes('/') && !raw.includes('1.')) {
@@ -1234,13 +1725,33 @@ export function AnalysisSandboxView({
   const [maiaPreview, setMaiaPreview] = useState('');
   const arrows = useMemo(() => {
     if (tracked?.mode === 'interactive' && lessonStatus?.kind !== 'done') return [];
-    if (maiaPreview) return [{
-      orig: maiaPreview.slice(0, 2) as Key, dest: maiaPreview.slice(2, 4) as Key, brush: 'blue' as const,
-    }];
+    if (inlineRetry && inlineRetry.status !== 'solved') return [];
+    if (replayTraining.active && !replayTraining.manualDetour) {
+      if (replayTraining.hintPiece) {
+        const expectedId =
+          activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+        const expectedNode = expectedId ? tree.nodes[expectedId] : undefined;
+        if (expectedNode && expectedNode.uci.length >= 2) {
+          return [{ orig: expectedNode.uci.slice(0, 2) as Key, brush: 'yellow' as const }];
+        }
+      }
+      return [];
+    }
+    if (calcMode) {
+      return calcMoves.map((m, i) => ({
+        orig: m.uci.slice(0, 2) as Key,
+        dest: m.uci.slice(2, 4) as Key,
+        brush: (i % 2 === 0 ? 'blue' : 'yellow') as 'blue' | 'yellow',
+      }));
+    }
+    if (hoverPreview?.arrow) return [hoverPreview.arrow];
+    if (maiaPreview) {
+      return [{ orig: maiaPreview.slice(0, 2) as Key, dest: maiaPreview.slice(2, 4) as Key, brush: 'blue' as const }];
+    }
+
     let base: DrawShape[] = [];
-    if (selectedAnalyzedMove) {
-      base = [...buildAnalysisArrows(selectedAnalyzedMove)];
-    } else if (!showMainlineAnalysis && liveEval) {
+    const preferLiveLines = (!showMainlineAnalysis || showLiveDuringAnalysis) && Boolean(liveEval);
+    if (preferLiveLines && liveEval) {
       if (liveEval.lines && liveEval.lines.length > 0) {
         const brushes = ['green', 'blue', 'yellow'] as const;
         const seen = new Set<string>();
@@ -1266,7 +1777,10 @@ export function AnalysisSandboxView({
           },
         ];
       }
+    } else if (selectedAnalyzedMove) {
+      base = [...buildAnalysisArrows(selectedAnalyzedMove)];
     }
+
     if (showThreat && threatMove && threatMove.uci.length >= 4) {
       const orig = threatMove.uci.slice(0, 2) as Key;
       const dest = threatMove.uci.slice(2, 4) as Key;
@@ -1274,8 +1788,33 @@ export function AnalysisSandboxView({
         base.push({ orig, dest, brush: 'red' });
       }
     }
+    if (assistedShapes.length > 0) {
+      base = [...base, ...assistedShapes];
+    }
     return base;
-  }, [tracked?.mode, lessonStatus?.kind, maiaPreview, selectedAnalyzedMove, showMainlineAnalysis, liveEval, multiPvCount, showThreat, threatMove]);
+  }, [
+    tracked?.mode,
+    lessonStatus?.kind,
+    inlineRetry,
+    replayTraining.active,
+    replayTraining.manualDetour,
+    replayTraining.hintPiece,
+    activeNodeId,
+    tree.rootChildren,
+    tree.nodes,
+    calcMode,
+    calcMoves,
+    hoverPreview,
+    maiaPreview,
+    showMainlineAnalysis,
+    showLiveDuringAnalysis,
+    selectedAnalyzedMove,
+    liveEval,
+    multiPvCount,
+    showThreat,
+    threatMove,
+    assistedShapes,
+  ]);
 
   const activeEval = showMainlineAnalysis && analysis
     ? selectedAnalyzedMove
@@ -1501,6 +2040,107 @@ export function AnalysisSandboxView({
         </div>
       )}
 
+      {replayTraining.active && (
+        <ReplayTrainingBar
+          en={en}
+          side={replayTraining.side}
+          manualDetour={replayTraining.manualDetour}
+          attempts={replayTraining.attempts}
+          totalScore={replayTraining.totalScore}
+          exactMatches={replayTraining.exactMatches}
+          hintPieceText={replayTraining.hintPiece}
+          lastFeedback={replayTraining.lastFeedback}
+          isComplete={
+            !(activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0])
+          }
+          onChangeSide={(nextSide) => startReplayTraining(nextSide)}
+          onRequestHint={handleReplayHint}
+          onSkipMove={handleReplaySkip}
+          onToggleDetour={() => {
+            setReplayTraining((prev) => {
+              if (!prev.manualDetour) {
+                return { ...prev, manualDetour: true, savedNodeId: activeNodeId };
+              }
+              if (prev.savedNodeId) {
+                setTreeState((tPrev) => ({ ...tPrev, activeNodeId: prev.savedNodeId! }));
+              }
+              return { ...prev, manualDetour: false, savedNodeId: null };
+            });
+          }}
+          onRestart={() => startReplayTraining(replayTraining.side)}
+          onExit={() => setReplayTraining((prev) => ({ ...prev, active: false, manualDetour: false }))}
+        />
+      )}
+
+      {inlineRetry && (
+        <div
+          className={`px-3 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
+            inlineRetry.status === 'solved'
+              ? 'bg-ana/10 border-ana/35 text-ana'
+              : inlineRetry.status === 'wrong'
+                ? 'bg-tehlike/10 border-tehlike/35 text-tehlike'
+                : 'bg-safran/10 border-safran/35 text-metin'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            {inlineRetry.status === 'prompt' && (
+              <span className="font-medium">
+                {en
+                  ? `Find a better move than ${inlineRetry.move.san} directly on the board.`
+                  : `Tahtada ${inlineRetry.move.san} yerine daha iyi hamleyi bul.`}
+              </span>
+            )}
+            {inlineRetry.status === 'wrong' && (
+              <span className="font-medium">
+                {en
+                  ? `${inlineRetry.triedSan} is not the strongest continuation — try again.`
+                  : `${inlineRetry.triedSan} en güçlü devam değil — tekrar dene.`}
+              </span>
+            )}
+            {inlineRetry.status === 'solved' && (
+              <span className="font-semibold">
+                {en
+                  ? `Found it! ${inlineRetry.triedSan} beats ${inlineRetry.move.san}.`
+                  : `Harika! ${inlineRetry.triedSan}, ${inlineRetry.move.san} hamlesinden çok daha güçlü.`}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {inlineRetry.status !== 'solved' && inlineRetry.move.bestMoveSan && (
+              <button
+                type="button"
+                onClick={() => {
+                  const u = inlineRetry.move.bestMoveUci;
+                  setInlineRetry({
+                    move: inlineRetry.move,
+                    status: 'solved',
+                    triedSan: inlineRetry.move.bestMoveSan,
+                  });
+                  if (u && u.length >= 4) {
+                    applySandboxMove(
+                      u.slice(0, 2),
+                      u.slice(2, 4),
+                      u.length > 4 ? (u[4] as PromotionPiece) : undefined
+                    );
+                  }
+                }}
+                className="px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin text-[11px] font-medium hover:border-ana/50"
+              >
+                {en ? `Show (${inlineRetry.move.bestMoveSan})` : `Göster (${inlineRetry.move.bestMoveSan})`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setInlineRetry(null)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-yuzey border border-cizgi text-metin-soluk hover:text-metin text-[11px]"
+            >
+              <X className="w-3 h-3" /> {en ? 'Close' : 'Kapat'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
         {showImport && (
           <div className="bg-yuzey border border-cizgi rounded-2xl p-3.5 space-y-2.5">
@@ -1582,19 +2222,31 @@ export function AnalysisSandboxView({
                   fen={currentFen}
                 />
               }
-              evalBar={<EvalBar evaluation={activeEval} flipped={flipped} />}
+              evalBar={
+                <EvalBar
+                  evaluation={
+                    (replayTraining.active && !replayTraining.manualDetour) ||
+                    (inlineRetry && inlineRetry.status !== 'solved')
+                      ? undefined
+                      : activeEval
+                  }
+                  flipped={flipped}
+                />
+              }
               board={
                 <div className="relative w-full h-full">
                   <Board
                     fill
-                    fen={threatPreviewFen ?? currentFen}
+                    fen={threatPreviewFen ?? hoverPreview?.fen ?? currentFen}
                     orientation={flipped ? 'black' : 'white'}
                     theme={settings.boardTheme}
                     movableColor="both"
-                    lastMove={threatPreviewFen ? undefined : currentLastMove}
+                    lastMove={threatPreviewFen ? undefined : (hoverPreview?.lastMove ?? currentLastMove)}
                     arrows={threatPreviewFen ? [] : arrows}
-                    userShapes={threatPreviewFen ? [] : activeUserShapes}
-                    onShapesChange={threatPreviewFen ? undefined : handleShapesChange}
+                    userShapes={threatPreviewFen || hoverPreview ? [] : activeUserShapes}
+                    eraseOnMovablePieceClick={false}
+                    onShapesChange={threatPreviewFen || hoverPreview ? undefined : handleShapesChange}
+                    onSelectSquare={handleSelectBoardSquare}
                     resetSignal={resetSig}
                     onMove={handleBoardMove}
                   />
@@ -1616,6 +2268,9 @@ export function AnalysisSandboxView({
                     onSelect={(piece) => {
                       const promo = pendingPromo;
                       setPendingPromo(null);
+                      if (tryRecordCalcMove(promo.from, promo.to, piece)) return;
+                      if (checkInlineRetryMove(promo.from, promo.to, piece)) return;
+                      if (checkReplayTrainingMove(promo.from, promo.to, piece)) return;
                       if (!checkInteractiveMove(promo.from, promo.to, piece)) {
                         applySandboxMove(promo.from, promo.to, piece);
                       }
@@ -1665,7 +2320,7 @@ export function AnalysisSandboxView({
               }
             />
 
-            {/* Sağ kolon — Masaüstünde 2 katmanlı (Üst: Motor/Explorer/Rapor, Alt: Her zaman görünür Varyasyon Ağacı) */}
+            {/* Sağ kolon — Sadeleştirilmiş 3 Bölgeli Analiz Masası */}
             <div className="analysis-panel space-y-3 min-w-0">
               <div className="choice-bar" role="group" aria-label={uiText('Analiz bölümleri', 'Analysis sections')}>
                 {([
@@ -1684,18 +2339,6 @@ export function AnalysisSandboxView({
                   </button>
                 ))}
               </div>
-              <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
-                <KeyboardMoveInput
-                  fen={currentFen}
-                  disabled={Boolean(analyzing)}
-                  inputRef={moveInputRef}
-                  onPlayMove={(from, to, promotion) => {
-                    if (!checkInteractiveMove(from, to, promotion)) {
-                      applySandboxMove(from, to, promotion);
-                    }
-                  }}
-                />
-              </div>
               <section
                 className={
                   panel === 'coach'
@@ -1705,7 +2348,180 @@ export function AnalysisSandboxView({
                       : 'hidden'
                 }
               >
-              {!mistakeTrainerOpen && (
+              {/* ChessBase Stüdyo Araç Şeridi (Destekli Analiz, Hesaplama, Tekrar Antrenmanı, Taktik Analiz) */}
+              <div className="flex flex-wrap items-center gap-1.5 bg-yuzey border border-cizgi rounded-xl p-2 text-[11px]">
+                <button
+                  type="button"
+                  aria-pressed={assistedAnalysis}
+                  onClick={() => {
+                    setAssistedAnalysis((v) => !v);
+                    setAssistedShapes([]);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-semibold transition-colors ${
+                    assistedAnalysis
+                      ? 'bg-ana/15 border-ana text-ana'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                  }`}
+                  title={
+                    en
+                      ? 'Assisted Analysis: click any piece to color-code its legal targets (green/yellow/red)'
+                      : 'Destekli Analiz: bir taşa tıkla, yasal hedef karelerini yeşil/sarı/kırmızı gör'
+                  }
+                >
+                  <Crosshair className="w-3 h-3" />
+                  <span>{en ? 'Assisted' : 'Destekli'}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={calcMode}
+                  onClick={() => {
+                    setCalcMode((v) => {
+                      const next = !v;
+                      if (!next) {
+                        setCalcMoves([]);
+                        setCalcEvalText(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-semibold transition-colors ${
+                    calcMode
+                      ? 'bg-safran/20 border-safran text-safran'
+                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                  }`}
+                  title={
+                    en
+                      ? 'Invisible Calculation: enter candidate moves mentally without moving pieces, then verify with Stockfish'
+                      : 'Görünmez Hesaplama: taşları oynatmadan zihninden varyant gir, sonra Stockfish ile doğrula'
+                  }
+                >
+                  <Brain className="w-3 h-3" />
+                  <span>{en ? 'Calculate' : 'Hesapla'}</span>
+                </button>
+                {totalPlies > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={replayTraining.active}
+                    onClick={() => {
+                      if (replayTraining.active) {
+                        setReplayTraining((prev) => ({ ...prev, active: false, manualDetour: false }));
+                      } else {
+                        startReplayTraining();
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-semibold transition-colors ${
+                      replayTraining.active
+                        ? 'bg-ana text-ana-ustu border-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                    title={
+                      en
+                        ? 'Replay Training: guess each move of this game with instant grading'
+                        : 'Tekrar Antrenmanı: bu maçın hamlelerini sırayla tahmin et'
+                    }
+                  >
+                    <Trophy className="w-3 h-3" />
+                    <span>{en ? 'Replay' : 'Tahmin'}</span>
+                  </button>
+                )}
+                {analysis && (
+                  <button
+                    type="button"
+                    onClick={() => void handleTacticalAnalysis()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-cizgi bg-zemin hover:border-ana/60 text-metin font-semibold transition-colors"
+                    title={
+                      en
+                        ? 'Tactical Analysis: auto-insert NAGs, arrows, notes and best-line branches into the PGN tree'
+                        : 'Taktik Analiz: tüm hatalara otomatik varyant dalı, NAG, ok ve açıklama ekle'
+                    }
+                  >
+                    <Wand2 className="w-3 h-3 text-safran" />
+                    <span>{en ? 'Tactical PGN' : 'Taktik PGN'}</span>
+                  </button>
+                )}
+                {activeUserShapes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleShapesChange([])}
+                    className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-cizgi bg-zemin hover:border-tehlike/50 text-metin-soluk hover:text-tehlike text-[10px] font-semibold transition-colors"
+                    title={en ? 'Clear drawn arrows on this move' : 'Bu hamledeki çizili okları temizle'}
+                  >
+                    <Eraser className="w-3 h-3" />
+                    <span>{en ? 'Clear arrows' : 'Okları sil'}</span>
+                  </button>
+                )}
+              </div>
+
+              {tacticalNotice && (
+                <div className="px-3 py-2 rounded-xl bg-ana/10 border border-ana/35 text-xs text-ana font-medium">
+                  {tacticalNotice}
+                </div>
+              )}
+
+              {calcMode && (
+                <div className="bg-yuzey border border-safran/50 rounded-xl p-2.5 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-safran inline-flex items-center gap-1">
+                      <Brain className="w-3.5 h-3.5" />
+                      {en ? 'Mental calculation line' : 'Zihinsel hesaplama hattı'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={calcMoves.length === 0 || calcChecking}
+                        onClick={() => void handleVerifyCalc()}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold disabled:opacity-40"
+                      >
+                        <Check className="w-3 h-3" />
+                        {calcChecking ? (en ? 'Checking…' : 'Kontrol…') : en ? 'Verify' : 'Doğrula'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={calcMoves.length === 0}
+                        onClick={handleApplyCalcToBoard}
+                        className="px-2 py-1 rounded-lg bg-yuzey-2 border border-cizgi text-metin text-[11px] font-medium disabled:opacity-40"
+                      >
+                        {en ? 'Play line' : 'Tahtaya aktar'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={calcMoves.length === 0}
+                        onClick={() => {
+                          setCalcMoves((prev) => prev.slice(0, -1));
+                          setCalcEvalText(null);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-zemin border border-cizgi text-metin-soluk text-[11px] disabled:opacity-40"
+                      >
+                        {en ? 'Undo' : 'Geri'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="font-mono text-[11px] text-metin flex flex-wrap items-center gap-1.5">
+                    {calcMoves.length === 0 ? (
+                      <span className="text-metin-soluk">
+                        {en
+                          ? 'Drag moves on the board — pieces stay still while your line is tracked.'
+                          : 'Tahtada hamleleri sürükle — taşlar sabit kalırken hattın kaydedilir.'}
+                      </span>
+                    ) : (
+                      <>
+                        {calcMoves.map((m, idx) => (
+                          <span key={`${idx}-${m.uci}`} className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi">
+                            {idx + 1}. {m.san}
+                          </span>
+                        ))}
+                        {calcEvalText && (
+                          <span className="px-2 py-0.5 rounded bg-ana/15 border border-ana/40 text-ana font-bold">
+                            Stockfish: {calcEvalText}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!mistakeTrainerOpen && !(replayTraining.active && !replayTraining.manualDetour) && (
                 <MoveNote
                   orientation={flipped ? 'black' : 'white'}
                   before={prevFen}
@@ -1743,15 +2559,18 @@ export function AnalysisSandboxView({
                   </aside>
                 </MoveNote>
               )}
-              <PositionSummaryCard
-                fen={currentFen}
-                en={en}
-                showThreat={showThreat}
-                threatLoading={threatLoading}
-                threatMove={threatMove}
-                onToggleThreat={() => setShowThreat((s) => !s)}
-                onPlayThreatLine={handlePlayThreatLine}
-              />
+              {!(replayTraining.active && !replayTraining.manualDetour) && (
+                <PositionSummaryCard
+                  fen={currentFen}
+                  en={en}
+                  showThreat={showThreat}
+                  threatLoading={threatLoading}
+                  threatMove={threatMove}
+                  onToggleThreat={() => setShowThreat((s) => !s)}
+                  onPlayThreatLine={handlePlayThreatLine}
+                  onPreviewThreatLine={handlePreviewThreatLine}
+                />
+              )}
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   {en ? 'Your side' : 'Oynadığın taraf'}
@@ -1801,7 +2620,7 @@ export function AnalysisSandboxView({
                 </div>
               )}
 
-              {!mistakeTrainerOpen && !analyzing && (
+              {!mistakeTrainerOpen && !analyzing && !(replayTraining.active && !replayTraining.manualDetour) && (
                 <MaiaAnalysis flipped={flipped} review={onMainline ? analysis?.moves[clampedPly] : undefined} fen={currentFen} fens={pathFens} ply={clampedPly}
                   engine={showMainlineAnalysis && analysis ? analysis.moves[clampedPly]?.bestMoveUci : liveEval?.bestMove}
                   jump={setSelectedPly}
@@ -1809,8 +2628,8 @@ export function AnalysisSandboxView({
                   onExploreLine={applySandboxLine} />
               )}
 
-              {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV 1/3/5 + Pause + +4D) */}
-              {showMainlineAnalysis && !analyzing && (
+              {/* Aday Hamleler (Lichess Bulut + Yerel Stockfish MultiPV 1/3/5 + Buddy + Hover Preview) */}
+              {showMainlineAnalysis && !analyzing && !(replayTraining.active && !replayTraining.manualDetour) && (
                 <button
                   type="button"
                   onClick={() => setShowLiveDuringAnalysis((v) => !v)}
@@ -1827,7 +2646,7 @@ export function AnalysisSandboxView({
                   </span>
                 </button>
               )}
-              {(!showMainlineAnalysis || showLiveDuringAnalysis) && !analyzing && (
+              {(!showMainlineAnalysis || showLiveDuringAnalysis) && !analyzing && !(replayTraining.active && !replayTraining.manualDetour) && (
                 <SandboxEngineLinesCard
                   en={en}
                   currentFen={currentFen}
@@ -1852,31 +2671,35 @@ export function AnalysisSandboxView({
                   }}
                   onPlayMove={applySandboxMove}
                   onPlayLine={applySandboxLine}
+                  onPreviewUcis={handlePreviewUcis}
                 />
               )}
 
               {/* Lichess Syzygy Tam Tablo veya Açılış Kaşifi (Masters / Lichess / Kendi Oyunlarım) */}
-              <SandboxExplorerCard
-                en={en}
-                isEndgame7={isEndgame7}
-                tablebaseText={tablebaseText}
-                tablebaseMoves={tablebaseMoves}
-                explorerTab={explorerTab}
-                onChangeExplorerTab={setExplorerTab}
-                lichessRating={lichessRating}
-                lichessSpeed={lichessSpeed}
-                onChangeLichessFilter={(rating, speed) => {
-                  setLichessRating(rating);
-                  setLichessSpeed(speed);
-                }}
-                explorerMoves={explorerMoves}
-                explorerAuthRequired={explorerAuthRequired}
-                explorerTopGames={explorerTopGames}
-                onOpenTopGame={(id) => void handleOpenTopGame(id)}
-                onPlayMove={applySandboxMove}
-              />
+              {!(replayTraining.active && !replayTraining.manualDetour) && (
+                <SandboxExplorerCard
+                  en={en}
+                  isEndgame7={isEndgame7}
+                  tablebaseText={tablebaseText}
+                  tablebaseMoves={tablebaseMoves}
+                  explorerTab={explorerTab}
+                  onChangeExplorerTab={setExplorerTab}
+                  lichessRating={lichessRating}
+                  lichessSpeed={lichessSpeed}
+                  onChangeLichessFilter={(rating, speed) => {
+                    setLichessRating(rating);
+                    setLichessSpeed(speed);
+                  }}
+                  explorerMoves={explorerMoves}
+                  explorerAuthRequired={explorerAuthRequired}
+                  explorerTopGames={explorerTopGames}
+                  onOpenTopGame={(id, startReplay) => void handleOpenTopGame(id, startReplay)}
+                  onPlayMove={applySandboxMove}
+                  onPreviewUci={(uci) => handlePreviewUcis(uci ? [uci] : null)}
+                />
+              )}
 
-              {showMainlineAnalysis && analysis ? (
+              {showMainlineAnalysis && analysis && !(replayTraining.active && !replayTraining.manualDetour) ? (
                 <PostGameAnalysisSection
                   userColor={userColor}
                   analysis={analysis}
@@ -1888,9 +2711,11 @@ export function AnalysisSandboxView({
                   whiteName={whiteName}
                   blackName={blackName}
                   finalFen={replay.fens[replay.fens.length - 1]}
+                  hideMoveList={true}
                   onSelectPly={setSelectedPly}
                   onPlayLineFromPly={handlePlayLineFromPly}
                   onStartMistakeTrainer={() => setMistakeTrainerOpen(true)}
+                  onRetryMoveInline={startInlineRetry}
                   onPlayFromFen={onPlayBotFromFen}
                   onReanalyzeDeeper={() => void runFullAnalysis(Math.min(22, analysisDepthRef.current + 4))}
                 />
@@ -1910,10 +2735,13 @@ export function AnalysisSandboxView({
                 activeNodeId={activeNodeId}
                 headers={pgnHeaders}
                 unifiedPgn={unifiedPgn}
+                analysis={analysis}
+                commentFocusSignal={commentFocusSignal}
                 hideNavControls={true}
                 maxHeightClass="h-64"
                 onSelectNode={(nodeId) => {
                   setThreatPreviewFen(null);
+                  setHoverPreview(null);
                   setTreeState((prev) => ({ ...prev, activeNodeId: nodeId }));
                 }}
                 onToggleNag={handleToggleNag}
@@ -1923,6 +2751,20 @@ export function AnalysisSandboxView({
                 onDeleteVariation={handleDeleteVariation}
                 onTruncateFromNode={handleTruncateFromNode}
                 onReorderVariation={handleReorderVariation}
+              />
+
+              <KeyboardMoveInput
+                fen={calcMode ? calcTipFen : currentFen}
+                onPlayMove={(from, to, promotion) => {
+                  setThreatPreviewFen(null);
+                  setHoverPreview(null);
+                  setAssistedShapes([]);
+                  if (tryRecordCalcMove(from, to, promotion)) return;
+                  if (checkInlineRetryMove(from, to, promotion)) return;
+                  if (checkReplayTrainingMove(from, to, promotion)) return;
+                  if (checkInteractiveMove(from, to, promotion)) return;
+                  applySandboxMove(from, to, promotion);
+                }}
               />
 
               </section>
@@ -1986,6 +2828,28 @@ export function AnalysisSandboxView({
                 chapters: allChapters,
               });
               setSaveState('saved');
+            }}
+            onChapterMetaChange={(studyId, chapter, allChapters) => {
+              if (tracked?.studyId === studyId && tracked.chapterId === chapter.id) {
+                const nextMode = chapter.mode ?? 'normal';
+                const nextOrient = chapter.orientation ?? 'white';
+                setTracked({
+                  studyId,
+                  chapterId: chapter.id,
+                  title: chapter.title,
+                  mode: nextMode,
+                  orientation: nextOrient,
+                  chapters: allChapters,
+                });
+                setFlipped(nextOrient === 'black');
+                if (nextMode === 'interactive') {
+                  const nextId =
+                    activeNodeId === 'root' ? tree.rootChildren[0] : tree.nodes[activeNodeId]?.children[0];
+                  setLessonStatus(nextId ? { kind: 'prompt' } : { kind: 'done' });
+                } else {
+                  setLessonStatus(null);
+                }
+              }
             }}
             onRemove={(studyId, chapterId) => {
               if (tracked?.studyId === studyId && (!chapterId || tracked.chapterId === chapterId)) {

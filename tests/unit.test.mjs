@@ -6065,6 +6065,144 @@ test('5.7.0 Wave 4: UserSettings ergonomics fields sanitize cleanly and remain b
   assert.equal(badBackup.ok, false);
 });
 
+test('5.8.0 Wave 1: Buddy sharpness, pawn structures, position concepts, tactical PGN injection, and replay grading', async () => {
+  const {
+    computeBuddySharpness,
+    classifyPawnStructure,
+    analyzePositionConcepts,
+    injectTacticalAnalysisIntoTree,
+    gradeReplayGuess,
+  } = await import('../web/src/utils/chessbaseAnalysis.ts');
+  const { parsePgnToTree } = await import('../web/src/utils/variationTree.ts');
+  const { exportStudyToPgn, splitPgnIntoChapters } = await import('../web/src/storage/studies.ts');
+
+  // Buddy Engine sharpness across all 4 tiers
+  assert.equal(computeBuddySharpness([{ pvUci: ['e2e4'], cp: 50 }], 'w'), null);
+  assert.equal(
+    computeBuddySharpness(
+      [
+        { pvUci: ['e2e4'], cp: 260 },
+        { pvUci: ['d2d4'], cp: 80 },
+      ],
+      'w'
+    )?.kind,
+    'only_move'
+  );
+  assert.equal(
+    computeBuddySharpness(
+      [
+        { pvUci: ['e7e5'], cp: -180 },
+        { pvUci: ['c7c5'], cp: -90 },
+      ],
+      'b'
+    )?.kind,
+    'sharp'
+  );
+  assert.equal(
+    computeBuddySharpness(
+      [
+        { pvUci: ['e2e4'], cp: 65 },
+        { pvUci: ['d2d4'], cp: 20 },
+      ],
+      'w'
+    )?.kind,
+    'clear'
+  );
+  assert.equal(
+    computeBuddySharpness(
+      [
+        { pvUci: ['e2e4'], cp: 30 },
+        { pvUci: ['d2d4'], cp: 20 },
+      ],
+      'w'
+    )?.kind,
+    'flexible'
+  );
+
+  // Pawn structures (true IQP: d4 pawn with no c- or e-pawns)
+  const iqpFen = 'r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2N2N2/PP2BPPP/R1BQ1RK1 w - - 0 9';
+  const iqp = classifyPawnStructure(iqpFen);
+  assert.equal(iqp?.id, 'iqp');
+  const french = classifyPawnStructure('rnbqkb1r/pp3ppp/4pn2/2ppP3/3P4/2N5/PPP2PPP/R1BQKBNR w KQkq - 0 5');
+  assert.equal(french?.id, 'french_chain');
+  const maroczy = classifyPawnStructure('r1bq1rk1/pp1nbppp/3ppn2/8/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 0 9');
+  assert.equal(maroczy?.id, 'maroczy');
+  const stonewall = classifyPawnStructure('rnbqkb1r/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/RNBQKB1R b KQkq - 0 5');
+  assert.equal(stonewall?.id, 'stonewall');
+
+  // DecodeChess-style Position Concept Report
+  const report = analyzePositionConcepts(iqpFen);
+  assert.equal(report.structure?.id, 'iqp');
+  assert.ok(report.plans.length > 0);
+
+  // Tactical Analysis PGN tree injection
+  const { tree } = parsePgnToTree('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
+  const fakeAnalysis = {
+    moves: [
+      { ply: 1, san: 'e4', uci: 'e2e4', classification: 'Book', winDrop: 0, bestMoveUci: 'e2e4', bestMoveSan: 'e4' },
+      { ply: 2, san: 'e5', uci: 'e7e5', classification: 'Book', winDrop: 0, bestMoveUci: 'e7e5', bestMoveSan: 'e5' },
+      {
+        ply: 3,
+        san: 'Nf3',
+        uci: 'g1f3',
+        classification: 'Blunder',
+        winDrop: 24,
+        bestMoveUci: 'f1c4',
+        bestMoveSan: 'Bc4',
+        pvUci: ['f1c4', 'g8f6'],
+      },
+    ],
+  };
+  const injected = injectTacticalAnalysisIntoTree(tree, fakeAnalysis, 'en');
+  assert.equal(injected.annotatedCount, 1);
+  const ply2Id = injected.tree.nodes[injected.tree.rootChildren[0]].children[0];
+  const ply2Children = injected.tree.nodes[ply2Id].children;
+  assert.equal(ply2Children.length, 2, 'Refutation side branch added on blunder parent');
+  const blunderNode = injected.tree.nodes[ply2Children[0]];
+  assert.ok(blunderNode.nags?.includes('??'));
+  assert.ok(blunderNode.shapes?.some((s) => s.orig === 'f1' && s.dest === 'c4'));
+  assert.ok(blunderNode.comment?.includes('Bc4'));
+
+  // Replay Training grading
+  assert.equal(gradeReplayGuess({ playedUci: 'e2e4', gameMoveUci: 'e2e4' }).grade, 'exact');
+  assert.equal(
+    gradeReplayGuess({ playedUci: 'd2d4', gameMoveUci: 'e2e4', bestMoveUci: 'd2d4', cpLoss: 5 }).grade,
+    'strong_alt'
+  );
+  assert.equal(
+    gradeReplayGuess({ playedUci: 'c2c4', gameMoveUci: 'e2e4', cpLoss: 80 }).grade,
+    'playable'
+  );
+  assert.equal(
+    gradeReplayGuess({ playedUci: 'g2g4', gameMoveUci: 'e2e4', cpLoss: 300 }).grade,
+    'blunder'
+  );
+
+  // Study interactive mode PGN round-trip
+  const exported = exportStudyToPgn({
+    id: 'st_1',
+    title: 'Interactive Lesson',
+    createdAt: 1,
+    updatedAt: 2,
+    chapters: [
+      {
+        id: 'ch_1',
+        title: 'Lesson 1',
+        orientation: 'black',
+        mode: 'interactive',
+        pgn: '1. e4 c5 2. Nf3 d6 *',
+        updatedAt: 2,
+      },
+    ],
+  });
+  assert.ok(exported.includes('[Mode "interactive"]'));
+  assert.ok(exported.includes('[Orientation "black"]'));
+  const reimported = splitPgnIntoChapters(exported);
+  assert.equal(reimported.length, 1);
+  assert.equal(reimported[0].mode, 'interactive');
+  assert.equal(reimported[0].orientation, 'black');
+});
+
 
 
 

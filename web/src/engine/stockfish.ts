@@ -170,7 +170,7 @@ export class StockfishClient {
   }
 
   private setMultiPv(count: number) {
-    const clamped = Math.max(1, Math.min(3, Math.round(count)));
+    const clamped = Math.max(1, Math.min(12, Math.round(count)));
     if (!this.worker || this.currentMultiPv === clamped) return;
     this.worker.postMessage(`setoption name MultiPV value ${clamped}`);
     this.currentMultiPv = clamped;
@@ -213,13 +213,14 @@ export class StockfishClient {
     opts?: {
       depth?: number;
       multiPv?: number;
+      searchMoves?: string[];
       signal?: AbortSignal;
       onUpdate?: (ev: EngineEval) => void;
     }
   ): Promise<EngineEval> {
     const signal = opts?.signal;
     const depth = opts?.depth ?? 13;
-    const multiPv = Math.max(1, Math.min(3, opts?.multiPv ?? 3));
+    const multiPv = Math.max(1, Math.min(12, opts?.multiPv ?? 3));
     if (signal?.aborted) throw new DOMException(uiText("İptal edildi", "Canceled"), 'AbortError');
 
     const probe = new Chess(fen);
@@ -251,8 +252,29 @@ export class StockfishClient {
       }
       this.setSkill(20);
       this.setMultiPv(multiPv);
-      return this.runSearchMultiPv(fen, depth, multiPv, signal, opts?.onUpdate);
+      return this.runSearchMultiPv(fen, depth, multiPv, signal, opts?.onUpdate, opts?.searchMoves);
     });
+  }
+
+  /**
+   * ChessBase Assisted Analysis: evaluates candidate UCI moves for a selected piece
+   * in a single searchmoves MultiPV pass.
+   */
+  async evaluatePieceMoves(
+    fen: string,
+    uciMoves: string[],
+    depth = 8,
+    signal?: AbortSignal
+  ): Promise<PvLine[]> {
+    const cleanMoves = uciMoves.filter((u) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u)).slice(0, 12);
+    if (cleanMoves.length === 0) return [];
+    const ev = await this.evaluateFenMultiPv(fen, {
+      depth,
+      multiPv: cleanMoves.length,
+      searchMoves: cleanMoves,
+      signal,
+    });
+    return ev.lines ?? [];
   }
 
   async getBotMove(
@@ -415,7 +437,8 @@ export class StockfishClient {
     depth: number,
     multiPv: number,
     signal?: AbortSignal,
-    onUpdate?: (ev: EngineEval) => void
+    onUpdate?: (ev: EngineEval) => void,
+    searchMoves?: string[]
   ): Promise<EngineEval> {
     return new Promise((resolve, reject) => {
       const worker = this.worker;
@@ -539,7 +562,9 @@ export class StockfishClient {
       worker.addEventListener('error', onErr);
       signal?.addEventListener('abort', onAbort, { once: true });
       worker.postMessage(`position fen ${fen}`);
-      worker.postMessage(`go depth ${depth}`);
+      const movesClause =
+        searchMoves && searchMoves.length > 0 ? ` searchmoves ${searchMoves.join(' ')}` : '';
+      worker.postMessage(`go depth ${depth}${movesClause}`);
     });
   }
 

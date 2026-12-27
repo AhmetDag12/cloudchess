@@ -156,6 +156,7 @@ export function splitPgnIntoChapters(rawPgn: string, fallbackPrefix = 'Chapter')
     const blackMatch = chunk.match(/^\[Black\s+"([^"]*)"\]/m);
     const fenMatch = chunk.match(/^\[FEN\s+"([^"]*)"\]/m);
     const oriMatch = chunk.match(/^\[Orientation\s+"(white|black)"\]/im);
+    const modeMatch = chunk.match(/^\[Mode\s+"(normal|interactive)"\]/im);
 
     let title = chMatch?.[1]?.trim() || evMatch?.[1]?.trim() || '';
     if (!title || title === '?') {
@@ -168,12 +169,16 @@ export function splitPgnIntoChapters(rawPgn: string, fallbackPrefix = 'Chapter')
     const orientation = oriMatch
       ? (oriMatch[1].toLowerCase() as 'white' | 'black')
       : undefined;
+    const mode = modeMatch
+      ? (modeMatch[1].toLowerCase() as StudyChapterMode)
+      : undefined;
 
     return {
       id: generateStudyId(`ch${idx}`),
       title: title.slice(0, 120),
       ...(fenMatch?.[1]?.trim() ? { initialFen: fenMatch[1].trim().slice(0, 160) } : {}),
       ...(orientation ? { orientation } : {}),
+      ...(mode ? { mode } : {}),
       pgn: chunk,
       updatedAt: now + idx,
     };
@@ -196,6 +201,9 @@ export function exportStudyToPgn(study: StudyRecord): string {
       if (ch.orientation && !/^\[Orientation\s+/im.test(body)) {
         extraHeaders.push(`[Orientation "${ch.orientation}"]`);
       }
+      if (ch.mode === 'interactive' && !/^\[Mode\s+/im.test(body)) {
+        extraHeaders.push('[Mode "interactive"]');
+      }
       parts.push(extraHeaders.length > 0 ? `${extraHeaders.join('\n')}\n${body}` : body);
     } else {
       const headers = [
@@ -205,6 +213,9 @@ export function exportStudyToPgn(study: StudyRecord): string {
       ];
       if (ch.orientation) {
         headers.push(`[Orientation "${ch.orientation}"]`);
+      }
+      if (ch.mode === 'interactive') {
+        headers.push('[Mode "interactive"]');
       }
       if (ch.initialFen) {
         headers.push('[SetUp "1"]', `[FEN "${ch.initialFen}"]`);
