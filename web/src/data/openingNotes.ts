@@ -770,4 +770,244 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
     "Siyah merkezde d4’ü atla tutuyor; iki taraf için de açık hatlı, dengeli bir orta oyun başlıyor.",
     "Black recaptures centrally with the knight, entering a balanced, open-file middlegame."
   ],
+  "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - e1g1": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O",
+    "Beyaz şahını güvenceye alıyor; Siyah e4 piyonunu alırsa Re1 ile güçlü merkez inisiyatifi doğar.",
+    "White castles early; if Black captures e4, Re1 creates strong central initiative."
+  ],
+  "r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - f1e1": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1",
+    "e4 piyonu artık korunduğu için Bxc6 ve Nxe5 gerçek bir tehdit haline geldi.",
+    "With e4 defended, Bxc6 followed by Nxe5 is now a real threat."
+  ],
+  "r1bqk2r/2ppbppp/p1n2n2/1p2p3/B3P3/5N2/PPPP1PPP/RNBQR1K1 w kq - a4b3": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3",
+    "İspanyol fili f7 karesine bakan ideal a2–g8 çaprazına yerleşti.",
+    "The Spanish bishop reaches its ideal a2–g8 diagonal eyeing f7."
+  ],
+  "r1bqk2r/2p1bppp/p1np1n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w kq - c2c3": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3",
+    "c3 piyonu hem d4 sürüşünü hazırlar hem de file güvenli c2 yuvasını açar.",
+    "c3 prepares the d4 central push and clears the c2 shelter for the bishop."
+  ],
+  "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - h2h3": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3",
+    "h3 hamlesi ...Bg4 açmazını keser; şimdi beyaz d4 sürüşü ve Nbd2–f1–g3 manevrasına hazır.",
+    "h3 prevents ...Bg4 pins before White launches d4 and the classic Nbd2–f1–g3 maneuver."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - d2d3": [
+    "e4 e5 Nf3 Nc6 Bb5 Nf6 d3",
+    "Anti-Berlin 4.d3: beyaz erken vezir değişiminden kaçınıp zengin orta oyun kurar.",
+    "Anti-Berlin 4.d3 sidesteps the Berlin endgame to keep a rich middlegame."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/4p3/1bB1P3/5N2/P1PP1PPP/RNBQK2R w KQkq - c2c3": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3",
+    "Beyaz c5 filini tekrar kovalayarak d4 merkez kırışına hazırlanıyor.",
+    "White gains another tempo on the bishop while preparing the d4 central strike."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/b3p3/2B1P3/2P2N2/P2P1PPP/RNBQK2R w KQkq - d2d4": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4",
+    "Merkez açılırken beyazın gelişim üstünlüğü ve a3–f8 / c4–f7 çaprazları canlanıyor.",
+    "Opening the center activates White’s lead in development along the a3–f8 and c4–f7 diagonals."
+  ],
+  "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - d2d3": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3",
+    "Giuoco Pianissimo: merkezde sağlam e4–d3 yapısı kurulup rok ve Nbd2–f1–g3 manevrası hazırlanır.",
+    "Giuoco Pianissimo: White reinforces e4 solidly before castling and rerouting Nbd2–f1–g3."
+  ],
+  "r1bqk2r/1pp2ppp/p1np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w kq - a2a4": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O a6 a4",
+    "a4 hamlesi siyahın ...b5 alan kazanışını sınırlar ve c4 filine a2 çekilişi açar.",
+    "a4 restrains Black’s ...b5 expansion and opens an a2 retreat for the bishop."
+  ],
+  "r1bqk2r/bpp2ppp/p1np1n2/4p3/P1B1P3/2PP1N2/1P3PPP/RNBQ1RK1 w kq - f1e1": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O a6 a4 Ba7 Re1",
+    "Re1 hamlesi e4’ü aşırı korur ve at için f1 karesini boşaltır.",
+    "Re1 overprotects e4 and vacates f1 for the knight maneuver."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - d4c6": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6",
+    "İskoç Schmidt Varyantı: beyaz c6 atını kırarak siyahın piyonlarını dubleler ve e5 sürüşünü hazırlar.",
+    "Scotch Schmidt Variation: White doubles Black’s c-pawns and prepares the e5 push."
+  ],
+  "r1bqkb1r/p1pp1ppp/2p2n2/8/4P3/8/PPP2PPP/RNBQKB1R w KQkq - e4e5": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5",
+    "e5 sürüşü f6 atını tempoyla kovarak beyaz için alan avantajı yaratır.",
+    "Pushing e5 drives the f6 knight back with tempo and seizes central space."
+  ],
+  "r1b1kb1r/p1ppqppp/2p5/3nP3/8/8/PPP1QPPP/RNB1KB1R w KQkq - c2c4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4",
+    "c4 hamlesi d5 atını merkezden kovarak beyazın alan üstünlüğünü pekiştiriyor.",
+    "c4 kicks the d5 knight out of the center and consolidates White’s space edge."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - c1e3": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3",
+    "Beyaz d4 atını desteklerken c5 filine karşı oyun kurar ve c3 planını hazırlar.",
+    "White reinforces the d4 knight while challenging the c5 bishop and preparing c3."
+  ],
+  "r1b1k1nr/pppp1ppp/2n2q2/2b5/3NP3/4B3/PPP2PPP/RN1QKB1R w KQkq - c2c3": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3",
+    "c3 hamlesi d4 karesini betonlar; siyahın c5 fili ve f6 vezirinin ortak baskısını keser.",
+    "c3 anchors the d4 square and blunts the combined pressure of Black’s bishop and queen."
+  ],
+  "rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N5/PPPP2PP/R1BQKBNR w KQkq - g1f3": [
+    "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3",
+    "Beyaz f-hattını açarak hızla gelişiyor ve d4 sürüşüne hazırlanıyor.",
+    "White opens the f-file, develops swiftly, and prepares to claim the center with d4."
+  ],
+  "rnbqk2r/ppp2ppp/8/2bpP3/4n3/2N2N2/PPPP2PP/R1BQKB1R w KQkq - d2d4": [
+    "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Bc5 d4",
+    "d4 hamlesi c5 filine tempo kazanarak merkezi ele geçirir.",
+    "d4 seizes the center with tempo against Black’s c5 bishop."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - f1c4": [
+    "e4 e5 Nc3 Nc6 Bc4",
+    "Beyaz f7 karesine baskı kurup d3 ve f4 ile şah kanadı saldırısına hazırlanıyor.",
+    "White eyes f7 and prepares a kingside attack with d3 and f4."
+  ],
+  "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP4/PPP2PPP/R1BQK1NR w KQkq - f2f4": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 f4",
+    "Viyana saldırısı başladı: beyaz f-hattını açarak şah kanadında inisiyatif arıyor.",
+    "The Vienna attack launches: White opens the f-file to build kingside initiative."
+  ],
+  "r1bqkbnr/pp3ppp/2n1p3/2ppP3/3P4/2P2N2/PP3PPP/RNBQKB1R b KQkq - d8b6": [
+    "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6",
+    "Siyah vezir b6’dan hem d4 merkezine hem de zayıflayan b2 piyonuna çifte baskı kuruyor.",
+    "From b6, Black’s queen pressures both the d4 center and the undefended b2 pawn."
+  ],
+  "r1b1kbnr/pp3ppp/1qn1p3/2ppP3/3P4/P1P2N2/1P3PPP/RNBQKB1R b KQkq - c5c4": [
+    "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4",
+    "c4 sürüşü vezir kanadında alan kazanıp beyazın taş hareketliliğini kısıtlar.",
+    "Pushing c4 gains queenside space and clamps down on White’s dark squares."
+  ],
+  "rnbqkb1r/ppp2ppp/4pn2/3pP3/3P4/2N5/PPP2PPP/R1BQKBNR b KQkq - f6d7": [
+    "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7",
+    "At d7’ye çekilerek siyahın ...c5 ve ...f6 çifte merkez kırışının yolunu açıyor.",
+    "Retreating to d7 clears the way for Black’s thematic ...c5 and ...f6 pawn breaks."
+  ],
+  "rnbqkb1r/pppn1ppp/4p3/3pP3/3P1P2/2N5/PPP3PP/R1BQKBNR b KQkq - c7c5": [
+    "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5",
+    "Siyah beyazın geniş merkezini hemen ...c5 kırışıyla sorguluyor.",
+    "Black immediately strikes at White’s broad pawn chain with ...c5."
+  ],
+  "rnb1kb1r/ppp1pppp/5n2/q7/3P4/2N2N2/PPP2PPP/R1BQKB1R b KQkq - c7c6": [
+    "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6",
+    "c6 hamlesi d5 karesini tutar ve siyah vezire c7 kaçış koridoru açar.",
+    "c6 guards d5 and creates a safe c7 retreat square for the queen."
+  ],
+  "rnb1kb1r/pp2pppp/2p2n2/q7/2BP4/2N2N2/PPP2PPP/R1BQK2R b KQkq - c8f5": [
+    "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5",
+    "Siyah ...e6 oynamadan önce c8 filini dışarı çıkararak piyon zinciri içine kilitlenmekten kurtuluyor.",
+    "Black develops the light-squared bishop outside the pawn chain before playing ...e6."
+  ],
+  "rn1qkbnr/pp3ppp/2p1p3/3pPb2/3P4/5N2/PPP1BPPP/RNBQK2R b KQkq - c6c5": [
+    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5",
+    "Siyah d4 tabanına ...c5 darbesiyle vurarak beyazın merkez üstünlüğünü kırıyor.",
+    "Black strikes the d4 base with ...c5 to undermine White’s central space."
+  ],
+  "rnbqkbnr/pp2pppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR b KQkq - c8f5": [
+    "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5",
+    "Klasik Caro-Kann: siyah e4 atına tempoyla saldırarak filini doğal karesine yerleştiriyor.",
+    "Classical Caro-Kann: Black develops the c8 bishop with tempo against White’s e4 knight."
+  ],
+  "rn1qkbnr/pp2pppp/2p3b1/8/3P3P/6N1/PPP2PP1/R1BQKBNR b KQkq - h7h6": [
+    "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6",
+    "h6 hamlesi beyazın h5 ile fili sıkıştırmasını engellemek için h7 kaçış karesi açar.",
+    "h6 creates the vital h7 escape square before White can trap the bishop with h5."
+  ],
+  "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R b KQkq - e7e5": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5",
+    "Najdorf’ta ...e5 merkezdeki atı kovar ve d5 karesi karşılığında dinamik taş oyunu kazandırır.",
+    "In the Najdorf, ...e5 drives the knight back and trades control of d5 for dynamic piece play."
+  ],
+  "rnbqkb1r/1p3ppp/p2p1n2/4p3/4P3/1NN1B3/PPP2PPP/R2QKB1R b KQkq - c8e6": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6",
+    "Be6 gelişimi d5 ve c4 karelerini denetlerken siyahın vezir kanadı planını destekler.",
+    "Be6 controls c4 and d5 while smoothly completing Black’s queenside development."
+  ],
+  "rnbqkb1r/ppp2ppp/4pn2/8/2pP4/6P1/PP2PPBP/RNBQK1NR w KQkq - g1f3": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3",
+    "Açık Katalan: beyaz piyonu kovalamak yerine gelişip rok atar ve Qc2/Qa4+ ile piyonu geri alır.",
+    "Open Catalan: White prioritizes development and castling before smoothly regaining the c4 pawn."
+  ],
+  "rnbq1rk1/ppp1bppp/4pn2/8/2pP4/5NP1/PP2PPBP/RNBQ1RK1 w - - d1c2": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 Be7 O-O O-O Qc2",
+    "Qc2 hamlesi hem c4 piyonuna saldırır hem de e4 sürüşünü hazırlar.",
+    "Qc2 attacks c4 while preparing a timely central e4 push."
+  ],
+  "rnbq1rk1/1pp1bppp/p3pn2/8/2pP4/5NP1/PPQ1PPBP/RNB2RK1 w - - c2c4": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 Be7 O-O O-O Qc2 a6 Qxc4",
+    "Beyaz c4 piyonunu geri alırken g2 fili ve c-hattıyla kalıcı inisiyatif tutar.",
+    "White regains c4 while retaining lasting pressure with the g2 bishop and c-file."
+  ],
+  "rnbqkb1r/ppp2ppp/8/3np3/8/2N3P1/PP1PPP1P/R1BQKBNR w KQkq - f1g2": [
+    "c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2",
+    "g2 fili d5 atına ve b7 piyonuna doğrudan uzun çapraz baskısı kuruyor.",
+    "The g2 bishop immediately hits the d5 knight and eyes b7 along the long diagonal."
+  ],
+  "r1bqk1nr/pp1pppbp/2n3p1/2p5/2P5/2N3P1/PP1PPPBP/R1BQK1NR w KQkq - e2e4": [
+    "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 e4",
+    "Botvinnik Sistemi: c4–d3–e4 piyonları d5 karesini kilitler; Nge2 ve f4 planlanır.",
+    "Botvinnik System: White clamps down on d5 and prepares Nge2, d3, and f4."
+  ],
+  "r1bqk1nr/pp2ppbp/2np2p1/2p5/2P1P3/2N3P1/PP1P1PBP/R1BQK1NR w KQkq - g1e2": [
+    "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 e4 d6 Nge2",
+    "Nge2 gelişimi f-piyonunun yolunu açık bırakarak beyazın f4 kırışını hazırlar.",
+    "Developing Nge2 keeps the f-pawn unobstructed for White’s planned f4 push."
+  ],
+  "rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP2BPPP/R1BQK2R b KQ - e7e5": [
+    "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5",
+    "Şah Hint ana kırışı: siyah şahını güvenceye aldıktan sonra d4 merkezine ...e5 ile vuruyor.",
+    "The thematic King’s Indian strike: after castling, Black challenges d4 directly with ...e5."
+  ],
+  "r1bq1rk1/ppp2pbp/2np1np1/3Pp3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 b - - c6e7": [
+    "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+    "Merkez kilitlendi; siyah ...Nd7 ve ...f5 ile şah kanadı saldırısını başlatacak, beyaz ise c5’e gidecek.",
+    "With the center closed, Black prepares ...Nd7 and ...f5 on the kingside while White expands on the queenside."
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/2NBP3/PP3PPP/R1BQK1NR b KQ - d7d5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5",
+    "Rubinstein Varyantı: siyah hızlı rok sonrası ...d5 ve ...c5 ile merkeze baskı kuruyor.",
+    "Rubinstein Variation: after rapid castling, Black strikes the center with ...d5 and ...c5."
+  ],
+  "rnbq1rk1/ppp2ppp/4pn2/3p4/1bPP4/2NBPN2/PP3PPP/R1BQK2R b KQ - c7c5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5",
+    "Siyah hem d5 hem c5 ile beyazın merkezini iki koldan zorluyor.",
+    "Black challenges White’s center from both d5 and c5 simultaneously."
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/2PP4/P1Q5/1P2PPPP/R1B1KBNR b KQ - b7b6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 b6",
+    "Klasik Nimzo-Hint: siyah fil çiftini verip b7 filiyle e4 karesini kalıcı olarak kontrol ediyor.",
+    "Classical Nimzo-Indian: Black trades on c3 and fianchettoes on b7 to clamp down on e4."
+  ],
+  "rnbqkb1r/ppp1pp1p/6p1/8/3PP3/2P5/P4PPP/R1BQKBNR b KQkq - f8g7": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7",
+    "Grünfeld’in kalbi: g7 fili uzun çaprazdan d4 ve c3’e ateş açarken ...c5 kırışı geliyor.",
+    "Heart of the Grünfeld: the g7 bishop rakes the long diagonal at d4 while ...c5 is next."
+  ],
+  "rnbqk2r/ppp1ppbp/6p1/8/3PP3/2P2N2/P4PPP/R1BQKB1R b KQkq - c7c5": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5",
+    "Siyah ...c5 ile beyazın büyük d4–e4 merkezini parçalamaya başlıyor.",
+    "Black launches the signature ...c5 blow to shatter White’s broad d4–e4 center."
+  ],
+  "rnbqkb1r/pp2pppp/2p2n2/8/P1pP4/2N2N2/1P2PPPP/R1BQKB1R b KQkq - c8f5": [
+    "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5",
+    "c8 fili piyon zincirinin dışına çıktı; artık siyah ...e6 ile kaya gibi sağlam yapı kurabilir.",
+    "The c8 bishop is safely outside the chain, allowing Black a rock-solid ...e6 next."
+  ],
+  "rn1qkb1r/pp3ppp/2p1pn2/5b2/P1BP4/2N1PN2/1P3PPP/R1BQK2R b KQkq - f8b4": [
+    "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4",
+    "b4 fili c3 atını açmaza alarak beyazın e4 sürüşünü frenliyor.",
+    "Pinning c3 with ...Bb4 restrains White’s central e4 advance."
+  ],
+  "r1bqk2r/pp3ppp/2nbpn2/2pp4/3P1B2/2P1PN2/PP1N1PPP/R2QKB1R w KQkq - f4g3": [
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3",
+    "Londra’nın imza çekilişi: siyah fili değişirse hxg3 ile beyaz yarı açık h-hattı kazanır.",
+    "Signature London retreat: if Black trades bishops, hxg3 opens the h-file for White’s rook."
+  ],
+  "r1bq1rk1/pp3ppp/2nbpn2/2pp4/3P4/2P1PNB1/PP1N1PPP/R2QKB1R w KQ - f1d3": [
+    "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3",
+    "d3 fili h7 çaprazına yerleşti; şimdi Ne5 ve şah kanadı saldırısı gündemde.",
+    "The d3 bishop eyes h7 while White prepares Ne5 and a kingside initiative."
+  ],
 };

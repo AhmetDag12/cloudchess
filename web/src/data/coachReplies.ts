@@ -33,7 +33,17 @@ export const decisions:Record<string,number>={
   "rnbqkb1r/ppppp1pp/5n2/6B1/3Pp3/2N5/PPP2PPP/R2QKBNR b KQkq -": 30,
   "rnbqkb1r/p1p2ppp/4pn2/1p2N3/2pP4/6P1/PP2PPBP/RNBQK2R b KQkq -": 31,
   "rnbqk2r/pp3pbp/3p1np1/1BpP4/4PP2/2N5/PP4PP/R1BQK1NR b KQkq -": 32,
-  "r1bqk1nr/ppp2ppp/2nb4/1B1p4/5p2/1P2P3/PBPP2PP/RN1QK1NR w KQkq -": 33
+  "r1bqk1nr/ppp2ppp/2nb4/1B1p4/5p2/1P2P3/PBPP2PP/RN1QK1NR w KQkq -": 33,
+  "r1bqk2r/pppp1ppp/2n2n2/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq -": 34,
+  "rn1q1rk1/pbpp1ppp/1p2p3/6N1/2PP4/2n3P1/PPQ1PPBP/R3K2R b KQ -": 35,
+  "r1bq1rk1/pp2bppp/2nppn2/4P3/2B5/2N2N2/PP2QPPP/R1BR2K1 b - -": 36,
+  "rn2kb1r/ppp1pppp/5n2/1N6/1q4b1/4BQ2/PPP3PP/2KR1BNR b kq -": 37,
+  "r1bqkb1r/p1p1pppp/8/1P1P4/Qn1n4/8/PP3PPP/RNB1KBNR w KQkq -": 38,
+  "r1bqk1nr/pppp1ppp/2n5/b7/2BpP3/2P2N2/P4PPP/RNBQ1RK1 b kq -": 39,
+  "r1bqkb1r/pppp1ppp/5n2/1B2p3/3nP3/2N2N2/PPPP1PPP/R1BQK2R w KQkq -": 40,
+  "rnbqk2r/ppp2ppp/3b4/8/2P1n3/P7/1P2PPPP/RNBQKBNR w KQkq -": 41,
+  "rnbqk2r/pp2nppp/4p3/2ppP3/3P2Q1/P1P5/2P2PPP/R1B1KBNR b KQkq -": 42,
+  "r1bqkb1r/pp2pppp/2n2n2/1Npp4/3P1B2/4P3/PPP2PPP/R2QKBNR b KQkq -": 43
 };
 export const replies:Record<string,[number,...[string,number][]]>={
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -":[573237,["e4",329342],["d4",148703]],

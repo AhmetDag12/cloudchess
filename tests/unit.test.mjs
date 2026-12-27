@@ -4415,7 +4415,7 @@ test('importMultiPgnIntoRepertoire parses multiple games, nested variations and 
   assert.equal(whiteCards.filter((c) => c.san === 'e4').length, 1);
 });
 
-test('starterLines group filters partition all 24 curated opening lines and openingNotes has 154 bilingual entries', async () => {
+test('starterLines group filters partition all 24 curated opening lines and openingNotes has 200+ bilingual entries', async () => {
   const {
     classifyStarterGroup,
     filterStarterLines,
@@ -4436,7 +4436,7 @@ test('starterLines group filters partition all 24 curated opening lines and open
   for (const row of filterStarterLines('other')) assert.equal(classifyStarterGroup(row[4]), 'other');
 
   const noteKeys = Object.keys(openingNotes);
-  assert.equal(noteKeys.length, 154);
+  assert.ok(noteKeys.length >= 202, `expected >= 202 openingNotes entries, got ${noteKeys.length}`);
   for (const key of noteKeys) {
     const [, tr, en] = openingNotes[key];
     assert.ok(tr.length > 20 && en.length > 20, `Short openingNote for ${key}`);
@@ -6216,13 +6216,15 @@ test('5.8.0 Wave 2: Starter repertoires, transposition branchReviewQueue, Player
   const { buildPlayerDossier } = await import('../web/src/utils/playerDossier.ts');
   const { searchGameDatabase } = await import('../web/src/utils/gameDatabaseSearch.ts');
 
-  // 1. All 6 curated starter repertoire packs validate cleanly in TR & EN
-  assert.equal(STARTER_REPERTOIRE_PACKS.length, 6);
+  // 1. All 16 curated starter repertoire packs validate cleanly in TR & EN with visual arrows
+  assert.ok(STARTER_REPERTOIRE_PACKS.length >= 16);
   for (const pack of STARTER_REPERTOIRE_PACKS) {
+    assert.ok(pack.previewLine && pack.previewLine.split(' ').length >= 6, `${pack.id} should define previewLine`);
     for (const lang of ['tr', 'en']) {
       const entries = buildStarterRepertoireEntries(pack.id, lang);
       assert.ok(entries.length >= 6, `${pack.id} (${lang}) should have >= 6 cards`);
       assert.ok(entries.some((e) => Boolean(e.note)), `${pack.id} (${lang}) should carry instructional notes`);
+      assert.ok(entries.some((e) => (e.shapes?.length ?? 0) > 0), `${pack.id} (${lang}) should include [%cal]/[%csl] arrows`);
       assert.ok(entries.every((e) => e.color === pack.color));
     }
   }

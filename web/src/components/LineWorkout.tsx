@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Key } from '@lichess-org/chessground/types';
+import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Lightbulb,
   Play,
   Repeat,
@@ -18,6 +21,7 @@ import { useI18n } from '../i18n';
 import { percent } from '../i18n/language';
 import { isLegalPromotion } from '../utils/chessHelpers';
 import { moveNote } from '../utils/moveNote';
+import { getOpeningTeachingArrows } from '../utils/openingArrows';
 import { soundEngine } from '../audio/sounds';
 import type { BoardTheme } from '../storage/settings';
 import {
@@ -54,6 +58,7 @@ export function LineWorkout({
   const [promo, setPromo] = useState<{ from: string; to: string }>();
   const [savedCount, setSavedCount] = useState<number | null>(null);
   const [savingRep, setSavingRep] = useState(false);
+  const [showTeachingArrows, setShowTeachingArrows] = useState(true);
   const saved = useRef(false);
 
   const step = line[state.ply];
@@ -74,6 +79,11 @@ export function LineWorkout({
     if (mode !== 'learn' || !learnStep) return null;
     return moveNote(learnStep.fenBefore, learnStep.san, learnStep.fenAfter, en);
   }, [mode, learnStep, en]);
+
+  const learnTeaching = useMemo(() => {
+    if (mode !== 'learn' || !learnStep || !showTeachingArrows) return null;
+    return getOpeningTeachingArrows(learnStep.fenBefore, learnStep.san, learnStep.fenAfter);
+  }, [mode, learnStep, showTeachingArrows]);
 
   // Quiz mode: show concise move note for the last played move
   const quizNote = useMemo(() => {
@@ -156,14 +166,23 @@ export function LineWorkout({
         ? [previous.from, previous.to]
         : undefined;
 
-  const boardArrows =
-    mode === 'learn'
-      ? learnStep
-        ? [{ orig: learnStep.from, dest: learnStep.to, brush: 'green' as const }]
-        : []
-      : active && state.hint && step
-        ? [{ orig: step.from, dest: step.to, brush: 'green' as const }]
-        : [];
+  const boardArrows: DrawShape[] = useMemo(() => {
+    if (mode === 'learn') {
+      if (!learnStep) return [];
+      if (showTeachingArrows && learnTeaching && learnTeaching.shapes.length > 0) {
+        return learnTeaching.shapes.map((s) => ({
+          orig: s.orig as Key,
+          ...(s.dest ? { dest: s.dest as Key } : {}),
+          brush: s.brush,
+        }));
+      }
+      return [{ orig: learnStep.from as Key, dest: learnStep.to as Key, brush: 'green' as const }];
+    }
+    if (active && state.hint && step) {
+      return [{ orig: step.from as Key, dest: step.to as Key, brush: 'green' as const }];
+    }
+    return [];
+  }, [mode, learnStep, showTeachingArrows, learnTeaching, active, state.hint, step]);
 
   return (
     <div className="opening-studio min-h-screen bg-zemin text-metin">
@@ -265,17 +284,39 @@ export function LineWorkout({
                   {Math.floor(learnPly / 2) + 1}
                   {learnPly % 2 === 0 ? '.' : '...'} {learnStep?.san}
                 </strong>
-                <span className="text-metin-soluk font-mono">
-                  {learnPly + 1} / {line.length}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={showTeachingArrows}
+                    onClick={() => setShowTeachingArrows((v) => !v)}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                      showTeachingArrows
+                        ? 'bg-ana/15 border-ana/40 text-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <Compass size={12} />
+                    {en ? 'Arrows' : 'Oklar'}
+                  </button>
+                  <span className="text-metin-soluk font-mono">
+                    {learnPly + 1} / {line.length}
+                  </span>
+                </div>
               </div>
 
-              <div className="rounded-xl bg-zemin border border-cizgi p-3 text-sm leading-relaxed text-metin">
-                {learnNote
-                  ? learnNote
-                  : en
-                    ? 'Examine how this move prepares development and central control.'
-                    : 'Bu hamlenin gelişim ve merkez kontrolüne katkısını incele.'}
+              <div className="rounded-xl bg-zemin border border-cizgi p-3 text-sm leading-relaxed text-metin space-y-1.5">
+                <p>
+                  {learnNote
+                    ? learnNote
+                    : en
+                      ? 'Examine how this move prepares development and central control.'
+                      : 'Bu hamlenin gelişim ve merkez kontrolüne katkısını incele.'}
+                </p>
+                {showTeachingArrows && (en ? learnTeaching?.captionEn : learnTeaching?.captionTr) && (
+                  <p className="text-xs text-ana font-medium pt-1 border-t border-cizgi/70">
+                    {en ? learnTeaching?.captionEn : learnTeaching?.captionTr}
+                  </p>
+                )}
               </div>
 
               {tip && (

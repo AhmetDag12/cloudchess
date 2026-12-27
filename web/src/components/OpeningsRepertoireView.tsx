@@ -101,6 +101,7 @@ import type { PracticePosition } from '../utils/gamePractice';
 import { LineWorkout } from './LineWorkout';
 import { StudyShelf, WorkoutBar } from './StudyShelf';
 import { readStudies, rememberLine, storeStudies, type WorkoutSide } from '../utils/openingWorkout';
+import { getOpeningTeachingArrows } from '../utils/openingArrows';
 import './openingStudio.css';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
@@ -148,6 +149,7 @@ export function OpeningsRepertoireView({
   const steps = useMemo(() => line.slice(0, cursor), [line, cursor]);
   const selectedMoves = steps.map(m => m.san).join(' ');
   const [previewUci, setPreviewUci] = useState('');
+  const [showExplorerArrows, setShowExplorerArrows] = useState(true);
   const [playerSide, setPlayerSide] = useState<'w'|'b'|'both'>('both');
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -934,6 +936,53 @@ export function OpeningsRepertoireView({
           ]
         : [];
 
+  const explorerTeaching = useMemo(() => {
+    if (tab !== 'explorer' || activeTrap || !showExplorerArrows || steps.length === 0) return null;
+    const last = steps[steps.length - 1];
+    return getOpeningTeachingArrows(last.fenBefore, last.san, currentFen);
+  }, [tab, activeTrap, showExplorerArrows, steps, currentFen]);
+
+  const explorerTeachingArrows: DrawShape[] = useMemo(
+    () =>
+      (explorerTeaching?.shapes ?? []).map((s) => ({
+        orig: s.orig as Key,
+        ...(s.dest ? { dest: s.dest as Key } : {}),
+        brush: s.brush,
+      })),
+    [explorerTeaching]
+  );
+
+  const trapArrows: DrawShape[] = useMemo(() => {
+    if (!activeTrap || tab !== 'explorer') return [];
+    const expected = activeTrap.payload.safeSeq[activeTrap.step * 2];
+    if (activeTrap.status === 'trapped') {
+      const shapes: DrawShape[] = [
+        {
+          orig: activeTrap.payload.badUci.slice(0, 2) as Key,
+          dest: activeTrap.payload.badUci.slice(2, 4) as Key,
+          brush: 'red',
+        },
+      ];
+      if (expected) {
+        shapes.push({ orig: expected.from as Key, brush: 'yellow' });
+      }
+      return shapes;
+    }
+    if (activeTrap.status === 'other' && expected) {
+      return [{ orig: expected.from as Key, brush: 'yellow' }];
+    }
+    if (activeTrap.status === 'solved' && activeTrap.lastMove) {
+      return [
+        {
+          orig: activeTrap.lastMove[0],
+          dest: activeTrap.lastMove[1],
+          brush: 'green',
+        },
+      ];
+    }
+    return [];
+  }, [activeTrap, tab]);
+
   const playReview = async (from: string, to: string, promotion?: string) => {
     const correct = await review.play(from, to, promotion);
     if (correct !== undefined) soundEngine.play(correct ? 'solved' : 'wrong');
@@ -1110,10 +1159,12 @@ export function OpeningsRepertoireView({
                 }
                 arrows={
                   activeTrap && tab === 'explorer'
-                    ? []
+                    ? trapArrows
                     : tab === 'explorer' && previewUci
                       ? [{ orig: previewUci.slice(0, 2) as Key, dest: previewUci.slice(2, 4) as Key, brush: 'green' }]
-                      : reviewArrows
+                      : tab === 'explorer'
+                        ? explorerTeachingArrows
+                        : reviewArrows
                 }
                 resetSignal={
                   activeTrap && tab === 'explorer'
@@ -1194,6 +1245,22 @@ export function OpeningsRepertoireView({
               >
                 <RotateCcw className="w-3.5 h-3.5" /> {t('openings.resetBoard')}
               </button>
+              {tab === 'explorer' && !activeTrap && (
+                <button
+                  type="button"
+                  aria-pressed={showExplorerArrows}
+                  onClick={() => setShowExplorerArrows((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl border inline-flex items-center gap-1 transition-colors ${
+                    showExplorerArrows
+                      ? 'bg-ana/15 border-ana/40 text-ana font-semibold'
+                      : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span className="sm:hidden">{en ? 'Arrows' : 'Oklar'}</span>
+                  <span className="hidden sm:inline">{en ? 'Explain with arrows' : 'Oklarla anlat'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setFlipped((f) => !f)}
@@ -1221,6 +1288,15 @@ export function OpeningsRepertoireView({
               <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran font-bold">
                 {review.result || review.learningNew ? activeReviewLine[activeReviewLine.length - 1] : '?'}
               </span>
+            </div>
+          )}
+
+          {tab === 'explorer' && !training && !activeTrap && showExplorerArrows && (en ? explorerTeaching?.captionEn : explorerTeaching?.captionTr) && (
+            <div className="kart px-3 py-2 text-xs text-metin flex items-start gap-2 border border-ana/30 bg-ana/10">
+              <Compass className="w-3.5 h-3.5 text-ana shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                {en ? explorerTeaching?.captionEn : explorerTeaching?.captionTr}
+              </p>
             </div>
           )}
 
@@ -2251,10 +2327,12 @@ export function OpeningsRepertoireView({
                 <summary className="cursor-pointer font-semibold text-metin flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5">
                     <Package className="w-3.5 h-3.5 text-ana" />
-                    {en ? 'Curated starter repertoires (6 packs)' : 'Hazır başlangıç repertuvarları (6 paket)'}
+                    {en
+                      ? `Curated starter repertoires (${STARTER_REPERTOIRE_PACKS.length} packs)`
+                      : `Hazır başlangıç repertuvarları (${STARTER_REPERTOIRE_PACKS.length} paket)`}
                   </span>
                   <span className="text-[10px] text-metin-soluk font-normal">
-                    {en ? '1-click install' : 'Tek tıkla ekle'}
+                    {en ? '1-click install & arrow tour' : 'Tek tıkla ekle & oklarla incele'}
                   </span>
                 </summary>
                 <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -2272,13 +2350,29 @@ export function OpeningsRepertoireView({
                           {en ? pack.descEn : pack.descTr}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleInstallStarterPack(pack.id)}
-                        className="w-full py-1 px-2 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold"
-                      >
-                        + {en ? 'Add pack' : 'Paketi ekle'}
-                      </button>
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFlipped(pack.color === 'b');
+                            setShowExplorerArrows(true);
+                            selectLine(pack.previewLine, true);
+                            setTab('explorer');
+                            focusBoard();
+                          }}
+                          className="py-1 px-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-[10px] font-semibold inline-flex items-center justify-center gap-1"
+                        >
+                          <Compass className="w-3 h-3 text-ana shrink-0" />
+                          <span className="truncate">{en ? 'Arrow tour' : 'Oklarla incele'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleInstallStarterPack(pack.id)}
+                          className="py-1 px-1.5 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold truncate"
+                        >
+                          + {en ? 'Add pack' : 'Paketi ekle'}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
