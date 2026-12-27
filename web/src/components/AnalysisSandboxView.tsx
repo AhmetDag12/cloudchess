@@ -54,6 +54,7 @@ import type { StudyChapter } from '../storage/studies';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { buildUnifiedPgn } from '../utils/annotatedPgn';
 import {
+  getConceptArrows,
   gradeReplayGuess,
   injectTacticalAnalysisIntoTree,
   lineScoreForTurnCp,
@@ -1723,6 +1724,7 @@ export function AnalysisSandboxView({
   );
 
   const [maiaPreview, setMaiaPreview] = useState('');
+  const [showConceptArrows, setShowConceptArrows] = useState(false);
   const arrows = useMemo(() => {
     if (tracked?.mode === 'interactive' && lessonStatus?.kind !== 'done') return [];
     if (inlineRetry && inlineRetry.status !== 'solved') return [];
@@ -1788,6 +1790,16 @@ export function AnalysisSandboxView({
         base.push({ orig, dest, brush: 'red' });
       }
     }
+    if (showConceptArrows) {
+      const cShapes = getConceptArrows(currentFen);
+      for (const cs of cShapes) {
+        base.push({
+          orig: cs.orig as Key,
+          ...(cs.dest ? { dest: cs.dest as Key } : {}),
+          brush: cs.brush,
+        });
+      }
+    }
     if (assistedShapes.length > 0) {
       base = [...base, ...assistedShapes];
     }
@@ -1813,6 +1825,8 @@ export function AnalysisSandboxView({
     multiPvCount,
     showThreat,
     threatMove,
+    showConceptArrows,
+    currentFen,
     assistedShapes,
   ]);
 
@@ -2567,6 +2581,8 @@ export function AnalysisSandboxView({
                   threatLoading={threatLoading}
                   threatMove={threatMove}
                   onToggleThreat={() => setShowThreat((s) => !s)}
+                  showConceptArrows={showConceptArrows}
+                  onToggleConceptArrows={() => setShowConceptArrows((s) => !s)}
                   onPlayThreatLine={handlePlayThreatLine}
                   onPreviewThreatLine={handlePreviewThreatLine}
                 />

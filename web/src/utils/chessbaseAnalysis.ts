@@ -647,3 +647,114 @@ export function gradeReplayGuess(opts: {
     labelEn: 'Serious mistake — gives the opponent a big edge.',
   };
 }
+
+export interface ConceptArrowShape {
+  orig: string;
+  dest?: string;
+  brush: 'green' | 'yellow' | 'blue' | 'red';
+}
+
+/**
+ * Converts pawn structure, open files, passed pawns, and king safety concepts
+ * into visual board arrows/highlights for Analysis Studio.
+ */
+export function getConceptArrows(
+  fen: string,
+  precomputed?: PositionConceptReport
+): ConceptArrowShape[] {
+  const report = precomputed ?? analyzePositionConcepts(fen);
+  const shapes: ConceptArrowShape[] = [];
+  const seen = new Set<string>();
+  const push = (s: ConceptArrowShape) => {
+    const key = `${s.orig}-${s.dest ?? ''}-${s.brush}`;
+    if (seen.has(key) || shapes.length >= 6) return;
+    seen.add(key);
+    shapes.push(s);
+  };
+
+  // 1. Pawn structure strategic arrows
+  switch (report.structure?.id) {
+    case 'iqp':
+      push({ orig: 'd4', dest: 'd5', brush: 'blue' });
+      push({ orig: 'e5', brush: 'green' });
+      break;
+    case 'carlsbad':
+      push({ orig: 'b2', dest: 'b5', brush: 'blue' });
+      push({ orig: 'c6', brush: 'red' });
+      push({ orig: 'e3', dest: 'e4', brush: 'yellow' });
+      break;
+    case 'french_chain':
+      push({ orig: 'c5', dest: 'd4', brush: 'red' });
+      push({ orig: 'f2', dest: 'f4', brush: 'blue' });
+      break;
+    case 'kid_chain':
+      push({ orig: 'c4', dest: 'c5', brush: 'blue' });
+      push({ orig: 'f5', dest: 'f4', brush: 'red' });
+      break;
+    case 'maroczy':
+      push({ orig: 'c4', dest: 'd5', brush: 'blue' });
+      push({ orig: 'e4', dest: 'd5', brush: 'blue' });
+      push({ orig: 'd5', brush: 'yellow' });
+      break;
+    case 'stonewall':
+      push({ orig: 'd4', dest: 'e5', brush: 'green' });
+      push({ orig: 'f4', dest: 'e5', brush: 'green' });
+      push({ orig: 'e5', brush: 'yellow' });
+      break;
+    case 'hanging_pawns':
+      push({ orig: 'c4', dest: 'c5', brush: 'blue' });
+      push({ orig: 'd4', dest: 'd5', brush: 'blue' });
+      break;
+    case 'hedgehog':
+      push({ orig: 'b6', dest: 'b5', brush: 'yellow' });
+      push({ orig: 'd6', dest: 'd5', brush: 'yellow' });
+      break;
+    case 'caro_slav':
+      push({ orig: 'c6', dest: 'c5', brush: 'blue' });
+      push({ orig: 'd4', brush: 'yellow' });
+      break;
+    default:
+      break;
+  }
+
+  // 2. Passed pawns, open files, and king safety highlights from board scan
+  try {
+    const chess = new Chess(fen);
+    const board = chess.board();
+    const files = 'abcdefgh';
+    const wFiles = new Array(8).fill(0);
+    const bFiles = new Array(8).fill(0);
+
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const cell = board[r][f];
+        if (cell?.type === 'p') {
+          if (cell.color === 'w') wFiles[f]++;
+          else bFiles[f]++;
+        }
+      }
+    }
+
+    for (let f = 0; f < 8; f++) {
+      if (wFiles[f] === 0 && bFiles[f] === 0) {
+        const fileCh = files[f];
+        push({ orig: `${fileCh}1`, dest: `${fileCh}8`, brush: 'blue' });
+        break;
+      }
+    }
+
+    // Highlight key squares from conceptReport (passed pawns / exposed kings)
+    for (const ks of report.keySquares) {
+      const rank = Number(ks.square[1]);
+      if (ks.brush === 'green' && rank >= 4 && rank < 8) {
+        push({ orig: ks.square, dest: `${ks.square[0]}8`, brush: 'green' });
+      } else {
+        push({ orig: ks.square, brush: ks.brush });
+      }
+    }
+  } catch {
+    // ignore malformed FEN
+  }
+
+  return shapes;
+}

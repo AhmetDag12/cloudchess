@@ -448,8 +448,129 @@ export function HistoryDrawer({
                     <option value="miniature">{en ? 'Miniature (≤20m)' : 'Minyatür (≤20h)'}</option>
                   </select>
                 </div>
+                <div className="flex flex-wrap items-center gap-1 pt-1">
+                  {(
+                    [
+                      {
+                        labelTr: 'IQP',
+                        labelEn: 'IQP',
+                        active: dbQuery.pawnStructure === 'iqp',
+                        onClick: () =>
+                          setDbQuery((q) => ({
+                            ...q,
+                            pawnStructure: q.pawnStructure === 'iqp' ? 'all' : 'iqp',
+                          })),
+                      },
+                      {
+                        labelTr: 'Carlsbad',
+                        labelEn: 'Carlsbad',
+                        active: dbQuery.pawnStructure === 'carlsbad',
+                        onClick: () =>
+                          setDbQuery((q) => ({
+                            ...q,
+                            pawnStructure: q.pawnStructure === 'carlsbad' ? 'all' : 'carlsbad',
+                          })),
+                      },
+                      {
+                        labelTr: 'Kale Sonu',
+                        labelEn: 'Rook Endg',
+                        active: dbQuery.endgame === 'rook',
+                        onClick: () =>
+                          setDbQuery((q) => ({
+                            ...q,
+                            endgame: q.endgame === 'rook' ? 'all' : 'rook',
+                          })),
+                      },
+                      {
+                        labelTr: 'Minyatür',
+                        labelEn: 'Miniatures',
+                        active: dbQuery.theme === 'miniature',
+                        onClick: () =>
+                          setDbQuery((q) => ({
+                            ...q,
+                            theme: q.theme === 'miniature' ? 'all' : 'miniature',
+                          })),
+                      },
+                      {
+                        labelTr: 'Galibiyet',
+                        labelEn: 'Wins',
+                        active: filter.outcome === 'win',
+                        onClick: () =>
+                          setFilter((f) => ({
+                            ...f,
+                            outcome: f.outcome === 'win' ? 'all' : 'win',
+                          })),
+                      },
+                      {
+                        labelTr: 'Mağlubiyet',
+                        labelEn: 'Losses',
+                        active: filter.outcome === 'loss',
+                        onClick: () =>
+                          setFilter((f) => ({
+                            ...f,
+                            outcome: f.outcome === 'loss' ? 'all' : 'loss',
+                          })),
+                      },
+                    ] as const
+                  ).map((preset) => (
+                    <button
+                      key={preset.labelEn}
+                      type="button"
+                      aria-pressed={preset.active}
+                      onClick={preset.onClick}
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-colors ${
+                        preset.active
+                          ? 'bg-ana/15 border-ana text-ana'
+                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                      }`}
+                    >
+                      {en ? preset.labelEn : preset.labelTr}
+                    </button>
+                  ))}
+                </div>
               </div>
             </details>
+
+            {filteredList.length > 0 && (() => {
+              let w = 0;
+              let d = 0;
+              let b = 0;
+              let accSum = 0;
+              let accCount = 0;
+              for (const g of filteredList) {
+                if (g.result === '1-0') w++;
+                else if (g.result === '1/2-1/2') d++;
+                else if (g.result === '0-1') b++;
+                const acc =
+                  g.userColor === 'w'
+                    ? g.whiteAccuracy
+                    : g.userColor === 'b'
+                      ? g.blackAccuracy
+                      : g.whiteAccuracy ?? g.blackAccuracy;
+                if (typeof acc === 'number' && Number.isFinite(acc)) {
+                  accSum += acc;
+                  accCount++;
+                }
+              }
+              const avgAcc = accCount > 0 ? Math.round(accSum / accCount) : null;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[10px] font-mono">
+                  <span className="text-metin-soluk">
+                    <span className="text-ana font-bold">{w}</span>
+                    {' / '}
+                    <span>{d}</span>
+                    {' / '}
+                    <span className="text-tehlike font-bold">{b}</span>
+                    <span className="ml-1 font-sans">({en ? '1-0 / ½ / 0-1' : '1-0 / ½ / 0-1'})</span>
+                  </span>
+                  {avgAcc !== null && (
+                    <span className="text-safran font-semibold">
+                      {en ? 'Avg acc:' : 'Ort. doğr.:'} {avgAcc}%
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-mono text-metin-soluk">

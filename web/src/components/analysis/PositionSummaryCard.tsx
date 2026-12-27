@@ -10,6 +10,8 @@ interface PositionSummaryCardProps {
   threatLoading: boolean;
   threatMove: { uci: string; san: string; evalText?: string; pvSan?: string[]; pvUci?: string[] } | null;
   onToggleThreat: () => void;
+  showConceptArrows?: boolean;
+  onToggleConceptArrows?: () => void;
   onPlayThreatLine?: (ucis: string[]) => void;
   onPreviewThreatLine?: (ucis: string[] | null) => void;
 }
@@ -27,6 +29,8 @@ export function PositionSummaryCard({
   threatLoading,
   threatMove,
   onToggleThreat,
+  showConceptArrows = false,
+  onToggleConceptArrows,
   onPlayThreatLine,
   onPreviewThreatLine,
 }: PositionSummaryCardProps) {
@@ -65,19 +69,36 @@ export function PositionSummaryCard({
       onMouseLeave={() => onPreviewThreatLine?.(null)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-pressed={showThreat}
-          onClick={onToggleThreat}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-            showThreat
-              ? 'bg-tehlike/15 border-tehlike/50 text-tehlike'
-              : 'bg-zemin border-cizgi text-metin hover:border-safran/60'
-          }`}
-        >
-          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-          <span>{en ? 'Show threat (T)' : 'Tehdit Göster (T)'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={showThreat}
+            onClick={onToggleThreat}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+              showThreat
+                ? 'bg-tehlike/15 border-tehlike/50 text-tehlike'
+                : 'bg-zemin border-cizgi text-metin hover:border-safran/60'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>{en ? 'Show threat (T)' : 'Tehdit Göster (T)'}</span>
+          </button>
+          {onToggleConceptArrows && (
+            <button
+              type="button"
+              aria-pressed={showConceptArrows}
+              onClick={onToggleConceptArrows}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                showConceptArrows
+                  ? 'bg-ana/15 border-ana/50 text-ana'
+                  : 'bg-zemin border-cizgi text-metin hover:border-ana/50'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 shrink-0" />
+              <span>{en ? 'Concept arrows' : 'Kavram okları'}</span>
+            </button>
+          )}
+        </div>
 
         {showThreat && (
           <span aria-live="polite" className="text-[11px] font-mono text-metin-soluk">

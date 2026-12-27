@@ -273,6 +273,57 @@ export function OpponentDossierPanel({
                 <span className="text-metin-soluk">{en ? 'Sharp / Endg' : 'Kısa / Son'}</span>
               </div>
             </div>
+            {(report.firstMovesWhite.length > 0 ||
+              report.firstMovesBlackVsE4.length > 0 ||
+              report.firstMovesBlackVsD4.length > 0) && (
+              <div className="pt-1.5 border-t border-cizgi/70 space-y-1 text-[10px]">
+                {report.firstMovesWhite.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-metin-soluk font-semibold mr-0.5">
+                      {en ? '1. White:' : '1. Beyaz:'}
+                    </span>
+                    {report.firstMovesWhite.map((m) => (
+                      <span
+                        key={`w-${m.san}`}
+                        className="px-1.5 py-0.5 rounded bg-yuzey border border-cizgi font-mono text-metin"
+                      >
+                        1.{m.san} <span className="text-ana">{m.pct}%</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {report.firstMovesBlackVsE4.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-metin-soluk font-semibold mr-0.5">
+                      {en ? 'vs 1.e4:' : '1.e4’e:'}
+                    </span>
+                    {report.firstMovesBlackVsE4.map((m) => (
+                      <span
+                        key={`be4-${m.san}`}
+                        className="px-1.5 py-0.5 rounded bg-yuzey border border-cizgi font-mono text-metin"
+                      >
+                        1...{m.san} <span className="text-safran">{m.pct}%</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {report.firstMovesBlackVsD4.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-metin-soluk font-semibold mr-0.5">
+                      {en ? 'vs 1.d4:' : '1.d4’e:'}
+                    </span>
+                    {report.firstMovesBlackVsD4.map((m) => (
+                      <span
+                        key={`bd4-${m.san}`}
+                        className="px-1.5 py-0.5 rounded bg-yuzey border border-cizgi font-mono text-metin"
+                      >
+                        1...{m.san} <span className="text-safran">{m.pct}%</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Weak Target Lines */}

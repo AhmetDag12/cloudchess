@@ -53,6 +53,13 @@ export interface DossierStyleReport {
   summaryEn: string;
 }
 
+export interface DossierFirstMoveStat {
+  san: string;
+  games: number;
+  pct: number;
+  scorePct: number;
+}
+
 export interface PlayerDossierReport {
   username: string;
   source: DossierSource;
@@ -61,6 +68,9 @@ export interface PlayerDossierReport {
   asWhite: DossierOpeningRow[];
   asBlack: DossierOpeningRow[];
   weakTargets: Array<{ color: 'w' | 'b'; row: DossierOpeningRow }>;
+  firstMovesWhite: DossierFirstMoveStat[];
+  firstMovesBlackVsE4: DossierFirstMoveStat[];
+  firstMovesBlackVsD4: DossierFirstMoveStat[];
 }
 
 function outcomeForSide(result: string, side: 'w' | 'b'): 'win' | 'draw' | 'loss' | null {
@@ -142,6 +152,16 @@ export function buildPlayerDossier(
   };
   const whiteMap = new Map<string, Acc>();
   const blackMap = new Map<string, Acc>();
+  type MoveAcc = { games: number; pts: number };
+  const firstWMap = new Map<string, MoveAcc>();
+  const firstBVsE4Map = new Map<string, MoveAcc>();
+  const firstBVsD4Map = new Map<string, MoveAcc>();
+  const bumpFirst = (map: Map<string, MoveAcc>, san: string, pts: number) => {
+    const prev = map.get(san) ?? { games: 0, pts: 0 };
+    prev.games++;
+    prev.pts += pts;
+    map.set(san, prev);
+  };
 
   for (const g of games) {
     const wLow = (g.whiteName || '').trim().toLowerCase();
@@ -183,6 +203,14 @@ export function buildPlayerDossier(
       const moves = Math.ceil(parsed.plies / 2);
       if (moves <= 25) shortGames++;
       if (moves >= 40) endgameGames++;
+      const m1 = parsed.sampleSans[0];
+      const m2 = parsed.sampleSans[1];
+      if (side === 'w' && m1) {
+        bumpFirst(firstWMap, m1, pts);
+      } else if (side === 'b' && m1 && m2) {
+        if (m1 === 'e4') bumpFirst(firstBVsE4Map, m2, pts);
+        else if (m1 === 'd4') bumpFirst(firstBVsD4Map, m2, pts);
+      }
     }
 
     const cleaned = parsed.detected
@@ -234,8 +262,25 @@ export function buildPlayerDossier(
       .sort((a, b) => b.games - a.games || b.scorePct - a.scorePct)
       .slice(0, 12);
 
+  const finalizeFirstMoves = (map: Map<string, MoveAcc>): DossierFirstMoveStat[] => {
+    const sum = [...map.values()].reduce((acc, v) => acc + v.games, 0);
+    if (sum === 0) return [];
+    return [...map.entries()]
+      .map(([san, v]) => ({
+        san,
+        games: v.games,
+        pct: Math.round((v.games / sum) * 100),
+        scorePct: Math.round((v.pts / v.games) * 100),
+      }))
+      .sort((a, b) => b.games - a.games || b.scorePct - a.scorePct)
+      .slice(0, 4);
+  };
+
   const asWhite = finalizeRows(whiteMap);
   const asBlack = finalizeRows(blackMap);
+  const firstMovesWhite = finalizeFirstMoves(firstWMap);
+  const firstMovesBlackVsE4 = finalizeFirstMoves(firstBVsE4Map);
+  const firstMovesBlackVsD4 = finalizeFirstMoves(firstBVsD4Map);
 
   const weakTargets: Array<{ color: 'w' | 'b'; row: DossierOpeningRow }> = [
     ...asWhite.filter((r) => r.isWeakTarget).map((row) => ({ color: 'w' as const, row })),
@@ -298,6 +343,9 @@ export function buildPlayerDossier(
     asWhite,
     asBlack,
     weakTargets,
+    firstMovesWhite,
+    firstMovesBlackVsE4,
+    firstMovesBlackVsD4,
   };
 }
 
