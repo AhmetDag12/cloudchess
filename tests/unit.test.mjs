@@ -5445,7 +5445,7 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
     mergeBackupLocalStorage,
   } = await import('../web/src/utils/backup.ts');
 
-  assert.equal(BACKUP_APP_VERSION, '5.8.0');
+  assert.equal(BACKUP_APP_VERSION, '5.9.0');
   const validPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -6487,6 +6487,111 @@ test('5.8.0 Wave 3: eval_only mistakes, session-aware tilt, sample guards, coach
   assert.equal(validPuzzleQueue(q2), true);
   assert.equal(updatePuzzleQueue(q2, qItem, true).length, 0);
 });
+
+test('5.9.0: openingArrows, 44 traps, 30 Lichess-style tactics lessons, annotated endgames & 32 positional studies, concept arrows, and dossier first-move splits', async () => {
+  const { Chess } = await import('chess.js');
+  const {
+    getCuratedOpeningArrowCount,
+    getOpeningTeachingArrows,
+  } = await import('../web/src/utils/openingArrows.ts');
+  const { traps } = await import('../web/src/data/openingTraps.ts');
+  const { TACTICS_LESSONS } = await import('../web/src/data/tacticsLessons.ts');
+  const { ENDGAME_LESSONS } = await import('../web/src/data/endgameLessons.ts');
+  const { POSITIONAL_STUDIES } = await import('../web/src/data/positionalStudies.ts');
+  const { getConceptArrows } = await import('../web/src/utils/chessbaseAnalysis.ts');
+  const { buildPlayerDossier } = await import('../web/src/utils/playerDossier.ts');
+  const { BACKUP_ALLOWED_LS_KEYS } = await import('../web/src/utils/backup.ts');
+
+  // 1. Opening arrows engine: curated positions + transposition matching + dynamic fallback
+  assert.ok(getCuratedOpeningArrowCount() >= 25);
+  const cItalian = new Chess();
+  let prev = '';
+  let lastSan = '';
+  for (const s of ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']) {
+    prev = cItalian.fen();
+    cItalian.move(s);
+    lastSan = s;
+  }
+  const italianArrows = getOpeningTeachingArrows(prev, lastSan, cItalian.fen());
+  assert.ok(italianArrows.shapes.length >= 2);
+  assert.ok(italianArrows.captionTr && italianArrows.captionEn);
+  assert.ok(italianArrows.shapes.some((s) => s.orig === 'c4' && s.dest === 'f7'));
+
+  // Dynamic fallback on a non-curated position
+  const cDyn = new Chess();
+  for (const s of ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'a6']) cDyn.move(s);
+  const beforeDyn = cDyn.fen();
+  cDyn.move('O-O');
+  const dynArrows = getOpeningTeachingArrows(beforeDyn, 'O-O', cDyn.fen());
+  assert.ok(dynArrows.shapes.length >= 1);
+
+  // 2. Expanded opening traps (44+)
+  assert.ok(traps.length >= 44, `expected >= 44 traps, got ${traps.length}`);
+
+  // 3. All 30 Lichess-style tactics lessons verify legally & checkmate lessons end in checkmate
+  assert.equal(TACTICS_LESSONS.length, 30);
+  const sqRe = /^[a-h][1-8]$/;
+  const byCat = { checkmate_patterns: 0, tactical_motifs: 0, opening_principles: 0 };
+  for (const l of TACTICS_LESSONS) {
+    byCat[l.category]++;
+    const b = new Chess(l.fen);
+    assert.equal(b.turn(), l.playerColor, `${l.id} turn mismatch`);
+    assert.equal(l.solutionUcis.length % 2, 1, `${l.id} odd solutionUcis`);
+    for (const uci of l.solutionUcis) {
+      const m = b.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        ...(uci[4] ? { promotion: uci[4] } : {}),
+      });
+      assert.ok(m, `${l.id} illegal move ${uci}`);
+    }
+    if (l.category === 'checkmate_patterns') {
+      assert.equal(b.isCheckmate(), true, `${l.id} must end in checkmate`);
+    }
+    assert.equal(l.stepAnnotations.length, Math.ceil(l.solutionUcis.length / 2));
+    for (const st of l.stepAnnotations) {
+      assert.ok(st.tipTr.length > 10 && st.tipEn.length > 10);
+      assert.ok(st.shapes.length > 0);
+      for (const sh of st.shapes) {
+        assert.match(sh.orig, sqRe);
+        if (sh.dest) assert.match(sh.dest, sqRe);
+      }
+    }
+  }
+  assert.equal(byCat.checkmate_patterns, 12);
+  assert.equal(byCat.tactical_motifs, 12);
+  assert.equal(byCat.opening_principles, 6);
+  assert.ok(BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_tactics_lessons_v1'));
+
+  // 4. All 30 core endgame lessons annotated (total 110) & all 32 positional studies annotated
+  assert.equal(ENDGAME_LESSONS.length, 110);
+  const coreEndgames = ENDGAME_LESSONS.filter((l) => !l.line);
+  assert.equal(coreEndgames.length, 30);
+  assert.ok(coreEndgames.every((l) => (l.annotations?.length ?? 0) >= 2));
+  assert.equal(POSITIONAL_STUDIES.length, 32);
+  assert.ok(POSITIONAL_STUDIES.every((s) => (s.annotations?.length ?? 0) >= 2));
+
+  // 5. getConceptArrows emits visual shapes for Carlsbad / IQP / open files
+  const carlsbadFen = 'r1bqrnk1/pp2bppp/2p2n2/3p2B1/3P4/2NBPN2/PPQ2PPP/R4RK1 w - - 8 11';
+  const conceptArrows = getConceptArrows(carlsbadFen);
+  assert.ok(conceptArrows.some((s) => s.orig === 'b2' && s.dest === 'b5'));
+  assert.ok(conceptArrows.some((s) => s.orig === 'c6' && s.brush === 'red'));
+
+  // 6. Player Dossier computes first-move splits for White and Black vs 1.e4 / 1.d4
+  const dossier = buildPlayerDossier('Hero', 'lichess', [
+    { id: 'd1', pgn: '1. e4 e5 2. Nf3 Nc6 1-0', whiteName: 'Hero', blackName: 'Opp1', result: '1-0' },
+    { id: 'd2', pgn: '1. e4 c5 2. Nf3 d6 1-0', whiteName: 'Hero', blackName: 'Opp2', result: '1-0' },
+    { id: 'd3', pgn: '1. d4 d5 2. c4 c6 0-1', whiteName: 'Hero', blackName: 'Opp3', result: '0-1' },
+    { id: 'd4', pgn: '1. e4 c6 2. d4 d5 0-1', whiteName: 'Opp4', blackName: 'Hero', result: '0-1' },
+    { id: 'd5', pgn: '1. d4 Nf6 2. c4 g6 1/2-1/2', whiteName: 'Opp5', blackName: 'Hero', result: '1/2-1/2' },
+  ]);
+  assert.equal(dossier.firstMovesWhite[0].san, 'e4');
+  assert.equal(dossier.firstMovesWhite[0].games, 2);
+  assert.equal(dossier.firstMovesWhite[0].pct, 67);
+  assert.equal(dossier.firstMovesBlackVsE4[0].san, 'c6');
+  assert.equal(dossier.firstMovesBlackVsD4[0].san, 'Nf6');
+});
+
 
 
 

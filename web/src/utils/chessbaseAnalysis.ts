@@ -217,11 +217,10 @@ export function classifyPawnStructure(fen: string): PawnStructureInfo | null {
     };
   }
 
-  // Carlsbad Structure (White c3/d4 without e-pawn, Black c6/d5/e6 without c or d open symmetrically)
+  // Carlsbad Structure (White d4 without c-pawn, Black c6/d5 without e-pawn)
   if (
     whitePawns.has('d4') &&
     !whiteFiles.has(2) &&
-    !whiteFiles.has(4) &&
     blackPawns.has('c6') &&
     blackPawns.has('d5') &&
     !blackFiles.has(4)

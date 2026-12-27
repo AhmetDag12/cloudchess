@@ -4,6 +4,12 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.9.0
+
+- **Açılış Ok Motoru, 16 Hazır Paket, 44 Tuzak & 202 Not:** Açılış Kaşifi, Rehberli Varyant Çalışması ve Tuzak Savunması için transpozisyon duyarlı **"Oklarla anlat"** motoru (`openingArrows.ts`), `[%cal]`/`[%csl]` oklarıyla zenginleştirilmiş **16 başlangıç repertuvar paketi** (8 Beyaz + 8 Siyah) ve tek tık **"Oklarla incele"** turu, **202 küratörlü açılış notu** ve **44 açılış tuzağı** eklendi.
+- **30 İnteraktif Taktik & Mat Kalıbı Dersi + Ok Destekli Çalışmalar:** Dersler ekranına Lichess Practice tarzı **Taktik & Mat Kalıpları** sekmesi eklendi (12 Mat Kalıbı, 12 Taktik Motif, 6 Açılış İlkesi — görsel oklar, 3 aşamalı ipucu, klavye girişi, `yardımsız`/`yardımlı` ustalık ve yedekleme desteği). Tüm **30 çekirdek oyunsonu dersi** oklarla zenginleştirildi ve konumsal çalışmalar **32 ok destekli plana** çıkarıldı.
+- **Daha Derin Analiz, Oyuncu Dosyası & Yerel Veritabanı:** Analiz Stüdyosu'na canlı **Kavram Okları** (`getConceptArrows`), Oyuncu Dosyasına **ilk hamle dağılımları** (`1. Beyaz`, `1.e4'e`, `1.d4'e`) ve Yerel Maç Veritabanına tek tık **Akıllı Filtre Şablonları** (`IQP`, `Carlsbad`, `Kale Sonu`, `Minyatür`, `Galibiyet`, `Mağlubiyet`) ile toplu skor & ortalama doğruluk şeridi eklendi.
+
 ## 5.8.0
 
 - **Analiz Stüdyosu & ChessBase Masa Araçları:** 4 odaklı sekme (`Motor`, `Kaşif`, `Masa`, `Defter`), Buddy keskinlik/tek hamle rozeti, **Taktik Analiz** (Stockfish çürütme RAV varyantlarını ve NAG notlarını ağaca otomatik ekler), **Hamle Tahmini (Replay Training)**, **Konum Kavramları & Piyon Yapısı** (IQP, Carlsbad, Maróczy, ileri karakollar, geçer piyonlar) ve tek tık **Yenilik (Novelty)** kontrolü eklendi.
