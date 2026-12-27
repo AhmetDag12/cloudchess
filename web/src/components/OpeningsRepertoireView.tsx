@@ -5,7 +5,7 @@ import {
   OpeningDecisions,
   type TrapQuizPayload,
 } from './OpeningDecisions';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -23,6 +23,7 @@ import {
   ChartNoAxesCombined,
   FlipHorizontal2,
   GitBranch,
+  GraduationCap,
   KeyRound,
   List,
   Package,
@@ -107,9 +108,13 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { PromotionModal } from './PromotionModal';
 
+const OpeningCoursesPanel = lazy(() =>
+  import('./openings/OpeningCoursesPanel').then((m) => ({ default: m.OpeningCoursesPanel }))
+);
+
 interface OpeningsRepertoireViewProps {
   libraryVersion: number;
-  initialTab?: 'explorer' | 'repertoire' | 'review';
+  initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses';
   onOpenImport: () => void;
   settings: UserSettings;
   onBack: () => void;
@@ -137,7 +142,8 @@ export function OpeningsRepertoireView({
   onStartOpeningPuzzles,
 }: OpeningsRepertoireViewProps) {
   const { t, lang } = useI18n();
-  const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review'>(initialTab ?? 'explorer');
+  const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review' | 'courses'>(initialTab ?? 'explorer');
+  const [requestedCourseId, setRequestedCourseId] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
 
   // Tahta pozisyon gecmisi (Kasif / Repertuvarim modlari icin)
@@ -1030,6 +1036,75 @@ export function OpeningsRepertoireView({
       return added;
     }}/>;
 
+  const studioTabBar = (
+    <div className="studio-tabs grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
+      <button
+        type="button"
+        onClick={() => {
+          if (review.status === 'saving') return;
+          setPreviewCard(null);
+          setPreviewFen(null);
+          setTab('explorer');
+        }}
+        aria-pressed={tab === 'explorer'}
+        className={`py-2 rounded-lg transition-colors ${
+          tab === 'explorer' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+        }`}
+      >
+        <Compass size={15}/>{t('openings.tabExplorer')}
+      </button>
+      <button
+        type="button"
+        disabled={review.status === 'saving'}
+        onClick={() => {
+          setPreviewCard(null);
+          setPreviewFen(null);
+          setActiveTrap(null);
+          setTab('courses');
+        }}
+        aria-pressed={tab === 'courses'}
+        className={`py-2 rounded-lg transition-colors ${
+          tab === 'courses' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+        }`}
+      >
+        <GraduationCap size={15}/>{en ? 'Courses' : 'Kurslar'}
+      </button>
+      <button
+        type="button"
+        disabled={review.status === 'saving'}
+        onClick={() => {
+          setPreviewCard(null);
+          setPreviewFen(null);
+          setActiveTrap(null);
+          setTab('repertoire');
+        }}
+        aria-pressed={tab === 'repertoire'}
+        className={`py-2 rounded-lg transition-colors ${
+          tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
+        }`}
+      >
+        <Library size={15}/>{t('openings.tabRepertoire')} ({repertoire.length})
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setPreviewCard(null);
+          setPreviewFen(null);
+          setActiveTrap(null);
+          if (tab !== 'review' || !activeCard) startDue();
+          focusBoard();
+          setTab('review');
+        }}
+        aria-pressed={tab === 'review'}
+        className={`py-2 rounded-lg transition-colors ${
+          tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
+        }`}
+      >
+        <CalendarCheck size={15}/>{t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
+      </button>
+    </div>
+  );
+
   return (
     <div className="opening-studio min-h-screen bg-zemin text-metin flex flex-col">
       <header className="sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2.5 flex items-center justify-between gap-2">
@@ -1065,6 +1140,34 @@ export function OpeningsRepertoireView({
         </button>
       </header>
 
+      {tab === 'courses' ? (
+        <Suspense
+          fallback={
+            <main className="studio-layout">
+              <div className="kart p-4 text-xs text-metin-soluk">
+                {en ? 'Loading opening courses…' : 'Açılış kursları yükleniyor…'}
+              </div>
+            </main>
+          }
+        >
+          <OpeningCoursesPanel
+            tabBar={studioTabBar}
+            theme={settings.boardTheme}
+            initialCourseId={requestedCourseId}
+            onPlayFromFen={onPlayFromFen}
+            onImportEntries={async (entries, label) => {
+              if (!entries.length) return;
+              const added = await putRepertoireEntries(entries);
+              await reloadRepertoire();
+              setRepNotice(
+                en
+                  ? `Imported ${entries.length} course card(s) from ${label} (${added} new).`
+                  : `${label} içinden ${entries.length} kurs kartı eklendi (${added} yeni).`
+              );
+            }}
+          />
+        </Suspense>
+      ) : (
       <main className="studio-layout">
         <div className="studio-board space-y-2.5">
           {activeTrap && tab === 'explorer' && (
@@ -1438,58 +1541,9 @@ export function OpeningsRepertoireView({
           )}
         </div>
 
-        {/* Sag Panel: 3 Sekme */}
+        {/* Sag Panel: 4 Sekme */}
         <div className="space-y-3 min-w-0">
-          <div className="studio-tabs grid grid-cols-3 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                if (review.status === 'saving') return;
-                setPreviewCard(null);
-                setPreviewFen(null);
-                setTab('explorer');
-              }}
-              aria-pressed={tab === 'explorer'}
-              className={`py-2 rounded-lg transition-colors ${
-                tab === 'explorer' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <Compass size={15}/>{t('openings.tabExplorer')}
-            </button>
-            <button
-              type="button"
-              disabled={review.status === 'saving'}
-              onClick={() => {
-                setPreviewCard(null);
-                setPreviewFen(null);
-                setActiveTrap(null);
-                setTab('repertoire');
-              }}
-              aria-pressed={tab === 'repertoire'}
-              className={`py-2 rounded-lg transition-colors ${
-                tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <Library size={15}/>{t('openings.tabRepertoire')} ({repertoire.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewCard(null);
-                setPreviewFen(null);
-                setActiveTrap(null);
-                if (tab !== 'review' || !activeCard) startDue();
-                focusBoard();
-                setTab('review');
-              }}
-              aria-pressed={tab === 'review'}
-              className={`py-2 rounded-lg transition-colors ${
-                tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <CalendarCheck size={15}/>{t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
-            </button>
-          </div>
+          {studioTabBar}
 
           {repNotice && (
             <div className="px-3 py-2 rounded-xl bg-ana/15 border border-ana/40 text-xs text-ana flex items-center justify-between gap-2">
@@ -1622,7 +1676,15 @@ export function OpeningsRepertoireView({
               {explorerSource === 'offline_eco' && !cursor && (
                 <StudyShelf studies={studies} select={selectLine} star={moves => remember(moves,'star')}/>
               )}
-              {currentOpeningInfo && explorerSource !== 'my_games' && <OpeningPlan {...currentOpeningInfo}/>}
+              {currentOpeningInfo && explorerSource !== 'my_games' && (
+                <OpeningPlan
+                  {...currentOpeningInfo}
+                  onOpenCourse={(courseId) => {
+                    setRequestedCourseId(courseId);
+                    setTab('courses');
+                  }}
+                />
+              )}
               {(explorerSource === 'sample' || explorerSource === 'lichess') &&
                 <RatingFilters value={filters} change={setFilters} live={explorerSource === 'lichess'}/>}
               {explorerSource === 'sample' && sampleData && !loadError && <>
@@ -2830,6 +2892,7 @@ export function OpeningsRepertoireView({
           )}
         </div>
       </main>
+      )}
     </div>
   );
 }

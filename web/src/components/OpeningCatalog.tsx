@@ -64,12 +64,36 @@ export function OpeningCatalog({ index, onSelect, showQuick }: { showQuick: bool
   </section>;
 }
 
-export function OpeningPlan({ eco, name }: { eco: string; name: string }) {
+const COURSE_BY_FAMILY: Record<string, string> = {
+  'Sicilian Defense': 'course_sicilian_najdorf',
+  'Italian Game': 'course_italian',
+  'Ruy Lopez': 'course_ruy_lopez',
+  "Queen's Gambit": 'course_queens_gambit',
+  'Caro-Kann Defense': 'course_caro_kann',
+  'French Defense': 'course_french',
+  "King's Indian Defense": 'course_kings_indian',
+  'Slav Defense': 'course_slav',
+  'Semi-Slav Defense': 'course_slav',
+  'London System': 'course_london',
+  'English Opening': 'course_english_catalan',
+  'Catalan Opening': 'course_english_catalan',
+};
+
+export function OpeningPlan({
+  eco,
+  name,
+  onOpenCourse,
+}: {
+  eco: string;
+  name: string;
+  onOpenCourse?: (courseId: string) => void;
+}) {
   const { lang } = useI18n();
   const en = lang === 'en';
   const family = familyOf(name);
   const structure = openingStructureOf(name, en);
-  return <div className="rounded-xl border border-ana/25 bg-ana/5 p-3 text-xs leading-relaxed space-y-1">
+  const courseId = family ? COURSE_BY_FAMILY[family[0]] : undefined;
+  return <div className="rounded-xl border border-ana/25 bg-ana/5 p-3 text-xs leading-relaxed space-y-1.5">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <div className="flex items-baseline gap-2 min-w-0">
         <span className="font-mono font-bold text-ana">{eco}</span>
@@ -82,6 +106,16 @@ export function OpeningPlan({ eco, name }: { eco: string; name: string }) {
       )}
     </div>
     {family && <p className="text-metin-soluk">{family[en ? 3 : 2]}</p>}
+    {courseId && onOpenCourse && (
+      <button
+        type="button"
+        onClick={() => onOpenCourse(courseId)}
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ana/15 border border-ana/40 text-ana font-bold text-[11px] hover:bg-ana hover:text-ana-ustu transition-colors"
+      >
+        <span>{en ? 'Open full masterclass course' : 'Bu açılışın tam kursunu aç'}</span>
+        <ArrowRight size={12} />
+      </button>
+    )}
   </div>;
 }
 

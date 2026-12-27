@@ -425,3 +425,53 @@ export function markTacticsLessonCompleted(
   }
   return next;
 }
+
+export interface OpeningCourseProgress {
+  completedChapterIds: string[];
+  mastery?: Record<string, LessonMasteryTier>;
+}
+
+const COURSE_PROGRESS_KEY = 'cloudchess_course_progress_v1';
+
+export function loadCourseProgress(): OpeningCourseProgress {
+  try {
+    if (typeof localStorage === 'undefined') return { completedChapterIds: [], mastery: {} };
+    const raw = localStorage.getItem(COURSE_PROGRESS_KEY);
+    if (!raw) return { completedChapterIds: [], mastery: {} };
+    const parsed = JSON.parse(raw) as Partial<OpeningCourseProgress>;
+    return {
+      completedChapterIds: Array.isArray(parsed.completedChapterIds) ? parsed.completedChapterIds : [],
+      mastery: parsed.mastery && typeof parsed.mastery === 'object' ? parsed.mastery : {},
+    };
+  } catch {
+    return { completedChapterIds: [], mastery: {} };
+  }
+}
+
+export function markCourseChapterCompleted(
+  chapterId: string,
+  tier: LessonMasteryTier = 'clean'
+): OpeningCourseProgress {
+  const cur = loadCourseProgress();
+  const completedChapterIds = cur.completedChapterIds.includes(chapterId)
+    ? cur.completedChapterIds
+    : [...cur.completedChapterIds, chapterId];
+  const prevTier = cur.mastery?.[chapterId];
+  const nextTier: LessonMasteryTier = prevTier === 'clean' || tier === 'clean' ? 'clean' : 'assisted';
+  const next: OpeningCourseProgress = {
+    completedChapterIds,
+    mastery: {
+      ...(cur.mastery ?? {}),
+      [chapterId]: nextTier,
+    },
+  };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(COURSE_PROGRESS_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
