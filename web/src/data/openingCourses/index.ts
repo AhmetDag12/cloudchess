@@ -1,10 +1,28 @@
 import { SICILIAN_NAJDORF_COURSE } from './sicilianNajdorf.ts';
+import { ITALIAN_GAME_COURSE } from './italianGame.ts';
+import { RUY_LOPEZ_COURSE } from './ruyLopez.ts';
+import { QUEENS_GAMBIT_COURSE } from './queensGambit.ts';
+import { LONDON_SYSTEM_COURSE } from './londonSystem.ts';
+import { ENGLISH_CATALAN_COURSE } from './englishCatalan.ts';
+import { CARO_KANN_COURSE } from './caroKann.ts';
+import { FRENCH_DEFENSE_COURSE } from './frenchDefense.ts';
+import { KINGS_INDIAN_COURSE } from './kingsIndian.ts';
+import { SLAV_DEFENSE_COURSE } from './slavDefense.ts';
 import type { OpeningCourse } from './types.ts';
 
 export * from './types.ts';
 
 export const OPENING_COURSES: OpeningCourse[] = [
   SICILIAN_NAJDORF_COURSE,
+  ITALIAN_GAME_COURSE,
+  RUY_LOPEZ_COURSE,
+  QUEENS_GAMBIT_COURSE,
+  LONDON_SYSTEM_COURSE,
+  ENGLISH_CATALAN_COURSE,
+  CARO_KANN_COURSE,
+  FRENCH_DEFENSE_COURSE,
+  KINGS_INDIAN_COURSE,
+  SLAV_DEFENSE_COURSE,
 ];
 
 export function findCourseById(id: string): OpeningCourse | undefined {
