@@ -26,6 +26,7 @@ import { isLegalPromotion } from '../utils/chessHelpers';
 import { fetchStormPuzzle, type PuzzleItem } from '../utils/lichessApi';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
+import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { PromotionModal } from './PromotionModal';
 
 interface PuzzleStormViewProps {
@@ -52,16 +53,16 @@ const PRESETS: Record<
     lives: 3,
     labelTr: '3 dk Fırtına',
     labelEn: '3m Storm',
-    descTr: 'Klasik 3 dakika · 3 can · Rekor kaydı açık',
-    descEn: 'Classic 3 minutes · 3 lives · Counts for high score',
+    descTr: 'Klasik 3 dakika · 3 can · Seri bonusu (+3/+5/+7 sn)',
+    descEn: 'Classic 3 minutes · 3 lives · Combo time bonus (+3/+5/+7s)',
   },
   endurance5: {
     seconds: 300,
     lives: 3,
     labelTr: '5 dk Dayanıklılık',
     labelEn: '5m Endurance',
-    descTr: '5 dakikalık uzun tempo · 3 can (alıştırma)',
-    descEn: '5-minute extended pace · 3 lives (practice)',
+    descTr: '5 dakikalık uzun tempo · 3 can · Seri bonusu (+3/+5/+7 sn)',
+    descEn: '5-minute extended pace · 3 lives · Combo time bonus (+3/+5/+7s)',
   },
   streak: {
     seconds: null,
@@ -99,11 +100,19 @@ export function PuzzleStormView({
   const [isNewRecord, setIsNewRecord] = useState(false);
 
   const [timeLeft, setTimeLeft] = useState(180);
+  const [bonusBadge, setBonusBadge] = useState<number | null>(null);
   const [lives, setLives] = useState(3);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
   const [history, setHistory] = useState<StormHistoryItem[]>([]);
+  const [replayItem, setReplayItem] = useState<{
+    puzzle: PuzzleItem;
+    fen: string;
+    stepIdx: number;
+    solved: boolean;
+    wrong: boolean;
+  } | null>(null);
 
   const [puzzle, setPuzzle] = useState<PuzzleItem | null>(null);
   const [fen, setFen] = useState('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -125,6 +134,7 @@ export function PuzzleStormView({
   const timerRef = useRef<number | null>(null);
   const stepTimerRef = useRef<number | null>(null);
   const flashTimerRef = useRef<number | null>(null);
+  const bonusTimerRef = useRef<number | null>(null);
   const transitioningRef = useRef(false);
   const recordedRef = useRef(false);
   const scoreRef = useRef(0);
@@ -163,6 +173,10 @@ export function PuzzleStormView({
       clearTimeout(flashTimerRef.current);
       flashTimerRef.current = null;
     }
+    if (bonusTimerRef.current !== null) {
+      clearTimeout(bonusTimerRef.current);
+      bonusTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -185,6 +199,7 @@ export function PuzzleStormView({
     setTransitioning(true);
     setPendingPromo(null);
     setConfirmEnd(false);
+    setBonusBadge(null);
 
     if (!recordedRef.current) {
       recordedRef.current = true;
@@ -280,6 +295,8 @@ export function PuzzleStormView({
 
     setIsNewRecord(false);
     setTimeLeft(cfg.seconds ?? 0);
+    setBonusBadge(null);
+    setReplayItem(null);
     setLives(cfg.lives);
     setScore(0);
     setStreak(0);
@@ -294,11 +311,11 @@ export function PuzzleStormView({
     setPhase('playing');
 
     if (cfg.seconds !== null) {
-      // Delayed ticks (busy device or background tab) must not extend the round.
-      const endAt = performance.now() + cfg.seconds * 1000;
-      deadline.current = endAt;
+      // Use deadline.current dynamically so combo bonuses extend the clock cleanly.
+      deadline.current = performance.now() + cfg.seconds * 1000;
       const tick = () => {
-        const remaining = endAt - performance.now();
+        if (deadline.current === null) return;
+        const remaining = deadline.current - performance.now();
         setTimeLeft(Math.max(0, Math.ceil(remaining / 1000)));
         if (remaining <= 0) finishRun();
         else timerRef.current = window.setTimeout(tick, (remaining % 1000) || 1000);
@@ -379,6 +396,25 @@ export function PuzzleStormView({
           const nextMaxStreak = Math.max(maxStreak, nextStreak);
           scoreRef.current = nextScore;
           maxStreakRef.current = nextMaxStreak;
+
+          // Combo time bonuses on timed modes: +3s @ 5, +5s @ 10, +7s @ 20
+          const bonusSec =
+            deadline.current !== null
+              ? nextStreak === 5
+                ? 3
+                : nextStreak === 10
+                  ? 5
+                  : nextStreak === 20
+                    ? 7
+                    : 0
+              : 0;
+          if (bonusSec > 0 && deadline.current !== null) {
+            deadline.current += bonusSec * 1000;
+            setTimeLeft(Math.max(0, Math.ceil((deadline.current - performance.now()) / 1000)));
+            setBonusBadge(bonusSec);
+            if (bonusTimerRef.current !== null) clearTimeout(bonusTimerRef.current);
+            bonusTimerRef.current = window.setTimeout(() => setBonusBadge(null), 1500);
+          }
 
           setScore(nextScore);
           setStreak(nextStreak);
@@ -634,20 +670,32 @@ export function PuzzleStormView({
           {history.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-semibold text-metin-soluk">
-                {uiText("Bulmaca Geçmişi (Analiz için tıkla)", "Puzzle history (tap to analyze)")}
+                {uiText("Bulmaca Geçmişi (Hatalıları burada tekrar dene, diğerlerini analiz et)", "Puzzle history (retry missed inline, tap solved to analyze)")}
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
                 {history.map((item, idx) => (
                   <button
                     key={`${item.puzzle.id}-${idx}`}
                     type="button"
-                    onClick={() => onAnalyzePosition(item.fen)}
+                    onClick={() => {
+                      if (!item.solved) {
+                        setReplayItem({
+                          puzzle: item.puzzle,
+                          fen: item.puzzle.fen,
+                          stepIdx: 0,
+                          solved: false,
+                          wrong: false,
+                        });
+                      } else {
+                        onAnalyzePosition(item.fen);
+                      }
+                    }}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition-colors ${
                       item.solved
                         ? 'bg-ana/15 border-ana/40 text-ana hover:bg-ana/25'
                         : 'bg-tehlike/15 border-tehlike/40 text-tehlike hover:bg-tehlike/25'
                     }`}
-                    title={(isEnglish() ? `#${idx + 1} • Rating ${item.puzzle.rating} — Open in analysis` : `#${idx + 1} • ELO ${item.puzzle.rating} — Analiz tahtasında aç`)}
+                    title={(isEnglish() ? `#${idx + 1} • Rating ${item.puzzle.rating}` : `#${idx + 1} • ELO ${item.puzzle.rating}`)}
                   >
                     {item.solved ? (
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -657,6 +705,98 @@ export function PuzzleStormView({
                     <span>{item.puzzle.rating}</span>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {replayItem && (
+            <div className="rounded-xl bg-zemin border border-cizgi p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <strong className="text-metin">
+                  {uiText('Kaçırılan bulmacayı dene', 'Retry missed puzzle')} · ELO {replayItem.puzzle.rating}
+                </strong>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onAnalyzePosition(replayItem.puzzle.fen)}
+                    className="text-ana font-semibold hover:underline"
+                  >
+                    {uiText('Analizde aç', 'Analyze')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReplayItem(null)}
+                    className="text-metin-soluk hover:text-metin"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[240px_1fr] gap-3 items-center">
+                <div className="w-full max-w-[240px] aspect-square mx-auto">
+                  <Board
+                    fill
+                    fen={replayItem.fen}
+                    orientation={replayItem.puzzle.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
+                    movableColor={
+                      replayItem.solved
+                        ? undefined
+                        : replayItem.puzzle.fen.split(' ')[1] === 'b'
+                          ? 'black'
+                          : 'white'
+                    }
+                    onMove={(from, to) => {
+                      if (replayItem.solved) return;
+                      const expected = replayItem.puzzle.solution[replayItem.stepIdx];
+                      if (!expected) return;
+                      try {
+                        const c = new Chess(replayItem.fen);
+                        const promo = expected[4] as PromotionPiece | undefined;
+                        c.move({ from, to, ...(promo ? { promotion: promo } : {}) });
+                        const uci = `${from}${to}${promo ?? ''}`;
+                        if (uci === expected || uci.slice(0, 4) === expected.slice(0, 4) || c.isCheckmate()) {
+                          const nextIdx = replayItem.stepIdx + 1;
+                          if (c.isCheckmate() || nextIdx >= replayItem.puzzle.solution.length) {
+                            soundEngine.play('solved');
+                            setReplayItem({ ...replayItem, fen: c.fen(), stepIdx: nextIdx, solved: true, wrong: false });
+                          } else {
+                            const repUci = replayItem.puzzle.solution[nextIdx];
+                            c.move({
+                              from: repUci.slice(0, 2),
+                              to: repUci.slice(2, 4),
+                              ...(repUci[4] ? { promotion: repUci[4] as PromotionPiece } : {}),
+                            });
+                            soundEngine.play('correct');
+                            setReplayItem({ ...replayItem, fen: c.fen(), stepIdx: nextIdx + 1, wrong: false });
+                          }
+                        } else {
+                          soundEngine.play('wrong');
+                          setReplayItem({ ...replayItem, wrong: true });
+                        }
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                  />
+                </div>
+                <div className="space-y-2 text-xs">
+                  {replayItem.solved ? (
+                    <p className="text-ana font-bold">{uiText('Çözüldü! Harika.', 'Solved! Nicely done.')}</p>
+                  ) : replayItem.wrong ? (
+                    <p className="text-tehlike font-medium">{uiText('Tekrar dene veya çözümü gör.', 'Try again or reveal solution.')}</p>
+                  ) : (
+                    <p className="text-metin-soluk">
+                      {replayItem.puzzle.fen.split(' ')[1] === 'b'
+                        ? uiText('Siyah oynar — doğru hamleyi bul.', 'Black to move — find the best move.')
+                        : uiText('Beyaz oynar — doğru hamleyi bul.', 'White to move — find the best move.')}
+                    </p>
+                  )}
+                  <div className="font-mono text-[11px] text-metin-soluk">
+                    {replayItem.solved
+                      ? `${uiText('Çözüm', 'Solution')}: ${replayItem.puzzle.solution.join(' ')}`
+                      : null}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -759,13 +899,20 @@ export function PuzzleStormView({
         <div className="kart p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             {activeCfg.seconds !== null ? (
-              <div
-                className={`inline-flex items-center gap-1.5 font-mono text-2xl font-extrabold tabular ${
-                  timeLeft <= 20 ? 'text-tehlike' : 'text-metin'
-                }`}
-              >
-                <Timer className="w-5 h-5 text-safran" />
-                {formatClockSeconds(timeLeft)}
+              <div className="flex items-center gap-2">
+                <div
+                  className={`inline-flex items-center gap-1.5 font-mono text-2xl font-extrabold tabular ${
+                    timeLeft <= 20 ? 'text-tehlike' : 'text-metin'
+                  }`}
+                >
+                  <Timer className="w-5 h-5 text-safran" />
+                  {formatClockSeconds(timeLeft)}
+                </div>
+                {bonusBadge !== null && (
+                  <span className="px-2 py-0.5 rounded-full bg-ana/20 border border-ana/50 text-ana font-mono text-xs font-extrabold">
+                    +{bonusBadge}s
+                  </span>
+                )}
               </div>
             ) : (
               <div className="inline-flex items-center gap-1.5 text-sm font-bold text-safran">
@@ -805,6 +952,14 @@ export function PuzzleStormView({
               </div>
             </div>
           </div>
+
+          {!loadingPuzzle && !isTransitioning && !pendingPromo && puzzle && (
+            <KeyboardMoveInput
+              key={`${puzzle.id}-${fen}`}
+              fen={fen}
+              onPlayMove={(from, to, promo) => commitMove(from, to, promo)}
+            />
+          )}
 
           {loadError && (
             <div className="p-2.5 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike flex items-center justify-between gap-2">

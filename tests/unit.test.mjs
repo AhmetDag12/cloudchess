@@ -5735,7 +5735,7 @@ test('5.7.0 Wave 2: computePersonalInsights computes Aimchess pillars (conversio
       },
     },
     {
-      id: 'g3', source: 'lichess', date: '2026-12-03T10:00:00Z', roomCode: 'L',
+      id: 'g3', source: 'lichess', date: '2026-12-02T10:15:00Z', roomCode: 'L',
       whiteName: 'Opp3', blackName: 'Me', whiteElo: 1610, blackElo: 1600,
       userColor: 'b', result: '1/2-1/2', termination: 'draw', opening: 'B20 Sicilian Defense', pgn: '1. e4 c5 1/2-1/2',
       analysisSummary: {
@@ -6346,6 +6346,146 @@ test('5.8.0 Wave 2: Starter repertoires, transposition branchReviewQueue, Player
   const byRookEndgame = searchGameDatabase(localGames, { endgame: 'rook' });
   assert.deepEqual(byRookEndgame.map((g) => g.id), ['db3']);
 });
+
+test('5.8.0 Wave 3: eval_only mistakes, session-aware tilt, sample guards, coachSample sort, puzzleTeaching, and puzzleReview metadata', async () => {
+  const { buildAnalysisSummaryFromPgnEvals } = await import('../web/src/utils/analysisPersistence.ts');
+  const { computePersonalInsights } = await import('../web/src/utils/insightsEngine.ts');
+  const { coachSample } = await import('../web/src/utils/mistakeCoach.ts');
+  const { explainPuzzleSolution } = await import('../web/src/utils/puzzleTeaching.ts');
+  const { updatePuzzleQueue, validPuzzleQueue } = await import('../web/src/utils/puzzleReview.ts');
+
+  // 1. Lichess [%eval] summary extracts eval_only mistakes & relative low-clock threshold
+  const evalPgn = [
+    '[TimeControl "60+0"]',
+    '',
+    '1. e4 { [%eval 0.25] [%clk 0:00:58] } 1... e5 { [%eval 0.30] [%clk 0:00:57] }',
+    '2. Nf3 { [%eval 0.28] [%clk 0:00:55] } 2... Nc6 { [%eval 0.30] [%clk 0:00:54] }',
+    '3. Bc4 { [%eval 0.20] [%clk 0:00:08] } 3... Nf6 { [%eval 4.50] [%clk 0:00:50] }',
+    '4. Ng5 { [%eval 4.40] [%clk 0:00:07] } 4... d5 { [%eval 4.30] [%clk 0:00:48] }',
+  ].join('\n');
+  const evalSummary = buildAnalysisSummaryFromPgnEvals(evalPgn);
+  assert.ok(evalSummary);
+  assert.equal(evalSummary.depth, 0);
+  assert.ok(evalSummary.mistakes.length >= 1);
+  assert.equal(evalSummary.mistakes[0].source, 'eval_only');
+  assert.equal(evalSummary.mistakes[0].color, 'b');
+  // In 60+0, lowClockThreshold = max(10, min(30, 6)) = 10s -> 8s and 7s count as lowClockMoves
+  assert.equal(evalSummary.timePressureStats?.lowClockMoves.w, 2);
+
+  // 2. Insights distinguishes evalSummaryGames vs deepAnalyzedGames, enforces 30m tilt window, lowSample, and full movingAvg5
+  const t0 = Date.UTC(2026, 11, 20, 10, 0, 0);
+  const insightGames = [
+    {
+      id: 'g1',
+      date: new Date(t0).toISOString(),
+      source: 'lichess',
+      result: '0-1',
+      userColor: 'w',
+      whiteName: 'Me',
+      blackName: 'Opp1',
+      pgn: '1. e4 e5 0-1',
+      analysisSummary: { ...evalSummary, whiteAccuracy: 60 },
+    },
+    // 10 min later -> same session after loss -> counts toward tilt.afterLossGames
+    {
+      id: 'g2',
+      date: new Date(t0 + 10 * 60_000).toISOString(),
+      source: 'cloudchess',
+      result: '0-1',
+      userColor: 'w',
+      whiteName: 'Me',
+      blackName: 'Opp2',
+      pgn: '1. d4 d5 0-1',
+      analysisSummary: {
+        ...evalSummary,
+        depth: 12,
+        whiteAccuracy: 70,
+        evalExtrema: { maxW: 350, minW: -350 },
+        mistakes: [],
+      },
+    },
+    // 2 hours later -> new session -> resets loss streak so counts as normalGames
+    {
+      id: 'g3',
+      date: new Date(t0 + 130 * 60_000).toISOString(),
+      source: 'cloudchess',
+      result: '1-0',
+      userColor: 'w',
+      whiteName: 'Me',
+      blackName: 'Opp3',
+      pgn: '1. c4 e5 1-0',
+      analysisSummary: {
+        ...evalSummary,
+        depth: 12,
+        whiteAccuracy: 90,
+        evalExtrema: { maxW: 400, minW: 0 },
+        mistakes: [],
+      },
+    },
+  ];
+  const rep = computePersonalInsights(insightGames, ['Me']);
+  assert.equal(rep.evalSummaryGames, 1);
+  assert.equal(rep.deepAnalyzedGames, 2);
+  assert.equal(rep.analyzedGames, 3);
+  assert.equal(rep.tilt.afterLossGames, 1);
+  assert.equal(rep.tilt.normalGames, 2);
+  assert.equal(rep.tilt.lowSample, true);
+  assert.deepEqual(rep.tilt.sampleGameIds, ['g2']);
+  assert.equal(rep.advantageConversion.lowSample, true);
+  assert.deepEqual(rep.advantageConversion.sampleGameIds, ['g2', 'g1']);
+  assert.equal(rep.accuracyTrend.length, 3);
+  assert.equal(rep.accuracyTrend[2].movingAvg5, 73.3);
+
+  // 3. coachSample sorts unsorted games newest-first and excludes depth=0 eval summaries
+  const sampled = coachSample([insightGames[0], insightGames[1], insightGames[2]]);
+  assert.deepEqual(sampled.map((g) => g.id), ['g3', 'g2']);
+
+  // 4. puzzleTeaching produces bilingual explanations & arrows
+  const puz = {
+    id: 'teach1',
+    rating: 1450,
+    themes: ['short', 'fork', 'crushing'],
+    prevFen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3',
+    fen: 'r1bqkb1r/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4',
+    lastMove: 'f6h5',
+    solution: ['h5f7'],
+    source: 'lichess-db',
+  };
+  const noteEn = explainPuzzleSolution(puz, 'en');
+  const noteTr = explainPuzzleSolution(puz, 'tr');
+  assert.equal(noteEn.primaryMotif, 'fork');
+  assert.notEqual(noteEn.title, noteTr.title);
+  assert.equal(noteEn.firstMoveSan, 'Qxf7#');
+  assert.equal(noteEn.arrows.length, 1);
+  assert.equal(noteEn.arrows[0].orig, 'h5');
+  assert.equal(noteEn.arrows[0].dest, 'f7');
+
+  // 5. puzzleReview records missedAt + increments missCount and passes validPuzzleQueue
+  const board = new Chess();
+  const prevFen = board.fen();
+  board.move('e2e4');
+  const fenAfterOpp = board.fen();
+  const qItem = {
+    id: 'rev1',
+    rating: 1500,
+    themes: ['fork'],
+    prevFen,
+    fen: fenAfterOpp,
+    lastMove: 'e2e4',
+    solution: ['e7e5'],
+    source: 'lichess-db',
+  };
+  const q1 = updatePuzzleQueue([], qItem, false);
+  assert.equal(q1.length, 1);
+  assert.equal(q1[0].missCount, 1);
+  assert.ok(typeof q1[0].missedAt === 'number');
+  assert.equal(validPuzzleQueue(q1), true);
+  const q2 = updatePuzzleQueue(q1, qItem, false);
+  assert.equal(q2[0].missCount, 2);
+  assert.equal(validPuzzleQueue(q2), true);
+  assert.equal(updatePuzzleQueue(q2, qItem, true).length, 0);
+});
+
 
 
 

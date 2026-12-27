@@ -1,15 +1,17 @@
 import { CategoryIntro } from './CategoryIntro';
 import { RetryPositions } from './RetryPositions';
 import { uiText, percent } from '../i18n/language.ts';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Clock,
   Flame,
+  Play,
   RefreshCw,
   Settings,
   Sparkles,
+  Square,
   Target,
   TrendingUp,
   Upload,
@@ -21,6 +23,7 @@ import {
   getAllMistakeCards,
   getAllRepertoire,
   getAllStoredGames,
+  updateStoredGameAnalysis,
   type MistakeCardRecord,
   type PieceLetter,
   type RepertoireEntry,
@@ -130,6 +133,17 @@ export function InsightsView({
   const [showAllOpenings, setShowAllOpenings] = useState(false);
   const [expandedOpeningKey, setExpandedOpeningKey] = useState<string | null>(null);
   const [filter, setFilter] = useState<InsightFilterState>(DEFAULT_INSIGHT_FILTER);
+  const [retryOpen, setRetryOpen] = useState(Boolean(initialRetryOpen));
+  const [retryLaunchMode, setRetryLaunchMode] = useState<'free' | 'due'>('free');
+  const [expandedKpi, setExpandedKpi] = useState<'adv' | 'res' | 'tilt' | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    currentLabel: string;
+  } | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => batchAbortRef.current?.abort(), []);
 
   useEffect(() => {
     let active = true;
@@ -192,6 +206,77 @@ export function InsightsView({
     return map;
   }, [filteredGames, userNames]);
 
+  const pendingDeepGames = useMemo(() => {
+    const names = new Set(userNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
+    return filteredGames.filter((g) => {
+      if (!g.pgn) return false;
+      const color = resolveUserColor(g, names);
+      if (!color) return false;
+      return !g.analysisSummary || (g.analysisSummary.depth ?? 0) === 0;
+    });
+  }, [filteredGames, userNames]);
+
+  const startBatchDeepAnalysis = async () => {
+    if (batchProgress || pendingDeepGames.length === 0) return;
+    const queue = pendingDeepGames.slice(0, 15);
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setBatchProgress({ done: 0, total: queue.length, currentLabel: '' });
+
+    let sfClient: import('../engine/stockfish').StockfishClient | null = null;
+    try {
+      const [{ analyzePgn }, { StockfishClient }, { buildPersistedAnalysisSummary }] = await Promise.all([
+        import('../engine/analyzer'),
+        import('../engine/stockfish'),
+        import('../utils/analysisPersistence'),
+      ]);
+      sfClient = new StockfishClient();
+      const depth = 11;
+      for (let i = 0; i < queue.length; i++) {
+        if (controller.signal.aborted) break;
+        const g = queue[i];
+        const opp = g.userColor === 'w' ? g.blackName : g.whiteName;
+        setBatchProgress({
+          done: i,
+          total: queue.length,
+          currentLabel: `${opp || g.opening || g.date.slice(0, 10)}`,
+        });
+        try {
+          const analysis = await analyzePgn(
+            g.pgn,
+            undefined,
+            depth,
+            controller.signal,
+            g.initialFen,
+            false,
+            sfClient
+          );
+          if (controller.signal.aborted) break;
+          const summary = buildPersistedAnalysisSummary(analysis, g.pgn, depth);
+          await updateStoredGameAnalysis(g.id, summary, g);
+          setGames((prev) =>
+            prev.map((row) =>
+              row.id === g.id
+                ? {
+                    ...row,
+                    whiteAccuracy: summary.whiteAccuracy,
+                    blackAccuracy: summary.blackAccuracy,
+                    analysisSummary: summary,
+                  }
+                : row
+            )
+          );
+        } catch {
+          if (controller.signal.aborted) break;
+        }
+      }
+    } finally {
+      sfClient?.terminate();
+      batchAbortRef.current = null;
+      setBatchProgress(null);
+    }
+  };
+
   const phaseLabel = (phase: 'opening' | 'middlegame' | 'endgame') => {
     if (lang === 'en') {
       return phase === 'opening' ? 'Opening' : phase === 'middlegame' ? 'Middlegame' : 'Endgame';
@@ -218,9 +303,10 @@ export function InsightsView({
     return list;
   }, [openingSide, insights.openingsWhite, insights.openingsBlack, openingSort]);
 
-  // Sparkline SVG koordinatlari
+  // Sparkline SVG koordinatlari (son 40 mac + 5 maclik hareketli ortalama)
   const sparkline = useMemo(() => {
-    const pts = insights.accuracyTrend;
+    const allPts = insights.accuracyTrend;
+    const pts = allPts.slice(-40);
     if (pts.length === 0) return null;
     const w = 480;
     const h = 110;
@@ -233,10 +319,13 @@ export function InsightsView({
           : padX + (idx / (pts.length - 1)) * (w - padX * 2);
       const clamped = Math.max(0, Math.min(100, p.accuracy));
       const y = h - padY - (clamped / 100) * (h - padY * 2);
-      return { x, y, point: p };
+      const ma = Math.max(0, Math.min(100, p.movingAvg5 ?? p.accuracy));
+      const maY = h - padY - (ma / 100) * (h - padY * 2);
+      return { x, y, maY, point: p };
     });
     const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-    return { w, h, coords, polyline };
+    const maPolyline = coords.map((c) => `${c.x.toFixed(1)},${c.maY.toFixed(1)}`).join(' ');
+    return { w, h, coords, polyline, maPolyline, totalCount: allPts.length };
   }, [insights.accuracyTrend]);
 
   return (
@@ -379,39 +468,104 @@ export function InsightsView({
             </div>
 
             <section hidden={report !== 'overview'} className="space-y-4">
-            {insights.deepAnalyzedGames > 0 && <RetryPositions key={ownerId} owner={ownerId} initialActive={initialRetryOpen}
-              onPlayFromFen={onPlayFromFen}
-              analyze={(target) => {
-                const rec = target.gameId ? gameById.get(target.gameId) : undefined;
-                if (target.pgn || rec?.pgn) {
-                  onAnalyzeGame({
-                    id: target.gameId ?? rec?.id,
-                    pgn: target.pgn ?? rec?.pgn ?? '',
-                    initialFen: target.initialFen ?? rec?.initialFen,
-                    userColor: target.color,
-                    whiteName: target.whiteName ?? rec?.whiteName,
-                    blackName: target.blackName ?? rec?.blackName,
-                    result: target.result ?? rec?.result,
-                    openingLabel: rec?.opening,
-                    initialPly: target.initialPly,
-                    autoAnalyze: false,
-                  }, true);
-                } else {
-                  onAnalyzeGame({ pgn: '', initialFen: target.fen, userColor: target.color }, true);
-                }
-              }} games={gameById} motif={motifTitle} train={onStartThemedPuzzles} />}
-            {insights.unanalyzedGames > 0 && (
-              <div className="kart p-3.5 border-safran/50 bg-safran/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="text-metin">
-                  <strong>{insights.unanalyzedGames}</strong> {t('insights.unanalyzedBanner')}
+            {insights.deepAnalyzedGames > 0 && (
+              <RetryPositions
+                key={`${ownerId}-${retryLaunchMode}`}
+                owner={ownerId}
+                initialActive={retryOpen}
+                initialMode={retryLaunchMode}
+                hideColorFilter
+                onPlayFromFen={onPlayFromFen}
+                analyze={(target) => {
+                  const rec = target.gameId ? gameById.get(target.gameId) : undefined;
+                  if (target.pgn || rec?.pgn) {
+                    onAnalyzeGame({
+                      id: target.gameId ?? rec?.id,
+                      pgn: target.pgn ?? rec?.pgn ?? '',
+                      initialFen: target.initialFen ?? rec?.initialFen,
+                      userColor: target.color,
+                      whiteName: target.whiteName ?? rec?.whiteName,
+                      blackName: target.blackName ?? rec?.blackName,
+                      result: target.result ?? rec?.result,
+                      openingLabel: rec?.opening,
+                      initialPly: target.initialPly,
+                      autoAnalyze: false,
+                    }, true);
+                  } else {
+                    onAnalyzeGame({ pgn: '', initialFen: target.fen, userColor: target.color }, true);
+                  }
+                }}
+                games={gameById}
+                motif={motifTitle}
+                train={onStartThemedPuzzles}
+              />
+            )}
+            {(insights.unanalyzedGames > 0 || batchProgress) && (
+              <div className="kart p-3.5 border-safran/50 bg-safran/10 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-metin space-y-0.5">
+                    <div>
+                      <strong>{insights.unanalyzedGames}</strong> {t('insights.unanalyzedBanner')}
+                    </div>
+                    {insights.evalSummaryGames > 0 && (
+                      <div className="text-[11px] text-metin-soluk">
+                        {lang === 'en'
+                          ? `${insights.evalSummaryGames} imported Lichess eval game(s) can be upgraded to Stockfish deep analysis for tactical motifs & drills.`
+                          : `${insights.evalSummaryGames} Lichess eval maçı taktik motifler ve alıştırmalar için Stockfish derin analizine yükseltilebilir.`}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {batchProgress ? (
+                      <button
+                        type="button"
+                        onClick={() => batchAbortRef.current?.abort()}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-tehlike text-tehlike-ustu font-bold hover:opacity-95"
+                      >
+                        <Square className="w-3 h-3" /> {lang === 'en' ? 'Cancel' : 'Durdur'}
+                      </button>
+                    ) : (
+                      <>
+                        {pendingDeepGames.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void startBatchDeepAnalysis()}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
+                          >
+                            <Play className="w-3 h-3" />{' '}
+                            {lang === 'en'
+                              ? `Deep analyze (${Math.min(15, pendingDeepGames.length)})`
+                              : `Derin analiz (${Math.min(15, pendingDeepGames.length)})`}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onOpenImport}
+                          className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-metin font-semibold"
+                        >
+                          {t('insights.batchAnalyzeCta')}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenImport}
-                  className="px-3 py-1.5 rounded-lg bg-safran text-safran-ustu font-bold hover:opacity-95"
-                >
-                  {t('insights.batchAnalyzeCta')}
-                </button>
+                {batchProgress && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between font-mono text-[11px] text-metin-soluk">
+                      <span className="truncate">
+                        {lang === 'en' ? 'Analyzing' : 'Analiz ediliyor'}: {batchProgress.currentLabel || '…'}
+                      </span>
+                      <span>
+                        {batchProgress.done}/{batchProgress.total}
+                      </span>
+                    </div>
+                    <progress
+                      className="w-full h-1.5 accent-safran"
+                      max={Math.max(1, batchProgress.total)}
+                      value={batchProgress.done}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -456,9 +610,19 @@ export function InsightsView({
                     <TrendingUp className="w-4 h-4 text-ana" />
                     <span>{t('insights.trendTitle')}</span>
                   </div>
-                  <span className="text-[11px] text-metin-soluk font-mono">
-                    {insights.accuracyTrend.length}/20
-                  </span>
+                  <div className="flex items-center gap-2 text-[10px] font-mono text-metin-soluk">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-0.5 bg-safran inline-block" />
+                      {lang === 'en' ? '5g avg' : '5m ort'}
+                    </span>
+                    <span>
+                      {sparkline
+                        ? sparkline.totalCount > sparkline.coords.length
+                          ? `${sparkline.coords.length}/${sparkline.totalCount}`
+                          : `${sparkline.totalCount}`
+                        : '0'}
+                    </span>
+                  </div>
                 </div>
 
                 {sparkline ? (
@@ -481,11 +645,22 @@ export function InsightsView({
                       <polyline
                         fill="none"
                         stroke="#72b068"
-                        strokeWidth="2.5"
+                        strokeOpacity="0.45"
+                        strokeWidth="1.8"
                         strokeLinejoin="round"
                         strokeLinecap="round"
                         points={sparkline.polyline}
                       />
+                      {sparkline.coords.length >= 3 && (
+                        <polyline
+                          fill="none"
+                          stroke="#d8b259"
+                          strokeWidth="2.4"
+                          strokeLinejoin="round"
+                          strokeLinecap="round"
+                          points={sparkline.maPolyline}
+                        />
+                      )}
                       {sparkline.coords.map((c) => {
                         const rec = gameById.get(c.point.gameId);
                         return (
@@ -493,8 +668,8 @@ export function InsightsView({
                             key={c.point.gameId}
                             cx={c.x}
                             cy={c.y}
-                            r="4"
-                            fill="#d8b259"
+                            r="3.5"
+                            fill="#72b068"
                             className="cursor-pointer hover:opacity-80"
                             onClick={() => {
                               if (!rec) return;
@@ -507,11 +682,11 @@ export function InsightsView({
                                 whiteName: rec.whiteName,
                                 blackName: rec.blackName,
                                 openingLabel: rec.opening,
-                                autoAnalyze: !rec.analysisSummary,
+                                autoAnalyze: !rec.analysisSummary || (rec.analysisSummary.depth ?? 0) === 0,
                               });
                             }}
                           >
-                            <title>{`${percent(c.point.accuracy)} • ${c.point.opening || c.point.date.slice(0, 10)}`}</title>
+                            <title>{`${percent(c.point.accuracy)} (5g: ${percent(c.point.movingAvg5 ?? c.point.accuracy)}) • ${c.point.opening || c.point.date.slice(0, 10)}`}</title>
                           </circle>
                         );
                       })}
@@ -600,9 +775,20 @@ export function InsightsView({
               <div className="space-y-3">
                 {/* Üst Satır: Avantaj Dönüştürme, Savunma Direnci, Dürtüsel vs Zaman Sıkışması & Tilt */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                  <div className="kart p-3.5 space-y-1">
-                    <div className="text-[11px] text-metin-soluk">
-                      {lang === 'en' ? 'Advantage conversion (+3.0)' : 'Avantaj dönüştürme (+3.0)'}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedKpi((k) => (k === 'adv' ? null : 'adv'))}
+                    className={`kart p-3.5 space-y-1 text-left transition-colors ${
+                      expandedKpi === 'adv' ? 'border-ana' : 'hover:border-ana/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-metin-soluk">
+                      <span>{lang === 'en' ? 'Advantage conversion (+3.0)' : 'Avantaj dönüştürme (+3.0)'}</span>
+                      {insights.advantageConversion.lowSample && (
+                        <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-[9px] font-mono">
+                          n&lt;5
+                        </span>
+                      )}
                     </div>
                     <div className="text-xl font-extrabold font-mono text-ana tabular">
                       {insights.advantageConversion.rate !== null
@@ -613,11 +799,22 @@ export function InsightsView({
                       {insights.advantageConversion.converted}/{insights.advantageConversion.opportunities}{' '}
                       {lang === 'en' ? 'winning games' : 'kazanç maç'}
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="kart p-3.5 space-y-1">
-                    <div className="text-[11px] text-metin-soluk">
-                      {lang === 'en' ? 'Resourcefulness (−3.0)' : 'Savunma direnci (−3.0)'}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedKpi((k) => (k === 'res' ? null : 'res'))}
+                    className={`kart p-3.5 space-y-1 text-left transition-colors ${
+                      expandedKpi === 'res' ? 'border-safran' : 'hover:border-safran/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-metin-soluk">
+                      <span>{lang === 'en' ? 'Resourcefulness (−3.0)' : 'Savunma direnci (−3.0)'}</span>
+                      {insights.resourcefulness.lowSample && (
+                        <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-[9px] font-mono">
+                          n&lt;5
+                        </span>
+                      )}
                     </div>
                     <div className="text-xl font-extrabold font-mono text-safran tabular">
                       {insights.resourcefulness.rate !== null
@@ -628,7 +825,7 @@ export function InsightsView({
                       {insights.resourcefulness.saved}/{insights.resourcefulness.opportunities}{' '}
                       {lang === 'en' ? 'saved (W/D)' : 'kurtarılan'}
                     </div>
-                  </div>
+                  </button>
 
                   <div className="kart p-3.5 space-y-1">
                     <div className="text-[11px] text-metin-soluk">
@@ -639,7 +836,7 @@ export function InsightsView({
                       <span className="text-[10px] text-metin-soluk font-sans">≤5s</span>
                       <span className="text-cizgi">/</span>
                       <span className="text-safran">{insights.timeBehavior.lowClockMistakes}</span>
-                      <span className="text-[10px] text-metin-soluk font-sans">&lt;30s</span>
+                      <span className="text-[10px] text-metin-soluk font-sans">≤10%</span>
                     </div>
                     {insights.timeBehavior.phaseTimePct && (
                       <div className="text-[10px] text-metin-soluk font-mono">
@@ -649,9 +846,20 @@ export function InsightsView({
                     )}
                   </div>
 
-                  <div className="kart p-3.5 space-y-1">
-                    <div className="text-[11px] text-metin-soluk">
-                      {lang === 'en' ? 'Tilt impact (after loss)' : 'Kayıp sonrası (Tilt) etkisi'}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedKpi((k) => (k === 'tilt' ? null : 'tilt'))}
+                    className={`kart p-3.5 space-y-1 text-left transition-colors ${
+                      expandedKpi === 'tilt' ? 'border-ana' : 'hover:border-ana/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-metin-soluk">
+                      <span>{lang === 'en' ? 'Tilt impact (30m session)' : 'Tilt etkisi (30 dk oturum)'}</span>
+                      {insights.tilt.lowSample && (
+                        <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-[9px] font-mono">
+                          n&lt;5
+                        </span>
+                      )}
                     </div>
                     <div className="text-sm font-extrabold font-mono tabular flex items-baseline gap-2">
                       <span className="text-ana">
@@ -660,6 +868,7 @@ export function InsightsView({
                       <span className="text-[10px] text-metin-soluk">→</span>
                       <span
                         className={
+                          !insights.tilt.lowSample &&
                           insights.tilt.afterLossScoreRate !== null &&
                           insights.tilt.normalScoreRate !== null &&
                           insights.tilt.afterLossScoreRate < insights.tilt.normalScoreRate - 8
@@ -679,8 +888,83 @@ export function InsightsView({
                           ? `${insights.tilt.afterLossGames} games after a loss`
                           : `Kayıp sonrası ${insights.tilt.afterLossGames} maç`}
                     </div>
-                  </div>
+                  </button>
                 </div>
+
+                {expandedKpi && (() => {
+                  const ids =
+                    expandedKpi === 'adv'
+                      ? insights.advantageConversion.sampleGameIds ?? []
+                      : expandedKpi === 'res'
+                        ? insights.resourcefulness.sampleGameIds ?? []
+                        : insights.tilt.sampleGameIds ?? [];
+                  const heading =
+                    expandedKpi === 'adv'
+                      ? lang === 'en'
+                        ? 'Unconverted +3.0 games'
+                        : 'Dönüştürülemeyen +3.0 maçlar'
+                      : expandedKpi === 'res'
+                        ? lang === 'en'
+                          ? 'Games from −3.0 positions'
+                          : '−3.0 geriden oynanan maçlar'
+                        : lang === 'en'
+                          ? 'Games played right after a loss (≤30m)'
+                          : 'Kayıp sonrası 30 dk içinde oynanan maçlar';
+                  return (
+                    <div className="kart p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-metin">{heading}</span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedKpi(null)}
+                          className="text-[11px] text-metin-soluk hover:text-metin"
+                        >
+                          {lang === 'en' ? 'Close' : 'Kapat'}
+                        </button>
+                      </div>
+                      {ids.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {ids.map((gid) => {
+                            const rec = gameById.get(gid);
+                            if (!rec) return null;
+                            const opp = rec.userColor === 'w' ? rec.blackName : rec.whiteName;
+                            return (
+                              <button
+                                key={gid}
+                                type="button"
+                                onClick={() =>
+                                  onAnalyzeGame({
+                                    id: rec.id,
+                                    userColor: rec.userColor,
+                                    pgn: rec.pgn,
+                                    initialFen: rec.initialFen,
+                                    result: rec.result,
+                                    whiteName: rec.whiteName,
+                                    blackName: rec.blackName,
+                                    openingLabel: rec.opening,
+                                    autoAnalyze: !rec.analysisSummary || (rec.analysisSummary.depth ?? 0) === 0,
+                                  })
+                                }
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zemin border border-cizgi hover:border-ana/50 text-left text-[11px]"
+                              >
+                                <span className="truncate text-metin">
+                                  vs {opp || '?'} · <span className="font-mono">{rec.result}</span>
+                                </span>
+                                <span className="font-mono text-metin-soluk shrink-0">
+                                  {rec.date.slice(0, 10)} →
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-metin-soluk">
+                          {lang === 'en' ? 'No sample games in this filter.' : 'Bu filtrede örnek maç yok.'}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Alt Satır: Taş Bazlı Doğruluk + Bitiriş & Rakip Puan Bandı */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
@@ -837,7 +1121,7 @@ export function InsightsView({
                                   blackName: spot.sampleBlackName,
                                   openingLabel: spot.sampleOpening,
                                   initialPly: spot.samplePly,
-                                  autoAnalyze: true,
+                                  autoAnalyze: !(gameById.get(spot.sampleGameId || '')?.analysisSummary && (gameById.get(spot.sampleGameId || '')?.analysisSummary?.depth ?? 0) > 0),
                                 })
                               }
                               className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] text-metin-soluk hover:text-metin"
@@ -897,8 +1181,8 @@ export function InsightsView({
                       {insights.timePressure.multiplier === null
                         ? (lang === 'en' ? 'Not enough data for a reliable comparison.' : 'Güvenilir bir karşılaştırma için yeterli veri yok.')
                         : lang === 'en'
-                        ? `Under 30 seconds, your mistake rate is ${insights.timePressure.multiplier}x compared to normal clock situations.`
-                        : `30 saniyenin altında kaldığında hata oranın normal süreye göre ${insights.timePressure.multiplier}x seviyesinde.`}
+                        ? `Under time trouble (≤10% of base clock, max 30s), your mistake rate is ${insights.timePressure.multiplier}x compared to normal clock situations.`
+                        : `Zaman sıkışmasında (temel sürenin ≤%10’u, en fazla 30 sn) hata oranın normal süreye göre ${insights.timePressure.multiplier}x seviyesinde.`}
                     </p>
                   </div>
                 ) : (
@@ -966,7 +1250,7 @@ export function InsightsView({
                                 blackName: item.blackName,
                                 openingLabel: item.opening,
                                 initialPly: item.ply,
-                                autoAnalyze: true,
+                                autoAnalyze: !(gameById.get(item.gameId)?.analysisSummary && (gameById.get(item.gameId)?.analysisSummary?.depth ?? 0) > 0),
                               })
                             }
                             className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-[11px] font-semibold text-ana shrink-0"
@@ -1242,7 +1526,11 @@ export function InsightsView({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => setReport('overview')}
+                  onClick={() => {
+                    setRetryOpen(true);
+                    setRetryLaunchMode(dueMistakesCount > 0 ? 'due' : 'free');
+                    setReport('overview');
+                  }}
                   className="p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left space-y-0.5 transition-colors"
                 >
                   <div className="text-[11px] text-metin-soluk">

@@ -9,6 +9,8 @@ export interface PuzzleStats {
   bestDailyStreak: number;
   dailySolvedDates: string[];
   solvedIds: string[];
+  ratingHistory?: number[];
+  themeStats?: Record<string, { solved: number; attempted: number }>;
 }
 
 export interface CoordinateBest {
@@ -31,6 +33,8 @@ const DEFAULT_PUZZLE: PuzzleStats = {
   bestDailyStreak: 0,
   dailySolvedDates: [],
   solvedIds: [],
+  ratingHistory: [],
+  themeStats: {},
 };
 
 const DEFAULT_COORD: CoordinateBest = {
@@ -128,7 +132,8 @@ export function recordPuzzleOutcome(
   puzzleId: string,
   puzzleRating: number,
   success: boolean,
-  isDaily: boolean
+  isDaily: boolean,
+  themes?: string[]
 ): { stats: PuzzleStats; delta: number } {
   const cur = loadPuzzleStats();
   const today = todayIsoDate();
@@ -164,6 +169,23 @@ export function recordPuzzleOutcome(
           dailySolvedDates: cur.dailySolvedDates,
         };
 
+  const prevHistory = Array.isArray(cur.ratingHistory) ? cur.ratingHistory : [];
+  const nextHistory = [...prevHistory, nextRating].slice(-40);
+
+  const nextThemeStats: Record<string, { solved: number; attempted: number }> = {
+    ...(cur.themeStats ?? {}),
+  };
+  if (Array.isArray(themes)) {
+    for (const th of themes.slice(0, 4)) {
+      if (!th) continue;
+      const prev = nextThemeStats[th] ?? { solved: 0, attempted: 0 };
+      nextThemeStats[th] = {
+        solved: prev.solved + (success ? 1 : 0),
+        attempted: prev.attempted + 1,
+      };
+    }
+  }
+
   const stats: PuzzleStats = {
     rating: nextRating,
     streak: nextStreak,
@@ -172,6 +194,8 @@ export function recordPuzzleOutcome(
     attempted: cur.attempted + 1,
     ...dailyPatch,
     solvedIds: nextIds,
+    ratingHistory: nextHistory,
+    themeStats: nextThemeStats,
   };
   savePuzzleStats(stats);
   return { stats, delta };
@@ -247,38 +271,51 @@ export function recordStormRun(
   return { stats: next, isNewRecord };
 }
 
+export type LessonMasteryTier = 'clean' | 'assisted';
+
 export interface EndgameProgress {
   completedIds: string[];
   attempts: Record<string, number>;
+  mastery?: Record<string, LessonMasteryTier>;
 }
 
 const ENDGAME_KEY = 'cloudchess_endgame_progress_v1';
 
 export function loadEndgameProgress(): EndgameProgress {
   try {
-    if (typeof localStorage === 'undefined') return { completedIds: [], attempts: {} };
+    if (typeof localStorage === 'undefined') return { completedIds: [], attempts: {}, mastery: {} };
     const raw = localStorage.getItem(ENDGAME_KEY);
-    if (!raw) return { completedIds: [], attempts: {} };
+    if (!raw) return { completedIds: [], attempts: {}, mastery: {} };
     const parsed = JSON.parse(raw) as Partial<EndgameProgress>;
     return {
       completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
       attempts: parsed.attempts && typeof parsed.attempts === 'object' ? parsed.attempts : {},
+      mastery: parsed.mastery && typeof parsed.mastery === 'object' ? parsed.mastery : {},
     };
   } catch {
-    return { completedIds: [], attempts: {} };
+    return { completedIds: [], attempts: {}, mastery: {} };
   }
 }
 
-export function markEndgameLessonCompleted(lessonId: string): EndgameProgress {
+export function markEndgameLessonCompleted(
+  lessonId: string,
+  tier: LessonMasteryTier = 'clean'
+): EndgameProgress {
   const cur = loadEndgameProgress();
   const completedIds = cur.completedIds.includes(lessonId)
     ? cur.completedIds
     : [...cur.completedIds, lessonId];
+  const prevTier = cur.mastery?.[lessonId];
+  const nextTier: LessonMasteryTier = prevTier === 'clean' || tier === 'clean' ? 'clean' : 'assisted';
   const next: EndgameProgress = {
     completedIds,
     attempts: {
       ...cur.attempts,
       [lessonId]: (cur.attempts[lessonId] || 0) + 1,
+    },
+    mastery: {
+      ...(cur.mastery ?? {}),
+      [lessonId]: nextTier,
     },
   };
   try {
@@ -293,30 +330,43 @@ export function markEndgameLessonCompleted(lessonId: string): EndgameProgress {
 
 export interface PositionalProgress {
   completedIds: string[];
+  mastery?: Record<string, LessonMasteryTier>;
 }
 
 const POSITIONAL_KEY = 'cloudchess_positional_progress_v1';
 
 export function loadPositionalProgress(): PositionalProgress {
   try {
-    if (typeof localStorage === 'undefined') return { completedIds: [] };
+    if (typeof localStorage === 'undefined') return { completedIds: [], mastery: {} };
     const raw = localStorage.getItem(POSITIONAL_KEY);
-    if (!raw) return { completedIds: [] };
+    if (!raw) return { completedIds: [], mastery: {} };
     const parsed = JSON.parse(raw) as Partial<PositionalProgress>;
     return {
       completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
+      mastery: parsed.mastery && typeof parsed.mastery === 'object' ? parsed.mastery : {},
     };
   } catch {
-    return { completedIds: [] };
+    return { completedIds: [], mastery: {} };
   }
 }
 
-export function markPositionalStudyCompleted(studyId: string): PositionalProgress {
+export function markPositionalStudyCompleted(
+  studyId: string,
+  tier: LessonMasteryTier = 'clean'
+): PositionalProgress {
   const cur = loadPositionalProgress();
   const completedIds = cur.completedIds.includes(studyId)
     ? cur.completedIds
     : [...cur.completedIds, studyId];
-  const next: PositionalProgress = { completedIds };
+  const prevTier = cur.mastery?.[studyId];
+  const nextTier: LessonMasteryTier = prevTier === 'clean' || tier === 'clean' ? 'clean' : 'assisted';
+  const next: PositionalProgress = {
+    completedIds,
+    mastery: {
+      ...(cur.mastery ?? {}),
+      [studyId]: nextTier,
+    },
+  };
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(POSITIONAL_KEY, JSON.stringify(next));

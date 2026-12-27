@@ -74,7 +74,9 @@ interface EndgameTrainerViewProps {
 
 interface TablebaseResponse {
   category?: 'win' | 'loss' | 'draw' | 'cursed-win' | 'blessed-loss' | 'unknown';
-  moves?: Array<{ uci: string; san: string; category?: string }>;
+  dtz?: number | null;
+  dtm?: number | null;
+  moves?: Array<{ uci: string; san: string; category?: string; dtz?: number | null; dtm?: number | null }>;
 }
 
 function countBoardPieces(fen: string): number {
@@ -132,6 +134,13 @@ export function EndgameTrainerView({
   const userMovesMade = Math.ceil(moves.length / 2);
   const [status, setStatus] = useState<'playing' | 'thinking' | 'completed'>('playing');
   const [blunderWarning, setBlunderWarning] = useState<'lessons.blunderWinLost' | 'lessons.blunderDrawLost' | 'offline' | null>(null);
+  const [blunderRefutation, setBlunderRefutation] = useState<{ uci?: string; san?: string; detail?: string } | null>(null);
+  const [tbDetail, setTbDetail] = useState<{
+    category?: string;
+    dtz?: number | null;
+    dtm?: number | null;
+    altMoves?: string[];
+  } | null>(null);
   const guide = useMemo(() => lessonGuide(lesson, currentFen, lang, status === 'completed'),
     [lesson, currentFen, lang, status]);
   const [hintMoveUci, setHintMoveUci] = useState<string | null>(null);
@@ -145,6 +154,7 @@ export function EndgameTrainerView({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [evalSource, setEvalSource] = useState<'syzygy' | 'stockfish' | null>(null);
+  const usedAssistanceRef = useRef(false);
 
   const sfRef = useRef<StockfishClient | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -165,11 +175,14 @@ export function EndgameTrainerView({
     setSans([]);
     setStatus('playing');
     setBlunderWarning(null);
+    setBlunderRefutation(null);
+    setTbDetail(null);
     setHintMoveUci(null);
     setHintLoading(false);
     setShowTextHint(false);
     setPendingPromo(null);
     setEvalSource(null);
+    usedAssistanceRef.current = false;
     setResetSig((n) => n + 1);
   }, []);
 
@@ -193,7 +206,8 @@ export function EndgameTrainerView({
   const completeLesson = useCallback(
     (targetId: string) => {
       soundEngine.play('solved');
-      const next = markEndgameLessonCompleted(targetId);
+      const tier = usedAssistanceRef.current ? 'assisted' : 'clean';
+      const next = markEndgameLessonCompleted(targetId, tier);
       setProgress(next);
       setStatus('completed');
       onLessonCompleted?.();
@@ -210,6 +224,9 @@ export function EndgameTrainerView({
     ): Promise<{
       bestMove: string;
       tbCategory?: TablebaseResponse['category'];
+      dtz?: number | null;
+      dtm?: number | null;
+      altMoves?: string[];
       cpWhite?: number;
       mateWhite?: number;
     }> => {
@@ -228,10 +245,26 @@ export function EndgameTrainerView({
             if (data.moves?.[0]?.uci && data.category &&
                 ['win','loss','draw','cursed-win','blessed-loss'].includes(data.category)) {
               new Chess(fen).move(data.moves[0].uci);
-              if (!signal.aborted) setEvalSource('syzygy');
+              const bestCat = data.moves[0].category;
+              const altMoves = data.moves
+                .slice(0, 4)
+                .filter((m) => m.category === bestCat)
+                .map((m) => m.san);
+              if (!signal.aborted) {
+                setEvalSource('syzygy');
+                setTbDetail({
+                  category: data.category,
+                  dtz: data.dtz ?? data.moves[0].dtz ?? null,
+                  dtm: data.dtm ?? data.moves[0].dtm ?? null,
+                  altMoves,
+                });
+              }
               return {
                 bestMove: data.moves[0].uci,
                 tbCategory: data.category,
+                dtz: data.dtz ?? data.moves[0].dtz ?? null,
+                dtm: data.dtm ?? data.moves[0].dtm ?? null,
+                altMoves,
               };
             }
           }
@@ -245,7 +278,10 @@ export function EndgameTrainerView({
 
       if (!sfRef.current) sfRef.current = new StockfishClient();
       const ev = await sfRef.current.evaluateFen(fen, evalDepth, signal);
-      if (!signal.aborted) setEvalSource('stockfish');
+      if (!signal.aborted) {
+        setEvalSource('stockfish');
+        setTbDetail(null);
+      }
       return {
         bestMove: ev.bestMove,
         cpWhite: ev.cp,
@@ -307,13 +343,25 @@ export function EndgameTrainerView({
       setHintLoading(false);
       setShowTextHint(false);
       setBlunderWarning(null);
+      setBlunderRefutation(null);
       setEvalSource(null);
 
       if (lesson.line) {
         setEvalSource('syzygy');
         const reply = drillAnswers(lesson.id,moves)?.[played.lan];
         if (reply === undefined) {
+          usedAssistanceRef.current = true;
           setBlunderWarning(lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost');
+          setBlunderRefutation({
+            detail:
+              lesson.goal === 'win'
+                ? en
+                  ? 'Win → Draw/Loss shift: this move leaves the winning technique.'
+                  : 'Kazanç → Beraberlik/Kayıp kayması: bu hamle kazanan tekniği bozuyor.'
+                : en
+                  ? 'Draw → Loss shift: this move allows the opponent to break through.'
+                  : 'Beraberlik → Kayıp kayması: bu hamle rakibe kazanç şansı veriyor.',
+          });
           return;
         }
         if (!reply) {
@@ -344,6 +392,7 @@ export function EndgameTrainerView({
         if (lesson.goal === 'draw') {
           completeLesson(lesson.id);
         } else {
+          usedAssistanceRef.current = true;
           setBlunderWarning('lessons.blunderWinLost');
         }
         return;
@@ -365,9 +414,34 @@ export function EndgameTrainerView({
         }
         const isBlunder = exact ?? isBlunderAfterUserMove(lesson, res);
         if (isBlunder) {
+          usedAssistanceRef.current = true;
           setBlunderWarning(
             lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost'
           );
+          let refSan: string | undefined;
+          if (res.bestMove && res.bestMove.length >= 4) {
+            try {
+              const rBoard = new Chess(afterUserFen);
+              refSan = rBoard.move({
+                from: res.bestMove.slice(0, 2),
+                to: res.bestMove.slice(2, 4),
+                ...(res.bestMove[4] ? { promotion: res.bestMove[4] as PromotionPiece } : {}),
+              }).san;
+            } catch {
+              // ignore
+            }
+          }
+          const shiftText =
+            lesson.goal === 'win'
+              ? res.tbCategory === 'draw'
+                ? en ? 'Syzygy: Win → Draw' : 'Syzygy: Kazanç → Beraberlik'
+                : en ? 'Win → Lost advantage' : 'Kazanç → Üstünlük kaybedildi'
+              : en ? 'Draw → Losing position' : 'Beraberlik → Kayıp konum';
+          setBlunderRefutation({
+            uci: res.bestMove,
+            san: refSan,
+            detail: shiftText,
+          });
         }
 
         // Beraberlik dersi yeterince hamle dayanildiysa ve teorik beraberlik korunuyorsa tamamla
@@ -393,6 +467,7 @@ export function EndgameTrainerView({
         setSans(prev => [...prev, oppMove.san]);
 
         if (oppChess.isCheckmate()) {
+          usedAssistanceRef.current = true;
           setBlunderWarning(
             lesson.goal === 'win' ? 'lessons.blunderWinLost' : 'lessons.blunderDrawLost'
           );
@@ -405,6 +480,7 @@ export function EndgameTrainerView({
             completeLesson(lesson.id);
             return;
           }
+          usedAssistanceRef.current = true;
           setBlunderWarning('lessons.blunderWinLost');
         }
         setStatus('playing');
@@ -415,7 +491,7 @@ export function EndgameTrainerView({
         }
       }
     },
-    [status, blunderWarning, currentFen, moves, fenHistory, userMovesMade, lesson, completeLesson, evaluatePosition]
+    [status, blunderWarning, currentFen, moves, fenHistory, userMovesMade, lesson, completeLesson, evaluatePosition, en]
   );
 
   const handleBoardMove = (from: string, to: string) => {
@@ -438,6 +514,7 @@ export function EndgameTrainerView({
     setViewPly(null);
     setShowTextHint(false);
     setBlunderWarning(null);
+    setBlunderRefutation(null);
     setHintMoveUci(null);
     setHintLoading(false);
     setStatus('playing');
@@ -449,6 +526,7 @@ export function EndgameTrainerView({
   };
 
   const handleShowHint = async () => {
+    usedAssistanceRef.current = true;
     setShowTextHint(true);
     if (status !== 'playing' || hintLoading) return;
     if (lesson.line) {
@@ -596,16 +674,81 @@ export function EndgameTrainerView({
     if (picked) selectLesson(picked);
   };
 
-  const arrows: DrawShape[] =
-    hintMoveUci && hintMoveUci.length >= 4
-      ? [
-          {
-            orig: hintMoveUci.slice(0, 2) as Key,
-            dest: hintMoveUci.slice(2, 4) as Key,
-            brush: 'green',
-          },
-        ]
-      : [];
+  const arrows: DrawShape[] = useMemo(() => {
+    if (blunderWarning && blunderRefutation?.uci && blunderRefutation.uci.length >= 4) {
+      return [
+        {
+          orig: blunderRefutation.uci.slice(0, 2) as Key,
+          dest: blunderRefutation.uci.slice(2, 4) as Key,
+          brush: 'red',
+        },
+      ];
+    }
+    if (hintMoveUci && hintMoveUci.length >= 4) {
+      return [
+        {
+          orig: hintMoveUci.slice(0, 2) as Key,
+          dest: hintMoveUci.slice(2, 4) as Key,
+          brush: 'green',
+        },
+      ];
+    }
+    if (activePly === 0 && lesson.annotations?.length) {
+      return lesson.annotations.map((a) => ({
+        orig: a.orig as Key,
+        ...(a.dest ? { dest: a.dest as Key } : {}),
+        brush: a.brush,
+      }));
+    }
+    return [];
+  }, [blunderWarning, blunderRefutation, hintMoveUci, activePly, lesson.annotations]);
+
+  const coreLessons = useMemo(() => filteredLessons.filter((l) => !l.line), [filteredLessons]);
+  const drillLessons = useMemo(() => filteredLessons.filter((l) => Boolean(l.line)), [filteredLessons]);
+  const useCurriculumGroups = format === 'all' && !query.trim() && coreLessons.length > 0 && drillLessons.length > 0;
+
+  const renderLessonRow = (item: EndgameLesson) => {
+    const isDone = progress.completedIds.includes(item.id);
+    const tier = progress.mastery?.[item.id];
+    const active = item.id === lesson.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        aria-current={active ? 'step' : undefined}
+        onClick={() => selectLesson(item)}
+        className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
+          active
+            ? 'bg-ana/15 border-ana text-metin'
+            : 'bg-zemin border-cizgi hover:border-ana/50 text-metin'
+        }`}
+      >
+        <div className="min-w-0 space-y-0.5">
+          <div className="font-bold">
+            {ENDGAME_LESSONS.indexOf(item) + 1}. {lang === 'en' ? item.titleEn : item.titleTr}
+          </div>
+          <div className="text-[10px] text-metin-soluk">
+            {item.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')} •{' '}
+            {item.playerColor === 'w' ? t('lobby.white') : t('lobby.black')}
+          </div>
+        </div>
+        {isDone && (
+          <span
+            className={`shrink-0 mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-bold ${
+              tier === 'assisted' ? 'text-safran' : 'text-ana'
+            }`}
+            title={
+              tier === 'assisted'
+                ? en ? 'Completed with help' : 'Yardımla tamamlandı'
+                : en ? 'Clean mastery' : 'Yardımsız ustalık'
+            }
+          >
+            <CheckCircle2 className="w-4 h-4" />
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-zemin text-metin flex flex-col">
@@ -810,15 +953,35 @@ export function EndgameTrainerView({
         <div className="space-y-3 min-w-0">
           <div className="lesson-plan kart p-4 space-y-2.5 text-sm">
             <StudyArt scene="lesson"/>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-base">{en ? 'Lesson plan' : 'Ders planı'}</strong>
-              {evalSource && <span className="text-xs font-semibold text-ana">
-                {evalSource === 'syzygy' ? 'Syzygy' : (en ? 'Stockfish estimate' : 'Stockfish tahmini')}
-              </span>}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {evalSource && (
+                  <span className="text-xs font-semibold text-ana">
+                    {evalSource === 'syzygy' ? 'Syzygy' : (en ? 'Stockfish estimate' : 'Stockfish tahmini')}
+                  </span>
+                )}
+                {tbDetail && (tbDetail.dtm !== null && tbDetail.dtm !== undefined
+                  ? (
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-ana/15 text-ana font-bold">
+                      DTM {Math.abs(tbDetail.dtm)}
+                    </span>
+                  )
+                  : tbDetail.dtz !== null && tbDetail.dtz !== undefined ? (
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk">
+                      DTZ {Math.abs(tbDetail.dtz)}
+                    </span>
+                  ) : null)}
+              </div>
             </div>
             <p className="text-metin-soluk leading-relaxed">
               {lang === 'en' ? lesson.objectiveEn : lesson.objectiveTr}
             </p>
+            {tbDetail?.altMoves && tbDetail.altMoves.length > 1 && showTextHint && (
+              <div className="text-[11px] font-mono text-metin-soluk bg-zemin border border-cizgi rounded-lg px-2.5 py-1.5">
+                Syzygy {en ? 'equal moves' : 'eşdeğer hamleler'}: {tbDetail.altMoves.join(', ')}
+              </div>
+            )}
 
             {sans.length > 0 && (
               <div className="rounded-xl bg-zemin px-2.5 py-2 space-y-1.5">
@@ -891,15 +1054,27 @@ export function EndgameTrainerView({
               </p>
             )}
             {blunderWarning && status !== 'completed' && (
-              <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/60 text-safran flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{blunderWarning === 'offline'
-                    ? uiText('Savunma hamlesi hesaplanamadı. Geri alıp tekrar dene.', 'Could not calculate a reply. Undo and try again.')
-                    : evalSource === 'stockfish' && userMovesMade > 1
-                      ? uiText('Stockfish bu devam yolunda hedefin tehlikeye girdiğini tahmin ediyor.', 'Stockfish estimates this line puts your goal at risk.')
-                      : t(blunderWarning)}</span>
-                </span>
+              <div className="p-2.5 rounded-xl bg-safran/15 border border-safran/60 text-safran space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{blunderWarning === 'offline'
+                      ? uiText('Savunma hamlesi hesaplanamadı. Geri alıp tekrar dene.', 'Could not calculate a reply. Undo and try again.')
+                      : evalSource === 'stockfish' && userMovesMade > 1
+                        ? uiText('Stockfish bu devam yolunda hedefin tehlikeye girdiğini tahmin ediyor.', 'Stockfish estimates this line puts your goal at risk.')
+                        : t(blunderWarning)}</span>
+                  </span>
+                </div>
+                {blunderRefutation && (blunderRefutation.detail || blunderRefutation.san) && (
+                  <div className="text-xs text-metin bg-zemin/85 border border-cizgi rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-2">
+                    {blunderRefutation.detail && <span className="font-semibold text-tehlike">{blunderRefutation.detail}</span>}
+                    {blunderRefutation.san && (
+                      <span className="font-mono text-metin-soluk">
+                        {en ? 'Refutation:' : 'Çürütme:'} <strong className="text-tehlike">{blunderRefutation.san}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
                 {userMovesMade === 1 && blunderWarning !== 'offline' && (
                   <p className="text-metin text-sm leading-relaxed">{en ? lesson.hintEn : lesson.hintTr}</p>
                 )}
@@ -916,7 +1091,7 @@ export function EndgameTrainerView({
                     }
                     boardRef.current?.scrollIntoView({ block: 'start' });
                   }}
-                  className="px-2.5 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold"
+                  className="px-2.5 min-h-10 rounded-lg bg-safran text-safran-ustu font-bold text-xs"
                 >
                   {lesson.line || userMovesMade === 1 ? uiText('İpucuyla tekrar dene', 'Retry with hint') : t('lessons.undoBtn')}
                 </button>
@@ -925,10 +1100,17 @@ export function EndgameTrainerView({
 
             {status === 'completed' && (
               <div className="p-3 rounded-xl bg-ana/15 border border-ana/50 text-ana space-y-2">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {lesson.line ? uiText('Hedefi korudun!', 'You kept the result!') : lesson.goal === 'win' ? t('lessons.solvedWin') : t('lessons.solvedDraw')}
+                <div className="flex items-center justify-between gap-2 font-bold">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {lesson.line ? uiText('Hedefi korudun!', 'You kept the result!') : lesson.goal === 'win' ? t('lessons.solvedWin') : t('lessons.solvedDraw')}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zemin/80 border border-cizgi">
+                    {usedAssistanceRef.current
+                      ? en ? 'Assisted' : 'Yardımlı'
+                      : en ? 'Clean mastery' : 'Yardımsız ustalık'}
                   </span>
                 </div>
                 <button
@@ -1058,40 +1240,47 @@ export function EndgameTrainerView({
               ))}
             </div>
 
-            <div className="lesson-results grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
-              {!filteredLessons.length && <button type="button" className="col-span-full text-ana text-sm py-3"
-                onClick={() => { setQuery(''); setFormat('all'); setGoalFilter('all'); setSideFilter('all'); setCategoryFilter('all'); setUnfinished(false); }}>
-                {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}</button>}
-              {filteredLessons.map(item => {
-                const isDone = progress.completedIds.includes(item.id);
-                const active = item.id === lesson.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? "step" : undefined} onClick={() => selectLesson(item)}
-                    className={`p-2.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-2 ${
-                      active
-                        ? 'bg-ana/15 border-ana text-metin'
-                        : 'bg-zemin border-cizgi hover:border-ana/50 text-metin'
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="font-bold">
-                        {ENDGAME_LESSONS.indexOf(item) + 1}. {lang === 'en' ? item.titleEn : item.titleTr}
-                      </div>
-                      <div className="text-[10px] text-metin-soluk">
-                        {item.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')} •{' '}
-                        {item.playerColor === 'w' ? t('lobby.white') : t('lobby.black')}
-                      </div>
-                    </div>
-                    {isDone && (
-                      <CheckCircle2 className="w-4 h-4 text-ana shrink-0 mt-0.5" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {!filteredLessons.length ? (
+              <div className="lesson-results text-center py-3">
+                <button
+                  type="button"
+                  className="text-ana text-sm"
+                  onClick={() => {
+                    setQuery('');
+                    setFormat('all');
+                    setGoalFilter('all');
+                    setSideFilter('all');
+                    setCategoryFilter('all');
+                    setUnfinished(false);
+                  }}
+                >
+                  {en ? 'No matching lessons · Clear filters' : 'Eşleşen ders yok · Filtreleri temizle'}
+                </button>
+              </div>
+            ) : useCurriculumGroups ? (
+              <div className="lesson-results space-y-2.5 max-h-[380px] overflow-y-auto pr-1 text-xs">
+                <details open className="space-y-1.5">
+                  <summary className="cursor-pointer font-bold text-metin-soluk hover:text-metin">
+                    {en ? `Core Concepts (${coreLessons.length})` : `Temel Kavramlar (${coreLessons.length})`}
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {coreLessons.map(renderLessonRow)}
+                  </div>
+                </details>
+                <details open className="space-y-1.5">
+                  <summary className="cursor-pointer font-bold text-metin-soluk hover:text-metin">
+                    {en ? `Technique Drills (${drillLessons.length})` : `Teknik Serileri (${drillLessons.length})`}
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {drillLessons.map(renderLessonRow)}
+                  </div>
+                </details>
+              </div>
+            ) : (
+              <div className="lesson-results grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1 text-xs">
+                {filteredLessons.map(renderLessonRow)}
+              </div>
+            )}
           </div>
         </div>
       </main>

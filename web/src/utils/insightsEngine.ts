@@ -4,6 +4,7 @@ export interface AccuracyTrendPoint {
   gameId: string;
   date: string;
   accuracy: number;
+  movingAvg5?: number;
   opening: string;
   result: string;
   source: string;
@@ -52,12 +53,16 @@ export interface AdvantageConversionInsight {
   opportunities: number;
   converted: number;
   rate: number | null;
+  lowSample?: boolean;
+  sampleGameIds?: string[];
 }
 
 export interface ResourcefulnessInsight {
   opportunities: number;
   saved: number;
   rate: number | null;
+  lowSample?: boolean;
+  sampleGameIds?: string[];
 }
 
 export interface PieceAccuracyItem {
@@ -114,6 +119,8 @@ export interface TiltInsight {
   afterLossScoreRate: number | null;
   afterStreakGames: number;
   afterStreakScoreRate: number | null;
+  lowSample?: boolean;
+  sampleGameIds?: string[];
 }
 
 export interface BestMomentHighlight {
@@ -146,6 +153,7 @@ export interface PersonalInsightsReport {
   totalGames: number;
   analyzedGames: number;
   deepAnalyzedGames: number;
+  evalSummaryGames: number;
   unanalyzedGames: number;
   avgAccuracy: number | null;
   accuracyTrend: AccuracyTrendPoint[];
@@ -318,6 +326,7 @@ export function computePersonalInsights(
   let totalGames = 0;
   let analyzedGames = 0;
   let deepAnalyzedGames = 0;
+  let evalSummaryGames = 0;
   let accSum = 0;
   let accCount = 0;
   const trend: AccuracyTrendPoint[] = [];
@@ -370,8 +379,10 @@ export function computePersonalInsights(
 
   let advOpp = 0;
   let advConverted = 0;
+  const advGameIds: string[] = [];
   let resOpp = 0;
   let resSaved = 0;
+  const resGameIds: string[] = [];
   let fastMistakesTotal = 0;
   const phaseTimeMsTotal: [number, number, number] = [0, 0, 0];
 
@@ -400,6 +411,9 @@ export function computePersonalInsights(
   const bandAccs = { lower: makeBand(), equal: makeBand(), higher: makeBand() };
 
   let consecutiveLosses = 0;
+  let prevOutcomeTs: number | null = null;
+  const TILT_SESSION_GAP_MS = 30 * 60_000;
+  const tiltGameIds: string[] = [];
   const tiltAcc = {
     normal: { games: 0, score: 0 },
     afterLoss: { games: 0, score: 0 },
@@ -430,8 +444,16 @@ export function computePersonalInsights(
         : (summary?.blackAccuracy ?? g.blackAccuracy);
     const outcome = outcomeForColor(g.result, color);
 
-    // Tilt tracking (based on consecutive losses prior to this game)
+    // Session-aware tilt tracking: reset loss streak if more than 30 min elapsed between games
     if (outcome !== null) {
+      const ts = Date.parse(g.date);
+      if (
+        prevOutcomeTs !== null &&
+        Number.isFinite(ts) &&
+        ts - prevOutcomeTs > TILT_SESSION_GAP_MS
+      ) {
+        consecutiveLosses = 0;
+      }
       const pts = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
       if (consecutiveLosses === 0) {
         tiltAcc.normal.games++;
@@ -439,12 +461,14 @@ export function computePersonalInsights(
       } else {
         tiltAcc.afterLoss.games++;
         tiltAcc.afterLoss.score += pts;
+        tiltGameIds.push(g.id);
         if (consecutiveLosses >= 2) {
           tiltAcc.afterStreak.games++;
           tiltAcc.afterStreak.score += pts;
         }
       }
       consecutiveLosses = outcome === 'loss' ? consecutiveLosses + 1 : 0;
+      if (Number.isFinite(ts)) prevOutcomeTs = ts;
     }
 
     // Termination split
@@ -483,9 +507,11 @@ export function computePersonalInsights(
       }
     }
 
-    const hasDeep = Boolean(summary);
-    const hasAnalysis = hasDeep || typeof playerAcc === 'number';
+    const hasDeep = Boolean(summary && (summary.depth ?? 1) > 0);
+    const hasEvalOnly = Boolean(summary && summary.depth === 0);
+    const hasAnalysis = hasDeep || hasEvalOnly || typeof playerAcc === 'number';
     if (hasDeep) deepAnalyzedGames++;
+    if (hasEvalOnly) evalSummaryGames++;
     if (hasAnalysis) analyzedGames++;
 
     if (typeof playerAcc === 'number' && Number.isFinite(playerAcc)) {
@@ -509,10 +535,12 @@ export function computePersonalInsights(
         if (userPeak >= 300) {
           advOpp++;
           if (outcome === 'win') advConverted++;
+          else advGameIds.push(g.id);
         }
         if (userTrough <= -300) {
           resOpp++;
           if (outcome === 'win' || outcome === 'draw') resSaved++;
+          resGameIds.push(g.id);
         }
       }
 
@@ -649,6 +677,14 @@ export function computePersonalInsights(
     }
   }
 
+  // Attach 5-game moving average across full accuracyTrend
+  const accuracyTrend: AccuracyTrendPoint[] = trend.map((pt, idx) => {
+    const start = Math.max(0, idx - 4);
+    const slice = trend.slice(start, idx + 1);
+    const avg5 = slice.reduce((s, x) => s + x.accuracy, 0) / slice.length;
+    return { ...pt, movingAvg5: Number(avg5.toFixed(1)) };
+  });
+
   const phaseAverages = {
     opening: phaseAcc.opening.count
       ? Number((phaseAcc.opening.sum / phaseAcc.opening.count).toFixed(1))
@@ -769,9 +805,10 @@ export function computePersonalInsights(
     totalGames,
     analyzedGames,
     deepAnalyzedGames,
+    evalSummaryGames,
     unanalyzedGames: Math.max(0, totalGames - deepAnalyzedGames),
     avgAccuracy: accCount > 0 ? Number((accSum / accCount).toFixed(1)) : null,
-    accuracyTrend: trend.slice(-20),
+    accuracyTrend,
     phaseSamples: {opening:phaseAcc.opening.count, middlegame:phaseAcc.middlegame.count, endgame:phaseAcc.endgame.count},
     phaseAverages,
     weakestPhase,
@@ -790,11 +827,15 @@ export function computePersonalInsights(
       opportunities: advOpp,
       converted: advConverted,
       rate: advOpp > 0 ? Math.round((advConverted / advOpp) * 100) : null,
+      lowSample: advOpp > 0 && advOpp < 5,
+      sampleGameIds: [...advGameIds].reverse().slice(0, 8),
     },
     resourcefulness: {
       opportunities: resOpp,
       saved: resSaved,
       rate: resOpp > 0 ? Math.round((resSaved / resOpp) * 100) : null,
+      lowSample: resOpp > 0 && resOpp < 5,
+      sampleGameIds: [...resGameIds].reverse().slice(0, 8),
     },
     pieceAccuracy,
     weakestPiece,
@@ -831,6 +872,8 @@ export function computePersonalInsights(
         tiltAcc.afterStreak.games > 0
           ? Math.round((tiltAcc.afterStreak.score / tiltAcc.afterStreak.games) * 100)
           : null,
+      lowSample: tiltAcc.afterLoss.games > 0 && tiltAcc.afterLoss.games < 5,
+      sampleGameIds: [...tiltGameIds].reverse().slice(0, 8),
     },
     openingsWhite: finalizeOpenings(openingsWhiteMap),
     openingsBlack: finalizeOpenings(openingsBlackMap),

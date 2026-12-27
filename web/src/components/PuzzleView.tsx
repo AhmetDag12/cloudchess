@@ -48,6 +48,7 @@ import { BoardStage } from './BoardStage';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
+import { explainPuzzleSolution } from '../utils/puzzleTeaching';
 
 const themeGroups = [
   { get label() { return uiText("Karışık", "Mixed"); }, themes: ['mix'] },
@@ -118,6 +119,14 @@ export function PuzzleView({
   const [resetSig, setResetSig] = useState(0);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
+  const [wrongAttempt, setWrongAttempt] = useState<{
+    san: string;
+    fenAfter: string;
+    refutationSan?: string;
+    refutationUci?: string;
+    loading?: boolean;
+  } | null>(null);
+  const [showQueueDrawer, setShowQueueDrawer] = useState(false);
 
   const queueKey = 'cc_retry_v1.' + owner + '.puzzles';
   const [queue, setQueue] = useState(() => {
@@ -205,6 +214,7 @@ export function PuzzleView({
     setRatingDelta(null);
     setHintLevel(0);
     setPendingPromo(null);
+    setWrongAttempt(null);
     setLoadErr(null);
 
     // Önce rakibin önceki konumunu göster, ardından rakibin son hamlesini canlandır
@@ -326,7 +336,8 @@ export function PuzzleView({
         puzzle.id,
         puzzle.rating,
         success,
-        Boolean(puzzle.isDaily)
+        Boolean(puzzle.isDaily),
+        puzzle.themes
       );
       setStats(nextStats);
       setRatingDelta(delta);
@@ -341,6 +352,42 @@ export function PuzzleView({
     },
     [puzzle, scored, updateQueue, reviewing, history, historyKey, difficulty, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
   );
+
+  const checkWrongRefutation = useCallback(async () => {
+    if (!wrongAttempt || wrongAttempt.loading || wrongAttempt.refutationSan) return;
+    const targetFen = wrongAttempt.fenAfter;
+    setWrongAttempt((prev) => (prev ? { ...prev, loading: true } : prev));
+    try {
+      const { StockfishClient } = await import('../engine/stockfish');
+      const client = new StockfishClient();
+      try {
+        const ev = await client.evaluateFen(targetFen, 11);
+        let refSan = ev.bestMove;
+        if (ev.bestMove && ev.bestMove.length >= 4) {
+          try {
+            const b = new Chess(targetFen);
+            const m = b.move({
+              from: ev.bestMove.slice(0, 2),
+              to: ev.bestMove.slice(2, 4),
+              ...(ev.bestMove[4] ? { promotion: ev.bestMove[4] as PromotionPiece } : {}),
+            });
+            refSan = m.san;
+          } catch {
+            // keep UCI fallback
+          }
+        }
+        setWrongAttempt((prev) =>
+          prev && prev.fenAfter === targetFen
+            ? { ...prev, loading: false, refutationSan: refSan, refutationUci: ev.bestMove }
+            : prev
+        );
+      } finally {
+        client.terminate();
+      }
+    } catch {
+      setWrongAttempt((prev) => (prev ? { ...prev, loading: false } : prev));
+    }
+  }, [wrongAttempt]);
 
   const commitMove = useCallback(
     (from: string, to: string, promotion?: PromotionPiece) => {
@@ -368,6 +415,7 @@ export function PuzzleView({
         setFen(nextFen);
         setLastMove([from as Key, to as Key]);
         setHintLevel(0);
+        setWrongAttempt(null);
 
         const nextStep = stepIdx + 1;
         if (isAlternateMate || nextStep >= puzzle.solution.length) {
@@ -402,6 +450,7 @@ export function PuzzleView({
         // Yanlış hamle
         soundEngine.play('wrong');
         setHadMistake(true);
+        setWrongAttempt({ san: played.san, fenAfter: chess.fen() });
         setStatus('wrong');
         setResetSig((n) => n + 1);
         if (!scored) {
@@ -429,6 +478,7 @@ export function PuzzleView({
     if (!scored) finishOutcome(false);
     setStatus('revealed');
     setHintLevel(0);
+    setWrongAttempt(null);
 
     let cursorFen = fen;
     let delay = 150;
@@ -502,6 +552,11 @@ export function PuzzleView({
     return { fens, sans, lastMoves };
   }, [puzzle]);
 
+  const teachingNote = useMemo(
+    () => (puzzle && (status === 'solved' || status === 'revealed') ? explainPuzzleSolution(puzzle, en ? 'en' : 'tr') : null),
+    [puzzle, status, en]
+  );
+
   const canScrubSolution =
     (status === 'solved' || status === 'revealed') &&
     solutionReplay !== null &&
@@ -556,16 +611,68 @@ export function PuzzleView({
   }, [mode, isInteractive, status, handleNext, requestHint, canScrubSolution, maxReplayPly]);
 
   const hintArrows = useMemo<DrawShape[]>(() => {
-    if (!puzzle || hintLevel === 0) return [];
-    const expected = puzzle.solution[stepIdx];
-    if (!expected || expected.length < 4) return [];
-    const orig = expected.slice(0, 2) as Key;
-    const dest = expected.slice(2, 4) as Key;
-    if (hintLevel === 1) {
-      return [{ orig, brush: 'green' }];
+    if (isInteractive) {
+      const shapes: DrawShape[] = [];
+      if (wrongAttempt?.refutationUci && wrongAttempt.refutationUci.length >= 4) {
+        shapes.push({
+          orig: wrongAttempt.refutationUci.slice(0, 2) as Key,
+          dest: wrongAttempt.refutationUci.slice(2, 4) as Key,
+          brush: 'red',
+        });
+      }
+      if (puzzle && hintLevel > 0) {
+        const expected = puzzle.solution[stepIdx];
+        if (expected && expected.length >= 4) {
+          const orig = expected.slice(0, 2) as Key;
+          const dest = expected.slice(2, 4) as Key;
+          shapes.push(hintLevel === 1 ? { orig, brush: 'green' } : { orig, dest, brush: 'green' });
+        }
+      }
+      return shapes;
     }
-    return [{ orig, dest, brush: 'green' }];
-  }, [puzzle, stepIdx, hintLevel]);
+    if (teachingNote && activeReplayPly === 0) {
+      return teachingNote.arrows.map((a) => ({
+        orig: a.orig as Key,
+        ...(a.dest ? { dest: a.dest as Key } : {}),
+        brush: a.brush,
+      }));
+    }
+    return [];
+  }, [isInteractive, puzzle, stepIdx, hintLevel, wrongAttempt, teachingNote, activeReplayPly]);
+
+  const totalPlayerMoves = puzzle ? Math.ceil(puzzle.solution.length / 2) : 1;
+  const currentPlayerMoveNum = Math.min(totalPlayerMoves, Math.floor(stepIdx / 2) + 1);
+
+  const ratingSparkline = useMemo(() => {
+    const hist = stats.ratingHistory ?? [];
+    if (hist.length < 2) return null;
+    const minR = Math.min(...hist) - 10;
+    const maxR = Math.max(...hist) + 10;
+    const span = Math.max(20, maxR - minR);
+    const w = 220;
+    const h = 44;
+    const pts = hist
+      .map((r, i) => {
+        const x = 6 + (i / (hist.length - 1)) * (w - 12);
+        const y = h - 6 - ((r - minR) / span) * (h - 12);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+    return { w, h, pts, minR: Math.min(...hist), maxR: Math.max(...hist) };
+  }, [stats.ratingHistory]);
+
+  const topThemeStats = useMemo(() => {
+    const entries = Object.entries(stats.themeStats ?? {}).filter(([, v]) => v.attempted >= 2);
+    return entries
+      .sort((a, b) => b[1].attempted - a[1].attempted)
+      .slice(0, 6)
+      .map(([id, v]) => ({
+        id,
+        pct: Math.round((v.solved / Math.max(1, v.attempted)) * 100),
+        solved: v.solved,
+        attempted: v.attempted,
+      }));
+  }, [stats.themeStats]);
 
   const modeTabs = (
     <div className="choice-bar puzzle-modes max-w-xl mx-auto" role="group" aria-label={uiText('Bulmaca türü', 'Puzzle mode')}>
@@ -638,17 +745,17 @@ export function PuzzleView({
         <BoardStage
           compact
           statusBar={
-            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs">
-              <div className="flex items-center gap-2">
+            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <span
                   aria-hidden="true"
-                  className={`w-3.5 h-3.5 rounded-sm border ${
+                  className={`w-3.5 h-3.5 rounded-sm border shrink-0 ${
                     playerColor === 'w'
                       ? 'bg-[#f1efe9] border-cizgi'
                       : 'bg-[#262421] border-metin-soluk'
                   }`}
                 />
-                <span role="status" aria-live="polite" className="font-semibold text-metin">
+                <span role="status" aria-live="polite" className="font-semibold text-metin truncate">
                   {status === 'loading'
                     ? uiText("Bulmaca yükleniyor...", "Loading puzzle…")
                     : status === 'solved'
@@ -660,11 +767,18 @@ export function PuzzleView({
                           : uiText("Siyah oynar — En iyi hamleyi bul", "Black to move — find the best move")}
                 </span>
               </div>
-              {puzzle && (
-                <span className="font-mono text-[11px] text-ana font-bold tabular">
-                  ELO {puzzle.rating}
-                </span>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {puzzle && isInteractive && totalPlayerMoves > 1 && (
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-metin-soluk tabular">
+                    {en ? 'Move' : 'Hamle'} {currentPlayerMoveNum}/{totalPlayerMoves}
+                  </span>
+                )}
+                {puzzle && (
+                  <span className="font-mono text-[11px] text-ana font-bold tabular">
+                    ELO {puzzle.rating}
+                  </span>
+                )}
+              </div>
             </div>
           }
           board={
@@ -674,7 +788,7 @@ export function PuzzleView({
               orientation={playerColor === 'w' ? 'white' : 'black'}
               movableColor={isInteractive ? (playerColor === 'w' ? 'white' : 'black') : undefined}
               lastMove={boardLastMove}
-              arrows={isInteractive ? hintArrows : []}
+              arrows={hintArrows}
               resetSignal={resetSig}
               onMove={handleBoardMove}
             />
@@ -737,6 +851,23 @@ export function PuzzleView({
                   </span>
                 )}
               </div>
+              {teachingNote && (
+                <div className="rounded-lg bg-zemin/90 border border-cizgi p-2.5 text-xs space-y-1">
+                  <div className="font-bold text-metin flex items-center justify-between gap-2">
+                    <span>{teachingNote.title}</span>
+                    {teachingNote.firstMoveSan && (
+                      <button
+                        type="button"
+                        onClick={() => setReviewPly(0)}
+                        className="font-mono text-[10px] text-ana hover:underline"
+                      >
+                        {teachingNote.firstMoveSan} · {en ? 'Show arrows' : 'Okları gör'}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-metin-soluk leading-relaxed">{teachingNote.explanation}</p>
+                </div>
+              )}
               <button
                 onClick={handleNext}
                 className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu text-xs font-semibold"
@@ -746,15 +877,47 @@ export function PuzzleView({
               </button>
             </div>
           ) : status === 'wrong' ? (
-            <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 flex items-center justify-between text-xs">
-              <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-tehlike font-medium">
-                <XCircle className="w-4 h-4 text-tehlike" />
-                {uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
-              </span>
+            <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-tehlike font-medium">
+                  <XCircle className="w-4 h-4 text-tehlike shrink-0" />
+                  {wrongAttempt
+                    ? en
+                      ? `${wrongAttempt.san} is not best — try another move or ask for a hint.`
+                      : `${wrongAttempt.san} en iyi hamle değil — başka bir hamle dene veya ipucu al.`
+                    : uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
+                </span>
+                {wrongAttempt && !wrongAttempt.refutationSan && (
+                  <button
+                    type="button"
+                    disabled={wrongAttempt.loading}
+                    onClick={() => void checkWrongRefutation()}
+                    className="px-2 py-1 rounded-lg bg-yuzey border border-tehlike/40 text-tehlike font-semibold text-[11px] hover:bg-yuzey-2 disabled:opacity-50 shrink-0"
+                  >
+                    {wrongAttempt.loading
+                      ? en ? 'Checking…' : 'Hesaplanıyor…'
+                      : en ? `Why not ${wrongAttempt.san}?` : `Neden ${wrongAttempt.san} değil?`}
+                  </button>
+                )}
+              </div>
+              {wrongAttempt?.refutationSan && (
+                <div className="text-[11px] text-metin bg-zemin/80 border border-cizgi rounded-lg px-2.5 py-1.5">
+                  {en
+                    ? `After ${wrongAttempt.san}, opponent refutes with `
+                    : `${wrongAttempt.san} hamlesinden sonra rakip şu hamleyle çürütür: `}
+                  <strong className="font-mono text-tehlike">{wrongAttempt.refutationSan}</strong>
+                </div>
+              )}
             </div>
           ) : status === 'revealed' ? (
             <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
               <div className="text-xs text-metin-soluk">{uiText("Çözüm tahtada oynatıldı.", "The solution was played on the board.")}</div>
+              {teachingNote && (
+                <div className="rounded-lg bg-zemin border border-cizgi p-2.5 text-xs space-y-1">
+                  <div className="font-bold text-metin">{teachingNote.title}</div>
+                  <p className="text-metin-soluk leading-relaxed">{teachingNote.explanation}</p>
+                </div>
+              )}
               <button
                 onClick={handleNext}
                 className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
@@ -872,10 +1035,21 @@ export function PuzzleView({
 
           {(queue.length > 0 || reviewing || saveFailed) && (
             <section className="kart p-3 space-y-2 text-sm">
-              <h3 className="font-bold flex items-center gap-2">
-                <RotateCcw className="w-4 h-4 text-ana" />
-                {en ? 'Puzzles to revisit' : 'Tekrar edilecek bulmacalar'} · {queue.length}
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-ana" />
+                  {en ? 'Puzzles to revisit' : 'Tekrar edilecek bulmacalar'} · {queue.length}
+                </h3>
+                {queue.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQueueDrawer((v) => !v)}
+                    className="text-xs font-semibold text-metin-soluk hover:text-metin"
+                  >
+                    {showQueueDrawer ? (en ? 'Hide list' : 'Gizle') : en ? 'View list' : 'Listeyi gör'}
+                  </button>
+                )}
+              </div>
               <p role="status" className="text-xs text-metin-soluk">
                 {reviewing && queue.length === 0
                   ? uiText('Tekrar listesini tamamladın.', 'You cleared your review list.')
@@ -885,11 +1059,51 @@ export function PuzzleView({
               {saveFailed && <p role="alert" className="text-xs text-tehlike">
                 {en ? 'Review changes could not be saved on this device.' : 'Tekrar değişiklikleri bu cihaza kaydedilemedi.'}
               </p>}
-              {reviewing ? <button className="min-h-10 font-semibold text-ana"
-                onClick={() => loadCurrent(mode, theme, difficulty)}>
-                {en ? 'Leave review' : 'Tekrardan çık'}
-              </button> : queue.length > 0 && <button className="rounded-lg px-3 min-h-10 bg-ana text-ana-ustu font-semibold"
-                onClick={() => replay(queue[0])}>{en ? 'Start review' : 'Tekrara başla'}</button>}
+              <div className="flex flex-wrap gap-2">
+                {reviewing ? (
+                  <button className="min-h-10 font-semibold text-ana"
+                    onClick={() => loadCurrent(mode, theme, difficulty)}>
+                    {en ? 'Leave review' : 'Tekrardan çık'}
+                  </button>
+                ) : queue.length > 0 && (
+                  <button className="rounded-lg px-3 min-h-10 bg-ana text-ana-ustu font-semibold"
+                    onClick={() => replay(queue[0])}>{en ? 'Start review' : 'Tekrara başla'}</button>
+                )}
+              </div>
+              {showQueueDrawer && queue.length > 0 && (
+                <div className="space-y-1 max-h-44 overflow-y-auto pt-1 border-t border-cizgi text-xs">
+                  {queue.map((qItem) => (
+                    <div
+                      key={qItem.id}
+                      className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-zemin border border-cizgi"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => replay(qItem)}
+                        className="flex items-center gap-2 min-w-0 text-left hover:text-ana"
+                      >
+                        <span className="font-mono font-bold text-ana">ELO {qItem.rating}</span>
+                        <span className="truncate text-metin-soluk">
+                          {qItem.themes[0] ? themeLabelTr(qItem.themes[0]) : qItem.id}
+                        </span>
+                        {(qItem.missCount ?? 0) > 1 && (
+                          <span className="font-mono text-[10px] px-1 rounded bg-tehlike/15 text-tehlike">
+                            ×{qItem.missCount}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateQueue(qItem, true)}
+                        className="text-[11px] text-metin-soluk hover:text-tehlike shrink-0"
+                        aria-label={en ? 'Remove from queue' : 'Listeden kaldır'}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
           {activePlanDate && !reviewing && (
@@ -1045,6 +1259,56 @@ export function PuzzleView({
               </div>
             </div>
           </div>
+
+          {(ratingSparkline || topThemeStats.length > 0) && (
+            <details className="bg-yuzey border border-cizgi rounded-xl p-3 text-xs">
+              <summary className="cursor-pointer font-semibold text-metin-soluk hover:text-metin">
+                {en ? 'Rating trend & theme accuracy' : 'Puan grafiği ve tema isabeti'}
+              </summary>
+              <div className="pt-2.5 space-y-2.5">
+                {ratingSparkline && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-metin-soluk">
+                      <span>{en ? 'Recent puzzle rating' : 'Son bulmaca puanı'}</span>
+                      <span>
+                        {ratingSparkline.minR} – {ratingSparkline.maxR}
+                      </span>
+                    </div>
+                    <svg
+                      viewBox={`0 0 ${ratingSparkline.w} ${ratingSparkline.h}`}
+                      className="w-full h-12 bg-zemin rounded-lg border border-cizgi"
+                      role="img"
+                      aria-label={en ? 'Puzzle rating trend' : 'Bulmaca puan trendi'}
+                    >
+                      <polyline
+                        fill="none"
+                        stroke="#72b068"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        points={ratingSparkline.pts}
+                      />
+                    </svg>
+                  </div>
+                )}
+                {topThemeStats.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {topThemeStats.map((ts) => (
+                      <div
+                        key={ts.id}
+                        className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-zemin border border-cizgi text-[11px]"
+                      >
+                        <span className="truncate text-metin">{themeLabelTr(ts.id)}</span>
+                        <span className="font-mono font-bold text-ana shrink-0">
+                          {percent(ts.pct)} ({ts.solved}/{ts.attempted})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
 
           {/* Bulmaca detayları & temaları */}
           {puzzle && (

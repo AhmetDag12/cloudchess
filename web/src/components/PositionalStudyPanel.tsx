@@ -102,7 +102,15 @@ export function PositionalStudyPanel({
   const [practicing, setPracticing] = useState(false);
   const [stepPly, setStepPly] = useState(0);
   const [hintLevel, setHintLevel] = useState(0);
-  const [wrongMove, setWrongMove] = useState<{ san: string; pgn: string } | null>(null);
+  const [wrongMove, setWrongMove] = useState<{
+    san: string;
+    pgn: string;
+    fenAfter: string;
+    sfLoading?: boolean;
+    sfEvalText?: string;
+    sfReplySan?: string;
+  } | null>(null);
+  const [usedAssistance, setUsedAssistance] = useState(false);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const [resetSig, setResetSig] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState<PositionalCategoryFilter>('all');
@@ -216,6 +224,7 @@ export function PositionalStudyPanel({
     setStepPly(0);
     setHintLevel(0);
     setWrongMove(null);
+    setUsedAssistance(false);
     setPendingPromo(null);
     setResetSig((n) => n + 1);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -233,11 +242,53 @@ export function PositionalStudyPanel({
     setPendingPromo(null);
     if (markComplete) {
       soundEngine.play('solved');
-      const next = markPositionalStudyCompleted(study.id);
+      const next = markPositionalStudyCompleted(study.id, usedAssistance ? 'assisted' : 'clean');
       setProgress(next);
       onProgressChange?.(
         POSITIONAL_STUDIES.filter((s) => next.completedIds.includes(s.id)).length
       );
+    }
+  };
+
+  const evaluateWrongAlternative = async () => {
+    if (!wrongMove || wrongMove.sfLoading || wrongMove.sfEvalText) return;
+    const targetFen = wrongMove.fenAfter;
+    setWrongMove((prev) => (prev ? { ...prev, sfLoading: true } : prev));
+    try {
+      const { StockfishClient } = await import('../engine/stockfish');
+      const client = new StockfishClient();
+      try {
+        const ev = await client.evaluateFen(targetFen, 11);
+        let replySan = ev.bestMove;
+        if (ev.bestMove && ev.bestMove.length >= 4) {
+          try {
+            const b = new Chess(targetFen);
+            const m = b.move({
+              from: ev.bestMove.slice(0, 2),
+              to: ev.bestMove.slice(2, 4),
+              ...(ev.bestMove[4] ? { promotion: ev.bestMove[4] as PromotionPiece } : {}),
+            });
+            replySan = m.san;
+          } catch {
+            // fallback UCI
+          }
+        }
+        const evalText =
+          ev.mate !== undefined
+            ? `#${ev.mate}`
+            : typeof ev.cp === 'number'
+              ? `${ev.cp >= 0 ? '+' : ''}${(ev.cp / 100).toFixed(2)}`
+              : '0.00';
+        setWrongMove((prev) =>
+          prev && prev.fenAfter === targetFen
+            ? { ...prev, sfLoading: false, sfEvalText: evalText, sfReplySan: replySan }
+            : prev
+        );
+      } finally {
+        client.terminate();
+      }
+    } catch {
+      setWrongMove((prev) => (prev ? { ...prev, sfLoading: false } : prev));
     }
   };
 
@@ -285,7 +336,8 @@ export function PositionalStudyPanel({
         }
       } else {
         soundEngine.play('wrong');
-        setWrongMove({ san: played.san, pgn: board.pgn() });
+        setUsedAssistance(true);
+        setWrongMove({ san: played.san, pgn: board.pgn(), fenAfter: board.fen() });
         setResetSig((n) => n + 1);
       }
     } catch {
@@ -303,16 +355,25 @@ export function PositionalStudyPanel({
   };
 
   const arrows: DrawShape[] = useMemo(() => {
-    if (!hintLevel || !playable) return [];
-    if (expected && hintLevel === 1) return [{ orig: expected.slice(0,2) as Key, brush: 'green' }];
-    if (expected) return [{ orig: expected.slice(0,2) as Key, dest: expected.slice(2,4) as Key, brush: 'green' }];
-    const brushes = ['green', 'yellow'] as const;
-    return study.plans.map((p, idx) => ({
-      orig: p.uci.slice(0, 2) as Key,
-      dest: p.uci.slice(2, 4) as Key,
-      brush: brushes[idx % brushes.length],
-    }));
-  }, [hintLevel, playable, expected, study.plans]);
+    if (hintLevel && playable) {
+      if (expected && hintLevel === 1) return [{ orig: expected.slice(0,2) as Key, brush: 'green' }];
+      if (expected) return [{ orig: expected.slice(0,2) as Key, dest: expected.slice(2,4) as Key, brush: 'green' }];
+      const brushes = ['green', 'yellow'] as const;
+      return study.plans.map((p, idx) => ({
+        orig: p.uci.slice(0, 2) as Key,
+        dest: p.uci.slice(2, 4) as Key,
+        brush: brushes[idx % brushes.length],
+      }));
+    }
+    if (clampedPly === 0 && !practicing && study.annotations?.length) {
+      return study.annotations.map((a) => ({
+        orig: a.orig as Key,
+        ...(a.dest ? { dest: a.dest as Key } : {}),
+        brush: a.brush,
+      }));
+    }
+    return [];
+  }, [hintLevel, playable, expected, study.plans, clampedPly, practicing, study.annotations]);
 
   const completedCount = POSITIONAL_STUDIES.filter((s) =>
     progress.completedIds.includes(s.id)
@@ -428,7 +489,10 @@ export function PositionalStudyPanel({
           <div className="flex flex-wrap gap-2 text-xs">
             <button
               type="button"
-              onClick={() => setHintLevel(h => (h + 1) % (expected ? 3 : 2))}
+              onClick={() => {
+                setUsedAssistance(true);
+                setHintLevel((h) => (h + 1) % (expected ? 3 : 2));
+              }}
               className="flex-1 min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi hover:border-safran/60 font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Lightbulb className="w-3.5 h-3.5 text-safran" />
@@ -477,10 +541,24 @@ export function PositionalStudyPanel({
               <p role="alert" className="text-safran">{wrongMove.san} · {en
                 ? 'This move differs from the study line. Try another continuation.'
                 : 'Bu hamle dersin örnek devamından farklı. Başka bir hamle dene.'}</p>
-              <button type="button" className="min-h-11 text-ana font-semibold"
-                onClick={() => onAnalyze(currentFen, wrongMove.pgn, study.playerColor, study.id)}>
-                {en ? `Analyze ${wrongMove.san} from this position` : `${wrongMove.san} hamlesini bu konumdan analiz et`} →
-              </button>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={wrongMove.sfLoading}
+                  onClick={() => void evaluateWrongAlternative()}
+                  className="min-h-9 px-3 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-metin font-semibold disabled:opacity-50"
+                >
+                  {wrongMove.sfLoading
+                    ? en ? 'Checking Stockfish…' : 'Stockfish bakıyor…'
+                    : wrongMove.sfEvalText
+                      ? `Stockfish: ${wrongMove.sfEvalText}${wrongMove.sfReplySan ? ` (${wrongMove.sfReplySan})` : ''}`
+                      : en ? `Check ${wrongMove.san} with Stockfish` : `${wrongMove.san} için Stockfish kontrolü`}
+                </button>
+                <button type="button" className="min-h-9 text-ana font-semibold"
+                  onClick={() => onAnalyze(currentFen, wrongMove.pgn, study.playerColor, study.id)}>
+                  {en ? `Analyze ${wrongMove.san} from this position` : `${wrongMove.san} hamlesini bu konumdan analiz et`} →
+                </button>
+              </div>
             </div>
           )}
           {wrongMove && selectedPlanIdx === null && (
@@ -491,13 +569,27 @@ export function PositionalStudyPanel({
                 </strong>
                 <p className="text-metin mt-1">{en ? study.avoidNoteEn : study.avoidNoteTr}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => onAnalyze(study.fen, wrongMove.pgn, study.playerColor, study.id)}
-                className="min-h-9 px-3 rounded-lg bg-yuzey border border-safran/50 hover:border-ana text-metin font-semibold transition-colors"
-              >
-                {en ? `Test ${wrongMove.san} with Stockfish & Maia` : `${wrongMove.san} fikrini Stockfish ve Maia ile test et`} →
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={wrongMove.sfLoading}
+                  onClick={() => void evaluateWrongAlternative()}
+                  className="min-h-9 px-3 rounded-lg bg-yuzey border border-cizgi hover:border-ana/50 text-metin font-semibold disabled:opacity-50"
+                >
+                  {wrongMove.sfLoading
+                    ? en ? 'Checking…' : 'Hesaplanıyor…'
+                    : wrongMove.sfEvalText
+                      ? `Stockfish: ${wrongMove.sfEvalText}${wrongMove.sfReplySan ? ` (${wrongMove.sfReplySan})` : ''}`
+                      : en ? `Quick Stockfish check` : `Hızlı Stockfish kontrolü`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAnalyze(study.fen, wrongMove.pgn, study.playerColor, study.id)}
+                  className="min-h-9 px-3 rounded-lg bg-yuzey border border-safran/50 hover:border-ana text-metin font-semibold transition-colors"
+                >
+                  {en ? `Test ${wrongMove.san} with Stockfish & Maia` : `${wrongMove.san} fikrini Stockfish ve Maia ile test et`} →
+                </button>
+              </div>
             </div>
           )}
 
@@ -712,6 +804,7 @@ export function PositionalStudyPanel({
               {visibleStudies.map((item) => {
                 const idx = POSITIONAL_STUDIES.indexOf(item);
                 const isDone = progress.completedIds.includes(item.id);
+                const tier = progress.mastery?.[item.id];
                 const active = item.id === study.id;
                 const diff = difficultyMeta(item.difficulty);
                 return (
@@ -742,7 +835,11 @@ export function PositionalStudyPanel({
                         </span>
                       </div>
                     </div>
-                    {isDone && <CheckCircle2 className="w-4 h-4 text-ana shrink-0 mt-0.5" />}
+                    {isDone && (
+                      <CheckCircle2
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${tier === 'assisted' ? 'text-safran' : 'text-ana'}`}
+                      />
+                    )}
                   </button>
                 );
               })}

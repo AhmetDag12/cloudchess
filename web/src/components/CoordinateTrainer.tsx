@@ -63,7 +63,36 @@ const START_PIECES: Record<string, { glyph: string; color: 'w' | 'b' }> = {
   h1: { glyph: '♖', color: 'w' },
 };
 
-function randomSquare(exclude?: string): string {
+const HEATMAP_KEY = 'cloudchess_coord_heatmap_v1';
+type SquareHeatMap = Record<string, { hits: number; misses: number }>;
+type DurationMode = '30' | '60' | 'untimed';
+
+function loadSquareHeatmap(): SquareHeatMap {
+  try {
+    const raw = localStorage.getItem(HEATMAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as SquareHeatMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSquareHeatmap(map: SquareHeatMap): void {
+  try {
+    localStorage.setItem(HEATMAP_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function randomSquare(exclude?: string, weakPool?: string[]): string {
+  if (weakPool && weakPool.length > 0 && Math.random() < 0.72) {
+    const candidates = weakPool.filter((sq) => sq !== exclude);
+    if (candidates.length > 0) {
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+  }
   for (let i = 0; i < 10; i++) {
     const f = FILES[Math.floor(Math.random() * 8)];
     const r = RANKS[Math.floor(Math.random() * 8)];
@@ -76,6 +105,7 @@ function randomSquare(exclude?: string): string {
 function RoundClock({
   running,
   untimed,
+  durationSec,
   endAt,
   orientation,
   target,
@@ -84,16 +114,20 @@ function RoundClock({
 }: {
   running: boolean;
   untimed: boolean;
+  durationSec: number;
   endAt: number;
   orientation: 'white' | 'black';
   target: string;
   nextTarget: string;
   onFinish: () => void;
 }) {
-  const [timeLeftMs, setTimeLeftMs] = useState(ROUND_SECONDS * 1000);
+  const [timeLeftMs, setTimeLeftMs] = useState(durationSec * 1000);
   useEffect(() => {
-    if (!running || untimed) return;
-    setTimeLeftMs(ROUND_SECONDS * 1000);
+    if (!running || untimed) {
+      setTimeLeftMs(durationSec * 1000);
+      return;
+    }
+    setTimeLeftMs(durationSec * 1000);
     let lastBeepSec = 6;
 
     const id = window.setInterval(() => {
@@ -111,11 +145,11 @@ function RoundClock({
     }, 100);
 
     return () => clearInterval(id);
-  }, [running, untimed, endAt, onFinish]);
+  }, [running, untimed, durationSec, endAt, onFinish]);
 
   const pctLeft = untimed
     ? 100
-    : Math.max(0, Math.min(100, (timeLeftMs / (ROUND_SECONDS * 1000)) * 100));
+    : Math.max(0, Math.min(100, (timeLeftMs / Math.max(1000, durationSec * 1000)) * 100));
 
   return (
     <div className="w-[var(--stage-board)] space-y-1.5">
@@ -171,7 +205,11 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [showHelperCoords, setShowHelperCoords] = useState(false);
   const [showPieces, setShowPieces] = useState(false);
-  const [untimed, setUntimed] = useState(false);
+  const [durationMode, setDurationMode] = useState<DurationMode>('30');
+  const [drillWeakOnly, setDrillWeakOnly] = useState(false);
+  const [heatmap, setHeatmap] = useState<SquareHeatMap>(() => loadSquareHeatmap());
+  const untimed = durationMode === 'untimed';
+  const durationSec = durationMode === '60' ? 60 : ROUND_SECONDS;
 
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -183,7 +221,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const [best, setBest] = useState<CoordinateBest>(() => loadCoordBest());
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [assistedRun, setAssistedRun] = useState(false);
-  const [wasUntimedRun, setWasUntimedRun] = useState(false);
+  const [wasNonRecordRun, setWasNonRecordRun] = useState<'untimed' | '60s' | 'weak' | null>(null);
 
   const hitsRef = useRef(0);
   const deadline = useRef(0);
@@ -191,10 +229,20 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const untimedRef = useRef(untimed);
-  untimedRef.current = untimed;
+  const durationModeRef = useRef(durationMode);
+  durationModeRef.current = durationMode;
+  const drillWeakRef = useRef(drillWeakOnly);
+  drillWeakRef.current = drillWeakOnly;
   const helperUsedRef = useRef(false);
   if (running && showHelperCoords) helperUsedRef.current = true;
+
+  const weakSquares = Object.entries(heatmap)
+    .filter(([, v]) => v.misses > 0 && v.hits / Math.max(1, v.hits + v.misses) < 0.8)
+    .sort((a, b) => b[1].misses - a[1].misses)
+    .slice(0, 16)
+    .map(([sq]) => sq);
+  const weakSquaresRef = useRef(weakSquares);
+  weakSquaresRef.current = weakSquares;
 
   const pickOrientation = useCallback((m: keyof CoordinateBest): 'white' | 'black' => {
     if (m === 'random') return Math.random() < 0.5 ? 'white' : 'black';
@@ -204,8 +252,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const startRound = useCallback(() => {
     const ori = pickOrientation(mode);
     setOrientation(ori);
-    const first = randomSquare();
-    const second = randomSquare(first);
+    const pool = drillWeakOnly ? weakSquaresRef.current : undefined;
+    const first = randomSquare(undefined, pool);
+    const second = randomSquare(first, pool);
     setTarget(first);
     setNextTarget(second);
     setHits(0);
@@ -214,18 +263,33 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     setFlash(null);
     setIsNewRecord(false);
     setAssistedRun(showHelperCoords);
-    setWasUntimedRun(untimed);
+    setWasNonRecordRun(
+      durationMode === 'untimed'
+        ? 'untimed'
+        : durationMode === '60'
+          ? '60s'
+          : drillWeakOnly
+            ? 'weak'
+            : null
+    );
     helperUsedRef.current = showHelperCoords;
     setFinished(false);
-    deadline.current = untimed ? Number.POSITIVE_INFINITY : performance.now() + ROUND_SECONDS * 1000;
+    deadline.current =
+      durationMode === 'untimed'
+        ? Number.POSITIVE_INFINITY
+        : performance.now() + (durationMode === '60' ? 60 : ROUND_SECONDS) * 1000;
     setRunning(true);
     soundEngine.play('gameStart');
-  }, [mode, pickOrientation, showHelperCoords, untimed]);
+  }, [mode, pickOrientation, showHelperCoords, durationMode, drillWeakOnly]);
 
   const finishRound = useCallback(() => {
     setRunning(false);
     setFinished(true);
-    if (helperUsedRef.current || untimedRef.current) {
+    if (
+      helperUsedRef.current ||
+      durationModeRef.current !== '30' ||
+      drillWeakRef.current
+    ) {
       setAssistedRun(helperUsedRef.current);
       setIsNewRecord(false);
       soundEngine.play('gameEnd');
@@ -264,13 +328,28 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
   const handleSquareClick = (sq: string) => {
     if (!running || (!untimed && performance.now() >= deadline.current)) return;
-    if (sq === target) {
+    const isHit = sq === target;
+    setHeatmap((prev) => {
+      const cur = prev[target] ?? { hits: 0, misses: 0 };
+      const next: SquareHeatMap = {
+        ...prev,
+        [target]: {
+          hits: cur.hits + (isHit ? 1 : 0),
+          misses: cur.misses + (isHit ? 0 : 1),
+        },
+      };
+      saveSquareHeatmap(next);
+      return next;
+    });
+
+    if (isHit) {
       hitsRef.current += 1;
       setHits(hitsRef.current);
       setFlash({ sq, ok: true });
       soundEngine.play('correct');
       setTarget(nextTarget);
-      setNextTarget(randomSquare(nextTarget));
+      const pool = drillWeakOnly ? weakSquaresRef.current : undefined;
+      setNextTarget(randomSquare(nextTarget, pool));
     } else {
       setMisses((m) => m + 1);
       setFlash({ sq, ok: false });
@@ -286,6 +365,8 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const displayFiles = orientation === 'white' ? FILES : [...FILES].reverse();
   const totalClicks = hits + misses;
   const accuracy = totalClicks > 0 ? Math.round((hits / totalClicks) * 100) : 0;
+  const heatmapTrackedCount = Object.keys(heatmap).length;
+
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
@@ -318,6 +399,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
           <RoundClock
             running={running}
             untimed={untimed}
+            durationSec={durationSec}
             endAt={deadline.current}
             orientation={orientation}
             target={target}
@@ -407,21 +489,25 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   {finished ? (
                     <>
                       <div className="text-xs uppercase tracking-wider text-metin-soluk">
-                        {wasUntimedRun ? uiText("Alıştırma Tamamlandı", "Practice finished") : uiText("Süre Doldu", "Time’s up")}
+                        {wasNonRecordRun === 'untimed' ? uiText("Alıştırma Tamamlandı", "Practice finished") : uiText("Süre Doldu", "Time’s up")}
                       </div>
                       <div className="font-mono text-4xl font-extrabold text-ana">
                         {hits} <span className="text-base font-normal text-metin-soluk">{uiText("kare", "squares")}</span>
                       </div>
-                      {isNewRecord && !assistedRun && !wasUntimedRun && (
+                      {isNewRecord && !assistedRun && !wasNonRecordRun && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/20 text-ana text-xs font-semibold">
                           <Trophy className="w-3.5 h-3.5" /> {uiText("Yeni Kişisel Rekor!", "New personal best!")}
                         </div>
                       )}
-                      {(assistedRun || wasUntimedRun) && (
+                      {(assistedRun || wasNonRecordRun) && (
                         <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-yuzey-2 border border-cizgi text-metin-soluk text-[11px] font-medium">
-                          {wasUntimedRun
+                          {wasNonRecordRun === 'untimed'
                             ? uiText("Süresiz alıştırma — 30 sn rekoru değişmedi", "Untimed practice — 30s best unchanged")
-                            : uiText("Alıştırma (yardımcı koordinatlar açık — rekor kaydedilmedi)", "Practice (helper labels on — best unchanged)")}
+                            : wasNonRecordRun === '60s'
+                              ? uiText("60 sn alıştırma — 30 sn rekoru değişmedi", "60s endurance — 30s best unchanged")
+                              : wasNonRecordRun === 'weak'
+                                ? uiText("Zayıf kare çalışması — 30 sn rekoru değişmedi", "Weak-square drill — 30s best unchanged")
+                                : uiText("Alıştırma (yardımcı koordinatlar açık — rekor kaydedilmedi)", "Practice (helper labels on — best unchanged)")}
                         </div>
                       )}
                       <div className="text-xs text-metin-soluk">
@@ -440,16 +526,22 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       <Crosshair className="w-8 h-8 text-ana mx-auto" />
                       <h2 className="text-base font-bold text-metin">{uiText("Tahta Görüşü Testi", "Board vision test")}</h2>
                       <p className="text-xs text-metin-soluk leading-relaxed">
-                        {untimed
+                        {durationMode === 'untimed'
                           ? uiText("Süre baskısı olmadan tahtadaki kareleri sakin tempoda bul ve notasyonu refleks haline getir.", "Practice finding squares at your own pace with no countdown.")
-                          : uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
+                          : durationMode === '60'
+                            ? uiText("60 saniye içinde olabildiğince çok kare bul ve dayanıklılığını test et.", "Find as many squares as you can in 60 seconds to build stamina.")
+                            : uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
                       </p>
                       <button
                         onClick={startRound}
                         className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
                       >
                         <Play className="w-4 h-4" />{' '}
-                        {untimed ? uiText("Süresiz Alıştırmayı Başlat", "Start untimed practice") : uiText("30 Saniye Başlat", "Start 30 seconds")}
+                        {durationMode === 'untimed'
+                          ? uiText("Süresiz Alıştırmayı Başlat", "Start untimed practice")
+                          : durationMode === '60'
+                            ? uiText("60 Saniye Başlat", "Start 60 seconds")
+                            : uiText("30 Saniye Başlat", "Start 30 seconds")}
                       </button>
                     </>
                   )}
@@ -517,6 +609,34 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
               ))}
             </div>
 
+            <div className="pt-2 border-t border-cizgi space-y-1.5">
+              <div className="font-semibold text-metin">{uiText("Süre Modu", "Timer preset")}</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: '30', label: uiText('30 sn', '30s') },
+                    { id: '60', label: uiText('60 sn', '60s') },
+                    { id: 'untimed', label: uiText('Süresiz', 'Untimed') },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={durationMode === opt.id}
+                    disabled={running}
+                    onClick={() => setDurationMode(opt.id)}
+                    className={`py-2 rounded-lg border font-medium disabled:opacity-50 transition-colors ${
+                      durationMode === opt.id
+                        ? 'bg-ana/15 border-ana text-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="flex items-center justify-between pt-2 border-t border-cizgi gap-3">
               <div>
                 <div className="font-medium text-metin">{uiText("Kenar Koordinatlarını Göster", "Show coordinates")}</div>
@@ -569,30 +689,96 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
             <div className="flex items-center justify-between pt-2 border-t border-cizgi gap-3">
               <div>
-                <div className="font-medium text-metin">{uiText("Süresiz Alıştırma", "Untimed practice")}</div>
+                <div className="font-medium text-metin">{uiText("Zayıf Kareleri Çalış", "Drill weak squares")}</div>
                 <div className="text-[11px] text-metin-soluk">
-                  {uiText("Geri sayım olmadan sakin çalışma (30 sn rekorunu etkilemez)", "No countdown pressure (does not overwrite 30s PB).")}
+                  {weakSquares.length > 0
+                    ? uiText(
+                        `Hata yaptığın ${weakSquares.length} kareye öncelik verir`,
+                        `Prioritizes your ${weakSquares.length} lowest-accuracy squares`
+                      )
+                    : uiText(
+                        'Önce birkaç tur oyna; zayıf karelerin burada birikir',
+                        'Play a few rounds first to identify weak squares'
+                      )}
                 </div>
               </div>
               <button
                 type="button"
-                disabled={running}
-                aria-label={uiText('Süresiz alıştırma', 'Untimed practice')}
+                disabled={running || weakSquares.length === 0}
+                aria-label={uiText('Zayıf kareleri çalış', 'Drill weak squares')}
                 role="switch"
-                aria-checked={untimed}
-                onClick={() => setUntimed((v) => !v)}
+                aria-checked={drillWeakOnly}
+                onClick={() => setDrillWeakOnly((v) => !v)}
                 className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors disabled:opacity-50 ${
-                  untimed ? 'bg-safran' : 'bg-cizgi'
+                  drillWeakOnly ? 'bg-safran' : 'bg-cizgi'
                 }`}
               >
                 <div
                   className={`w-4 h-4 rounded-full bg-zemin transition-transform ${
-                    untimed ? 'translate-x-5' : 'translate-x-0'
+                    drillWeakOnly ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>
             </div>
           </div>
+
+          {/* 8x8 Zayıflık Isı Haritası */}
+          {heatmapTrackedCount > 0 && (
+            <details className="bg-yuzey border border-cizgi rounded-xl p-4 text-xs">
+              <summary className="cursor-pointer font-semibold text-metin flex items-center justify-between gap-2">
+                <span>
+                  {uiText('8×8 Kare Doğruluk Haritası', '8×8 Square Accuracy Heatmap')} ({heatmapTrackedCount}/64)
+                </span>
+              </summary>
+              <div className="pt-3 space-y-2">
+                <div className="grid grid-cols-8 gap-0.5 max-w-[240px] mx-auto">
+                  {RANKS.map((rank) =>
+                    FILES.map((file) => {
+                      const sq = `${file}${rank}`;
+                      const cell = heatmap[sq];
+                      const total = cell ? cell.hits + cell.misses : 0;
+                      const pct = total > 0 ? Math.round((cell.hits / total) * 100) : null;
+                      const tone =
+                        pct === null
+                          ? 'bg-zemin text-metin-soluk/40'
+                          : pct >= 85
+                            ? 'bg-ana/30 text-ana'
+                            : pct >= 60
+                              ? 'bg-safran/30 text-safran'
+                              : 'bg-tehlike/35 text-tehlike';
+                      return (
+                        <div
+                          key={sq}
+                          title={
+                            pct !== null
+                              ? `${sq}: ${pct}% (${cell.hits}/${total})`
+                              : `${sq}: —`
+                          }
+                          className={`aspect-square rounded-[3px] flex items-center justify-center text-[9px] font-mono font-bold ${tone}`}
+                        >
+                          {sq}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-metin-soluk">
+                  <span>{uiText('Yeşil ≥85% · Sarı 60–84% · Kırmızı <60%', 'Green ≥85% · Amber 60–84% · Red <60%')}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeatmap({});
+                      setDrillWeakOnly(false);
+                      saveSquareHeatmap({});
+                    }}
+                    className="text-tehlike hover:underline font-semibold"
+                  >
+                    {uiText('Sıfırla', 'Reset')}
+                  </button>
+                </div>
+              </div>
+            </details>
+          )}
 
           {/* Kişisel rekorlar */}
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-2 text-xs">

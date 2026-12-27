@@ -36,10 +36,17 @@ export function scheduleReview(schedule: Schedule, card: Position, clean: boolea
   return Object.fromEntries([...Object.entries(next).slice(-1999), [key, {level, due}]]);
 }
 
-// Input is newest first. A long game gets one vote per motif.
+// Sorts newest first so callers do not need pre-sorted lists. A long game gets one vote per motif.
 export function coachSample(games: StoredGameRecord[]) {
-  return games.filter(g => (g.userColor === 'w' || g.userColor === 'b') &&
-    Array.isArray(g.analysisSummary?.mistakes)).slice(0, 20);
+  return [...games]
+    .filter(
+      (g) =>
+        (g.userColor === 'w' || g.userColor === 'b') &&
+        Array.isArray(g.analysisSummary?.mistakes) &&
+        (g.analysisSummary?.depth ?? 1) > 0
+    )
+    .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
+    .slice(0, 20);
 }
 
 export function coachFocus(games: StoredGameRecord[]) {

@@ -32,6 +32,7 @@ export interface PersistedMistakeRecord {
   best2CpDiff?: number;
   refutationPvUci?: string[];
   pvSan?: string[];
+  source?: 'stockfish' | 'eval_only';
 }
 
 export interface TimePressureStats {

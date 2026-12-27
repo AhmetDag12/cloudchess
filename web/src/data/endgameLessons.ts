@@ -5,6 +5,12 @@ export type EndgameCategory =
   | 'rook_endgames'
   | 'practical';
 
+export interface LessonAnnotation {
+  orig: string;
+  dest?: string;
+  brush: 'green' | 'yellow' | 'blue' | 'red';
+}
+
 export interface EndgameLesson {
   id: string;
   category: EndgameCategory;
@@ -19,6 +25,7 @@ export interface EndgameLesson {
   hintEn: string;
   targetPliesToDraw?: number;
   line?: string[];
+  annotations?: LessonAnnotation[];
 }
 
 export const ENDGAME_LESSONS: EndgameLesson[] = [
@@ -34,6 +41,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Force the enemy king to the edge and checkmate without stalemate.',
     hintTr: 'Veziri at mesafesinde (L sıçraması) tutup şahını yaklaştır.',
     hintEn: 'Keep the queen a knight’s jump away while bringing your king closer.',
+    annotations: [
+      { orig: 'd2', dest: 'd4', brush: 'blue' },
+      { orig: 'e5', brush: 'red' },
+    ],
   },
   {
     id: 'mate_kr',
@@ -47,6 +58,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Cut off the enemy king with the rook and use opposition to mate.',
     hintTr: 'Kalenle rakip şahın önünü kes ve iki şah karşı karşıya gelince yatay şah çek.',
     hintEn: 'Cut off ranks with the rook and deliver check when kings oppose.',
+    annotations: [
+      { orig: 'a1', dest: 'a4', brush: 'blue' },
+      { orig: 'd5', brush: 'red' },
+    ],
   },
   {
     id: 'mate_krr',
@@ -60,6 +75,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Alternate rook checks like a ladder to drive the king to the back rank.',
     hintTr: 'Bir kale sırayı tutarken diğeri şah çekerek bir sıra yukarı iter.',
     hintEn: 'One rook guards a rank while the other checks and pushes the king back.',
+    annotations: [
+      { orig: 'a2', dest: 'a6', brush: 'blue' },
+      { orig: 'b1', dest: 'b7', brush: 'yellow' },
+    ],
   },
   {
     id: 'mate_kbb',
@@ -73,6 +92,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Coordinate the bishop pair and king to drive the defender into a corner.',
     hintTr: 'İki fili yan yana koyarak çapraz duvarlar ör ve şahla destekle.',
     hintEn: 'Keep your bishops side by side to slice diagonals as your king advances.',
+    annotations: [
+      { orig: 'd2', dest: 'h6', brush: 'blue' },
+      { orig: 'e2', dest: 'a6', brush: 'blue' },
+    ],
   },
   {
     id: 'pawn_opposition',
@@ -86,6 +109,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Place your king in front of the pawn to seize key squares and promote.',
     hintTr: 'Piyondan önce şahını ilerleterek c6/d6/e6 anahtar karelerini ele geçir.',
     hintEn: 'Advance your king ahead of the pawn toward the key 6th-rank squares.',
+    annotations: [
+      { orig: 'c6', brush: 'yellow' },
+      { orig: 'd6', brush: 'yellow' },
+      { orig: 'e6', brush: 'yellow' },
+    ],
   },
   {
     id: 'pawn_key_squares',
@@ -99,6 +127,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Your king controls the 6th-rank key square — convert cleanly to checkmate.',
     hintTr: 'Piyonu sürerken son yatayda muhalefeti kaybetmemeye dikkat et.',
     hintEn: 'Push the pawn cleanly while preserving king shelter.',
+    annotations: [
+      { orig: 'e6', brush: 'green' },
+      { orig: 'e4', dest: 'e8', brush: 'blue' },
+    ],
   },
   {
     id: 'pawn_rule_of_square',
@@ -112,6 +144,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Race your passed a-pawn to promotion outside the enemy king’s square.',
     hintTr: 'Rakip şah karesinin dışında kalıyor: vakit kaybetmeden a6 oyna.',
     hintEn: 'The enemy king is outside the square; push a6 immediately.',
+    annotations: [
+      { orig: 'a5', dest: 'a8', brush: 'green' },
+      { orig: 'a5', dest: 'd8', brush: 'yellow' },
+      { orig: 'g3', brush: 'red' },
+    ],
   },
   {
     id: 'pawn_zugzwang',

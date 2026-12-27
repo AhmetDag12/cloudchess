@@ -106,6 +106,15 @@ function accuracyFromWinDrop(winDrop: number): number {
   return Math.max(0, Math.min(100, acc));
 }
 
+function computeLowClockThresholdSec(pgn: string): number {
+  const m = pgn.match(/\[TimeControl\s+"([^"]+)"\]/i);
+  const raw = m?.[1]?.trim();
+  if (!raw || raw === '-' || raw === '?') return 30;
+  const base = Number(raw.split('+')[0]);
+  if (!Number.isFinite(base) || base <= 0) return 30;
+  return Math.max(10, Math.min(30, Math.round(base * 0.1)));
+}
+
 export function buildPersistedAnalysisSummary(
   analysis: GameAnalysis,
   pgn: string,
@@ -113,6 +122,7 @@ export function buildPersistedAnalysisSummary(
   opening?: OpeningInfo | null
 ): PersistedAnalysisSummary {
   const clockSecs = extractPgnClockSeconds(pgn);
+  const lowClockThreshold = computeLowClockThresholdSec(pgn);
   const timeSummary = computeMoveTimeStats(pgn, analysis.moves);
   const spentByPly = new Map<number, number>();
   if (timeSummary) {
@@ -193,7 +203,7 @@ export function buildPersistedAnalysisSummary(
     }
     if (clk !== undefined) {
       hasClockData = true;
-      if (clk < 30) {
+      if (clk < lowClockThreshold) {
         timePressureStats.lowClockMoves[m.color] += 1;
         if (isError) timePressureStats.lowClockMistakes[m.color] += 1;
       } else {
@@ -255,6 +265,7 @@ export function buildPersistedAnalysisSummary(
         ...(best2CpDiff !== undefined ? { best2CpDiff } : {}),
         ...(m.afterPvUci && m.afterPvUci.length > 0 ? { refutationPvUci: m.afterPvUci.slice(0, 6) } : {}),
         pvSan: m.pvSan?.slice(0, 5),
+        source: 'stockfish',
       });
     }
   }
@@ -390,6 +401,7 @@ export function buildAnalysisSummaryFromPgnEvals(
   if (verbose.length < 4) return null;
 
   const clockSecs = extractPgnClockSeconds(pgn);
+  const lowClockThreshold = computeLowClockThresholdSec(pgn);
   const emptyCounts = (): Record<MoveClass, number> => ({
     Brilliant: 0,
     Great: 0,
@@ -410,6 +422,7 @@ export function buildAnalysisSummaryFromPgnEvals(
   };
   const accs = { w: [] as number[], b: [] as number[] };
   const cpls = { w: [] as number[], b: [] as number[] };
+  const evalMistakes: PersistedMistakeRecord[] = [];
   const timePressureStats: TimePressureStats = {
     lowClockMoves: { w: 0, b: 0 },
     lowClockMistakes: { w: 0, b: 0 },
@@ -464,13 +477,33 @@ export function buildAnalysisSummaryFromPgnEvals(
     if (clk !== undefined) {
       hasClockData = true;
       const isErr = cls === 'Inaccuracy' || cls === 'Mistake' || cls === 'Blunder';
-      if (clk < 30) {
+      if (clk < lowClockThreshold) {
         timePressureStats.lowClockMoves[color] += 1;
         if (isErr) timePressureStats.lowClockMistakes[color] += 1;
       } else {
         timePressureStats.normalMoves[color] += 1;
         if (isErr) timePressureStats.normalMistakes[color] += 1;
       }
+    }
+
+    if (cls === 'Blunder' || (cls === 'Mistake' && (winDrop >= 12 || cpLoss >= 180))) {
+      const prevMove = i > 0 ? verbose[i - 1] : undefined;
+      evalMistakes.push({
+        ply,
+        color,
+        phase,
+        classification: cls,
+        winDrop: Math.round(winDrop * 10) / 10,
+        cpLoss: Math.round(cpLoss),
+        ...(clk !== undefined ? { clockSec: clk } : {}),
+        ...(pLetter ? { piece: pLetter } : {}),
+        fenBefore: move.before,
+        ...(prevMove?.lan ? { prevMoveUci: prevMove.lan } : {}),
+        playedSan: move.san,
+        bestMoveUci: '',
+        bestMoveSan: '',
+        source: 'eval_only',
+      });
     }
 
     prevCp = cpAfter;
@@ -495,7 +528,7 @@ export function buildAnalysisSummaryFromPgnEvals(
     classCounts,
     ...(opening?.eco ? { openingEco: opening.eco } : {}),
     ...(opening?.name ? { openingName: opening.name } : {}),
-    mistakes: [],
+    mistakes: evalMistakes,
     ...(hasClockData ? { timePressureStats } : {}),
     evalExtrema: {
       maxW: Math.round(maxW),

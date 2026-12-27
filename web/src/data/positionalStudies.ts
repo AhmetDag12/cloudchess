@@ -12,6 +12,12 @@ import type { PositionalCategory } from '../utils/positionalFilter';
 
 export type PositionalDifficulty = 'core' | 'intermediate' | 'advanced';
 
+export interface PositionalAnnotation {
+  orig: string;
+  dest?: string;
+  brush: 'green' | 'yellow' | 'blue' | 'red';
+}
+
 export interface PositionalStudy {
   id: string;
   category: PositionalCategory;
@@ -29,6 +35,7 @@ export interface PositionalStudy {
   avoidNoteTr: string;
   avoidNoteEn: string;
   plans: PositionalPlan[];
+  annotations?: PositionalAnnotation[];
 }
 
 export const POSITIONAL_STUDIES: PositionalStudy[] = [
@@ -54,6 +61,10 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'e5 piyonunu korumasız bırakmak veya kanatlarda acele etmek beyazın merkezde alan ve tempo kazanmasına yol açar.',
     avoidNoteEn:
       'Neglecting the e5 anchor or rushing on the flank lets White seize central space with tempo.',
+    annotations: [
+      { orig: 'e5', brush: 'yellow' },
+      { orig: 'c5', dest: 'd4', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'd8c7',
@@ -99,6 +110,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Piyon yapısının işaret ettiği iki ana hattan (vezir kanadı b4-b5 veya merkez e3-e4) kopuk hamleler beyazın uzun vadeli üstünlüğünü azaltır.',
     avoidNoteEn:
       'Moves disconnected from either the b4-b5 minority attack or the e3-e4 central break give away White’s structural initiative.',
+    annotations: [
+      { orig: 'b2', dest: 'b5', brush: 'blue' },
+      { orig: 'c6', brush: 'red' },
+      { orig: 'e3', dest: 'e4', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'a1b1',
