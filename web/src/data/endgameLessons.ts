@@ -162,6 +162,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Outflank the defender to win the e6 pawn via zugzwang.',
     hintTr: 'Şahınla e6 piyonuna dolanarak rakibi geri çekilmeye zorla (Kd4-Kc5-Kd6).',
     hintEn: 'Flank with your king (Kd4–Kc5) to drive the defender off e6.',
+    annotations: [
+      { orig: 'd4', dest: 'c5', brush: 'blue' },
+      { orig: 'c5', dest: 'd6', brush: 'green' },
+      { orig: 'e6', brush: 'red' },
+    ],
   },
   {
     id: 'rook_lucena',
@@ -175,6 +180,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Build a bridge on the 4th rank so your king shelters from checks and promotes.',
     hintTr: 'Rg1+ ile rakip şahı uzaklaştır. Ardından kaleni dördüncü yataya getirip şah çekişleri engellemeyi planla.',
     hintEn: 'Start with Rg1+ to drive the king away. Then look for a rook lift to the fourth rank to block checks.',
+    annotations: [
+      { orig: 'd1', dest: 'g1', brush: 'blue' },
+      { orig: 'd4', brush: 'yellow' },
+      { orig: 'e7', dest: 'e8', brush: 'green' },
+    ],
   },
   {
     id: 'rook_philidor',
@@ -189,6 +199,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'İlk hamlede ...Rb6 ile 6. yatayı kapat; rakip e6 oynayınca ...Rb1 ile arkaya geç.',
     hintEn: 'Play ...Rb6 to guard the 6th rank; switch behind the pawn after e6.',
     targetPliesToDraw: 10,
+    annotations: [
+      { orig: 'b1', dest: 'b6', brush: 'green' },
+      { orig: 'b6', dest: 'h6', brush: 'blue' },
+      { orig: 'e5', dest: 'e6', brush: 'yellow' },
+    ],
   },
   {
     id: 'rook_cutoff',
@@ -202,6 +217,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Push the passed pawn forward while shielding against flank checks.',
     hintTr: 'Kaleni aktif kullan ve şahını piyonun önünde koruma kalkanı yap.',
     hintEn: 'Activate your rook and use your king to escort the passed pawn.',
+    annotations: [
+      { orig: 'f1', dest: 'f7', brush: 'blue' },
+      { orig: 'e5', dest: 'e8', brush: 'green' },
+      { orig: 'h8', brush: 'red' },
+    ],
   },
   {
     id: 'rook_behind_pawn',
@@ -215,6 +235,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Your rook backs the passed b6 pawn — coordinate king and pawn to promote.',
     hintTr: 'b7 sürüşüyle siyah kaleyi bağla. Şahını c6’ya getirerek piyonu destekle.',
     hintEn: 'Push b7 to tie down the black rook. Bring your king to c6 to support the pawn.',
+    annotations: [
+      { orig: 'b6', dest: 'b7', brush: 'green' },
+      { orig: 'b1', dest: 'b6', brush: 'blue' },
+      { orig: 'c5', dest: 'c6', brush: 'yellow' },
+    ],
   },
   {
     id: 'prac_q_vs_p',
@@ -228,6 +253,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Force the enemy king in front of the e2 pawn and step closer with your king.',
     hintTr: 'Qd3+ ile şah çek. Rakip şah e1’e gelince piyonun önü kapanır ve şahını yaklaştırabilirsin.',
     hintEn: 'Check with Qd3+. When the king moves to e1 it blocks its own pawn and gives your king time to approach.',
+    annotations: [
+      { orig: 'e4', dest: 'd3', brush: 'green' },
+      { orig: 'e1', brush: 'yellow' },
+      { orig: 'g3', dest: 'f2', brush: 'blue' },
+    ],
   },
   {
     id: 'prac_opp_bishops',
@@ -242,6 +272,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'Filini geçer piyonun çaprazında tut ve şahınla önünü kapat.',
     hintEn: 'Use your bishop to cover the pawn’s route and keep your king in front of it.',
     targetPliesToDraw: 10,
+    annotations: [
+      { orig: 'e6', dest: 'd5', brush: 'blue' },
+      { orig: 'c6', brush: 'green' },
+      { orig: 'c5', dest: 'c8', brush: 'red' },
+    ],
   },
   {
     id: 'prac_knight_endgame',
@@ -255,6 +290,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Guide the outside passed b-pawn to promotion against the defending knight.',
     hintTr: 'b6 hamlesiyle piyonu hızlandır ve rakip atı yavaşlat.',
     hintEn: 'Push b6 early so your knight can deflect or outrun the defender.',
+    annotations: [
+      { orig: 'b5', dest: 'b6', brush: 'green' },
+      { orig: 'b6', dest: 'b8', brush: 'blue' },
+      { orig: 'h3', brush: 'yellow' },
+    ],
   },
   {
     id: 'prac_bishop_endgame',
@@ -268,6 +308,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Use the outside passed pawn to deflect the enemy bishop and penetrate.',
     hintTr: 'Bxe5 ile rakip fili al. b piyonunu hemen sürersen siyah fil c3’teki filini alabilir.',
     hintEn: 'Play Bxe5 to remove the defending bishop. Pushing b5 first leaves your bishop on c3 exposed.',
+    annotations: [
+      { orig: 'c3', dest: 'e5', brush: 'green' },
+      { orig: 'b4', dest: 'b8', brush: 'blue' },
+      { orig: 'e5', brush: 'red' },
+    ],
   },
   {
     id: 'mate_backrank',
@@ -281,6 +326,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Play Black and find mate in one with the help of your king.',
     hintTr: 'Kaleyi a1’e indir. Şahın g2 ve h2’yi tutuyor.',
     hintEn: 'Move the rook to a1. Your king covers g2 and h2.',
+    annotations: [
+      { orig: 'a2', dest: 'a1', brush: 'green' },
+      { orig: 'g3', dest: 'g2', brush: 'blue' },
+      { orig: 'h1', brush: 'red' },
+    ],
   },
   {
     id: 'mate_net',
@@ -294,6 +344,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Count the escape squares and deliver mate in one.',
     hintTr: 'Vezirin g2’de şahın tarafından korunur. Başka matlar da var.',
     hintEn: 'Your king protects the queen on g2. There are other mates too.',
+    annotations: [
+      { orig: 'f2', dest: 'g2', brush: 'green' },
+      { orig: 'g3', dest: 'g2', brush: 'blue' },
+      { orig: 'h1', brush: 'red' },
+    ],
   },
   {
     id: 'pawn_sprint',
@@ -307,6 +362,10 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Promote the b-pawn before the white king arrives, then checkmate.',
     hintTr: 'b2 ile başla. Şahın d2’yi tutuyor ve b1’e bir sürüş kaldı.',
     hintEn: 'Start with b2. Your king covers d2, and b1 is one push away.',
+    annotations: [
+      { orig: 'b3', dest: 'b1', brush: 'green' },
+      { orig: 'e3', dest: 'd2', brush: 'blue' },
+    ],
   },
   {
     id: 'pawn_corner',
@@ -321,6 +380,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'h7 ve g8 üzerinden h8’e dönebileceğin bir yol bırak.',
     hintEn: 'Keep a route back to h8 via h7 or g8.',
     targetPliesToDraw: 6,
+    annotations: [
+      { orig: 'h8', brush: 'green' },
+      { orig: 'h7', brush: 'yellow' },
+      { orig: 'h5', dest: 'h8', brush: 'red' },
+    ],
   },
   {
     id: 'prac_wrong_bishop',
@@ -335,6 +399,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'Beyaz fil h8’i tutamaz. Şahını o köşeden uzaklaştırma.',
     hintEn: 'The bishop cannot attack h8. Keep your king close to that corner.',
     targetPliesToDraw: 6,
+    annotations: [
+      { orig: 'h8', brush: 'green' },
+      { orig: 'f1', dest: 'a6', brush: 'yellow' },
+      { orig: 'h5', dest: 'h8', brush: 'red' },
+    ],
   },
   {
     id: 'prac_underpromotion',
@@ -348,6 +417,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Leave an escape square when promoting, then deliver checkmate.',
     hintTr: 'c8’de kale seç. Vezir a6’yı da tuttuğu için pat olur.',
     hintEn: 'Choose a rook on c8. A queen would also cover a6 and cause stalemate.',
+    annotations: [
+      { orig: 'c7', dest: 'c8', brush: 'green' },
+      { orig: 'a6', brush: 'yellow' },
+      { orig: 'a7', brush: 'red' },
+    ],
   },
   {
     id: 'mate_knb_corner',
@@ -361,6 +435,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Keep the black king trapped in the matching h8 corner and deliver checkmate.',
     hintTr: 'Koyu renkli filinle g8-h7 kaçışlarını kes; şahın f6/f7 karesinde dururken atınla son ağı ör.',
     hintEn: 'Use your dark-squared bishop to cut off the escape toward f8 while your king and knight tighten the net around h8.',
+    annotations: [
+      { orig: 'h8', brush: 'red' },
+      { orig: 'e5', dest: 'h8', brush: 'blue' },
+      { orig: 'g4', dest: 'h6', brush: 'yellow' },
+    ],
   },
   {
     id: 'pawn_distant_opp',
@@ -374,6 +453,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Bring your king ahead of the pawn without pushing early, seize opposition, and promote.',
     hintTr: 'Önce şahını d2 veya f2 karesine çıkararak piyonun önüne geç; e4 hemen beraberlik verir.',
     hintEn: 'Step your king to d2 or f2 first so it can lead the pawn; pushing e4 right away throws away the win.',
+    annotations: [
+      { orig: 'e1', dest: 'd2', brush: 'green' },
+      { orig: 'e1', dest: 'f2', brush: 'blue' },
+      { orig: 'e2', dest: 'e4', brush: 'red' },
+    ],
   },
   {
     id: 'pawn_triangulation',
@@ -387,6 +471,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Outflank the defending king instead of stepping straight into opposition, then win the c6 pawn.',
     hintTr: '1. Şe5 hamlesine Şe7 beraberlik olur. Şf5 ile yandan yaklaş ve d6 karesini hedefle.',
     hintEn: '1. Ke5 allows Ke7 and a draw. Step to f5 to outflank the black king and invade via the kingside.',
+    annotations: [
+      { orig: 'e4', dest: 'f5', brush: 'green' },
+      { orig: 'f5', dest: 'd6', brush: 'blue' },
+      { orig: 'c6', brush: 'red' },
+    ],
   },
   {
     id: 'pawn_breakthrough',
@@ -400,6 +489,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Sacrifice a pawn while the enemy king is far away to create an unstoppable passer.',
     hintTr: 'h6! hamlesiyle siyahın yapısını parçala; hangi piyonla alırsa alsın diğer geçer terfiye koşar.',
     hintEn: 'Play h6! to shatter Black’s pawns; whichever way Black captures, your remaining pawn races to promotion.',
+    annotations: [
+      { orig: 'h5', dest: 'h6', brush: 'green' },
+      { orig: 'g5', dest: 'g8', brush: 'blue' },
+      { orig: 'c2', brush: 'yellow' },
+    ],
   },
   {
     id: 'rook_vancura',
@@ -414,6 +508,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: '1… Kf5+! ile beyaz şahı rahatsız et, ardından kaleni f6 karesine yerleştirip a6 piyonuna yandan baskı kur.',
     hintEn: 'Check with 1… Rf5+! to disturb the white king, then swing to f6 to attack the a6 pawn from the side.',
     targetPliesToDraw: 8,
+    annotations: [
+      { orig: 'f1', dest: 'f5', brush: 'green' },
+      { orig: 'f5', dest: 'f6', brush: 'blue' },
+      { orig: 'f6', dest: 'a6', brush: 'yellow' },
+    ],
   },
   {
     id: 'rook_short_side',
@@ -428,6 +527,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'Şahın f8–g7 bölgesinde kalsın; kalen a veya b hattından uzak şah çekişleriyle beyaz şahı sığınaksız bırakır.',
     hintEn: 'Keep your king on the short kingside while your rook prepares long-distance side checks from the queenside.',
     targetPliesToDraw: 8,
+    annotations: [
+      { orig: 'f8', brush: 'green' },
+      { orig: 'a2', dest: 'a5', brush: 'blue' },
+      { orig: 'e6', dest: 'e8', brush: 'red' },
+    ],
   },
   {
     id: 'prac_fortress_qr',
@@ -442,6 +546,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     hintTr: 'Kalenin ve şahının piyonla bağını koparma; g5 sürüşü veya altıncı yatayda sakin kale bekleyişi beyaz şahı dışarıda tutar.',
     hintEn: 'Keep your rook, pawn, and king tightly coordinated; pushing g5 or holding along the f-file keeps the white king out.',
     targetPliesToDraw: 8,
+    annotations: [
+      { orig: 'f6', brush: 'green' },
+      { orig: 'g6', brush: 'green' },
+      { orig: 'g7', brush: 'blue' },
+    ],
   },
   {
     id: 'prac_good_knight',
@@ -455,6 +564,11 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     objectiveEn: 'Exploit the dark squares and your c-pawn against a bishop hemmed in by its own e6 pawn.',
     hintTr: 'c5 sürüşüyle alanı büyüt veya atını b4–d6 / f4 karelerine yönlendirip siyah şahı savunmaya bağla.',
     hintEn: 'Advance c5 to gain space or route your knight via b4 or f4 to dominate the dark squares and tie down the black king.',
+    annotations: [
+      { orig: 'c4', dest: 'c5', brush: 'green' },
+      { orig: 'd3', dest: 'f4', brush: 'blue' },
+      { orig: 'd7', brush: 'red' },
+    ],
   },
 ];
 ENDGAME_LESSONS.push(...drills);

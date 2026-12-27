@@ -33,6 +33,7 @@ import type { UserSettings } from '../storage/settings';
 import {
   loadEndgameProgress,
   loadPositionalProgress,
+  loadTacticsProgress,
   markEndgameLessonCompleted,
 } from '../storage/training';
 import { isLegalPromotion } from '../utils/chessHelpers';
@@ -40,6 +41,7 @@ import { Board } from './Board';
 import { BoardStage } from './BoardStage';
 import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { POSITIONAL_STUDIES } from '../data/positionalStudies';
+import { TACTICS_LESSONS } from '../data/tacticsLessons';
 import { PromotionModal } from './PromotionModal';
 import { EndgameProgressStrip } from './lessons/EndgameProgressStrip';
 import {
@@ -56,9 +58,13 @@ const PositionalStudyPanel = lazy(() =>
   import('./PositionalStudyPanel').then((m) => ({ default: m.PositionalStudyPanel }))
 );
 
+const TacticsLessonPanel = lazy(() =>
+  import('./TacticsLessonPanel').then((m) => ({ default: m.TacticsLessonPanel }))
+);
+
 interface EndgameTrainerViewProps {
   settings: UserSettings;
-  initialTab?: 'endgame' | 'positional';
+  initialTab?: 'endgame' | 'positional' | 'tactics';
   initialPositionalId?: string;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -94,9 +100,12 @@ export function EndgameTrainerView({
   onLessonCompleted,
 }: EndgameTrainerViewProps) {
   const { t, lang } = useI18n();
-  const [studyTab, setStudyTab] = useState<'endgame' | 'positional'>(initialTab);
+  const [studyTab, setStudyTab] = useState<'endgame' | 'positional' | 'tactics'>(initialTab);
   const [positionalCompleted, setPositionalCompleted] = useState(
     () => POSITIONAL_STUDIES.filter((s) => loadPositionalProgress().completedIds.includes(s.id)).length
+  );
+  const [tacticsCompleted, setTacticsCompleted] = useState(
+    () => TACTICS_LESSONS.filter((l) => loadTacticsProgress().completedIds.includes(l.id)).length
   );
   useEffect(() => {
     if (initialTab) setStudyTab(initialTab);
@@ -776,7 +785,9 @@ export function EndgameTrainerView({
           <span className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
             {studyTab === 'positional'
               ? `${positionalCompleted}/${POSITIONAL_STUDIES.length}`
-              : `${completedCount}/${ENDGAME_LESSONS.length}`}
+              : studyTab === 'tactics'
+                ? `${tacticsCompleted}/${TACTICS_LESSONS.length}`
+                : `${completedCount}/${ENDGAME_LESSONS.length}`}
           </span>
           <button
             type="button"
@@ -805,6 +816,18 @@ export function EndgameTrainerView({
           </button>
           <button
             type="button"
+            aria-pressed={studyTab === 'tactics'}
+            onClick={() => setStudyTab('tactics')}
+            className={`min-h-10 px-2 rounded-lg transition-colors ${
+              studyTab === 'tactics'
+                ? 'bg-ana text-ana-ustu'
+                : 'text-metin-soluk hover:text-metin'
+            }`}
+          >
+            {en ? `Tactics & patterns (${TACTICS_LESSONS.length})` : `Taktik & mat kalıpları (${TACTICS_LESSONS.length})`}
+          </button>
+          <button
+            type="button"
             aria-pressed={studyTab === 'positional'}
             onClick={() => setStudyTab('positional')}
             className={`min-h-10 px-2 rounded-lg transition-colors ${
@@ -818,7 +841,19 @@ export function EndgameTrainerView({
         </div>
       </div>
 
-      {studyTab === 'positional' ? (
+      {studyTab === 'tactics' ? (
+        <Suspense fallback={<div className="max-w-6xl mx-auto p-6 text-center text-xs text-metin-soluk">{en ? 'Loading…' : 'Yükleniyor…'}</div>}>
+          <TacticsLessonPanel
+            settings={settings}
+            onProgressChange={(count) => {
+              setTacticsCompleted(count);
+              onLessonCompleted?.();
+            }}
+            onAnalyze={(fen, pgn, col) => onAnalyze(fen, pgn, col)}
+            onPlayFromFen={onPlayFromFen}
+          />
+        </Suspense>
+      ) : studyTab === 'positional' ? (
         <Suspense fallback={<div className="max-w-6xl mx-auto p-6 text-center text-xs text-metin-soluk">{en ? 'Loading…' : 'Yükleniyor…'}</div>}>
           <PositionalStudyPanel
             settings={settings}

@@ -376,3 +376,52 @@ export function markPositionalStudyCompleted(
   }
   return next;
 }
+
+export interface TacticsLessonsProgress {
+  completedIds: string[];
+  mastery?: Record<string, LessonMasteryTier>;
+}
+
+const TACTICS_LESSONS_KEY = 'cloudchess_tactics_lessons_v1';
+
+export function loadTacticsProgress(): TacticsLessonsProgress {
+  try {
+    if (typeof localStorage === 'undefined') return { completedIds: [], mastery: {} };
+    const raw = localStorage.getItem(TACTICS_LESSONS_KEY);
+    if (!raw) return { completedIds: [], mastery: {} };
+    const parsed = JSON.parse(raw) as Partial<TacticsLessonsProgress>;
+    return {
+      completedIds: Array.isArray(parsed.completedIds) ? parsed.completedIds : [],
+      mastery: parsed.mastery && typeof parsed.mastery === 'object' ? parsed.mastery : {},
+    };
+  } catch {
+    return { completedIds: [], mastery: {} };
+  }
+}
+
+export function markTacticsLessonCompleted(
+  lessonId: string,
+  tier: LessonMasteryTier = 'clean'
+): TacticsLessonsProgress {
+  const cur = loadTacticsProgress();
+  const completedIds = cur.completedIds.includes(lessonId)
+    ? cur.completedIds
+    : [...cur.completedIds, lessonId];
+  const prevTier = cur.mastery?.[lessonId];
+  const nextTier: LessonMasteryTier = prevTier === 'clean' || tier === 'clean' ? 'clean' : 'assisted';
+  const next: TacticsLessonsProgress = {
+    completedIds,
+    mastery: {
+      ...(cur.mastery ?? {}),
+      [lessonId]: nextTier,
+    },
+  };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TACTICS_LESSONS_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore
+  }
+  return next;
+}

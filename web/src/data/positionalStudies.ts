@@ -160,6 +160,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Veziri gereksizce erken taşımak veya şah kanadını gevşetmek siyahın ...f5 veya ...Nd4 karşı oyununu güçlendirir.',
     avoidNoteEn:
       'Early queen excursions or loosening the kingside invite strong counterplay with ...Nd4 or ...f5.',
+    annotations: [
+      { orig: 'd5', brush: 'yellow' },
+      { orig: 'b7', dest: 'b5', brush: 'red' },
+      { orig: 'a2', dest: 'a4', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'b2b4',
@@ -205,6 +210,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'c4 veya d4 gerginliğini hesapsız bozmak siyahın d6 filiyle ve ...c5 sürüşüyle merkeze hakim olmasına fırsat verir.',
     avoidNoteEn:
       'Releasing central tension carelessly lets Black take over the center with ...c4 or ...e5.',
+    annotations: [
+      { orig: 'e5', brush: 'yellow' },
+      { orig: 'b1', dest: 'd2', brush: 'blue' },
+      { orig: 'd3', dest: 'h7', brush: 'green' },
+    ],
     plans: [
       {
         uci: 'f3e5',
@@ -250,6 +260,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Beyazın g4 ile f5 atını kovalama tehdidi varken şahı ve gelişimi ihmal etmek pozisyonu gereksiz riske sokar.',
     avoidNoteEn:
       'Ignoring king safety and coordination gives White time to unwind with g4 and Kg2.',
+    annotations: [
+      { orig: 'c8', brush: 'red' },
+      { orig: 'd4', brush: 'yellow' },
+      { orig: 'c5', dest: 'd4', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'e8g8',
@@ -295,6 +310,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Gelişim gerideyken acele kanat piyon sürüşleri yapmak beyazın uzun çaprazdaki g2 filini çok tehlikeli hâle getirir.',
     avoidNoteEn:
       'Flank pawn pushes while behind in development supercharge White’s g2 bishop.',
+    annotations: [
+      { orig: 'd4', brush: 'yellow' },
+      { orig: 'd4', dest: 'd5', brush: 'blue' },
+      { orig: 'e5', brush: 'green' },
+    ],
     plans: [
       {
         uci: 'f8e7',
@@ -340,6 +360,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'd4 piyonunu desteksiz bırakmak siyahın ...cxd4 ve ...Nf5 ile merkezde baskıyı ele geçirmesine neden olur.',
     avoidNoteEn:
       'Leaving d4 under-defended allows ...cxd4 followed by strong pressure on d4 and e5.',
+    annotations: [
+      { orig: 'd5', brush: 'yellow' },
+      { orig: 'c5', dest: 'd4', brush: 'blue' },
+      { orig: 'e6', brush: 'green' },
+    ],
     plans: [
       {
         uci: 'c1e3',
@@ -385,6 +410,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Kapalı Şah Hint yapısında şah kanadında pasif beklemek siyahın ...f5-f4-g5 fırtınasını rakipsiz başlatmasına izin verir.',
     avoidNoteEn:
       'Passivity in the King’s Indian hands Black a free hand for ...f5, ...f4, and ...g5.',
+    annotations: [
+      { orig: 'c4', dest: 'c5', brush: 'blue' },
+      { orig: 'f7', dest: 'f5', brush: 'red' },
+      { orig: 'd6', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'f3e1',
@@ -430,6 +460,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Dragon’da yavaş kanat hamleleri siyahın ...d5 veya ...Rc8 karşı oyununu zamanında yetiştirmesine fırsat verir.',
     avoidNoteEn:
       'Slow moves against the Dragon hand Black a free hand for ...d5 or ...Rc8 counterplay.',
+    annotations: [
+      { orig: 'f6', brush: 'red' },
+      { orig: 'h6', brush: 'red' },
+      { orig: 'g7', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'f1c4',
@@ -475,6 +510,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'b2 ve d4 üzerindeki çifte baskıyı görmeden yapılan erken vezir hamleleri piyon kaybına yol açabilir.',
     avoidNoteEn:
       'Ignoring the combined pressure on d4 and b2 invites immediate tactical losses.',
+    annotations: [
+      { orig: 'c4', dest: 'c5', brush: 'blue' },
+      { orig: 'f5', dest: 'f4', brush: 'red' },
+      { orig: 'd5', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'f1d3',
@@ -520,6 +560,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Ters renkli fillerle saldırı şansı varken gereksiz pasif savunma oyunu tek taraflı beraberliğe kilitler.',
     avoidNoteEn:
       'Passive play in opposite-colored bishop positions throws away your attacking chances.',
+    annotations: [
+      { orig: 'g7', brush: 'red' },
+      { orig: 'h6', brush: 'yellow' },
+      { orig: 'd4', dest: 'g7', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'c2c3',
@@ -565,6 +610,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Açık hattı rakibe bırakıp kaleleri pasif tutmak oyunsonundaki en büyük avantajı kaybettirir.',
     avoidNoteEn:
       'Surrendering the open file allows Black to equalize effortlessly with ...Rac8.',
+    annotations: [
+      { orig: 'c7', brush: 'green' },
+      { orig: 'a7', brush: 'yellow' },
+      { orig: 'f7', brush: 'red' },
+    ],
     plans: [
       {
         uci: 'c1c7',
@@ -610,6 +660,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'İzole piyonu olan taraf hiçbir tazminat almadan ağır taşları ve hafif taşları değiştirirse oyunsonunda zayıf kalır.',
     avoidNoteEn:
       'Trading down pieces without compensation leaves the isolated d4 pawn vulnerable in the endgame.',
+    annotations: [
+      { orig: 'd5', brush: 'green' },
+      { orig: 'd6', brush: 'yellow' },
+      { orig: 'd4', dest: 'd8', brush: 'red' },
+    ],
     plans: [
       {
         uci: 'f1e1',
@@ -655,6 +710,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'd5 üzerindeki kontrolü kaybetmek siyahın ...d5 sürüşüyle tüm merkez sorunlarını çözmesine yol açar.',
     avoidNoteEn:
       'Losing control of d5 allows Black to equalize immediately with the ...d5 break.',
+    annotations: [
+      { orig: 'd5', brush: 'green' },
+      { orig: 'c6', brush: 'yellow' },
+      { orig: 'e5', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'c3d5',
@@ -700,6 +760,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Şahı birinci sırada bırakıp gereksiz kenar piyonu sürüşleri yapmak rakip şahın sızmasına neden olur.',
     avoidNoteEn:
       'Leaving the king on the back rank invites the opposing king to invade the center.',
+    annotations: [
+      { orig: 'e4', brush: 'green' },
+      { orig: 'd4', brush: 'yellow' },
+      { orig: 'f5', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'e1d2',
@@ -745,6 +810,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Atı pasif karelerde tutmak veya rakip filin serbest çaprazlara çıkmasına izin vermek üstünlüğü eritir.',
     avoidNoteEn:
       'Letting Black activate the bishop or failing to reroute the knight gives away the positional trump.',
+    annotations: [
+      { orig: 'e5', brush: 'green' },
+      { orig: 'c8', brush: 'red' },
+      { orig: 'd6', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'd4c5',
@@ -790,6 +860,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Vezirleri erken takas edip siyahın şah güvenliği sorununu çözmek inisiyatifi azaltır.',
     avoidNoteEn:
       'Prematurely releasing the tension lets Black castle smoothly and exploit the bishop pair.',
+    annotations: [
+      { orig: 'd4', dest: 'e5', brush: 'blue' },
+      { orig: 'e4', dest: 'e5', brush: 'yellow' },
+      { orig: 'c4', dest: 'f7', brush: 'green' },
+    ],
     plans: [
       {
         uci: 'f1e1',
@@ -835,6 +910,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'e4 piyonunu desteksiz bırakmak siyahın ...Nxe4 taktiğiyle merkezi çökertmesine yol açar.',
     avoidNoteEn:
       'Leaving e4 vulnerable invites immediate ...Nxe4 tactics and frees Black’s g7 bishop.',
+    annotations: [
+      { orig: 'c3', brush: 'red' },
+      { orig: 'c8', dest: 'c3', brush: 'blue' },
+      { orig: 'e4', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'f3d2',
@@ -880,6 +960,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'c5 zincirini ve f4 filini plansız bırakmak siyahın ...e5 veya ...Nh5 ile kolay eşitlik almasını sağlar.',
     avoidNoteEn:
       'Ignoring ...Nh5 and ...b6 lets Black trade off the strong f4 bishop and undermine c5.',
+    annotations: [
+      { orig: 'h2', dest: 'h3', brush: 'blue' },
+      { orig: 'g1', dest: 'h1', brush: 'yellow' },
+      { orig: 'g4', brush: 'red' },
+    ],
     plans: [
       {
         uci: 'f1d3',
@@ -925,6 +1010,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Kale oyunsonlarında pasif kalıp rakip kalenin 7. sıraya inmesine izin vermek en sık yapılan oyunsonu hatasıdır.',
     avoidNoteEn:
       'Allowing the opponent’s rook uncontested control of the open file and 7th rank turns equal endgames miserable.',
+    annotations: [
+      { orig: 'a7', brush: 'green' },
+      { orig: 'e5', brush: 'yellow' },
+      { orig: 'c7', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'a8c8',
@@ -970,6 +1060,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Vezir kanadında karşı oyun üretmeden pasif beklemek beyazın d5 ve g4-g5 planlarıyla kolayca alan kazanmasına izin verir.',
     avoidNoteEn:
       'Waiting passively lets White seize d5 and launch a slow kingside bind without counterplay.',
+    annotations: [
+      { orig: 'c8', dest: 'c2', brush: 'blue' },
+      { orig: 'c4', brush: 'green' },
+      { orig: 'd5', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'a8c8',
@@ -1015,6 +1110,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Kilitli merkezde vezir kanadını pasifçe savunmaya çalışmak beyazın açık hatlardan içeri sızmasını hızlandırır.',
     avoidNoteEn:
       'Defending passively on the queenside in a locked center hands White a free attack.',
+    annotations: [
+      { orig: 'f7', dest: 'f5', brush: 'green' },
+      { orig: 'f5', dest: 'f4', brush: 'red' },
+      { orig: 'g5', brush: 'yellow' },
+    ],
     plans: [
       {
         uci: 'g6g5',
@@ -1060,6 +1160,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Hiçbir piyon kırışı veya taş değişimi yapmadan pasif kalmak c8 filini oyun boyunca kapalı bırakır.',
     avoidNoteEn:
       'Staying passive without a break or piece trade leaves the c8 bishop entombed.',
+    annotations: [
+      { orig: 'e4', brush: 'green' },
+      { orig: 'c6', brush: 'yellow' },
+      { orig: 'f6', dest: 'e4', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'd5c4',
@@ -1105,6 +1210,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'd5 karesini kontrolsüz bırakmak beyazın d4-d5 kırışıyla tüm yapısal zayıflığından kurtulmasına izin verir.',
     avoidNoteEn:
       'Allowing White a free d4-d5 push dissolves the structural weakness and opens lines against your king.',
+    annotations: [
+      { orig: 'd5', brush: 'green' },
+      { orig: 'd4', brush: 'red' },
+      { orig: 'f6', dest: 'd5', brush: 'blue' },
+    ],
     plans: [
       {
         uci: 'c6b4',
@@ -1150,6 +1260,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Piyon kırışı olmadan beklemek beyazın g4-f5 saldırısını karşı oyundan yoksun biçimde izlemek demektir.',
     avoidNoteEn:
       'Failing to challenge the chain lets White steamroll the kingside with g4 and f5.',
+    annotations: [
+      { orig: 'c6', dest: 'c5', brush: 'blue' },
+      { orig: 'f7', dest: 'f6', brush: 'yellow' },
+      { orig: 'd4', brush: 'red' },
+    ],
     plans: [
       {
         uci: 'c6c5',
@@ -1195,6 +1310,11 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       'Piyon oyunsonunda şahı g8’de unutmak veya rakibe korunmuş geçer piyon vermek oyunu hızla kaybettirir.',
     avoidNoteEn:
       'Leaving the king idle on g8 concedes key central squares and opposition.',
+    annotations: [
+      { orig: 'g8', dest: 'e7', brush: 'blue' },
+      { orig: 'c5', dest: 'd4', brush: 'yellow' },
+      { orig: 'd4', brush: 'red' },
+    ],
     plans: [
       {
         uci: 'c5d4',
@@ -1218,5 +1338,373 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       },
     ],
   },
+  {
+    "id": "pos_catalan_long_diagonal",
+    "category": "pieces",
+    "difficulty": "core",
+    "themeTr": "Uzun çapraz baskısı",
+    "themeEn": "Long-diagonal pressure",
+    "titleTr": "Katalan Filinin Uzun Çapraz Hakimiyeti",
+    "titleEn": "Catalan Bishop Long-Diagonal Squeeze",
+    "playerColor": "w",
+    "fen": "r1bq1rk1/pp2bppp/2n1pn2/2pp4/2PP4/5NP1/PP2PPBP/RNBQ1RK1 w - - 0 7",
+    "situationTr": "Katalan düzeninde siyah merkezde ...c5 ile karşı oyun arıyor. Beyazın g2 fili uzun çaprazda pusuya yatmış durumda.",
+    "situationEn": "In a Catalan setup Black challenges the center with ...c5 while White’s g2 bishop waits to unleash its power on the h1–a8 diagonal.",
+    "questionTr": "cxd5 ile g2 filinin çaprazını hemen mi açarsın, yoksa Nc3 ile merkez gerilimini koruyup gelişimi mi tamamlarsın?",
+    "questionEn": "Clarify with cxd5 to awaken the g2 bishop immediately, or keep tension with Nc3 first?",
+    "avoidNoteTr": "dxc5 oynamak siyahın f8 filini tempoyla geliştirmesine yardım eder ve beyazın merkez kontrolünü zayıflatır.",
+    "avoidNoteEn": "Capturing dxc5 hands Black free development for the f8 bishop while surrendering central control.",
+    "annotations": [
+      {
+        "orig": "g2",
+        "dest": "d5",
+        "brush": "blue"
+      },
+      {
+        "orig": "c4",
+        "dest": "d5",
+        "brush": "yellow"
+      },
+      {
+        "orig": "b1",
+        "dest": "c3",
+        "brush": "green"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "c4d5",
+        "labelTr": "cxd5 ile g2 filinin uzun çaprazını aç",
+        "labelEn": "cxd5 to open the h1–a8 diagonal for Bg2",
+        "explanationTr": "Siyah ...exd5 aldığında d5 ve c5 üzerinde kalıcı hedefler oluşur; ...Nxd5 alırsa Nc3 ile merkezde tempo kazanırsın.",
+        "explanationEn": "Clarifies the center so the g2 bishop directly pressures d5 and b7 while preparing Nc3 and Be3.",
+        "followUp": [
+          "f6d5",
+          "b1c3",
+          "c5d4",
+          "f3d4"
+        ]
+      },
+      {
+        "uci": "b1c3",
+        "labelTr": "Nc3 ile gerilimi tut ve tüm taşları oyuna sok",
+        "labelEn": "Nc3 to keep central tension and develop rapidly",
+        "explanationTr": "Merkezi hemen çözmeden d5 üzerindeki baskıyı artırır ve siyahı c4/d4 geriliminde karar vermeye zorlar.",
+        "explanationEn": "Increases pressure on d5 without releasing tension prematurely, keeping both cxd5 and Bg5 options open.",
+        "followUp": [
+          "c5d4",
+          "f3d4",
+          "c6d4",
+          "d1d4"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pos_d5_outpost_sicilian",
+    "category": "pieces",
+    "difficulty": "intermediate",
+    "themeTr": "d5 ileri karakolu",
+    "themeEn": "Central d5 outpost",
+    "titleTr": "Sicilya Yapısında Kalıcı d5 Karakolu",
+    "titleEn": "Claiming the Permanent d5 Outpost",
+    "playerColor": "w",
+    "fen": "r1bq1rk1/1p2bppp/p1np4/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 0 11",
+    "situationTr": "Sicilya Boleslavsky / Najdorf yapısında siyah ...e5 sürerek d5 karesinde kalıcı bir delik bıraktı. Beyazın c3 atı ve e3 fili bu kareye bakıyor.",
+    "situationEn": "In a Sicilian Boleslavsky structure Black’s ...e5 left a permanent hole on d5. White’s c3 knight and e3 bishop already eye that square.",
+    "questionTr": "Nd5 ile d5 karakoluna hemen mi yerleşirsin, yoksa önce a4 ile siyahın ...b5 karşı oyununu mu frenlersin?",
+    "questionEn": "Plant the knight on d5 immediately, or restrain Black’s ...b5 queenside expansion with a4 first?",
+    "avoidNoteTr": "d5 karesini ve siyahın ...b5/...d5 kırışlarını ihmal etmek beyazın tüm yapısal avantajını eritir.",
+    "avoidNoteEn": "Letting Black achieve ...b5 or ...d5 unhindered throws away White’s structural clamp on d5.",
+    "annotations": [
+      {
+        "orig": "d5",
+        "brush": "green"
+      },
+      {
+        "orig": "c3",
+        "dest": "d5",
+        "brush": "blue"
+      },
+      {
+        "orig": "a2",
+        "dest": "a4",
+        "brush": "yellow"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "c3d5",
+        "labelTr": "Nd5 ile merkezi domine et ve ...b5 fikrini baskıla",
+        "labelEn": "Nd5 to seize the hole immediately",
+        "explanationTr": "At d5’te dokunulmaz bir ileri karakol kurar; siyah ...Nxd5 oynarsa exd5 ile c6 karesini ve alanı kazanırsın.",
+        "explanationEn": "Occupies the d5 hole right away, hitting e7 and threatening Bb6/c4.",
+        "followUp": [
+          "c8e6",
+          "c2c4",
+          "e6d5",
+          "c4d5"
+        ]
+      },
+      {
+        "uci": "a2a4",
+        "labelTr": "a4 ile profilaksi: ...b5 karşı oyununu kökten kes",
+        "labelEn": "a4 prophylaxis to stop ...b5 counterplay",
+        "explanationTr": "d5 karesi bir yere kaçmıyor! Önce siyahın tek aktif fikri olan ...b5 sürüşünü durdurup ardından Nd5–c4 kurarsın.",
+        "explanationEn": "The d5 hole isn’t going anywhere — first kill Black’s ...b5 expansion, then settle on d5.",
+        "followUp": [
+          "c8e6",
+          "c3d5",
+          "e6d5",
+          "e4d5"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pos_open_file_doubling",
+    "category": "pieces",
+    "difficulty": "core",
+    "themeTr": "Açık hat kontrolü",
+    "themeEn": "Open-file domination",
+    "titleTr": "Açık c-Hattında Kaleleri Çiftleme",
+    "titleEn": "Doubling Rooks on the Open c-File",
+    "playerColor": "w",
+    "fen": "r2q1rk1/pp2bppp/2n1pn2/3p4/3P4/2NB1N2/PP3PPP/R1BQR1K1 w - - 0 11",
+    "situationTr": "Açık c-hattı ve dengeli merkez piyonları. İki tarafın da şahı güvende; oyunun kaderini açık c-hattının ve e5 karesinin kontrolü belirleyecek.",
+    "situationEn": "With an open c-file and symmetrical central structure, the battle revolves around controlling the c-file and the e5 square.",
+    "questionTr": "Bf4–Rc1 planıyla açık c-hattına mı yüklenirsin yoksa a3–Bf4 ile vezir kanadını güvenceye alıp e5 karesine mi oynarsın?",
+    "questionEn": "Activate Bf4 to connect rooks for the c-file, or play a3 first to prevent ...Nb4 before seizing the c-file?",
+    "avoidNoteTr": "Kaleleri başlangıç karelerinde bırakmak siyahın ...Rc8 ile açık c-hattını tek başına ele geçirmesine yol açar.",
+    "avoidNoteEn": "Leaving the rooks disconnected lets Black take sole ownership of the c-file with ...Rc8.",
+    "annotations": [
+      {
+        "orig": "c1",
+        "dest": "c8",
+        "brush": "blue"
+      },
+      {
+        "orig": "e5",
+        "brush": "green"
+      },
+      {
+        "orig": "b4",
+        "brush": "red"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "c1f4",
+        "labelTr": "Bf4 ile gelişimi tamamla ve kaleleri c-hattına bağla",
+        "labelEn": "Bf4 to connect rooks and seize the c-file",
+        "explanationTr": "Son hafif taşı aktif çapraza çıkarır, e5 karesini destekler ve a1 kalesini hemen c1’e getirir.",
+        "explanationEn": "Completes development on an active diagonal, reinforces e5, and clears the first rank for Rac1.",
+        "followUp": [
+          "a8c8",
+          "a1c1",
+          "a7a6",
+          "a2a3"
+        ]
+      },
+      {
+        "uci": "a2a3",
+        "labelTr": "a3 ile ...Nb4 tehdidini kes, ardından Bf4–Rc1 oyna",
+        "labelEn": "a3 prophylaxis against ...Nb4 before Bf4–Rc1",
+        "explanationTr": "Siyahın ...Nb4 ile değerli d3 filini değişme fikrini baştan engeller, ardından sakinçe c-hattını tutar.",
+        "explanationEn": "Prevents ...Nb4 from harassing your active d3 bishop, then calmly connects rooks.",
+        "followUp": [
+          "a8c8",
+          "c1f4",
+          "a7a6",
+          "a1c1"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pos_queenside_majority_push",
+    "category": "structure",
+    "difficulty": "intermediate",
+    "themeTr": "Vezir kanadı çoğunluğu",
+    "themeEn": "Queenside pawn majority",
+    "titleTr": "Vezir Kanadı 3’e 2 Piyon Çoğunluğunu Yürütmek",
+    "titleEn": "Mobilizing a 3-vs-2 Queenside Majority",
+    "playerColor": "w",
+    "fen": "2rr2k1/1p3ppp/p3pn2/8/1P2P3/P3BP2/2R3PP/2R3K1 w - - 0 22",
+    "situationTr": "Oyunsonuna geçişte beyazın vezir kanadında 3’e 2 piyon çoğunluğu (a3–b4) ve c-hattında çiftlenmiş kaleleri var. Hedef uzak bir geçer piyon yaratmak.",
+    "situationEn": "Entering the endgame White owns a 3-vs-2 queenside majority and doubled rooks on the c-file. The goal is creating a distant passed pawn.",
+    "questionTr": "Kaleleri değişip şahı mı merkeze getirirsin, yoksa önce Kf2 ile şahı yaklaştırıp c-hattını ve çoğunluğu birlikte mi ilerletirsin?",
+    "questionEn": "Trade a pair of rooks to simplify toward your majority, or bring Kf2 into the center first?",
+    "avoidNoteTr": "Şahı g1’de pasif bırakmak siyahın ...Rd3 ile aktif karşı oyun bulmasına izin verir.",
+    "avoidNoteEn": "Leaving the king idle on g1 allows Black counterplay along the d-file.",
+    "annotations": [
+      {
+        "orig": "a3",
+        "dest": "a4",
+        "brush": "blue"
+      },
+      {
+        "orig": "g1",
+        "dest": "f2",
+        "brush": "green"
+      },
+      {
+        "orig": "c2",
+        "dest": "c8",
+        "brush": "yellow"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "g1f2",
+        "labelTr": "Kf2 ile şahı merkeze yaklaştır ve son yatayı güçlendir",
+        "labelEn": "Kf2 to centralize the king and secure the back rank",
+        "explanationTr": "Oyunsonunda şah savaşçı bir taştır! Kf2 hem son yatay matını önler hem de e3–d3 karelerini tutar.",
+        "explanationEn": "Activates the king toward the center while removing any back-rank issues before pushing the majority.",
+        "followUp": [
+          "c8c2",
+          "c1c2",
+          "g8f8",
+          "f2e2"
+        ]
+      },
+      {
+        "uci": "c2c8",
+        "labelTr": "Rxc8 ile baskıyı artırıp c-hattını ele geçir",
+        "labelEn": "Rxc8 to simplify and dominate the open c-file",
+        "explanationTr": "Bir çift kale değişimi siyahın karşı oyununu azaltır ve beyazın vezir kanadı çoğunluğunu daha belirgin kılar.",
+        "explanationEn": "Trading one pair of rooks reduces Black’s counterplay and highlights White’s queenside majority.",
+        "followUp": [
+          "d8c8",
+          "c1c8",
+          "f6e8",
+          "g1f2"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pos_prophylaxis_greek_gift",
+    "category": "attack",
+    "difficulty": "intermediate",
+    "themeTr": "Şah kanadı profilaksisi",
+    "themeEn": "Kingside prophylaxis",
+    "titleTr": "Yunan Hediyesi ve Şah Kanadı Saldırısına Profilaksi",
+    "titleEn": "Stopping the Greek Gift & Kingside Attack",
+    "playerColor": "b",
+    "fen": "r1bq1rk1/pp1nnppp/2p1p3/3pP3/3P4/2PB1N2/PP3PPP/R1BQ1RK1 b - - 0 9",
+    "situationTr": "Beyazın d3 fili, e5 piyonu ve f3 atı klasik Bxh7+! Yunan Hediyesi fedasını tehdit ediyor! Siyah f6’ya at koyamadığı için hemen profilaktik önlem almalı.",
+    "situationEn": "White’s Bd3, e5 pawn, and Nf3 are lined up for the classic Bxh7+! Greek Gift sacrifice. Because e5 denies f6 to Black’s knight, immediate prophylaxis is vital.",
+    "questionTr": "Bxh7+! tehdidini hangi profilaktik hamleyle durdurursun: ...h6 ile çaprazı mı kesersin yoksa ...f5 ile merkezde karşı duvar mı örersin?",
+    "questionEn": "How do you neutralize Bxh7+!: block the diagonal with ...h6, or build a kingside shield with ...f5 / ...Ng6?",
+    "avoidNoteTr": "Vezir kanadında umursamazca ...b6 veya ...c5 oynamak doğrudan Bxh7+! Kxh7 Ng5+ fırtınasına yakalatır.",
+    "avoidNoteEn": "Ignoring kingside safety with slow queenside moves walks straight into Bxh7+! Kxh7 Ng5+.",
+    "annotations": [
+      {
+        "orig": "d3",
+        "dest": "h7",
+        "brush": "red"
+      },
+      {
+        "orig": "h7",
+        "dest": "h6",
+        "brush": "green"
+      },
+      {
+        "orig": "e7",
+        "dest": "g6",
+        "brush": "blue"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "h7h6",
+        "labelTr": "...h6 ile Bxh7+! fedasını tamamen imkânsız kıl",
+        "labelEn": "...h6 to shut down Bxh7+! completely",
+        "explanationTr": "h7 karesini boşaltıp g5 karesini de kontrol ederek beyazın Yunan Hediyesi fikrini kökten söndürür, ardından ...c5 gelir.",
+        "explanationEn": "Eliminates Bxh7+! and guards g5, letting Black safely counterattack White’s center with ...c5 next.",
+        "followUp": [
+          "d1e2",
+          "c6c5",
+          "c1e3",
+          "b7b6"
+        ]
+      },
+      {
+        "uci": "e7g6",
+        "labelTr": "...Ng6 ile h7–f8 kalkanı kur ve ...f6 kırışını hazırla",
+        "labelEn": "...Ng6 to reinforce the kingside and prepare ...f6",
+        "explanationTr": "Atı savunmaya çekip h7 çaprazını örter; ardından ...f6 ile beyazın e5 kamasını parçalamaya hazırlanır.",
+        "explanationEn": "Shields the b1–h7 diagonal with the knight while preparing the freeing ...f6 pawn break.",
+        "followUp": [
+          "f1e1",
+          "c6c5",
+          "c1e3",
+          "b7b6"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pos_black_minority_defense",
+    "category": "structure",
+    "difficulty": "advanced",
+    "themeTr": "Azınlık saldırısına savunma",
+    "themeEn": "Defending the minority attack",
+    "titleTr": "Carlsbad Yapısında Siyahla b4–b5 Saldırısını Durdurmak",
+    "titleEn": "Halting White’s Minority Attack in the Carlsbad",
+    "playerColor": "b",
+    "fen": "r2q1rk1/pp1nbppp/2p1pn2/3p2B1/1P1P4/2NBPN2/P1Q2PPP/1R3RK1 b - - 0 12",
+    "situationTr": "Beyaz Rab1 ve b4 ile klasik azınlık saldırısını başlattı; bir sonraki hamlede b5 sürerek siyahın c6 piyonunu zayıflatmak istiyor.",
+    "situationEn": "White has launched the minority attack with Rab1 and b4, ready to push b5 and shatter Black’s c6 pawn.",
+    "questionTr": "Siyah b5 sürüşünü ...a6 ile mi frenlemeli yoksa ...b5 sürüp c4 karesini kontrol etmeye mi çalışmalı?",
+    "questionEn": "Should Black restrain b5 with ...a6, or counterattack in the center / kingside with ...h6 and ...Ne4?",
+    "avoidNoteTr": "Pasif bekleyiş beyazın b5–bxc6 sonrasında c6’da kalıcı geri kalmış piyon yaratmasına izin verir.",
+    "avoidNoteEn": "Passive waiting allows b5 and bxc6, leaving Black saddled with a permanent backward c6 pawn.",
+    "annotations": [
+      {
+        "orig": "b4",
+        "dest": "b5",
+        "brush": "red"
+      },
+      {
+        "orig": "a7",
+        "dest": "a6",
+        "brush": "blue"
+      },
+      {
+        "orig": "f6",
+        "dest": "e4",
+        "brush": "green"
+      }
+    ],
+    "plans": [
+      {
+        "uci": "a7a6",
+        "labelTr": "...a6 ile b5 kırışını yavaşlat ve a-hattını kontrol et",
+        "labelEn": "...a6 to slow down b5 and keep queenside control",
+        "explanationTr": "Beyazın hemen b5 sürmesini zorlaştırır; axb5 sonrası a-hattı siyaha karşı oyun sağlar.",
+        "explanationEn": "Forces White to prepare b5 with a4, giving Black time to reorganize pieces and contest the a-file.",
+        "followUp": [
+          "a2a4",
+          "h7h6",
+          "g5f4",
+          "f6h5"
+        ]
+      },
+      {
+        "uci": "h7h6",
+        "labelTr": "...h6 ile fili sorgula ve şah kanadında karşı oyun kur",
+        "labelEn": "...h6 to question the g5 bishop and prepare ...Ne4",
+        "explanationTr": "Beyazın filini karar vermeye zorlar, şaha hava deliği açar ve ardından ...Ne4 / ...f5 karşı oyununa zemin hazırlar.",
+        "explanationEn": "Creates luft, pushes the bishop back, and sets up active counterplay around the e4 square.",
+        "followUp": [
+          "g5h4",
+          "a7a6",
+          "a2a4",
+          "f6e8"
+        ]
+      }
+    ]
+  },
 ];
-
