@@ -1,7 +1,11 @@
 import { prepareOpeningPaths } from '../utils/prepareOpeningPaths';
 import { MoveNote } from './MoveNote';
-import { OpeningDecisions } from './OpeningDecisions';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  markTrapStudiedInStorage,
+  OpeningDecisions,
+  type TrapQuizPayload,
+} from './OpeningDecisions';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -21,11 +25,15 @@ import {
   GitBranch,
   KeyRound,
   List,
+  Package,
+  PauseCircle,
   Pencil,
+  PlayCircle,
   Plus,
   RotateCcw,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Swords,
   Trash2,
@@ -62,14 +70,26 @@ import {
   importMultiPgnIntoRepertoire,
   importPgnIntoRepertoire,
 } from '../utils/repertoire';
+import {
+  buildStarterRepertoireEntries,
+  STARTER_REPERTOIRE_PACKS,
+} from '../data/starterRepertoires';
 import { downloadTextFile } from '../utils/annotatedPgn';
 import { exportRepertoireToPgn, State, summarizeRepertoireMaturity } from '../utils/repertoireStats';
 import { RepertoireCoverage } from './openings/RepertoireCoverage';
 import { OpeningReportCard } from './openings/OpeningReportCard';
+import { OpponentDossierPanel } from './openings/OpponentDossierPanel';
 import { RepertoireGapFinder } from './openings/RepertoireGapFinder';
 import { RepertoireTreeBrowser } from './openings/RepertoireTreeBrowser';
 import { useOpeningReview } from '../hooks/useOpeningReview';
-import { branchReviewQueue, cramReviewQueue, Rating, reviewQueue } from '../utils/openingReview';
+import {
+  branchReviewQueue,
+  cramReviewQueueWithMeta,
+  Rating,
+  reconstructCardLine,
+  reviewQueue,
+} from '../utils/openingReview';
+import type { RepertoireGap } from '../utils/repertoireGaps';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
 import { familyOf, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
@@ -450,13 +470,30 @@ export function OpeningsRepertoireView({
   };
 
   const [repSearch, setRepSearch] = useState('');
-  const [repStatusFilter, setRepStatusFilter] = useState<'all' | 'due' | 'new' | 'learning' | 'mature' | 'noted'>('all');
+  const [repStatusFilter, setRepStatusFilter] = useState<'all' | 'due' | 'hard' | 'new' | 'learning' | 'mature' | 'noted'>('all');
   const [groupByOpening, setGroupByOpening] = useState(false);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<string | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [reviewColorFilter, setReviewColorFilter] = useState<'all' | 'w' | 'b'>('all');
   const [reviewOpeningFilter, setReviewOpeningFilter] = useState<string>('');
+  const [previewFen, setPreviewFen] = useState<{ fen: string; lastMove?: [Key, Key] } | null>(null);
+  const [reviewNoteEditing, setReviewNoteEditing] = useState(false);
+  const [reviewNoteDraft, setReviewNoteDraft] = useState('');
+
+  const [activeTrap, setActiveTrap] = useState<{
+    payload: TrapQuizPayload;
+    step: number;
+    fen: string;
+    lastMove?: [Key, Key];
+    status: 'idle' | 'replying' | 'solved' | 'trapped' | 'other';
+    wrongSan: string;
+    resetSig: number;
+  } | null>(null);
+  const trapTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (trapTimerRef.current) window.clearTimeout(trapTimerRef.current);
+  }, []);
 
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
@@ -495,7 +532,17 @@ export function OpeningsRepertoireView({
   const [practice, setPractice] = useState<PracticePosition[]>([]);
   const context = activeCard && practice.find(p => p.targets[0].normFenBefore === activeCard.normFenBefore);
 
-  // Review keyboard shortcuts: Enter/Space -> Continue, H -> Hint
+  useEffect(() => {
+    setReviewNoteEditing(false);
+    setReviewNoteDraft(activeCard?.note ?? '');
+  }, [activeCard?.id, activeCard?.note]);
+
+  const activeReviewLine = useMemo(
+    () => (tab === 'review' && activeCard ? reconstructCardLine(repertoire, activeCard) : null),
+    [tab, activeCard, repertoire]
+  );
+
+  // Review keyboard shortcuts: Enter/Space -> Learn/Continue, H -> 3-step Hint, 1-4 -> FSRS override
   useEffect(() => {
     if (tab !== 'review' || !activeCard || pendingPromo) return;
     const onKey = (e: KeyboardEvent) => {
@@ -503,36 +550,74 @@ export function OpeningsRepertoireView({
       const target = e.target as HTMLElement | null;
       if (target && (target.isContentEditable || target.closest('input,select,textarea,[role=dialog]'))) return;
       if (document.querySelector('[aria-modal=true]')) return;
-      if ((e.key === 'Enter' || e.key === ' ') && review.result && review.status === 'saved') {
+      if ((e.key === 'Enter' || e.key === ' ') && review.learningNew) {
+        e.preventDefault();
+        review.acknowledgeLearn();
+      } else if ((e.key === 'Enter' || e.key === ' ') && review.result && review.status === 'saved') {
         e.preventDefault();
         review.next();
       } else if (e.key.toLowerCase() === 'h' && review.ready) {
         e.preventDefault();
         review.showHint();
+      } else if (review.result && review.status !== 'saving') {
+        if (e.key === '1') { e.preventDefault(); review.overrideGrade(Rating.Again); }
+        else if (e.key === '2') { e.preventDefault(); review.overrideGrade(Rating.Hard); }
+        else if (e.key === '3') { e.preventDefault(); review.overrideGrade(Rating.Good); }
+        else if (e.key === '4') { e.preventDefault(); review.overrideGrade(Rating.Easy); }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [tab, activeCard, pendingPromo, review]);
 
+  const openCardInExplorer = (target: RepertoireEntry) => {
+    setPreviewCard(null);
+    setPreviewFen(null);
+    setActiveTrap(null);
+    setFlipped(target.color === 'b');
+    const reconstructed = reconstructCardLine(repertoire, target);
+    if (reconstructed && reconstructed.length > 0) {
+      selectLine(reconstructed.join(' '), true);
+    } else {
+      setLine([
+        {
+          fenBefore: target.fenBefore,
+          fenAfter: target.fenAfter,
+          san: target.san,
+          uci: target.uci,
+          from: target.uci.slice(0, 2) as Square,
+          to: target.uci.slice(2, 4) as Square,
+        },
+      ]);
+      setCursor(1);
+    }
+    setTab('explorer');
+    focusBoard();
+  };
+
   const startGamePractice = (positions: PracticePosition[]) => {
     if (!positions.length) return;
     setPreviewCard(null);
+    setPreviewFen(null);
+    setActiveTrap(null);
     setPendingPromo(null);
     setPractice(positions);
-    review.start(positions.map(p => p.targets));
+    review.start(positions.map(p => p.targets), false, 'due', false);
     focusBoard();
     setTab('review');
   };
   const [repViewMode, setRepViewMode] = useState<'tree' | 'list'>('tree');
   const startDue = (customEntries?: RepertoireEntry[]) => {
     setPractice([]);
+    setActiveTrap(null);
     const pool = customEntries ?? reviewCandidateEntries;
     review.start(reviewQueue(pool, Date.now()), false, 'due');
   };
   const startBranch = (color: 'w' | 'b', rootNormFen?: string) => {
     setPractice([]);
     setPreviewCard(null);
+    setPreviewFen(null);
+    setActiveTrap(null);
     const q = branchReviewQueue(repertoire, color, rootNormFen);
     if (q.length === 0) return;
     review.start(q, false, 'branch');
@@ -542,12 +627,166 @@ export function OpeningsRepertoireView({
   const startCram = (color: 'w' | 'b', onlyHard = false) => {
     setPractice([]);
     setPreviewCard(null);
-    const q = cramReviewQueue(repertoire, color, { onlyHard });
+    setPreviewFen(null);
+    setActiveTrap(null);
+    const { queue: q, widenedFromHard } = cramReviewQueueWithMeta(repertoire, color, { onlyHard });
     if (q.length === 0) return;
-    review.start(q, false, 'cram');
+    if (widenedFromHard) {
+      setRepNotice(
+        en
+          ? 'No hard cards yet — drilling all active cards (FSRS untouched).'
+          : 'Henüz zor kart yok — tüm aktif kartlarla önden çalışılıyor (FSRS değişmez).'
+      );
+    }
+    review.start(q, false, 'cram', false);
     focusBoard();
     setTab('review');
   };
+
+  const handleAddAndDrillGap = async (gap: RepertoireGap, side: 'w' | 'b') => {
+    try {
+      const sample = await queryPracticalSample(gap.fen, filters);
+      const topMove = sample.moves[0];
+      if (!topMove) {
+        setRepNotice(
+          en ? 'No popular reply found — opened in explorer.' : 'Popüler yanıt bulunamadı — gezginde açıldı.'
+        );
+        setFlipped(side === 'b');
+        selectLine(gap.lineSans.join(' '), true);
+        setTab('explorer');
+        return;
+      }
+      const fullSans = [...gap.lineSans, topMove.san];
+      const entries = importPgnIntoRepertoire(notation(fullSans), side, fullSans.length + 2);
+      if (entries.length === 0) return;
+      const added = await putRepertoireEntries(entries);
+      await reloadRepertoire();
+      const targetEntry = entries[entries.length - 1];
+      setRepNotice(
+        en
+          ? `Added ${topMove.san} (${added} new) — ready to drill!`
+          : `${topMove.san} eklendi (${added} yeni) — tekrar başlatıldı!`
+      );
+      setPractice([]);
+      setPreviewCard(null);
+      setPreviewFen(null);
+      setActiveTrap(null);
+      review.start([[targetEntry]], false, 'due');
+      focusBoard();
+      setTab('review');
+    } catch {
+      setRepNotice(en ? 'Could not fetch top reply.' : 'En iyi yanıt alınamadı.');
+    }
+  };
+
+  const handleInstallStarterPack = async (packId: string) => {
+    const entries = buildStarterRepertoireEntries(packId, lang);
+    if (entries.length === 0) return;
+    const added = await putRepertoireEntries(entries);
+    await reloadRepertoire();
+    const pack = STARTER_REPERTOIRE_PACKS.find((p) => p.id === packId);
+    if (pack) setRepColorFilter(pack.color);
+    setRepNotice(
+      en
+        ? `Installed ${pack?.titleEn ?? 'starter pack'} (${entries.length} cards, ${added} new).`
+        : `${pack?.titleTr ?? 'Başlangıç paketi'} yüklendi (${entries.length} kart, ${added} yeni).`
+    );
+  };
+
+  const startTrapOnMainBoard = (payload: TrapQuizPayload) => {
+    if (trapTimerRef.current) {
+      window.clearTimeout(trapTimerRef.current);
+      trapTimerRef.current = null;
+    }
+    setPreviewCard(null);
+    setPreviewFen(null);
+    setFlipped(payload.defender === 'b');
+    setActiveTrap({
+      payload,
+      step: 0,
+      fen: payload.baseFen,
+      lastMove: payload.lastMove,
+      status: 'idle',
+      wrongSan: '',
+      resetSig: 0,
+    });
+    focusBoard();
+  };
+
+  const playTrapMove = (from: string, to: string, promo?: PromotionPiece) => {
+    if (!activeTrap || activeTrap.status === 'solved' || activeTrap.status === 'replying') return;
+    const expectedIdx = activeTrap.step * 2;
+    const expected = activeTrap.payload.safeSeq[expectedIdx];
+    if (!expected) return;
+
+    const probe = new Chess(activeTrap.fen);
+    let moved;
+    try {
+      moved = probe.move({ from, to, ...(promo ? { promotion: promo } : {}) });
+    } catch {
+      setActiveTrap((prev) => (prev ? { ...prev, resetSig: prev.resetSig + 1 } : null));
+      return;
+    }
+
+    if (moved.lan === expected.lan) {
+      const oppReply = activeTrap.payload.safeSeq[expectedIdx + 1];
+      const nextUser = activeTrap.payload.safeSeq[expectedIdx + 2];
+      if (oppReply && nextUser) {
+        soundEngine.playForMove(moved, probe.isCheck());
+        setActiveTrap((prev) =>
+          prev
+            ? {
+                ...prev,
+                fen: moved.after,
+                lastMove: [moved.from as Key, moved.to as Key],
+                status: 'replying',
+                wrongSan: '',
+              }
+            : null
+        );
+        trapTimerRef.current = window.setTimeout(() => {
+          trapTimerRef.current = null;
+          setActiveTrap((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  fen: oppReply.after,
+                  lastMove: [oppReply.from, oppReply.to],
+                  step: prev.step + 1,
+                  status: 'idle',
+                  resetSig: prev.resetSig + 1,
+                }
+              : null
+          );
+        }, 380);
+      } else {
+        soundEngine.play('solved');
+        markTrapStudiedInStorage(activeTrap.payload.trapEnKey);
+        setActiveTrap((prev) =>
+          prev
+            ? {
+                ...prev,
+                fen: moved.after,
+                lastMove: [moved.from as Key, moved.to as Key],
+                status: 'solved',
+                wrongSan: '',
+              }
+            : null
+        );
+      }
+    } else if (activeTrap.step === 0 && moved.lan === activeTrap.payload.badUci) {
+      soundEngine.play('wrong');
+      setActiveTrap((prev) =>
+        prev ? { ...prev, status: 'trapped', wrongSan: moved.san, resetSig: prev.resetSig + 1 } : null
+      );
+    } else {
+      soundEngine.play('wrong');
+      setActiveTrap((prev) =>
+        prev ? { ...prev, status: 'other', wrongSan: moved.san, resetSig: prev.resetSig + 1 } : null
+      );
+    }
+  };
+
   const dueDate = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'tr-TR', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
@@ -566,6 +805,9 @@ export function OpeningsRepertoireView({
     const q = repSearch.trim().toLowerCase();
     return filteredRepertoire.filter((item) => {
       if (repStatusFilter === 'due' && item.dueAt > nowMs) return false;
+      if (repStatusFilter === 'hard' && !((item.lapses || 0) >= 2 || (item.memory?.difficulty ?? 5) >= 7)) {
+        return false;
+      }
       if (repStatusFilter === 'new') {
         const isNew = item.memory ? item.memory.state === State.New : item.repetitions === 0 && item.intervalDays === 0;
         if (!isNew) return false;
@@ -617,19 +859,27 @@ export function OpeningsRepertoireView({
   const turnColor: 'w' | 'b' = currentFen.split(' ')[1] === 'b' ? 'b' : 'w';
 
   const boardFen =
-    tab === 'review' && activeCard
-      ? review.intro ?? activeCard.fenBefore
-      : tab === 'repertoire' && previewCard
-        ? previewCard.fenBefore
-        : currentFen;
+    activeTrap && tab === 'explorer'
+      ? activeTrap.fen
+      : tab === 'review' && activeCard
+        ? review.intro ?? activeCard.fenBefore
+        : tab === 'repertoire' && previewCard
+          ? previewCard.fenBefore
+          : tab === 'repertoire' && previewFen
+            ? previewFen.fen
+            : currentFen;
   const boardOrientation: 'white' | 'black' =
-    tab === 'review' && activeCard
-      ? activeCard.color === 'w'
+    activeTrap && tab === 'explorer'
+      ? activeTrap.payload.defender === 'w'
         ? 'white'
         : 'black'
-      : flipped
-        ? 'black'
-        : 'white';
+      : tab === 'review' && activeCard
+        ? activeCard.color === 'w'
+          ? 'white'
+          : 'black'
+        : flipped
+          ? 'black'
+          : 'white';
 
   const toDrawShapes = (entry?: RepertoireEntry | null): DrawShape[] =>
     (entry?.shapes ?? []).map((s) => ({
@@ -639,19 +889,40 @@ export function OpeningsRepertoireView({
     }));
 
   const reviewArrows: DrawShape[] =
-    tab === 'review' && activeCard && (review.hint || !!review.result)
-      ? [
-          ...(!review.result?.played
-            ? [
-                {
-                  orig: activeCard.uci.slice(0, 2) as Key,
-                  dest: activeCard.uci.slice(2, 4) as Key,
-                  brush: 'green' as const,
-                },
-              ]
-            : []),
-          ...toDrawShapes(review.result?.played ?? activeCard),
-        ]
+    tab === 'review' && activeCard
+      ? review.learningNew
+        ? [
+            {
+              orig: activeCard.uci.slice(0, 2) as Key,
+              dest: activeCard.uci.slice(2, 4) as Key,
+              brush: 'green' as const,
+            },
+            ...toDrawShapes(activeCard),
+          ]
+        : review.result
+          ? [
+              ...(!review.result.played
+                ? [
+                    {
+                      orig: activeCard.uci.slice(0, 2) as Key,
+                      dest: activeCard.uci.slice(2, 4) as Key,
+                      brush: 'green' as const,
+                    },
+                  ]
+                : []),
+              ...toDrawShapes(review.result.played ?? activeCard),
+            ]
+          : review.hintLevel === 2
+            ? [{ orig: activeCard.uci.slice(0, 2) as Key, brush: 'yellow' as const }]
+            : review.hintLevel >= 3
+              ? [
+                  {
+                    orig: activeCard.uci.slice(0, 2) as Key,
+                    dest: activeCard.uci.slice(2, 4) as Key,
+                    brush: 'green' as const,
+                  },
+                ]
+              : []
       : tab === 'repertoire' && previewCard
         ? [
             {
@@ -669,6 +940,16 @@ export function OpeningsRepertoireView({
   };
 
   const handleBoardMove = (from: string, to: string) => {
+    if (activeTrap && tab === 'explorer') {
+      if (activeTrap.status === 'solved' || activeTrap.status === 'replying') return;
+      if (isLegalPromotion(activeTrap.fen, from, to)) {
+        setPendingPromo({ from, to });
+        return;
+      }
+      playTrapMove(from, to);
+      return;
+    }
+
     if (tab === 'review') {
       if (!review.ready) return;
       if (isLegalPromotion(boardFen, from, to)) setPendingPromo({ from, to });
@@ -737,6 +1018,56 @@ export function OpeningsRepertoireView({
 
       <main className="studio-layout">
         <div className="studio-board space-y-2.5">
+          {activeTrap && tab === 'explorer' && (
+            <div className="kart p-3 space-y-1.5 text-xs border border-safran/50 bg-safran/10">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-safran inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{en ? activeTrap.payload.titleEn : activeTrap.payload.titleTr}</span>
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => setActiveTrap(null)}
+                  className="px-2 py-0.5 rounded-lg bg-zemin border border-cizgi text-[11px] font-semibold text-metin-soluk hover:text-metin shrink-0"
+                >
+                  {en ? 'Close' : 'Kapat'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-metin">
+                <span>
+                  {activeTrap.payload.defender === 'w'
+                    ? en ? 'White to defend — find the safe continuation:' : 'Beyaz savunuyor — doğru devamı oyna:'
+                    : en ? 'Black to defend — find the safe continuation:' : 'Siyah savunuyor — doğru devamı oyna:'}
+                </span>
+                {Math.ceil(activeTrap.payload.safeSeq.length / 2) > 1 && (
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-ana/15 text-ana shrink-0">
+                    {Math.min(activeTrap.step + 1, Math.ceil(activeTrap.payload.safeSeq.length / 2))}/
+                    {Math.ceil(activeTrap.payload.safeSeq.length / 2)}
+                  </span>
+                )}
+              </div>
+              {activeTrap.status === 'trapped' && (
+                <div role="status" className="p-2 rounded-lg bg-tehlike/15 border border-tehlike/40 text-tehlike space-y-0.5">
+                  <strong>{en ? `You fell into the trap (${activeTrap.wrongSan})!` : `Tuzağa düştün (${activeTrap.wrongSan})!`}</strong>
+                  <p className="text-metin-soluk font-mono text-[10px]">
+                    {en ? 'Refutation' : 'Çürütme'}: {notation([...activeTrap.payload.setupSans, ...activeTrap.payload.badMoves])}
+                  </p>
+                </div>
+              )}
+              {activeTrap.status === 'other' && (
+                <div role="status" className="p-1.5 rounded-lg bg-zemin border border-safran/40 text-safran">
+                  {en ? `${activeTrap.wrongSan} isn't the recommended defense. Try again!` : `${activeTrap.wrongSan} önerilen savunma değil. Tekrar dene!`}
+                </div>
+              )}
+              {activeTrap.status === 'solved' && (
+                <div role="status" className="p-2 rounded-lg bg-ana/15 border border-ana/40 text-ana space-y-0.5">
+                  <strong>✓ {en ? 'Trap avoided!' : 'Tuzaktan kurtuldun!'}</strong>
+                  <p className="text-metin-soluk">{en ? activeTrap.payload.noteEn : activeTrap.payload.noteTr}</p>
+                </div>
+              )}
+            </div>
+          )}
+
           <BoardStage
             compact
             board={
@@ -750,38 +1081,65 @@ export function OpeningsRepertoireView({
                 orientation={boardOrientation}
                 theme={settings.boardTheme}
                 lastMove={
-                  tab === 'review' || (tab === 'repertoire' && previewCard)
-                    ? undefined
-                    : lastMove
+                  activeTrap && tab === 'explorer'
+                    ? activeTrap.lastMove
+                    : tab === 'review' || (tab === 'repertoire' && previewCard)
+                      ? undefined
+                      : tab === 'repertoire' && previewFen
+                        ? previewFen.lastMove
+                        : lastMove
                 }
                 movableColor={
-                  tab === 'review'
-                    ? !review.ready
+                  activeTrap && tab === 'explorer'
+                    ? activeTrap.status === 'solved' || activeTrap.status === 'replying'
                       ? undefined
-                      : activeCard?.color === 'w'
+                      : activeTrap.payload.defender === 'w'
                         ? 'white'
                         : 'black'
-                    : tab === 'repertoire' && previewCard
-                      ? undefined
-                      : turnColor === 'w'
-                        ? 'white'
-                        : 'black'
+                    : tab === 'review'
+                      ? !review.ready
+                        ? undefined
+                        : activeCard?.color === 'w'
+                          ? 'white'
+                          : 'black'
+                      : tab === 'repertoire' && (previewCard || previewFen)
+                        ? undefined
+                        : turnColor === 'w'
+                          ? 'white'
+                          : 'black'
                 }
-                arrows={tab === 'explorer' && previewUci ? [{
-                  orig: previewUci.slice(0,2) as Key, dest: previewUci.slice(2,4) as Key, brush: 'green',
-                }] : reviewArrows}
-                resetSignal={tab === 'review' ? review.reset : undefined}
+                arrows={
+                  activeTrap && tab === 'explorer'
+                    ? []
+                    : tab === 'explorer' && previewUci
+                      ? [{ orig: previewUci.slice(0, 2) as Key, dest: previewUci.slice(2, 4) as Key, brush: 'green' }]
+                      : reviewArrows
+                }
+                resetSignal={
+                  activeTrap && tab === 'explorer'
+                    ? activeTrap.resetSig
+                    : tab === 'review'
+                      ? review.reset
+                      : undefined
+                }
                 onMove={handleBoardMove}
               />
             }
             overlay={
               pendingPromo ? (
                 <PromotionModal
-                  color={tab === 'review' && activeCard ? activeCard.color : turnColor}
+                  color={
+                    activeTrap && tab === 'explorer'
+                      ? activeTrap.payload.defender
+                      : tab === 'review' && activeCard
+                        ? activeCard.color
+                        : turnColor
+                  }
                   onSelect={(piece) => {
                     const p = pendingPromo;
                     setPendingPromo(null);
-                    if (tab === 'review') playReview(p.from, p.to, piece);
+                    if (activeTrap && tab === 'explorer') playTrapMove(p.from, p.to, piece);
+                    else if (tab === 'review') playReview(p.from, p.to, piece);
                     else playExplorerMove(p.from, p.to, piece);
                   }}
                   onCancel={() => setPendingPromo(null)}
@@ -790,7 +1148,7 @@ export function OpeningsRepertoireView({
             }
           />
 
-          {tab === 'explorer' && !line.length && <div className="board-guide">
+          {tab === 'explorer' && !line.length && !activeTrap && <div className="board-guide">
             <span><i/>{en?'White to move':'Beyaz oynar'}</span>
             <span>{en?'Play a move or choose an opening':'Bir hamle oyna veya açılış seç'}</span>
           </div>}
@@ -798,10 +1156,15 @@ export function OpeningsRepertoireView({
             <div className="studio-controls flex flex-wrap items-center gap-1.5 text-xs">
               <button
                 type="button"
-                disabled={steps.length === 0 && !previewCard}
+                disabled={steps.length === 0 && !previewCard && !previewFen && !activeTrap}
                 onClick={() => {
-                  if (previewCard) {
+                  if (activeTrap) {
+                    setActiveTrap(null);
+                    return;
+                  }
+                  if (previewCard || previewFen) {
                     setPreviewCard(null);
+                    setPreviewFen(null);
                     return;
                   }
                   seek(cursor - 1);
@@ -812,7 +1175,7 @@ export function OpeningsRepertoireView({
               </button>
               <button
                 type="button"
-                disabled={cursor === line.length || !!previewCard}
+                disabled={cursor === line.length || !!previewCard || !!previewFen || !!activeTrap}
                 onClick={() => seek(cursor + 1)}
                 aria-label={en ? 'Next move' : 'Sonraki hamle'}
                 className="p-2 rounded-xl bg-yuzey border border-cizgi disabled:opacity-40"
@@ -820,10 +1183,12 @@ export function OpeningsRepertoireView({
                 <ChevronRight size={15}/>
               </button>
               <button type="button"
-                disabled={steps.length === 0 && !previewCard}
+                disabled={steps.length === 0 && !previewCard && !previewFen && !activeTrap}
                 onClick={() => {
                   seek(0);
                   setPreviewCard(null);
+                  setPreviewFen(null);
+                  setActiveTrap(null);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 inline-flex items-center gap-1"
               >
@@ -842,7 +1207,24 @@ export function OpeningsRepertoireView({
             </div>
           )}
 
-          {tab === 'explorer' && !training && steps.length > 0 && (
+          {tab === 'review' && activeReviewLine && activeReviewLine.length > 1 && (
+            <div className="kart px-3 py-2 text-[11px] font-mono text-metin-soluk flex flex-wrap items-center gap-1">
+              <span className="font-sans text-[10px] font-semibold text-metin mr-1">
+                {en ? 'Line:' : 'Hat:'}
+              </span>
+              {activeReviewLine.slice(0, -1).map((san, idx) => (
+                <span key={`${idx}-${san}`}>
+                  {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                  {san}
+                </span>
+              ))}
+              <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran font-bold">
+                {review.result || review.learningNew ? activeReviewLine[activeReviewLine.length - 1] : '?'}
+              </span>
+            </div>
+          )}
+
+          {tab === 'explorer' && !training && !activeTrap && steps.length > 0 && (
             <MoveNote
               orientation={boardOrientation}
               theme={settings.boardTheme}
@@ -926,10 +1308,10 @@ export function OpeningsRepertoireView({
               }}
             />
           )}
-          {tab === 'explorer' && cursor>0 && <WorkoutBar study={studies.find(r=>r.moves===selectedMoves)}
+          {tab === 'explorer' && !activeTrap && cursor>0 && <WorkoutBar study={studies.find(r=>r.moves===selectedMoves)}
             canBlack={cursor>1} star={() => remember(selectedMoves,'star')}
             start={side => {setPendingPromo(null);setTraining(side);window.scrollTo(0,0);}}/>}
-          {cursor > 0 && tab === 'explorer' && (
+          {cursor > 0 && tab === 'explorer' && !activeTrap && (
             <div className="flex flex-wrap justify-between text-xs gap-2">
               <button type="button" className="flex items-center gap-1.5 py-2 text-metin-soluk"
                 onClick={async () => setRepNotice(await copyToClipboard(linePgn)
@@ -958,7 +1340,7 @@ export function OpeningsRepertoireView({
                 onClick={() => onAnalyze(linePgn)}><ChartNoAxesCombined size={15}/>{en ? 'Analyze line' : 'Varyantı analiz et'}</button>
             </div>
           )}
-          {line.length > 0 && tab !== 'review' && (
+          {line.length > 0 && tab !== 'review' && !activeTrap && (
             <div className="move-strip kart px-3 py-2 text-xs font-mono text-metin-soluk flex flex-wrap gap-x-1 gap-y-1">
               {line.map((s, idx) => (
                 <button
@@ -966,6 +1348,7 @@ export function OpeningsRepertoireView({
                   type="button"
                   onClick={() => {
                     setPreviewCard(null);
+                    setPreviewFen(null);
                     seek(idx + 1);
                   }}
                   aria-current={idx + 1 === cursor ? 'step' : undefined}
@@ -987,6 +1370,7 @@ export function OpeningsRepertoireView({
               onClick={() => {
                 if (review.status === 'saving') return;
                 setPreviewCard(null);
+                setPreviewFen(null);
                 setTab('explorer');
               }}
               aria-pressed={tab === 'explorer'}
@@ -998,7 +1382,13 @@ export function OpeningsRepertoireView({
             </button>
             <button
               type="button"
-              disabled={review.status === 'saving'} onClick={() => setTab('repertoire')}
+              disabled={review.status === 'saving'}
+              onClick={() => {
+                setPreviewCard(null);
+                setPreviewFen(null);
+                setActiveTrap(null);
+                setTab('repertoire');
+              }}
               aria-pressed={tab === 'repertoire'}
               className={`py-2 rounded-lg transition-colors ${
                 tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
@@ -1010,6 +1400,8 @@ export function OpeningsRepertoireView({
               type="button"
               onClick={() => {
                 setPreviewCard(null);
+                setPreviewFen(null);
+                setActiveTrap(null);
                 if (tab !== 'review' || !activeCard) startDue();
                 focusBoard();
                 setTab('review');
@@ -1092,12 +1484,21 @@ export function OpeningsRepertoireView({
 
               <OpeningCatalog
                 index={catalog}
-                onSelect={(moves) => selectLine(moves, true)}
+                onSelect={(moves) => {
+                  setActiveTrap(null);
+                  selectLine(moves, true);
+                }}
                 showQuick={explorerSource === 'offline_eco' && cursor > 0}
               />
               <OpeningDecisions
-                select={(moves) => selectLine(moves, true)}
+                select={(moves) => {
+                  setActiveTrap(null);
+                  selectLine(moves, true);
+                }}
                 theme={settings.boardTheme}
+                activeTrapKey={activeTrap?.payload.trapEnKey ?? null}
+                onStartTrapQuiz={startTrapOnMainBoard}
+                onCloseTrapQuiz={() => setActiveTrap(null)}
                 onSaveDefense={async (sans, defender, trapTitle) => {
                   const entries = importPgnIntoRepertoire(
                     notation(sans),
@@ -1112,6 +1513,32 @@ export function OpeningsRepertoireView({
                     en
                       ? `Saved defense (${entries.length} position(s), ${added} new).`
                       : `Savunma kaydedildi (${entries.length} konum, ${added} yeni).`
+                  );
+                  return added;
+                }}
+              />
+              <OpponentDossierPanel
+                en={en}
+                ecoDict={ecoDict}
+                onLoadLine={(lineSans, oppSide) => {
+                  setActiveTrap(null);
+                  setFlipped(oppSide === 'w');
+                  selectLine(lineSans, true);
+                }}
+                onSaveCounterLine={async (lineSans, mySide, openingTitle) => {
+                  const entries = importPgnIntoRepertoire(
+                    notation(lineSans.split(/\s+/).filter(Boolean)),
+                    mySide,
+                    16,
+                    openingTitle
+                  );
+                  if (!entries.length) return 0;
+                  const added = await putRepertoireEntries(entries);
+                  await reloadRepertoire();
+                  setRepNotice(
+                    en
+                      ? `Added ${entries.length} prep card(s) against ${openingTitle} (${added} new).`
+                      : `${openingTitle} için ${entries.length} hazırlık kartı eklendi (${added} yeni).`
                   );
                   return added;
                 }}
@@ -1443,6 +1870,7 @@ export function OpeningsRepertoireView({
                       {([
                         ['all', en ? 'All' : 'Tümü'],
                         ['due', en ? 'Due' : 'Zamanı'],
+                        ['hard', en ? 'Hard' : 'Zor'],
                         ['new', en ? 'New' : 'Yeni'],
                         ['learning', en ? 'Learning' : 'Öğrenilen'],
                         ['mature', en ? 'Mature' : 'Olgun'],
@@ -1518,11 +1946,18 @@ export function OpeningsRepertoireView({
                     color={repColorFilter}
                     selectedEntryId={previewCard?.id}
                     onSelectEntry={(entry) => {
+                      setPreviewFen(null);
                       setPreviewCard((cur) => (cur?.id === entry.id ? null : entry));
                       setFlipped(entry.color === 'b');
                     }}
+                    onPreviewFen={(fen, lm) => {
+                      setPreviewCard(null);
+                      setPreviewFen({ fen, lastMove: lm });
+                      setFlipped(repColorFilter === 'b');
+                    }}
                     onOpenLineInExplorer={(lineSans) => {
                       setPreviewCard(null);
+                      setPreviewFen(null);
                       setFlipped(repColorFilter === 'b');
                       selectLine(lineSans.join(' '), true);
                       setTab('explorer');
@@ -1536,8 +1971,8 @@ export function OpeningsRepertoireView({
                       });
                       if (pgnOut) {
                         downloadTextFile(
-                          pgnOut,
-                          `cloudchess-repertoire-${repColorFilter}-${label.replace(/[^a-z0-9]/gi, '')}.pgn`
+                          `cloudchess-repertoire-${repColorFilter}-${label.replace(/[^a-z0-9]/gi, '')}.pgn`,
+                          pgnOut
                         );
                       }
                     }}
@@ -1562,6 +1997,7 @@ export function OpeningsRepertoireView({
                         await deleteRepertoireEntry(id);
                       }
                       setPreviewCard(null);
+                      setPreviewFen(null);
                       await reloadRepertoire();
                     }}
                     onPlayFromFen={onPlayFromFen}
@@ -1587,6 +2023,7 @@ export function OpeningsRepertoireView({
                                     type="button"
                                     onClick={() => {
                                       setPreviewCard(null);
+                                      setPreviewFen(null);
                                       startDue(items);
                                       focusBoard();
                                       setTab('review');
@@ -1606,6 +2043,7 @@ export function OpeningsRepertoireView({
                                         }
                                         setConfirmDeleteGroup(null);
                                         setPreviewCard(null);
+                                        setPreviewFen(null);
                                         await reloadRepertoire();
                                       }}
                                       className="px-2 py-1 rounded-lg bg-tehlike text-tehlike-ustu text-[10px] font-semibold"
@@ -1636,6 +2074,7 @@ export function OpeningsRepertoireView({
                                     <button
                                       type="button"
                                       onClick={() => {
+                                        setPreviewFen(null);
                                         setPreviewCard((cur) => (cur?.id === item.id ? null : item));
                                         setFlipped(item.color === 'b');
                                       }}
@@ -1674,6 +2113,7 @@ export function OpeningsRepertoireView({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setPreviewFen(null);
                                   setPreviewCard((cur) => (cur?.id === item.id ? null : item));
                                   setFlipped(item.color === 'b');
                                 }}
@@ -1705,23 +2145,7 @@ export function OpeningsRepertoireView({
                               <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setPreviewCard(null);
-                                    setFlipped(item.color === 'b');
-                                    setLine([
-                                      {
-                                        fenBefore: item.fenBefore,
-                                        fenAfter: item.fenAfter,
-                                        san: item.san,
-                                        uci: item.uci,
-                                        from: item.uci.slice(0, 2) as Square,
-                                        to: item.uci.slice(2, 4) as Square,
-                                      },
-                                    ]);
-                                    setCursor(1);
-                                    setTab('explorer');
-                                    focusBoard();
-                                  }}
+                                  onClick={() => openCardInExplorer(item)}
                                   className="p-1.5 rounded-lg text-metin-soluk hover:text-ana"
                                   aria-label={en ? 'Open in Explorer' : 'Kâşifte aç'}
                                   title={en ? 'Open in Explorer' : 'Kâşifte aç'}
@@ -1819,6 +2243,47 @@ export function OpeningsRepertoireView({
                 <p className="text-metin-soluk py-3 text-center">{t('openings.emptyRepertoire')}</p>
               )}
 
+              {/* Curated Starter Repertoire Packs */}
+              <details
+                className="pt-2 border-t border-cizgi"
+                open={filteredRepertoire.length === 0}
+              >
+                <summary className="cursor-pointer font-semibold text-metin flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-ana" />
+                    {en ? 'Curated starter repertoires (6 packs)' : 'Hazır başlangıç repertuvarları (6 paket)'}
+                  </span>
+                  <span className="text-[10px] text-metin-soluk font-normal">
+                    {en ? '1-click install' : 'Tek tıkla ekle'}
+                  </span>
+                </summary>
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {STARTER_REPERTOIRE_PACKS.filter((p) => p.color === repColorFilter).map((pack) => (
+                    <div
+                      key={pack.id}
+                      className="p-2 rounded-xl bg-zemin border border-cizgi flex flex-col justify-between gap-1.5"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-metin text-[11px] flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-ana">{pack.eco}</span>
+                          <span className="truncate">{en ? pack.titleEn : pack.titleTr}</span>
+                        </div>
+                        <p className="text-[10px] text-metin-soluk leading-snug">
+                          {en ? pack.descEn : pack.descTr}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleInstallStarterPack(pack.id)}
+                        className="w-full py-1 px-2 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold"
+                      >
+                        + {en ? 'Add pack' : 'Paketi ekle'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </details>
+
               <RepertoireGapFinder
                 entries={repertoire}
                 side={repColorFilter}
@@ -1832,6 +2297,7 @@ export function OpeningsRepertoireView({
                   setExplorerSource('sample');
                   focusBoard();
                 }}
+                onAddAndDrill={handleAddAndDrillGap}
               />
 
               <div className="pt-2 border-t border-cizgi space-y-2">
@@ -1950,18 +2416,93 @@ export function OpeningsRepertoireView({
                     </p>}
                     {review.intro && (en ? 'Replaying the last moves…' : 'Son hamleler oynatılıyor…')}
                     {review.status === 'checking' && (en ? 'Checking with Stockfish…' : 'Stockfish kontrol ediyor…')}
-                    {review.alternative && (en ? 'Strong alternative. Try your repertoire move. No penalty.'
-                      : 'Güçlü bir alternatif. Puanın değişmedi. Şimdi repertuvarındaki hamleyi bul.')}
-                    {review.ready && (
-                      <div className="flex items-center justify-between gap-2">
-                        <p>{context?.loss !== undefined
-                          ? (en ? 'Find the suggested move on the board.' : 'Önerilen hamleyi tahtada bul.')
-                          : t('openings.reviewPrompt')}</p>
-                        <button type="button" className="rounded-lg bg-yuzey-2 px-3 py-2 text-safran font-semibold" onClick={review.showHint}>
-                          {review.hint ? activeCard.san : en ? 'Hint (H)' : 'İpucu (H)'}
+
+                    {/* MoveTrainer Learn-before-Test preview for New cards */}
+                    {review.learningNew && !review.intro && (
+                      <div className="rounded-xl bg-ana/10 border border-ana/40 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-ana">
+                            {en ? 'Learn new move' : 'Yeni hamleyi öğren'} ·{' '}
+                            <span className="font-mono text-sm">{activeCard.san}</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-metin-soluk">
+                            {en ? 'Preview' : 'Önizleme'}
+                          </span>
+                        </div>
+                        {activeCard.note && (
+                          <p className="text-metin italic leading-relaxed">{activeCard.note}</p>
+                        )}
+                        <MoveNote
+                          before={activeCard.fenBefore}
+                          san={activeCard.san}
+                          after={activeCard.fenAfter}
+                        />
+                        <button
+                          type="button"
+                          onClick={review.acknowledgeLearn}
+                          className="w-full py-2 rounded-xl bg-ana text-ana-ustu font-semibold hover:opacity-95"
+                        >
+                          {en ? 'Got it — quiz me now (Enter)' : 'Anladım — şimdi test et (Enter)'}
                         </button>
                       </div>
                     )}
+
+                    {review.alternative && (
+                      <p className="rounded-lg bg-safran/15 border border-safran/40 px-2.5 py-1.5 text-safran font-medium">
+                        {en
+                          ? `${review.alternativeSan ?? 'That move'} is a strong alternative — no penalty. Play your repertoire move.`
+                          : `${review.alternativeSan ?? 'Bu hamle'} güçlü bir alternatif — puanın düşmedi. Şimdi repertuvarındaki hamleyi oyna.`}
+                      </p>
+                    )}
+
+                    {review.ready && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p>{context?.loss !== undefined
+                            ? (en ? 'Find the suggested move on the board.' : 'Önerilen hamleyi tahtada bul.')
+                            : t('openings.reviewPrompt')}</p>
+                          <button
+                            type="button"
+                            className="rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran/50 px-3 py-2 text-safran font-semibold shrink-0"
+                            onClick={review.showHint}
+                          >
+                            {review.hintLevel === 0
+                              ? en ? 'Hint 1/3 (H)' : 'İpucu 1/3 (H)'
+                              : review.hintLevel === 1
+                                ? en ? 'Hint 2/3 (Square)' : 'İpucu 2/3 (Kare)'
+                                : review.hintLevel === 2
+                                  ? en ? 'Hint 3/3 (Move)' : 'İpucu 3/3 (Hamle)'
+                                  : activeCard.san}
+                          </button>
+                        </div>
+                        {review.hintLevel >= 1 && (
+                          <div className="rounded-lg bg-safran/10 border border-safran/35 px-2.5 py-1.5 text-[11px] text-metin">
+                            {review.hintLevel === 1 && (
+                              <span>
+                                {activeCard.note
+                                  ? activeCard.note
+                                  : en
+                                    ? `Move the piece on the ${activeCard.uci[0]}-file (or press H for square).`
+                                    : `${activeCard.uci[0]}-dikeyindeki taşı kullan (kare için tekrar H).`}
+                              </span>
+                            )}
+                            {review.hintLevel === 2 && (
+                              <span>
+                                {en
+                                  ? `Move the highlighted piece on ${activeCard.uci.slice(0, 2)}.`
+                                  : `Vurgulanan ${activeCard.uci.slice(0, 2)} karesindeki taşı oyna.`}
+                              </span>
+                            )}
+                            {review.hintLevel >= 3 && (
+                              <span className="font-mono font-bold text-ana">
+                                {en ? 'Repertoire move:' : 'Repertuvar hamlesi:'} {activeCard.san}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {review.result && (
                       <div className="space-y-2.5">
                         {review.result.played ? (
@@ -1974,10 +2515,37 @@ export function OpeningsRepertoireView({
                             {en ? 'Try again soon' : 'Birazdan tekrar dene'} · {review.group.map(e => e.san).join(' / ')}
                           </p>
                         )}
-                        {(review.result.played?.note || activeCard.note) && (
+                        {!reviewNoteEditing && (review.result.played?.note || activeCard.note) && (
                           <p className="rounded-lg bg-zemin border border-cizgi px-2.5 py-2 text-metin italic">
                             {review.result.played?.note || activeCard.note}
                           </p>
+                        )}
+                        {reviewNoteEditing && (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={reviewNoteDraft}
+                              onChange={(e) => setReviewNoteDraft(e.target.value)}
+                              placeholder={en ? 'Memory cue for this move…' : 'Bu hamle için hatırlatma notu…'}
+                              className="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-zemin border border-cizgi text-[11px] text-metin focus:outline-none focus:border-ana"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const target = review.result?.played ?? activeCard;
+                                await putRepertoireEntry({
+                                  ...target,
+                                  note: reviewNoteDraft.trim() || undefined,
+                                  updatedAt: Date.now(),
+                                });
+                                setReviewNoteEditing(false);
+                                await reloadRepertoire();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-ana text-ana-ustu text-[11px] font-semibold"
+                            >
+                              {en ? 'Save' : 'Kaydet'}
+                            </button>
+                          </div>
                         )}
                         <MoveNote
                           before={activeCard.fenBefore}
@@ -1989,17 +2557,17 @@ export function OpeningsRepertoireView({
                           {context.loss !== undefined && ` (−${(context.loss / 100).toFixed(2)})`}
                         </p>}
 
-                        {/* Manual FSRS grade override pills */}
+                        {/* Manual FSRS grade override pills (1-4 shortcuts) */}
                         <div className="space-y-1">
                           <span className="text-[10px] text-metin-soluk">
-                            {en ? 'Adjust recall grade (optional)' : 'Hatırlama derecesini düzelt (isteğe bağlı)'}
+                            {en ? 'Adjust recall grade (keys 1–4)' : 'Hatırlama derecesi (1–4 tuşları)'}
                           </span>
                           <div className="grid grid-cols-4 gap-1" role="group" aria-label={en ? 'FSRS grade' : 'FSRS derecesi'}>
                             {([
-                              [Rating.Again, en ? 'Again' : 'Tekrar'],
-                              [Rating.Hard, en ? 'Hard' : 'Zor'],
-                              [Rating.Good, en ? 'Good' : 'İyi'],
-                              [Rating.Easy, en ? 'Easy' : 'Kolay'],
+                              [Rating.Again, en ? '1 Again' : '1 Tekrar'],
+                              [Rating.Hard, en ? '2 Hard' : '2 Zor'],
+                              [Rating.Good, en ? '3 Good' : '3 İyi'],
+                              [Rating.Easy, en ? '4 Easy' : '4 Kolay'],
                             ] as const).map(([gVal, gLabel]) => (
                               <button
                                 key={gVal}
@@ -2021,29 +2589,48 @@ export function OpeningsRepertoireView({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              const target = review.result?.played ?? activeCard;
-                              setFlipped(target.color === 'b');
-                              setLine([
-                                {
-                                  fenBefore: target.fenBefore,
-                                  fenAfter: target.fenAfter,
-                                  san: target.san,
-                                  uci: target.uci,
-                                  from: target.uci.slice(0, 2) as Square,
-                                  to: target.uci.slice(2, 4) as Square,
-                                },
-                              ]);
-                              setCursor(1);
-                              setTab('explorer');
-                              focusBoard();
-                            }}
-                            className="px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold shrink-0"
+                            onClick={() => openCardInExplorer(review.result?.played ?? activeCard)}
+                            className="px-2.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-semibold shrink-0"
                           >
-                            {en ? 'Explorer' : 'Kâşifte aç'}
+                            {en ? 'Explorer' : 'Kâşif'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReviewNoteEditing((v) => !v)}
+                            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin shrink-0"
+                            title={en ? 'Edit note' : 'Not düzenle'}
+                            aria-label={en ? 'Edit note' : 'Not düzenle'}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const target = review.result?.played ?? activeCard;
+                              await putRepertoireEntry({
+                                ...target,
+                                suspended: !target.suspended,
+                                updatedAt: Date.now(),
+                              });
+                              await reloadRepertoire();
+                              setRepNotice(
+                                target.suspended
+                                  ? en ? 'Card resumed.' : 'Kart tekrar aktif.'
+                                  : en ? 'Card suspended from queue.' : 'Kart sıradan askıya alındı.'
+                              );
+                            }}
+                            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-safran/60 text-metin-soluk hover:text-safran shrink-0"
+                            title={activeCard.suspended ? (en ? 'Resume card' : 'Aktifleştir') : (en ? 'Suspend card' : 'Askıya al')}
+                            aria-label={en ? 'Toggle suspend card' : 'Kartı askıya al'}
+                          >
+                            {activeCard.suspended ? (
+                              <PlayCircle className="w-3.5 h-3.5 text-ana" />
+                            ) : (
+                              <PauseCircle className="w-3.5 h-3.5" />
+                            )}
                           </button>
                           {review.status === 'error' ? (
                             <button type="button" className="flex-1 py-2 rounded-xl bg-tehlike/15 text-tehlike font-semibold" onClick={review.retrySave}>

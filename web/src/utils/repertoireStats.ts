@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { State } from 'ts-fsrs';
 import type { RepertoireEntry } from '../storage/idb.ts';
+import { normFen } from './pgnParser.ts';
 import { formatShapesAsPgnCommands, type BoardAnnotationShape } from './variationTree.ts';
 export { State };
 
@@ -79,9 +80,7 @@ function entryMaturity(entry: RepertoireEntry): RepertoireNodeMaturity {
   return 'learning';
 }
 
-function normFour(fen: string): string {
-  return fen.trim().split(/\s+/).slice(0, 4).join(' ');
-}
+const normFour = normFen;
 
 /** Summarizes FSRS maturity buckets (`new`, `learning`, `mature`, `due`) overall and per color. */
 export function summarizeRepertoireMaturity(

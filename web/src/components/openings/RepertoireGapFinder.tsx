@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Compass, Loader2, Search, X } from 'lucide-react';
+import { Compass, Loader2, Play, Search, X } from 'lucide-react';
 import type { RepertoireEntry } from '../../storage/idb';
 import { notation } from '../../utils/openingStudy';
 import type { BookFilters } from '../../utils/practicalBook';
@@ -15,6 +15,7 @@ interface RepertoireGapFinderProps {
   onChangeFilters?: (filters: BookFilters) => void;
   en: boolean;
   onJumpToLine: (line: string, side: 'w' | 'b') => void;
+  onAddAndDrill?: (gap: RepertoireGap, side: 'w' | 'b') => Promise<void> | void;
 }
 
 export function RepertoireGapFinder({
@@ -24,11 +25,13 @@ export function RepertoireGapFinder({
   onChangeFilters,
   en,
   onJumpToLine,
+  onAddAndDrill,
 }: RepertoireGapFinderProps) {
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState(false);
   const [gaps, setGaps] = useState<RepertoireGap[] | null>(null);
   const [meta, setMeta] = useState<{ scanned: number; truncated: boolean } | null>(null);
+  const [drillingNorm, setDrillingNorm] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -124,26 +127,54 @@ export function RepertoireGapFinder({
                 ? `Top ${gaps.length} unanswered replies (${meta?.scanned ?? 0} positions scanned${meta?.truncated ? ', limit reached' : ''}).`
                 : `En sık karşılaşılabilecek ${gaps.length} cevapsız konum (${meta?.scanned ?? 0} konum tarandı${meta?.truncated ? ', sınır' : ''}).`}
             </p>
-            <div className="space-y-1 max-h-52 overflow-y-auto pr-1">
+            <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
               {gaps.map((gap) => (
-                <button
+                <div
                   key={gap.normFen}
-                  type="button"
-                  onClick={() => onJumpToLine(gap.lineSans.join(' '), side)}
-                  className="w-full p-2 rounded-lg bg-zemin border border-cizgi hover:border-ana/60 text-left space-y-0.5 transition-colors"
+                  className="p-2 rounded-lg bg-zemin border border-cizgi space-y-1.5"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-mono font-bold text-safran">
-                      {gap.opponentMoveSan}
-                    </span>
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
-                      {en ? `1 in ${gap.oneInGames} games` : `Her ${gap.oneInGames} maçta 1`}
-                    </span>
-                  </div>
-                  <div className="font-mono text-[10px] text-metin-soluk truncate">
-                    {notation(gap.lineSans)}
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onJumpToLine(gap.lineSans.join(' '), side)}
+                    className="w-full text-left space-y-0.5 hover:text-ana transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono font-bold text-safran">
+                        {gap.opponentMoveSan}
+                      </span>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
+                        {en ? `1 in ${gap.oneInGames} games` : `Her ${gap.oneInGames} maçta 1`}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-metin-soluk truncate">
+                      {notation(gap.lineSans)}
+                    </div>
+                  </button>
+                  {onAddAndDrill && (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={drillingNorm === gap.normFen}
+                        onClick={async () => {
+                          setDrillingNorm(gap.normFen);
+                          try {
+                            await onAddAndDrill(gap, side);
+                          } finally {
+                            setDrillingNorm(null);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold disabled:opacity-40"
+                      >
+                        {drillingNorm === gap.normFen ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Play className="w-3 h-3" />
+                        )}
+                        {en ? 'Add top reply & drill' : 'En iyi yanıtı ekle & çalış'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           </div>

@@ -12,6 +12,7 @@ import {
   Swords,
   Trash2,
 } from 'lucide-react';
+import type { Key } from '@lichess-org/chessground/types';
 import type { RepertoireEntry } from '../../storage/idb';
 import {
   buildRepertoireVisualTree,
@@ -24,6 +25,7 @@ interface RepertoireTreeBrowserProps {
   color: 'w' | 'b';
   selectedEntryId?: string | null;
   onSelectEntry: (entry: RepertoireEntry) => void;
+  onPreviewFen?: (fen: string, lastMove?: [Key, Key]) => void;
   onOpenLineInExplorer: (lineSans: string[]) => void;
   onStudyBranch: (rootNormFen: string) => void;
   onExportBranch: (rootNormFen: string, label: string) => void;
@@ -56,6 +58,7 @@ export function RepertoireTreeBrowser({
   color,
   selectedEntryId,
   onSelectEntry,
+  onPreviewFen,
   onOpenLineInExplorer,
   onStudyBranch,
   onExportBranch,
@@ -88,6 +91,7 @@ export function RepertoireTreeBrowser({
     const isCollapsed = collapsed.has(node.id);
     const isSelected =
       selectedNodeId === node.id || (Boolean(node.entry) && node.entry?.id === selectedEntryId);
+    const isHard = Boolean(node.entry && ((node.entry.lapses || 0) >= 2 || (node.entry.memory?.difficulty ?? 5) >= 7));
 
     return (
       <div key={node.id} className={depth > 0 ? 'pl-3 border-l border-cizgi/60 ml-1.5' : ''}>
@@ -113,7 +117,15 @@ export function RepertoireTreeBrowser({
             type="button"
             onClick={() => {
               setSelectedNodeId(node.id);
-              if (node.entry) onSelectEntry(node.entry);
+              if (node.entry) {
+                onSelectEntry(node.entry);
+              } else if (onPreviewFen) {
+                const lm: [Key, Key] | undefined =
+                  node.uci.length >= 4
+                    ? [node.uci.slice(0, 2) as Key, node.uci.slice(2, 4) as Key]
+                    : undefined;
+                onPreviewFen(node.fenAfter, lm);
+              }
             }}
             className="flex-1 min-w-0 flex items-center gap-1.5 text-left"
           >
@@ -129,6 +141,15 @@ export function RepertoireTreeBrowser({
               </span>
             ) : (
               <span className="font-mono text-[11px] text-metin-soluk shrink-0">{node.san}</span>
+            )}
+
+            {isHard && (
+              <span
+                className="px-1 py-0.5 rounded bg-tehlike/15 border border-tehlike/40 text-[9px] font-bold text-tehlike shrink-0"
+                title={en ? 'High lapses / hard card' : 'Sık unutulan zor kart'}
+              >
+                {en ? 'Hard' : 'Zor'}
+              </span>
             )}
 
             {node.entry?.folder && (

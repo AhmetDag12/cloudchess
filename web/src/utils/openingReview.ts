@@ -1,6 +1,10 @@
+import { Chess } from 'chess.js';
 import { createEmptyCard, fsrs, Rating, State, type Grade, type Card } from 'ts-fsrs';
 import type { RepertoireEntry } from '../storage/idb.ts';
-export { Rating };
+import { normFen } from './pgnParser.ts';
+export { Rating, State };
+
+const START_FULL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true });
 
@@ -8,6 +12,11 @@ export function attemptGrade(correct: boolean, hint: boolean, ms: number): Grade
   if (!correct) return Rating.Again;
   if (hint || ms > 8000) return Rating.Hard;
   return ms < 2500 ? Rating.Easy : Rating.Good;
+}
+
+export function isNewRepertoireCard(entry: RepertoireEntry): boolean {
+  if (entry.memory) return entry.memory.state === State.New;
+  return entry.repetitions === 0 && entry.intervalDays === 0;
 }
 
 export function schedulePosition(entries: RepertoireEntry[], grade: Grade, now = Date.now()) {
@@ -50,7 +59,8 @@ export function reviewQueue(entries: RepertoireEntry[], now: number) {
 
 /**
  * Connected Branch (MoveTrainer) queue: walks depth-first from `rootNormFen`
- * (or move 1) through connected repertoire moves and opponent replies.
+ * (or move 1) through connected repertoire moves and legal 1-ply opponent
+ * replies so transpositions are always bridged cleanly.
  */
 export function branchReviewQueue(
   entries: RepertoireEntry[],
@@ -71,7 +81,7 @@ export function branchReviewQueue(
   const out: RepertoireEntry[][] = [];
   const visitedPos = new Set<string>();
 
-  const dfs = (norm: string, fen: string, depth: number) => {
+  const dfs = (norm: string, depth: number) => {
     if (depth > 28 || visitedPos.has(norm)) return;
     const group = byNorm.get(norm);
     if (!group || group.length === 0) return;
@@ -79,53 +89,68 @@ export function branchReviewQueue(
     out.push(group);
 
     for (const card of group) {
-      const afterNorm = card.fenAfter.split(' ').slice(0, 4).join(' ');
+      const afterNorm = normFen(card.fenAfter);
       if (byNorm.has(afterNorm)) {
-        dfs(afterNorm, card.fenAfter, depth + 1);
+        dfs(afterNorm, depth + 1);
       }
-      // Bridge 1-ply opponent replies
-      for (const nextEntry of active) {
-        if (visitedPos.has(nextEntry.normFenBefore)) continue;
-        if (nextEntry.leadIn?.some((l) => l.split(' ').slice(0, 4).join(' ') === afterNorm)) {
-          dfs(nextEntry.normFenBefore, nextEntry.fenBefore, depth + 2);
+      // Bridge 1-ply opponent replies via true legal-move adjacency (transposition-safe)
+      const bridgedNorms = new Set<string>();
+      try {
+        const board = new Chess(card.fenAfter);
+        for (const mv of board.moves({ verbose: true })) {
+          const replyNorm = normFen(mv.after);
+          if (byNorm.has(replyNorm) && !visitedPos.has(replyNorm) && !bridgedNorms.has(replyNorm)) {
+            bridgedNorms.add(replyNorm);
+            dfs(replyNorm, depth + 2);
+          }
+        }
+      } catch {
+        // Fallback to leadIn matching for non-standard FENs
+        for (const nextEntry of active) {
+          if (visitedPos.has(nextEntry.normFenBefore)) continue;
+          if (nextEntry.leadIn?.some((l) => normFen(l) === afterNorm)) {
+            dfs(nextEntry.normFenBefore, depth + 2);
+          }
         }
       }
     }
-    // Avoid unused parameter lint warning
-    void fen;
   };
 
   if (rootNormFen && byNorm.has(rootNormFen)) {
-    dfs(rootNormFen, byNorm.get(rootNormFen)![0].fenBefore, 0);
+    dfs(rootNormFen, 0);
   } else {
-    // Sort by move number ascending so connected roots run from move 1 down to leaves
     const ordered = [...byNorm.entries()].sort(
       ([, a], [, b]) =>
         (Number(a[0].fenBefore.split(' ')[5]) || 1) - (Number(b[0].fenBefore.split(' ')[5]) || 1)
     );
-    for (const [norm, group] of ordered) {
-      if (!visitedPos.has(norm)) dfs(norm, group[0].fenBefore, 0);
+    for (const [norm] of ordered) {
+      if (!visitedPos.has(norm)) dfs(norm, 0);
     }
   }
   return out;
 }
 
 /**
- * Cram / Hardest-first queue: drills cards even when none are due, sorted by
- * highest lapses, highest FSRS difficulty, and shortest stability.
+ * Cram / Hardest-first queue with transparency flag indicating whether
+ * `onlyHard` had no matching cards and fell back to all cards.
  */
-export function cramReviewQueue(
+export function cramReviewQueueWithMeta(
   entries: RepertoireEntry[],
   color: 'w' | 'b',
   opts?: { folder?: string; onlyHard?: boolean; limit?: number }
-): RepertoireEntry[][] {
+): { queue: RepertoireEntry[][]; widenedFromHard: boolean } {
   let pool = entries.filter((e) => e.color === color && !e.suspended);
   if (opts?.folder) {
     pool = pool.filter((e) => (e.folder || '') === opts.folder);
   }
+  let widenedFromHard = false;
   if (opts?.onlyHard) {
     const hard = pool.filter((e) => (e.lapses || 0) > 0 || (e.memory?.difficulty ?? 5) >= 6);
-    if (hard.length > 0) pool = hard;
+    if (hard.length > 0) {
+      pool = hard;
+    } else if (pool.length > 0) {
+      widenedFromHard = true;
+    }
   }
   const positions = new Map<string, RepertoireEntry[]>();
   for (const e of pool) {
@@ -140,9 +165,82 @@ export function cramReviewQueue(
     const minStab = Math.min(...g.map((e) => e.memory?.stability ?? 0));
     return maxLapses * 100 + maxDiff * 5 - minStab;
   };
-  return [...positions.values()]
+  const queue = [...positions.values()]
     .sort((a, b) => scoreGroup(b) - scoreGroup(a))
     .slice(0, opts?.limit ?? 30);
+  return { queue, widenedFromHard };
+}
+
+export function cramReviewQueue(
+  entries: RepertoireEntry[],
+  color: 'w' | 'b',
+  opts?: { folder?: string; onlyHard?: boolean; limit?: number }
+): RepertoireEntry[][] {
+  return cramReviewQueueWithMeta(entries, color, opts).queue;
+}
+
+/**
+ * Reconstructs the SAN move path from the starting position to `target` (including
+ * `target.san`) using BFS over the repertoire's entries and 1-ply opponent replies.
+ * Returns null if unreachable from the standard start position.
+ */
+export function reconstructCardLine(
+  entries: RepertoireEntry[],
+  target: RepertoireEntry
+): string[] | null {
+  const startNorm = normFen(START_FULL_FEN);
+  const sameColor = entries.filter((e) => e.color === target.color);
+  const byNorm = new Map<string, RepertoireEntry[]>();
+  for (const e of sameColor) {
+    const list = byNorm.get(e.normFenBefore) ?? [];
+    list.push(e);
+    byNorm.set(e.normFenBefore, list);
+  }
+  if (!byNorm.has(target.normFenBefore)) {
+    byNorm.set(target.normFenBefore, [target]);
+  }
+
+  interface QueueNode {
+    fen: string;
+    norm: string;
+    sans: string[];
+  }
+  const visited = new Set<string>([startNorm]);
+  const q: QueueNode[] = [{ fen: START_FULL_FEN, norm: startNorm, sans: [] }];
+  let guard = 0;
+
+  while (q.length > 0 && guard < 400) {
+    guard++;
+    const cur = q.shift()!;
+    if (cur.norm === target.normFenBefore) {
+      return [...cur.sans, target.san];
+    }
+    if (cur.sans.length >= 24) continue;
+
+    const turn = cur.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+    if (turn === target.color) {
+      const cards = byNorm.get(cur.norm) ?? [];
+      for (const card of cards) {
+        const afterNorm = normFen(card.fenAfter);
+        if (visited.has(afterNorm)) continue;
+        visited.add(afterNorm);
+        q.push({ fen: card.fenAfter, norm: afterNorm, sans: [...cur.sans, card.san] });
+      }
+    } else {
+      try {
+        const board = new Chess(cur.fen);
+        for (const mv of board.moves({ verbose: true })) {
+          const afterNorm = normFen(mv.after);
+          if (!byNorm.has(afterNorm) || visited.has(afterNorm)) continue;
+          visited.add(afterNorm);
+          q.push({ fen: mv.after, norm: afterNorm, sans: [...cur.sans, mv.san] });
+        }
+      } catch {
+        // ignore invalid FEN
+      }
+    }
+  }
+  return null;
 }
 
 export function advanceQueue(queue: RepertoireEntry[][], retry?: RepertoireEntry[]) {

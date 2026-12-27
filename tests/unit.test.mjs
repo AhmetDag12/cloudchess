@@ -6203,6 +6203,150 @@ test('5.8.0 Wave 1: Buddy sharpness, pawn structures, position concepts, tactica
   assert.equal(reimported[0].orientation, 'black');
 });
 
+test('5.8.0 Wave 2: Starter repertoires, transposition branchReviewQueue, Player Dossier, and Local DB search', async () => {
+  const { STARTER_REPERTOIRE_PACKS, buildStarterRepertoireEntries } = await import(
+    '../web/src/data/starterRepertoires.ts'
+  );
+  const {
+    branchReviewQueue,
+    cramReviewQueueWithMeta,
+    reconstructCardLine,
+  } = await import('../web/src/utils/openingReview.ts');
+  const { importPgnIntoRepertoire } = await import('../web/src/utils/repertoire.ts');
+  const { buildPlayerDossier } = await import('../web/src/utils/playerDossier.ts');
+  const { searchGameDatabase } = await import('../web/src/utils/gameDatabaseSearch.ts');
+
+  // 1. All 6 curated starter repertoire packs validate cleanly in TR & EN
+  assert.equal(STARTER_REPERTOIRE_PACKS.length, 6);
+  for (const pack of STARTER_REPERTOIRE_PACKS) {
+    for (const lang of ['tr', 'en']) {
+      const entries = buildStarterRepertoireEntries(pack.id, lang);
+      assert.ok(entries.length >= 6, `${pack.id} (${lang}) should have >= 6 cards`);
+      assert.ok(entries.some((e) => Boolean(e.note)), `${pack.id} (${lang}) should carry instructional notes`);
+      assert.ok(entries.every((e) => e.color === pack.color));
+    }
+  }
+
+  // 2. Transposition-safe branchReviewQueue, cramReviewQueueWithMeta, and reconstructCardLine
+  const lineA = importPgnIntoRepertoire('1. d4 Nf6 2. c4 e6 3. Nf3 d5', 'w', 10);
+  const lineB = importPgnIntoRepertoire('1. c4 e6 2. d4 Nf6 3. Nf3 d5 4. Nc3', 'w', 10);
+  // Strip leadIn to prove branchReviewQueue bridges via legal move adjacency even across transpositions
+  const merged = [...lineA, lineB[lineB.length - 1]].map((e) => ({ ...e, leadIn: undefined }));
+  const branchQ = branchReviewQueue(merged, 'w', merged[0].normFenBefore);
+  assert.ok(
+    branchQ.some((g) => g.some((c) => c.san === 'Nc3')),
+    'branchReviewQueue should reach 4.Nc3 across transposition without leadIn'
+  );
+
+  const recon = reconstructCardLine(merged, lineB[lineB.length - 1]);
+  assert.ok(recon && recon.at(-1) === 'Nc3' && recon.length === 7);
+
+  const cramMeta = cramReviewQueueWithMeta(merged, 'w', { onlyHard: true });
+  assert.equal(cramMeta.widenedFromHard, true);
+  assert.ok(cramMeta.queue.length > 0);
+
+  // 3. ChessBase 18 Player Dossier
+  const dossierGames = [
+    {
+      id: 'd1',
+      pgn: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 1-0',
+      whiteName: 'ScoutTarget',
+      blackName: 'Opp1',
+      whiteElo: 1850,
+      blackElo: 1820,
+      result: '1-0',
+      eco: 'B90',
+      opening: 'B90 Sicilian Defense: Najdorf',
+    },
+    {
+      id: 'd2',
+      pgn: '1. e4 e6 2. d4 d5 3. Nc3 Bb4 0-1',
+      whiteName: 'ScoutTarget',
+      blackName: 'Opp2',
+      whiteElo: 1850,
+      blackElo: 1880,
+      result: '0-1',
+      eco: 'C15',
+      opening: 'C15 French Defense: Winawer',
+    },
+    {
+      id: 'd3',
+      pgn: '1. e4 e6 2. d4 d5 3. Nc3 Nf6 0-1',
+      whiteName: 'ScoutTarget',
+      blackName: 'Opp3',
+      whiteElo: 1850,
+      blackElo: 1870,
+      result: '0-1',
+      eco: 'C11',
+      opening: 'C11 French Defense: Classical',
+    },
+    {
+      id: 'd4',
+      pgn: '1. d4 d5 2. c4 c6 3. Nf3 Nf6 0-1',
+      whiteName: 'Opp4',
+      blackName: 'ScoutTarget',
+      whiteElo: 1830,
+      blackElo: 1850,
+      result: '0-1',
+      eco: 'D15',
+      opening: 'D15 Slav Defense',
+    },
+  ];
+  const dossier = buildPlayerDossier('ScoutTarget', 'lichess', dossierGames);
+  assert.equal(dossier.style.totalGames, 4);
+  assert.equal(dossier.style.whiteGames, 3);
+  assert.equal(dossier.style.blackGames, 1);
+  assert.equal(dossier.style.wins, 2);
+  assert.equal(dossier.style.losses, 2);
+  assert.ok(dossier.style.shortGamePct >= 50);
+
+  // 4. Local Game Database Search (FEN, pawn structure, endgame, theme)
+  const localGames = [
+    {
+      id: 'db1',
+      date: '2026-12-20T10:00:00Z',
+      source: 'pgn',
+      result: '1-0',
+      whiteName: 'W1',
+      blackName: 'B1',
+      pgn: '1. e4 e6 2. d4 d5 3. e5 c5 4. c3 Nc6 5. Nf3 Qb6 6. a3 c4 1-0',
+    },
+    {
+      id: 'db2',
+      date: '2026-12-21T10:00:00Z',
+      source: 'pgn',
+      result: '1-0',
+      whiteName: 'W2',
+      blackName: 'B2',
+      pgn: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6 6. Be3 Bg7 7. f3 O-O 8. Qd2 Nc6 9. O-O-O Bd7 1-0',
+    },
+    {
+      id: 'db3',
+      date: '2026-12-22T10:00:00Z',
+      source: 'pgn',
+      result: '1-0',
+      whiteName: 'W3',
+      blackName: 'B3',
+      initialFen: '4k3/4p3/8/8/8/8/4P3/4K2R w K - 0 40',
+      pgn: '40. Rh7 Kd7 41. Kd2 Kd6 42. Kd3 e6 43. Ke4 e5 44. Rh6+ Kc5 45. Kxe5 Kc4 46. Rd6 Kc5 47. Rd1 Kc4 48. Rd2 Kc3 49. Rd4 Kc2 50. Ke4 Kc3 51. Ke3 Kc2 52. Rc4+ Kb3 53. Kd3 Kb2 54. Rb4+ Ka3 55. Kc3 Ka2 1-0',
+    },
+  ];
+  // Exact FEN search after 1. e4 e6 2. d4 d5 3. e5
+  const frenchProbe = new Chess();
+  for (const m of ['e4', 'e6', 'd4', 'd5', 'e5']) frenchProbe.move(m);
+  const byFen = searchGameDatabase(localGames, { positionFen: frenchProbe.fen() });
+  assert.deepEqual(byFen.map((g) => g.id), ['db1']);
+
+  const byStruct = searchGameDatabase(localGames, { pawnStructure: 'french_chain' });
+  assert.deepEqual(byStruct.map((g) => g.id), ['db1']);
+
+  const byOppCastle = searchGameDatabase(localGames, { theme: 'opposite_castling' });
+  assert.deepEqual(byOppCastle.map((g) => g.id), ['db2']);
+
+  const byRookEndgame = searchGameDatabase(localGames, { endgame: 'rook' });
+  assert.deepEqual(byRookEndgame.map((g) => g.id), ['db3']);
+});
+
 
 
 

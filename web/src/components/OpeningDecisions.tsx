@@ -1,9 +1,8 @@
 import { StudyArt } from './StudyArt';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { BookmarkPlus, Check, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 import type { Key } from '@lichess-org/chessground/types';
-import { soundEngine } from '../audio/sounds';
 import { traps } from '../data/openingTraps';
 import { useI18n } from '../i18n';
 import type { BoardTheme } from '../storage/settings';
@@ -14,9 +13,23 @@ import {
   type TrapOpeningGroup,
   type TrapSideFilter,
 } from '../utils/trapFilter';
-import { Board } from './Board';
 
 const STUDIED_KEY = 'cloudchess_traps_studied_v1';
+
+export interface TrapQuizPayload {
+  trapEnKey: string;
+  titleTr: string;
+  titleEn: string;
+  noteTr: string;
+  noteEn: string;
+  defender: 'w' | 'b';
+  setupSans: string[];
+  baseFen: string;
+  lastMove?: [Key, Key];
+  badUci: string;
+  badMoves: string[];
+  safeSeq: Array<{ lan: string; san: string; from: Key; to: Key; before: string; after: string }>;
+}
 
 function loadStudiedTraps(): Set<string> {
   try {
@@ -32,6 +45,17 @@ function loadStudiedTraps(): Set<string> {
   return new Set();
 }
 
+export function markTrapStudiedInStorage(trapEnKey: string): void {
+  const set = loadStudiedTraps();
+  if (set.has(trapEnKey)) return;
+  set.add(trapEnKey);
+  try {
+    window.localStorage.setItem(STUDIED_KEY, JSON.stringify([...set]));
+  } catch {
+    // ignore
+  }
+}
+
 function saveStudiedTraps(set: ReadonlySet<string>): void {
   try {
     window.localStorage.setItem(STUDIED_KEY, JSON.stringify([...set]));
@@ -43,10 +67,19 @@ function saveStudiedTraps(set: ReadonlySet<string>): void {
 interface OpeningDecisionsProps {
   select: (line: string) => void;
   theme?: BoardTheme;
+  activeTrapKey?: string | null;
+  onStartTrapQuiz?: (payload: TrapQuizPayload) => void;
+  onCloseTrapQuiz?: () => void;
   onSaveDefense?: (moves: string[], defender: 'w' | 'b', title: string) => Promise<number> | number;
 }
 
-export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisionsProps) {
+export function OpeningDecisions({
+  select,
+  activeTrapKey,
+  onStartTrapQuiz,
+  onCloseTrapQuiz,
+  onSaveDefense,
+}: OpeningDecisionsProps) {
   const en = useI18n().lang === 'en';
   const [group, setGroup] = useState<TrapOpeningGroup>('all');
   const [side, setSide] = useState<TrapSideFilter>('all');
@@ -54,21 +87,7 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
   const [studied, setStudied] = useState<Set<string>>(() => loadStudiedTraps());
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [branch, setBranch] = useState(0);
-  const [quizActive, setQuizActive] = useState(false);
-  const [quizState, setQuizState] = useState<'idle' | 'replying' | 'solved' | 'trapped' | 'other'>('idle');
-  const [quizStep, setQuizStep] = useState(0);
-  const [quizFen, setQuizFen] = useState<string | null>(null);
-  const [quizLastMove, setQuizLastMove] = useState<[Key, Key] | undefined>(undefined);
-  const [quizWrongSan, setQuizWrongSan] = useState('');
-  const [quizReset, setQuizReset] = useState(0);
   const [savedNotice, setSavedNotice] = useState(false);
-  const replyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
-    };
-  }, []);
 
   const groupCounts = useMemo(() => countTrapsByGroup(traps), []);
   const filtered = useMemo(
@@ -91,7 +110,8 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
     if (!activeItem) return null;
     const chess = new Chess();
     let last: { from: Key; to: Key } | undefined;
-    for (const san of activeItem.trap[2].split(/\s+/).filter(Boolean)) {
+    const setupSans = activeItem.trap[2].split(/\s+/).filter(Boolean);
+    for (const san of setupSans) {
       const m = chess.move(san);
       if (m) last = { from: m.from as Key, to: m.to as Key };
     }
@@ -118,20 +138,17 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
         break;
       }
     }
-    // Keep odd number of plies so the quiz ends on the defender's own move (1, 3, or 5 plies).
     if (safeSeq.length > 1 && safeSeq.length % 2 === 0) {
       safeSeq.pop();
     }
     return {
+      setupSans,
       baseFen,
       last,
       badMoves,
       safeMoves,
       safeSeq,
-      totalUserSteps: Math.max(1, Math.ceil(safeSeq.length / 2)),
       badUci: badFirst?.lan ?? '',
-      safeUci: safeSeq[0]?.lan ?? '',
-      safeSan: safeSeq[0]?.san ?? safeMoves[0] ?? '',
     };
   }, [activeItem]);
 
@@ -145,26 +162,12 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
     });
   };
 
-  const resetQuiz = () => {
-    if (replyTimerRef.current) {
-      window.clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = null;
-    }
-    setQuizState('idle');
-    setQuizStep(0);
-    setQuizFen(null);
-    setQuizLastMove(undefined);
-    setQuizWrongSan('');
-    setQuizReset((n) => n + 1);
-    setSavedNotice(false);
-  };
-
   const resetFilters = () => {
     setGroup('all');
     setSide('all');
     setOnlyUnstudied(false);
     setBranch(0);
-    resetQuiz();
+    setSavedNotice(false);
   };
 
   const stepTrap = (delta: number) => {
@@ -174,59 +177,11 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
     if (target) {
       setSelectedIdx(target.index);
       setBranch(0);
-      resetQuiz();
+      setSavedNotice(false);
     }
   };
 
-  const handleQuizMove = (from: string, to: string) => {
-    if (!activeItem || !decisionMeta || quizState === 'solved' || quizState === 'replying') return;
-    const expectedIdx = quizStep * 2;
-    const expected = decisionMeta.safeSeq[expectedIdx];
-    const currentBoardFen = quizFen ?? decisionMeta.baseFen;
-    if (!expected) return;
-
-    const probe = new Chess(currentBoardFen);
-    let moved;
-    try {
-      moved = probe.move({ from, to, promotion: 'q' });
-    } catch {
-      setQuizReset((n) => n + 1);
-      return;
-    }
-    if (moved.lan === expected.lan) {
-      const oppReply = decisionMeta.safeSeq[expectedIdx + 1];
-      const nextUser = decisionMeta.safeSeq[expectedIdx + 2];
-      setQuizFen(moved.after);
-      setQuizLastMove([moved.from as Key, moved.to as Key]);
-      setQuizWrongSan('');
-      if (oppReply && nextUser) {
-        soundEngine.playForMove(moved, probe.isCheck());
-        setQuizState('replying');
-        replyTimerRef.current = window.setTimeout(() => {
-          replyTimerRef.current = null;
-          setQuizFen(oppReply.after);
-          setQuizLastMove([oppReply.from, oppReply.to]);
-          setQuizStep((s) => s + 1);
-          setQuizState('idle');
-          setQuizReset((n) => n + 1);
-        }, 380);
-      } else {
-        soundEngine.play('solved');
-        setQuizState('solved');
-        markStudied(activeItem.trap[1]);
-      }
-    } else if (quizStep === 0 && moved.lan === decisionMeta.badUci) {
-      soundEngine.play('wrong');
-      setQuizState('trapped');
-      setQuizWrongSan(moved.san);
-      setQuizReset((n) => n + 1);
-    } else {
-      soundEngine.play('wrong');
-      setQuizState('other');
-      setQuizWrongSan(moved.san);
-      setQuizReset((n) => n + 1);
-    }
-  };
+  const isQuizOnMainBoard = Boolean(activeItem && activeTrapKey === activeItem.trap[1]);
 
   const groupTabs: { id: TrapOpeningGroup; label: string }[] = [
     { id: 'all', label: en ? 'All' : 'Tümü' },
@@ -264,7 +219,7 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
               onClick={() => {
                 setGroup(tab.id);
                 setBranch(0);
-                resetQuiz();
+                setSavedNotice(false);
               }}
               className={`px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                 group === tab.id
@@ -288,7 +243,7 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
                 onClick={() => {
                   setSide(tab.id);
                   setBranch(0);
-                  resetQuiz();
+                  setSavedNotice(false);
                 }}
                 className={`px-2 py-1 rounded-lg border text-[10px] font-medium transition-colors ${
                   side === tab.id
@@ -306,7 +261,6 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
             onClick={() => {
               setOnlyUnstudied((v) => !v);
               setBranch(0);
-              resetQuiz();
             }}
             className={`px-2 py-1 rounded-lg border text-[10px] font-semibold transition-colors ${
               onlyUnstudied
@@ -337,7 +291,7 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
                 onChange={(e) => {
                   setSelectedIdx(Number(e.target.value));
                   setBranch(0);
-                  resetQuiz();
+                  setSavedNotice(false);
                 }}
               >
                 {filtered.map((item) => {
@@ -377,94 +331,50 @@ export function OpeningDecisions({ select, theme, onSaveDefense }: OpeningDecisi
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                aria-pressed={quizActive}
-                onClick={() => {
-                  setQuizActive((v) => !v);
-                  resetQuiz();
-                }}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-sans font-semibold transition-colors ${
-                  quizActive
-                    ? 'bg-ana text-ana-ustu border-ana'
-                    : 'bg-yuzey-2 border-cizgi text-ana hover:border-ana/60'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {quizActive
-                  ? (en ? 'Close test' : 'Testi kapat')
-                  : (en ? 'Test yourself' : 'Kendini test et')}
-              </button>
+              {onStartTrapQuiz && (
+                <button
+                  type="button"
+                  aria-pressed={isQuizOnMainBoard}
+                  onClick={() => {
+                    if (isQuizOnMainBoard) {
+                      onCloseTrapQuiz?.();
+                      return;
+                    }
+                    onStartTrapQuiz({
+                      trapEnKey: activeItem.trap[1],
+                      titleTr: activeItem.trap[0],
+                      titleEn: activeItem.trap[1],
+                      noteTr: activeItem.trap[5],
+                      noteEn: activeItem.trap[6],
+                      defender: activeItem.defender,
+                      setupSans: decisionMeta.setupSans,
+                      baseFen: decisionMeta.baseFen,
+                      lastMove: decisionMeta.last ? [decisionMeta.last.from, decisionMeta.last.to] : undefined,
+                      badUci: decisionMeta.badUci,
+                      badMoves: decisionMeta.badMoves,
+                      safeSeq: decisionMeta.safeSeq,
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-sans font-semibold transition-colors ${
+                    isQuizOnMainBoard
+                      ? 'bg-ana text-ana-ustu border-ana'
+                      : 'bg-yuzey-2 border-cizgi text-ana hover:border-ana/60'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {isQuizOnMainBoard
+                    ? (en ? 'Stop test' : 'Testi kapat')
+                    : (en ? 'Test on board' : 'Tahtada test et')}
+                </button>
+              )}
             </div>
 
-            {quizActive ? (
-              <div className="rounded-xl bg-zemin border border-cizgi p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-metin">
-                  <span>
-                    {activeItem.defender === 'w'
-                      ? (en ? 'White to move — play the defense:' : 'Beyaz oynar — savunmayı oyna:')
-                      : (en ? 'Black to move — play the defense:' : 'Siyah oynar — savunmayı oyna:')}
-                  </span>
-                  {decisionMeta.totalUserSteps > 1 && (
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-ana/15 text-ana shrink-0">
-                      {en ? 'Step' : 'Adım'} {Math.min(quizStep + 1, decisionMeta.totalUserSteps)}/{decisionMeta.totalUserSteps}
-                    </span>
-                  )}
-                </div>
-                <div className="aspect-square w-full max-w-64 mx-auto">
-                  <Board
-                    fill
-                    theme={theme}
-                    fen={quizFen ?? decisionMeta.baseFen}
-                    orientation={activeItem.defender === 'w' ? 'white' : 'black'}
-                    movableColor={
-                      quizState === 'solved' || quizState === 'replying'
-                        ? undefined
-                        : activeItem.defender === 'w'
-                          ? 'white'
-                          : 'black'
-                    }
-                    lastMove={quizLastMove ?? (decisionMeta.last ? [decisionMeta.last.from, decisionMeta.last.to] : undefined)}
-                    resetSignal={quizReset}
-                    onMove={handleQuizMove}
-                  />
-                </div>
-                {quizState === 'trapped' && (
-                  <div role="status" className="p-2 rounded-lg bg-tehlike/15 border border-tehlike/40 text-tehlike space-y-1">
-                    <strong>
-                      {en ? `You fell into the trap (${quizWrongSan})!` : `Tuzağa düştün (${quizWrongSan})!`}
-                    </strong>
-                    <p className="text-metin-soluk font-mono text-[11px]">
-                      {en ? 'Refutation' : 'Çürütme'}: {notation([...activeItem.trap[2].split(' '), ...decisionMeta.badMoves])}
-                    </p>
-                  </div>
-                )}
-                {quizState === 'other' && (
-                  <div role="status" className="p-2 rounded-lg bg-safran/15 border border-safran/40 text-safran">
-                    {en
-                      ? `${quizWrongSan} isn't the recommended defense. Try again!`
-                      : `${quizWrongSan} önerilen savunma değil. Tekrar dene!`}
-                  </div>
-                )}
-                {quizState === 'solved' && (
-                  <div role="status" className="p-2 rounded-lg bg-ana/15 border border-ana/40 text-ana space-y-1">
-                    <strong>
-                      ✓ {decisionMeta.safeSan} — {en ? 'Trap avoided!' : 'Tuzaktan kurtuldun!'}
-                    </strong>
-                    <p className="text-metin-soluk">{activeItem.trap[en ? 6 : 5]}</p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <p className="font-mono leading-relaxed text-metin">
-                  {notation(activeItem.trap[2].split(' '))}
-                </p>
-                <p className="leading-relaxed text-metin-soluk">
-                  {activeItem.trap[en ? 6 : 5]}
-                </p>
-              </>
-            )}
+            <p className="font-mono leading-relaxed text-metin">
+              {notation(activeItem.trap[2].split(' '))}
+            </p>
+            <p className="leading-relaxed text-metin-soluk">
+              {activeItem.trap[en ? 6 : 5]}
+            </p>
 
             <div className="grid grid-cols-3 gap-1">
               {(en ? ['Position', 'Trap', 'Defense'] : ['Konum', 'Tuzak', 'Savunma']).map((label, j) => (

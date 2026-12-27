@@ -25,6 +25,14 @@ import {
   type HistoryResultFilter,
   type HistorySortMode,
 } from '../utils/historyFilter';
+import {
+  hasActiveDbQuery,
+  searchGameDatabase,
+  type DbEndgameFilter,
+  type DbPawnStructureFilter,
+  type DbThemeFilter,
+  type GameDatabaseQuery,
+} from '../utils/gameDatabaseSearch';
 import { StudioMenuIcon } from './MenuIcons';
 
 interface Props {
@@ -47,6 +55,13 @@ const SOURCE_BADGE: Record<GameSource, string> = {
   pgn: 'PGN',
 };
 
+const DEFAULT_DB_QUERY: GameDatabaseQuery = {
+  positionFen: '',
+  pawnStructure: 'all',
+  endgame: 'all',
+  theme: 'all',
+};
+
 export function HistoryDrawer({
   open,
   games,
@@ -61,6 +76,7 @@ export function HistoryDrawer({
   const en = lang === 'en';
   const [idbGames, setIdbGames] = useState<StoredGameRecord[]>([]);
   const [filter, setFilter] = useState<HistoryFilterState>(DEFAULT_HISTORY_FILTER);
+  const [dbQuery, setDbQuery] = useState<GameDatabaseQuery>(DEFAULT_DB_QUERY);
   const [page, setPage] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -103,16 +119,16 @@ export function HistoryDrawer({
   }, [idbGames, games]);
 
   const counts = useMemo(() => summarizeHistoryCounts(mergedList), [mergedList]);
-  const filteredList = useMemo(
-    () => filterHistoryGames(mergedList, filter),
-    [mergedList, filter]
-  );
+  const filteredList = useMemo(() => {
+    const base = filterHistoryGames(mergedList, filter);
+    return hasActiveDbQuery(dbQuery) ? searchGameDatabase(base, dbQuery) : base;
+  }, [mergedList, filter, dbQuery]);
   const pageSize = 25;
   const pages = Math.max(1, Math.ceil(filteredList.length / pageSize));
   const current = Math.min(page, pages - 1);
   const pageRows = filteredList.slice(current * pageSize, (current + 1) * pageSize);
-  useEffect(() => setPage(0), [filter]);
-  const isFiltered = hasActiveHistoryFilter(filter);
+  useEffect(() => setPage(0), [filter, dbQuery]);
+  const isFiltered = hasActiveHistoryFilter(filter) || hasActiveDbQuery(dbQuery);
   const presentSources = SOURCE_ORDER.filter((src) => (counts.bySource[src] ?? 0) > 0);
 
   if (!open) return null;
@@ -362,6 +378,79 @@ export function HistoryDrawer({
                 </label>
               ))}
             </div>
+            <details className="rounded-lg bg-zemin/80 border border-cizgi p-2">
+              <summary className="cursor-pointer font-semibold text-[11px] text-metin flex items-center justify-between gap-2">
+                <span>
+                  {en ? 'Position, Structure & Theme Search' : 'Pozisyon, Piyon Yapısı & Tema Ara'}
+                </span>
+                {hasActiveDbQuery(dbQuery) && (
+                  <span className="px-1.5 py-0.5 rounded bg-ana/15 text-ana text-[10px] font-mono">
+                    {en ? 'Active' : 'Aktif'}
+                  </span>
+                )}
+              </summary>
+              <div className="mt-2 space-y-1.5">
+                <input
+                  type="text"
+                  value={dbQuery.positionFen ?? ''}
+                  onChange={(e) => setDbQuery((q) => ({ ...q, positionFen: e.target.value }))}
+                  aria-label={en ? 'Search by FEN position' : 'FEN konumuna göre ara'}
+                  placeholder={en ? 'Paste FEN to find games reaching it…' : 'Bu konuma ulaşan maçları bul (FEN yapıştır)…'}
+                  className="w-full px-2 py-1 rounded-lg bg-yuzey border border-cizgi font-mono text-[10px] text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                />
+                <div className="grid grid-cols-3 gap-1">
+                  <select
+                    value={dbQuery.pawnStructure ?? 'all'}
+                    aria-label={en ? 'Pawn structure' : 'Piyon yapısı'}
+                    onChange={(e) =>
+                      setDbQuery((q) => ({ ...q, pawnStructure: e.target.value as DbPawnStructureFilter }))
+                    }
+                    className="px-1.5 py-1 rounded-lg bg-yuzey border border-cizgi text-[10px] text-metin"
+                  >
+                    <option value="all">{en ? 'Structure: All' : 'Yapı: Tümü'}</option>
+                    <option value="iqp">{en ? 'IQP (Isolani)' : 'İzole Vezir Piyonu'}</option>
+                    <option value="carlsbad">Carlsbad</option>
+                    <option value="maroczy">Maróczy</option>
+                    <option value="french_chain">{en ? 'French Chain' : 'Fransız Zinciri'}</option>
+                    <option value="kid_chain">{en ? "KID Chain" : 'Şah Hint Zinciri'}</option>
+                    <option value="stonewall">Stonewall</option>
+                    <option value="hedgehog">{en ? 'Hedgehog' : 'Kirpi'}</option>
+                    <option value="hanging_pawns">{en ? 'Hanging Pawns' : 'Asılı Piyonlar'}</option>
+                    <option value="caro_slav">Caro-Slav</option>
+                  </select>
+                  <select
+                    value={dbQuery.endgame ?? 'all'}
+                    aria-label={en ? 'Endgame type' : 'Oyunsonu türü'}
+                    onChange={(e) =>
+                      setDbQuery((q) => ({ ...q, endgame: e.target.value as DbEndgameFilter }))
+                    }
+                    className="px-1.5 py-1 rounded-lg bg-yuzey border border-cizgi text-[10px] text-metin"
+                  >
+                    <option value="all">{en ? 'Endgame: All' : 'Oyunsonu: Tümü'}</option>
+                    <option value="rook">{en ? 'Rook endgame' : 'Kale oyunsonu'}</option>
+                    <option value="pawn">{en ? 'Pawn endgame' : 'Piyon oyunsonu'}</option>
+                    <option value="minor">{en ? 'Minor piece' : 'Hafif taş'}</option>
+                    <option value="opp_bishops">{en ? 'Opp. bishops' : 'Ters renkli fil'}</option>
+                    <option value="queen">{en ? 'Queen endgame' : 'Vezir oyunsonu'}</option>
+                  </select>
+                  <select
+                    value={dbQuery.theme ?? 'all'}
+                    aria-label={en ? 'Strategic theme' : 'Stratejik tema'}
+                    onChange={(e) =>
+                      setDbQuery((q) => ({ ...q, theme: e.target.value as DbThemeFilter }))
+                    }
+                    className="px-1.5 py-1 rounded-lg bg-yuzey border border-cizgi text-[10px] text-metin"
+                  >
+                    <option value="all">{en ? 'Theme: All' : 'Tema: Tümü'}</option>
+                    <option value="opposite_castling">{en ? 'Opposite castling' : 'Ters kanat rok'}</option>
+                    <option value="passed_pawn">{en ? 'Passed pawn' : 'Geçer piyon'}</option>
+                    <option value="queen_sacrifice">{en ? 'Queen sacrifice' : 'Vezir fedası'}</option>
+                    <option value="miniature">{en ? 'Miniature (≤20m)' : 'Minyatür (≤20h)'}</option>
+                  </select>
+                </div>
+              </div>
+            </details>
+
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-mono text-metin-soluk">
                 {filteredList.length} / {mergedList.length} {en ? 'games' : 'maç'}
@@ -370,7 +459,10 @@ export function HistoryDrawer({
                 {isFiltered && (
                   <button
                     type="button"
-                    onClick={() => setFilter(DEFAULT_HISTORY_FILTER)}
+                    onClick={() => {
+                      setFilter(DEFAULT_HISTORY_FILTER);
+                      setDbQuery(DEFAULT_DB_QUERY);
+                    }}
                     className="px-2 py-0.5 rounded-md border border-cizgi bg-zemin text-metin-soluk hover:text-metin text-[10px] font-semibold"
                   >
                     {en ? 'Reset' : 'Temizle'}
