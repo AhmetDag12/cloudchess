@@ -6,6 +6,7 @@ import type {
   HubServerMessage,
   LeaderboardEntry,
   ModerationReport,
+  OpenRoomListing,
   ReportCategory,
 } from '../../../shared/protocol.ts';
 import { sanitizeText, type Env } from '../env.ts';
@@ -34,6 +35,7 @@ export interface GamesHost {
   getUser(userId: string): Promise<StoredUser | null>;
   saveUser(user: StoredUser): Promise<void>;
   getOnlineMap(): Map<string, OnlineEntry>;
+  getOpenRoomsMap(): Promise<Record<string, OpenRoomListing>>;
   checkRateLimit(key: string, max: number, windowMs: number): Promise<boolean>;
   broadcastToUsers(userIds: string[], msg: HubServerMessage, onlineMap?: Map<string, OnlineEntry>): void;
   pushFriendsUpdate(userIds: string[], onlineMap?: Map<string, OnlineEntry>): Promise<void>;
@@ -451,20 +453,27 @@ export async function getLeaderboard(
     callerId,
   });
 
+  const openMap = await host.getOpenRoomsMap();
   const entries = sqlRes.entries.map((item) => {
     const live = online.get(item.userId);
+    const visibleRoom =
+      live?.activeRoomCode && openMap[live.activeRoomCode] ? live.activeRoomCode : undefined;
     return {
       ...item.entry,
       online: Boolean(live && live.sockets.length > 0),
+      ...(visibleRoom ? { activeRoomCode: visibleRoom } : {}),
     };
   });
 
   let myEntry: LeaderboardEntry | undefined;
   if (sqlRes.myEntry) {
     const live = online.get(sqlRes.myEntry.userId);
+    const visibleRoom =
+      live?.activeRoomCode && openMap[live.activeRoomCode] ? live.activeRoomCode : undefined;
     myEntry = {
       ...sqlRes.myEntry.entry,
       online: Boolean(live && live.sockets.length > 0),
+      ...(visibleRoom ? { activeRoomCode: visibleRoom } : {}),
     };
   }
 

@@ -414,6 +414,7 @@ export interface LeaderboardEntry {
   losses: number;
   gamesPlayed: number;
   online: boolean;
+  activeRoomCode?: string;
 }
 
 export type TournamentStatus = 'upcoming' | 'running' | 'finished' | 'cancelled';
@@ -616,8 +617,18 @@ export interface ClubMember {
   title?: PlayerTitle;
   rating: number;
   online: boolean;
+  activeRoomCode?: string;
   role: 'owner' | 'member';
   joinedAt: number;
+}
+
+export interface ClubWallPost {
+  id: string;
+  userId: string;
+  handle: string;
+  title?: PlayerTitle;
+  text: string;
+  createdAt: number;
 }
 
 export interface ClubSummary {
@@ -639,6 +650,8 @@ export interface ClubDetail extends ClubSummary {
   inviteCode?: string;
   members: ClubMember[];
   tournaments: TournamentSummary[];
+  simuls?: SimulSummary[];
+  wallPosts?: ClubWallPost[];
 }
 
 export type FairPlayStatus = 'pending' | 'reviewed' | 'cleared';

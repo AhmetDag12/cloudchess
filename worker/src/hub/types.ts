@@ -1,4 +1,5 @@
 import type {
+  ClubWallPost,
   Color,
   FriendRequestItem,
   PlayerTitle,
@@ -112,6 +113,7 @@ export interface StoredClub {
   inviteCode: string;
   createdAt: number;
   members: Array<{ userId: string; role: 'owner' | 'member'; joinedAt: number }>;
+  wallPosts?: ClubWallPost[];
 }
 
 export interface StoredCorrespondenceItem {

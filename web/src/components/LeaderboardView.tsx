@@ -3,9 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Crown,
+  Eye,
   Medal,
   RefreshCw,
   Search,
@@ -16,6 +18,15 @@ import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
 
 const PAGE_SIZE = 50;
+
+const RATING_BUCKETS = [
+  { label: '<1200', min: 0, max: 1199 },
+  { label: '1200', min: 1200, max: 1399 },
+  { label: '1400', min: 1400, max: 1599 },
+  { label: '1600', min: 1600, max: 1799 },
+  { label: '1800', min: 1800, max: 1999 },
+  { label: '2000+', min: 2000, max: 9999 },
+];
 
 interface LeaderboardViewProps {
   myHandle?: string;
@@ -37,6 +48,7 @@ interface LeaderboardViewProps {
     error?: string;
   }>;
   onSelectPlayer: (userIdOrHandle: string) => void;
+  onSpectateRoom?: (roomCode: string) => void;
   onBack: () => void;
   onOpenSettings: () => void;
 }
@@ -45,6 +57,7 @@ export function LeaderboardView({
   myHandle,
   fetchLeaderboard,
   onSelectPlayer,
+  onSpectateRoom,
   onBack,
   onOpenSettings,
 }: LeaderboardViewProps) {
@@ -63,8 +76,14 @@ export function LeaderboardView({
   const [myRank, setMyRank] = useState<number | undefined>(undefined);
 
   useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedQuery('');
+      setOffset(0);
+      return;
+    }
     const t = window.setTimeout(() => {
-      setDebouncedQuery(search.trim());
+      setDebouncedQuery(trimmed);
       setOffset(0);
     }, 260);
     return () => window.clearTimeout(t);
@@ -112,6 +131,16 @@ export function LeaderboardView({
     () => (search.trim() || debouncedQuery || onlineOnly || offset > 0 ? [] : entries.slice(0, 3)),
     [entries, search, debouncedQuery, onlineOnly, offset]
   );
+
+  const distribution = useMemo(() => {
+    if (entries.length < 3 || search.trim() || debouncedQuery) return null;
+    const counts = RATING_BUCKETS.map((b) => ({
+      ...b,
+      count: entries.filter((e) => e.rating >= b.min && e.rating <= b.max).length,
+    }));
+    const max = Math.max(1, ...counts.map((c) => c.count));
+    return { counts, max };
+  }, [entries, search, debouncedQuery]);
 
   const pageNum = Math.floor(offset / PAGE_SIZE) + 1;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
@@ -302,6 +331,43 @@ export function LeaderboardView({
           </div>
         )}
 
+        {/* Kompakt Reyting Dağılımı */}
+        {distribution && !loading && !error && (
+          <div className="kart p-3 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-metin-soluk">
+              <span className="inline-flex items-center gap-1.5 text-metin">
+                <BarChart3 className="w-3.5 h-3.5 text-ana" />
+                {uiText('Reyting Dağılımı (bu sayfa)', 'Rating distribution (this page)')}
+              </span>
+              {myEntry && (
+                <span className="font-mono text-ana">
+                  {uiText('Sen:', 'You:')} {myEntry.rating}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-6 gap-1.5 items-end h-12">
+              {distribution.counts.map((b) => {
+                const pct = Math.max(8, Math.round((b.count / distribution.max) * 100));
+                const isMine = Boolean(myEntry && myEntry.rating >= b.min && myEntry.rating <= b.max);
+                return (
+                  <div key={b.label} className="flex flex-col items-center gap-1 h-full justify-end">
+                    <div
+                      style={{ height: `${pct}%` }}
+                      className={`w-full rounded-t transition-all ${
+                        isMine ? 'bg-safran' : 'bg-ana/45'
+                      }`}
+                      title={`${b.label}: ${b.count}`}
+                    />
+                    <span className={`font-mono text-[9px] tabular ${isMine ? 'text-safran font-bold' : 'text-metin-soluk'}`}>
+                      {b.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Sıralama Listesi */}
         {error ? (
           <div className="p-4 rounded-xl bg-tehlike/15 border border-tehlike/40 text-xs text-tehlike text-center">
@@ -315,7 +381,18 @@ export function LeaderboardView({
         ) : filtered.length === 0 ? (
           <div className="kart p-8 text-center text-xs text-metin-soluk">
             {uiText("Eşleşen oyuncu bulunamadı.", "No matching players.")}
-            {search && <button className="block mx-auto min-h-11 font-bold text-ana" onClick={() => setSearch('')}>{uiText('Aramayı temizle', 'Clear search')}</button>}
+            {search && (
+              <button
+                className="block mx-auto min-h-11 font-bold text-ana"
+                onClick={() => {
+                  setSearch('');
+                  setDebouncedQuery('');
+                  setOffset(0);
+                }}
+              >
+                {uiText('Aramayı temizle', 'Clear search')}
+              </button>
+            )}
           </div>
         ) : (
           <div className="ranking-list kart overflow-hidden">
@@ -335,42 +412,57 @@ export function LeaderboardView({
                   myHandle && myHandle.toLowerCase() === entry.handle.toLowerCase()
                 );
                 return (
-                  <button
+                  <div
                     key={entry.handle}
-                    type="button"
-                    onClick={() => onSelectPlayer(entry.handle)}
-                    className={`w-full grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs hover:bg-yuzey-2/80 transition-colors ${
+                    className={`flex items-center gap-1 pr-2 hover:bg-yuzey-2/80 transition-colors ${
                       isMe ? 'bg-ana/10' : ''
                     }`}
                   >
-                    <span className="font-mono font-bold text-metin-soluk tabular">
-                      #{entry.rank}
-                    </span>
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          entry.online ? 'bg-ana' : 'bg-metin-soluk/35'
-                        }`}
-                      />
-                      <TitleBadge title={entry.title} size="xs" />
-                      <span className="min-w-0">
-                        <span className="block font-semibold text-metin [overflow-wrap:anywhere]">{entry.handle}</span>
-                        <span className="block sm:hidden text-[10px] text-metin-soluk mt-1">
-                          {entry.wins}{uiText('G','W')} · {entry.draws}{uiText('B','D')} · {entry.losses}{uiText('M','L')}
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(entry.handle)}
+                      className="flex-1 grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2.5 text-left text-xs min-w-0"
+                    >
+                      <span className="font-mono font-bold text-metin-soluk tabular">
+                        #{entry.rank}
+                      </span>
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            entry.online ? 'bg-ana' : 'bg-metin-soluk/35'
+                          }`}
+                        />
+                        <TitleBadge title={entry.title} size="xs" />
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-metin [overflow-wrap:anywhere]">{entry.handle}</span>
+                          <span className="block sm:hidden text-[10px] text-metin-soluk mt-1">
+                            {entry.wins}{uiText('G','W')} · {entry.draws}{uiText('B','D')} · {entry.losses}{uiText('M','L')}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    <span className="text-right font-mono font-extrabold text-ana tabular">
-                      {entry.rating}
-                      {entry.rd > 110 ? '?' : ''}
-                    </span>
-                    <span className="hidden sm:block text-right font-mono text-[11px] text-metin-soluk tabular">
-                      {entry.wins}/{entry.draws}/{entry.losses}
-                    </span>
-                    <span className="hidden sm:block text-right font-mono text-[11px] font-bold text-metin tabular">
-                      {percent(winPct)}
-                    </span>
-                  </button>
+                      <span className="text-right font-mono font-extrabold text-ana tabular">
+                        {entry.rating}
+                        {entry.rd > 110 ? '?' : ''}
+                      </span>
+                      <span className="hidden sm:block text-right font-mono text-[11px] text-metin-soluk tabular">
+                        {entry.wins}/{entry.draws}/{entry.losses}
+                      </span>
+                      <span className="hidden sm:block text-right font-mono text-[11px] font-bold text-metin tabular">
+                        {percent(winPct)}
+                      </span>
+                    </button>
+                    {entry.activeRoomCode && onSpectateRoom && (
+                      <button
+                        type="button"
+                        onClick={() => onSpectateRoom(entry.activeRoomCode!)}
+                        className="p-1.5 rounded-lg bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] text-bilgi hover:opacity-85 shrink-0"
+                        title={uiText('Canlı maçı izle', 'Watch live game')}
+                        aria-label={uiText(`${entry.handle} maçını izle`, `Watch ${entry.handle}'s game`)}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

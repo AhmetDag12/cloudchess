@@ -23,14 +23,14 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
-## What's new in 5.7.0
+## What's new in 5.8.0
 
-- **Analysis Studio & Interactive Studies:** Right-click arrows and square highlights persist on every node and export as standard PGN `[%cal]`/`[%csl]`. Switch MultiPV (`1`/`3`/`5`), pause or deepen (`+4D`) Stockfish, preview opponent threats, scrub the interactive Eval Graph, load Masters top games, view full Syzygy DTZ/DTM tables, walk games with a Guided Review bar, and study chapters in **Interactive Lesson** mode.
-- **Insights & Unified FSRS Mistake Coach:** Import Lichess games with server evaluations (`&evals=true`), inspect 6 skill pillars (Opening, Tactics, Endgame, Accuracy, Time, Resilience), sort openings by worst score/accuracy/exit eval, and drill recurring mistakes via a single **FSRS (`mistake_cards`)** queue with 3-ply continuations and 50cp alternative tolerance.
-- **Repertoire Tree & Maia Coach Mode:** Browse your repertoire as a collapsible visual tree with transposition badges, Branch & Cram drills, DAG gap probability summation, and multi-move Opening Traps. Play bots in **Coach Mode** with 2-tier hints, live EvalBar, ≥150cp blunder retry, continue-from-ply, realistic think pacing, repertoire-guided sparring, custom Maia Elo (600–2600), Stockfish Lv.1–8, and a 5-way Start Position Picker.
-- **Live Play Polish:** Rated/Casual room toggle, Classical tempos (`30+0`, `30+20`), server-side spectator chat isolation during active games, rated takeback protection, Move Confirmation (`off`/`correspondence`/`always`), Always Auto-Queen, Premove toggle, Zen opponent masking, `[%clk]` timestamps in the move list, and post-game **New opponent** matching.
+- **Analysis Studio & ChessBase Desk Tools:** Streamlined 4-tab studio (`Engine`, `Explorer`, `Desk`, `Study`) with Buddy sharpness/only-move badges, **Tactical Analysis** (injecting Stockfish refutation RAV lines + NAGs directly into the variation tree), **Replay Training** (Guess-the-Move), **Position Concepts & Pawn Structure** detection (IQP, Carlsbad, Maróczy, outposts, passed pawns), and one-click **Novelty** checks.
+- **MoveTrainer, Starter Packs, Player Dossier & Local DB:** Chessable-style **MoveTrainer** drills with 3-tier hints, 6 curated **Starter Repertoire Packs**, ChessBase-inspired **Player Dossier** scouting (Lichess, Chess.com, CloudChess), and **Local Game Database Search** by position, pawn structure, endgame material, player, ECO, or rating.
+- **Insights, Unified Mistake Drills, Puzzles & Lessons:** Background batch Stockfish deep analysis in Insights, 30-minute session-aware tilt, clickable KPI sample drawers, unified `<MistakeDrillCard />`, post-solve tactical motif teaching + `"Why not X?"` Stockfish refutations in Puzzles, Puzzle Storm combo bonuses + inline missed replay, annotated Lessons with Syzygy DTZ/DTM & `clean`/`assisted` mastery tiers, and Coordinate Trainer 8×8 weakness heatmap.
+- **Live Play, Profile & Community:** Color-coded post-game banners, clickable `PlayerBar` profiles, spectator live eval toggle, `Rated only` room filter, inline tempo/color challenge picker + Head-to-Head + interactive chart + embedded Player Dossier in `FriendProfileModal`, Swiss **Cross-Table** & Performance Elo, spectator simul live clocks, **Club Wall**, and Leaderboard rating distribution & Watch actions.
 
-See the [release notes](CHANGELOG.md) for 5.6.0 and earlier versions.
+See the [release notes](CHANGELOG.md) for 5.7.0 and earlier versions.
 
 ## Data and privacy
 

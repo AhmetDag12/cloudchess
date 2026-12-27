@@ -4,6 +4,13 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.8.0
+
+- **Analiz Stüdyosu & ChessBase Masa Araçları:** 4 odaklı sekme (`Motor`, `Kaşif`, `Masa`, `Defter`), Buddy keskinlik/tek hamle rozeti, **Taktik Analiz** (Stockfish çürütme RAV varyantlarını ve NAG notlarını ağaca otomatik ekler), **Hamle Tahmini (Replay Training)**, **Konum Kavramları & Piyon Yapısı** (IQP, Carlsbad, Maróczy, ileri karakollar, geçer piyonlar) ve tek tık **Yenilik (Novelty)** kontrolü eklendi.
+- **Açılış MoveTrainer, Hazır Repertuvarlar, Oyuncu Dosyası & Yerel Veritabanı:** 3 aşamalı ipuçlu MoveTrainer antrenmanı, 6 hazır başlangıç repertuvarı (İtalyan, Londra, Vezir Gambiti, Sicilya Najdorf, Caro-Kann, Şah Hint), Lichess/Chess.com/CloudChess taramalı **Oyuncu Dosyası (Player Dossier)** ve konum/piyon yapısı/oyunsonu/ELO filtreli **Yerel Maç Veritabanı Arama** eklendi.
+- **İçgörüler, Birleşik Hata Antrenmanı, Bulmacalar & Dersler:** Arka planda iptal edilebilir toplu Stockfish derin analizi, 30 dakikalık oturum bazlı tilt hesabı, tıklanabilir örnek maç çekmeceleri, birleşik `<MistakeDrillCard />`, bulmaca çözüm sonrası taktik motif öğretimi + `"Neden X değil?"` Stockfish çürütme kontrolü, Fırtına kombo süre bonusları (`+3sn`/`+5sn`/`+7sn`) + kaçırılan bulmaca tekrarı, ok açıklamalı + Syzygy DTZ/DTM + `temiz`/`yardımlı` ustalık seviyeli dersler ve 8×8 koordinat zayıflık ısı haritası eklendi.
+- **Canlı Oyun, Profil & Topluluk:** Renkli maç sonu kartı ve tıklanabilir oyuncu çubukları, izleyici canlı Eval aç/kapat, `Sadece puanlı` açık oda filtresi, profilde tempo/renk seçicili davet + Kafa Kafaya skor + tıklanabilir reyting grafiği + gömülü Oyuncu Dosyası, İsviçre **Çapraz Tablo** & Performans ELO, izleyici simultane saatleri, **Kulüp Duvarı** ve Lider Tablosu reyting dağılımı eklendi.
+
 ## 5.7.0
 
 - **Analiz Stüdyosu & Etkileşimli Çalışma Defteri:** Tahtaya çizilen ok ve kare vurguları düğüm bazında saklanır ve standart `[%cal]`/`[%csl]` PGN olarak dışa aktarılır. Canlı MultiPV (`1`/`3`/`5`), motor duraklatma ve `+4D` derinleştirme, rakip tehdit önizlemesi, sürüklenebilir değerlendirme grafiği, Masters örnek maç yükleme, tam Syzygy DTZ/DTM tablosu, Rehberli İnceleme çubuğu ve **Etkileşimli Ders** modu eklendi.

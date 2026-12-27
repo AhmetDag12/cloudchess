@@ -26,6 +26,7 @@ interface OpponentDossierPanelProps {
   en: boolean;
   initialSource?: DossierSource;
   initialUsername?: string;
+  preloadedCloudGames?: CloudGameRecord[];
   ecoDict?: Record<string, OpeningInfo>;
   compact?: boolean;
   onLoadLine?: (lineSans: string, oppSide: 'w' | 'b') => void;
@@ -36,6 +37,7 @@ export function OpponentDossierPanel({
   en,
   initialSource = 'lichess',
   initialUsername = '',
+  preloadedCloudGames,
   ecoDict,
   compact = false,
   onLoadLine,
@@ -58,6 +60,20 @@ export function OpponentDossierPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialUsername]);
+
+  useEffect(() => {
+    if (source !== 'cloudchess' || !preloadedCloudGames || !initialUsername) return;
+    const inputs = cloudGamesToDossierInputs(preloadedCloudGames);
+    const dossier = buildPlayerDossier(initialUsername, 'cloudchess', inputs, ecoDict);
+    if (dossier.style.totalGames > 0) {
+      setReport(dossier);
+      setError(null);
+      if (dossier.asWhite.length === 0 && dossier.asBlack.length > 0) setSideTab('b');
+      else setSideTab('w');
+    } else {
+      setReport(null);
+    }
+  }, [source, preloadedCloudGames, initialUsername, ecoDict]);
 
   const runScout = async (targetName = username, targetSource = source) => {
     const clean = targetName.trim();

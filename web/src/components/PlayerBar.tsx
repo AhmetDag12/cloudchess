@@ -28,6 +28,7 @@ interface PlayerBarProps {
   canAddFriend?: boolean;
   zen?: boolean;
   onAddFriend?: () => void;
+  onClickPlayer?: () => void;
   onLowTime?: () => void;
 }
 
@@ -108,6 +109,7 @@ export function PlayerBar({
   canAddFriend = false,
   zen = false,
   onAddFriend,
+  onClickPlayer,
   onLowTime,
 }: PlayerBarProps) {
   const [displayMs, setDisplayMs] = useState(baseMs);
@@ -192,12 +194,23 @@ export function PlayerBar({
             title={side === 'w' ? uiText("Beyaz", "White") : uiText("Siyah", "Black")}
           />
           {!zen && <TitleBadge title={title} size="xs" />}
-          <span
-            title={zen ? uiText('Zen Modu', 'Zen mode') : handle || name}
-            className={`font-semibold text-metin ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}
-          >
-            {zen ? uiText('Rakip', 'Opponent') : handle || name}
-          </span>
+          {!zen && onClickPlayer ? (
+            <button
+              type="button"
+              onClick={onClickPlayer}
+              title={handle || name}
+              className={`font-semibold text-metin hover:text-ana hover:underline text-left transition-colors ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}
+            >
+              {handle || name}
+            </button>
+          ) : (
+            <span
+              title={zen ? uiText('Zen Modu', 'Zen mode') : handle || name}
+              className={`font-semibold text-metin ${wrapName ? 'text-xs sm:text-sm min-w-0 break-words' : 'text-sm truncate'}`}
+            >
+              {zen ? uiText('Rakip', 'Opponent') : handle || name}
+            </span>
+          )}
           {!zen && isGuest && !handle && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-metin-soluk shrink-0">
               {uiText("Misafir", "Guest")}

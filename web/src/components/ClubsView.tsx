@@ -6,15 +6,19 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   KeyRound,
   Link2,
   Lock,
   Megaphone,
+  MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
+  Send,
   Settings,
   Shield,
+  Swords,
   Trash2,
   Trophy,
   UserMinus,
@@ -22,7 +26,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { ClubDetail, ClubSummary, UserProfile } from '../../../shared/protocol';
+import type { ClubDetail, ClubSummary, ClubWallPost, TimeControl, UserProfile } from '../../../shared/protocol';
 import { useI18n } from '../i18n';
 import { copyToClipboard } from '../utils/chessHelpers';
 import { clubTournamentStatusKey, countOnlineMembers, sortClubMembers } from '../utils/clubSort';
@@ -62,8 +66,19 @@ interface ClubsViewProps {
     targetUserId: string
   ) => Promise<{ ok: boolean; club?: ClubDetail; error?: string }>;
   onDeleteClub: (clubId: string) => Promise<{ ok: boolean; error?: string }>;
+  onPostClubWall?: (
+    clubId: string,
+    text: string
+  ) => Promise<{ ok: boolean; post?: ClubWallPost; wallPosts?: ClubWallPost[]; error?: string }>;
+  onDeleteClubWall?: (
+    clubId: string,
+    postId: string
+  ) => Promise<{ ok: boolean; wallPosts?: ClubWallPost[]; error?: string }>;
   onCreateClubTournament: (clubId: string) => void;
   onOpenTournament: (tournamentId: string) => void;
+  onOpenSimul?: (simulId: string) => void;
+  onSpectateRoom?: (roomCode: string) => void;
+  onChallengeMember?: (userId: string, tc: TimeControl) => void;
   onSelectPlayer: (userId: string) => void;
   onOpenAccount: () => void;
   onBack: () => void;
@@ -84,8 +99,13 @@ export function ClubsView({
   onKickClubMember,
   onTransferClubOwner,
   onDeleteClub,
+  onPostClubWall,
+  onDeleteClubWall,
   onCreateClubTournament,
   onOpenTournament,
+  onOpenSimul,
+  onSpectateRoom,
+  onChallengeMember,
   onSelectPlayer,
   onOpenAccount,
   onBack,
@@ -94,6 +114,10 @@ export function ClubsView({
   const { t } = useI18n();
   const [clubSearch, setClubSearch] = useState('');
   const [clubSort, setClubSort] = useState<ClubSortMode>('members');
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberSort, setMemberSort] = useState<'online' | 'rating'>('online');
+  const [wallInput, setWallInput] = useState('');
+  const [wallBusy, setWallBusy] = useState(false);
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClubDetail | null>(null);
@@ -412,10 +436,50 @@ export function ClubsView({
     [detail]
   );
 
-  const sortedMembers = useMemo(
-    () => (detail ? sortClubMembers(detail.members) : []),
-    [detail]
-  );
+  const sortedMembers = useMemo(() => {
+    if (!detail) return [];
+    const base =
+      memberSort === 'online'
+        ? sortClubMembers(detail.members)
+        : [...detail.members].sort((a, b) => b.rating - a.rating || a.joinedAt - b.joinedAt);
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((m) => m.handle.toLowerCase().includes(q));
+  }, [detail, memberSort, memberSearch]);
+
+  const handlePostWall = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !onPostClubWall) return;
+    const text = wallInput.trim();
+    if (!text) return;
+    setWallBusy(true);
+    setErrorMsg(null);
+    const res = await onPostClubWall(detail.id, text);
+    setWallBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || uiText('Mesaj gönderilemedi.', 'Could not post message.'));
+      return;
+    }
+    setWallInput('');
+    if (res.wallPosts) {
+      setDetail((prev) => (prev ? { ...prev, wallPosts: res.wallPosts } : prev));
+    }
+  };
+
+  const handleDeleteWall = async (postId: string) => {
+    if (!detail || !onDeleteClubWall) return;
+    setWallBusy(true);
+    setErrorMsg(null);
+    const res = await onDeleteClubWall(detail.id, postId);
+    setWallBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || uiText('Mesaj silinemedi.', 'Could not delete message.'));
+      return;
+    }
+    if (res.wallPosts) {
+      setDetail((prev) => (prev ? { ...prev, wallPosts: res.wallPosts } : prev));
+    }
+  };
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
@@ -725,174 +789,357 @@ export function ClubsView({
               <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4 items-start">
                 {/* Üye Liderlik Tablosu */}
                 <div className="kart overflow-hidden">
-                  <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi flex items-center justify-between text-xs font-bold">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-ana" /> {t('clubs.members')} (
-                      {detail.members.length}/50)
-                      {onlineCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-ana/15 text-ana text-[10px] font-semibold">
-                          {onlineCount} {uiText('çevrimiçi', 'online')}
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-[11px] font-normal text-metin-soluk">ELO</span>
-                  </div>
-                  <div className="divide-y divide-cizgi/60">
-                    {sortedMembers.map((m, idx) => (
-                      <div
-                        key={m.userId}
-                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-yuzey-2/60 transition-colors"
-                      >
+                  <div className="px-3.5 py-2.5 bg-yuzey-2 border-b border-cizgi space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-ana" /> {t('clubs.members')} (
+                        {detail.members.length}/50)
+                        {onlineCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-ana/15 text-ana text-[10px] font-semibold">
+                            {onlineCount} {uiText('çevrimiçi', 'online')}
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-1 font-normal">
                         <button
                           type="button"
-                          onClick={() => onSelectPlayer(m.userId)}
-                          className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left"
+                          onClick={() => setMemberSort('online')}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                            memberSort === 'online'
+                              ? 'bg-ana/15 border-ana text-ana'
+                              : 'bg-zemin border-cizgi text-metin-soluk'
+                          }`}
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono font-bold text-metin-soluk w-5 tabular">
-                              {idx + 1}.
-                            </span>
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                m.online ? 'bg-ana' : 'bg-cizgi'
-                              }`}
-                              title={m.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
-                            />
-                            <TitleBadge title={m.title} size="xs" />
-                            <span className="font-semibold text-metin truncate">{m.handle}</span>
-                            {m.role === 'owner' && (
-                              <Crown
-                                className="w-3.5 h-3.5 text-safran shrink-0"
-                                aria-label={uiText("Kulüp Kurucusu", "Club founder")}
-                              />
-                            )}
-                          </span>
-                          <span className="font-mono font-bold text-ana tabular shrink-0">
-                            {m.rating}
-                          </span>
+                          {uiText('Çevrimiçi', 'Online')}
                         </button>
-                        {canManage && m.role !== 'owner' && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            {onTransferClubOwner && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleTransferOwner(m.userId)}
-                                title={uiText('Kuruculuğu devret', 'Transfer ownership')}
-                                aria-label={uiText(`${m.handle} kullanıcısına kuruculuğu devret`, `Transfer ownership to ${m.handle}`)}
-                                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
-                                  confirmTransferId === m.userId
-                                    ? 'bg-safran border-safran text-safran-ustu'
-                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-safran'
-                                }`}
-                              >
-                                {confirmTransferId === m.userId ? (
-                                  uiText('Devret?', 'Confirm?')
-                                ) : (
-                                  <Crown className="w-3 h-3" />
-                                )}
-                              </button>
-                            )}
-                            {onKickClubMember && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleKickMember(m.userId)}
-                                title={uiText('Üyeyi çıkar', 'Remove member')}
-                                aria-label={uiText(`${m.handle} üyesini çıkar`, `Remove ${m.handle}`)}
-                                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
-                                  confirmKickId === m.userId
-                                    ? 'bg-tehlike border-tehlike text-tehlike-ustu'
-                                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-tehlike'
-                                }`}
-                              >
-                                {confirmKickId === m.userId ? (
-                                  uiText('Çıkar?', 'Kick?')
-                                ) : (
-                                  <UserMinus className="w-3 h-3" />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setMemberSort('rating')}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                            memberSort === 'rating'
+                              ? 'bg-ana/15 border-ana text-ana'
+                              : 'bg-zemin border-cizgi text-metin-soluk'
+                          }`}
+                        >
+                          ELO
+                        </button>
                       </div>
-                    ))}
+                    </div>
+                    {detail.members.length > 5 && (
+                      <input
+                        type="search"
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        placeholder={uiText('Üye ara...', 'Filter members…')}
+                        aria-label={uiText('Üye ara', 'Filter members')}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zemin border border-cizgi text-xs font-normal text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                      />
+                    )}
+                  </div>
+                  <div className="divide-y divide-cizgi/60">
+                    {sortedMembers.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-metin-soluk">
+                        {uiText('Eşleşen üye yok.', 'No matching members.')}
+                      </div>
+                    ) : (
+                      sortedMembers.map((m, idx) => {
+                        const isSelf = profile?.userId === m.userId;
+                        return (
+                          <div
+                            key={m.userId}
+                            className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-yuzey-2/60 transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectPlayer(m.userId)}
+                              className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono font-bold text-metin-soluk w-5 tabular">
+                                  {idx + 1}.
+                                </span>
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    m.online ? 'bg-ana' : 'bg-cizgi'
+                                  }`}
+                                  title={m.online ? uiText("Çevrimiçi", "Online") : uiText("Çevrimdışı", "Offline")}
+                                />
+                                <TitleBadge title={m.title} size="xs" />
+                                <span className="font-semibold text-metin truncate">{m.handle}</span>
+                                {m.role === 'owner' && (
+                                  <Crown
+                                    className="w-3.5 h-3.5 text-safran shrink-0"
+                                    aria-label={uiText("Kulüp Kurucusu", "Club founder")}
+                                  />
+                                )}
+                              </span>
+                              <span className="font-mono font-bold text-ana tabular shrink-0">
+                                {m.rating}
+                              </span>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {m.activeRoomCode && onSpectateRoom && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSpectateRoom(m.activeRoomCode!)}
+                                  title={uiText('Canlı maçı izle', 'Watch live')}
+                                  aria-label={uiText(`${m.handle} maçını izle`, `Watch ${m.handle}`)}
+                                  className="px-1.5 py-1 rounded-md bg-[var(--bilgi-yuzey)] border border-[var(--bilgi-cizgi)] text-bilgi hover:opacity-85"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                </button>
+                              )}
+                              {!isSelf && m.online && onChallengeMember && profile && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChallengeMember(m.userId, { initialMs: 300_000, incrementMs: 3_000 })
+                                  }
+                                  title={uiText('5+3 maça davet et', 'Challenge to 5+3')}
+                                  aria-label={uiText(`${m.handle} oyuncusuna meydan oku`, `Challenge ${m.handle}`)}
+                                  className="px-1.5 py-1 rounded-md bg-safran/15 border border-safran/40 text-safran hover:bg-safran/25"
+                                >
+                                  <Swords className="w-3 h-3" />
+                                </button>
+                              )}
+                              {canManage && m.role !== 'owner' && (
+                                <>
+                                  {onTransferClubOwner && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleTransferOwner(m.userId)}
+                                      title={uiText('Kuruculuğu devret', 'Transfer ownership')}
+                                      aria-label={uiText(`${m.handle} kullanıcısına kuruculuğu devret`, `Transfer ownership to ${m.handle}`)}
+                                      className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
+                                        confirmTransferId === m.userId
+                                          ? 'bg-safran border-safran text-safran-ustu'
+                                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-safran'
+                                      }`}
+                                    >
+                                      {confirmTransferId === m.userId ? (
+                                        uiText('Devret?', 'Confirm?')
+                                      ) : (
+                                        <Crown className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  )}
+                                  {onKickClubMember && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleKickMember(m.userId)}
+                                      title={uiText('Üyeyi çıkar', 'Remove member')}
+                                      aria-label={uiText(`${m.handle} üyesini çıkar`, `Remove ${m.handle}`)}
+                                      className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold transition-colors ${
+                                        confirmKickId === m.userId
+                                          ? 'bg-tehlike border-tehlike text-tehlike-ustu'
+                                          : 'bg-yuzey border-cizgi text-metin-soluk hover:text-tehlike'
+                                      }`}
+                                    >
+                                      {confirmKickId === m.userId ? (
+                                        uiText('Çıkar?', 'Kick?')
+                                      ) : (
+                                        <UserMinus className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
-                {/* Kulüp Turnuvaları */}
-                <div className="kart p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xs font-bold text-metin flex items-center gap-1.5">
-                      <Trophy className="w-3.5 h-3.5 text-safran" /> {t('clubs.tournaments')}
+                <div className="space-y-4">
+                  {/* Kulüp Turnuvaları */}
+                  <div className="kart p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+                        <Trophy className="w-3.5 h-3.5 text-safran" /> {t('clubs.tournaments')}
+                      </div>
                     </div>
-                  </div>
-                  {detail.tournaments.length === 0 ? (
-                    <div className="text-xs text-metin-soluk py-5 text-center space-y-2.5">
-                      <p>
-                        {uiText(
-                          'Bu kulüp için henüz turnuva açılmamış.',
-                          'No club tournaments yet.'
-                        )}
-                      </p>
-                      {detail.isMember && (
-                        <button
-                          type="button"
-                          onClick={() => onCreateClubTournament(detail.id)}
-                          className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-1.5 px-3.5"
-                        >
-                          <Trophy className="w-3.5 h-3.5" /> {t('clubs.createTournament')}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {detail.tournaments.map((ct) => {
-                        const statusKey = clubTournamentStatusKey(ct.status);
-                        const badge =
-                          statusKey === 'running'
-                            ? { label: uiText('Canlı', 'Live'), cls: 'bg-ana/15 text-ana' }
-                            : statusKey === 'upcoming'
-                              ? {
-                                  label: uiText('Yaklaşan', 'Upcoming'),
-                                  cls: 'bg-safran/15 text-safran',
-                                }
-                              : statusKey === 'cancelled'
-                                ? {
-                                    label: uiText('İptal', 'Canceled'),
-                                    cls: 'bg-tehlike/15 text-tehlike',
-                                  }
-                                : {
-                                    label: uiText('Bitti', 'Finished'),
-                                    cls: 'bg-yuzey-2 text-metin-soluk',
-                                  };
-                        return (
+                    {detail.tournaments.length === 0 ? (
+                      <div className="text-xs text-metin-soluk py-5 text-center space-y-2.5">
+                        <p>
+                          {uiText(
+                            'Bu kulüp için henüz turnuva açılmamış.',
+                            'No club tournaments yet.'
+                          )}
+                        </p>
+                        {detail.isMember && (
                           <button
-                            key={ct.id}
                             type="button"
-                            onClick={() => onOpenTournament(ct.id)}
+                            onClick={() => onCreateClubTournament(detail.id)}
+                            className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-1.5 px-3.5"
+                          >
+                            <Trophy className="w-3.5 h-3.5" /> {t('clubs.createTournament')}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {detail.tournaments.map((ct) => {
+                          const statusKey = clubTournamentStatusKey(ct.status);
+                          const badge =
+                            statusKey === 'running'
+                              ? { label: uiText('Canlı', 'Live'), cls: 'bg-ana/15 text-ana' }
+                              : statusKey === 'upcoming'
+                                ? {
+                                    label: uiText('Yaklaşan', 'Upcoming'),
+                                    cls: 'bg-safran/15 text-safran',
+                                  }
+                                : statusKey === 'cancelled'
+                                  ? {
+                                      label: uiText('İptal', 'Canceled'),
+                                      cls: 'bg-tehlike/15 text-tehlike',
+                                    }
+                                  : {
+                                      label: uiText('Bitti', 'Finished'),
+                                      cls: 'bg-yuzey-2 text-metin-soluk',
+                                    };
+                          return (
+                            <button
+                              key={ct.id}
+                              type="button"
+                              onClick={() => onOpenTournament(ct.id)}
+                              className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left flex items-center justify-between gap-2 text-xs transition-colors"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.cls}`}
+                                  >
+                                    {badge.label}
+                                  </span>
+                                  <span className="font-semibold text-metin truncate">{ct.name}</span>
+                                </div>
+                                <div className="text-[11px] text-metin-soluk font-mono">
+                                  {ct.timeKey} • {ct.format === 'swiss' ? 'Swiss' : ct.format === 'team_battle' ? uiText('Takım', 'Team') : 'Arena'} •{' '}
+                                  {ct.playerCount}
+                                </div>
+                              </div>
+                              <span className="text-[11px] font-semibold text-ana shrink-0">→</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Kulüp Simultaneleri */}
+                  {detail.simuls && detail.simuls.length > 0 && (
+                    <div className="kart p-3.5 space-y-2.5">
+                      <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+                        <Swords className="w-3.5 h-3.5 text-ana" /> {uiText('Kulüp Simultaneleri', 'Club Simuls')}
+                      </div>
+                      <div className="space-y-2">
+                        {detail.simuls.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => onOpenSimul?.(s.id)}
                             className="w-full p-2.5 rounded-xl bg-zemin border border-cizgi hover:border-ana/50 text-left flex items-center justify-between gap-2 text-xs transition-colors"
                           >
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.cls}`}
-                                >
-                                  {badge.label}
-                                </span>
-                                <span className="font-semibold text-metin truncate">{ct.name}</span>
-                              </div>
+                              <div className="font-semibold text-metin truncate">{s.name}</div>
                               <div className="text-[11px] text-metin-soluk font-mono">
-                                {ct.timeKey} • {ct.format === 'swiss' ? 'Swiss' : ct.format === 'team_battle' ? uiText('Takım', 'Team') : 'Arena'} •{' '}
-                                {ct.playerCount}
+                                {s.hostHandle} • {s.boardCount}/{s.maxBoards} • {s.hostScore}–{s.challengerScore}
                               </div>
                             </div>
                             <span className="text-[11px] font-semibold text-ana shrink-0">→</span>
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
                   )}
+
+                  {/* Kulüp Duvarı */}
+                  <div className="kart p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold text-metin flex items-center gap-1.5">
+                        <MessageSquare className="w-3.5 h-3.5 text-ana" /> {uiText('Kulüp Duvarı', 'Club Wall')}
+                      </div>
+                      <span className="text-[10px] font-mono text-metin-soluk">
+                        {(detail.wallPosts ?? []).length}/30
+                      </span>
+                    </div>
+
+                    {detail.isMember && onPostClubWall && (
+                      <form onSubmit={handlePostWall} className="flex gap-1.5">
+                        <input
+                          type="text"
+                          maxLength={280}
+                          value={wallInput}
+                          onChange={(e) => setWallInput(e.target.value)}
+                          placeholder={uiText('Kulüp üyelerine mesaj yaz...', 'Post a note to the club wall…')}
+                          aria-label={uiText('Kulüp duvarına mesaj yaz', 'Post to club wall')}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-zemin border border-cizgi text-xs text-metin placeholder:text-metin-soluk focus:outline-none focus:border-ana"
+                        />
+                        <button
+                          type="submit"
+                          disabled={wallBusy || !wallInput.trim()}
+                          className="px-3 py-1.5 rounded-xl bg-ana text-ana-ustu text-xs font-bold hover:bg-ana-hover disabled:opacity-45 inline-flex items-center gap-1 shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    )}
+
+                    {(detail.wallPosts ?? []).length === 0 ? (
+                      <div className="text-xs text-metin-soluk py-3 text-center">
+                        {uiText('Henüz duvar mesajı yok.', 'No club wall messages yet.')}
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                        {(detail.wallPosts ?? []).map((post) => {
+                          const canDeletePost = Boolean(
+                            profile &&
+                              (profile.role === 'admin' ||
+                                detail.ownerUserId === profile.userId ||
+                                post.userId === profile.userId)
+                          );
+                          return (
+                            <div
+                              key={post.id}
+                              className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-1 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectPlayer(post.userId)}
+                                  className="inline-flex items-center gap-1 font-semibold text-metin hover:underline min-w-0 truncate"
+                                >
+                                  <TitleBadge title={post.title} size="xs" />
+                                  <span className="truncate">{post.handle}</span>
+                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="text-[10px] font-mono text-metin-soluk">
+                                    {new Date(post.createdAt).toLocaleDateString(uiText('tr-TR', 'en-US'))}
+                                  </span>
+                                  {canDeletePost && onDeleteClubWall && (
+                                    <button
+                                      type="button"
+                                      disabled={wallBusy}
+                                      onClick={() => void handleDeleteWall(post.id)}
+                                      aria-label={uiText('Mesajı sil', 'Delete message')}
+                                      className="p-1 rounded text-metin-soluk hover:text-tehlike transition-colors"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="text-metin/90 [overflow-wrap:anywhere]">{post.text}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

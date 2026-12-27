@@ -96,6 +96,7 @@ interface RoomViewProps {
   onEnterRoom?: (roomCode: string, spectate: boolean) => void;
   onOpenTournament?: (tournamentId: string) => void;
   onQuickMatch?: (tc: TimeControl) => void;
+  onSelectPlayer?: (userIdOrHandle: string) => void;
 }
 
 export function RoomView({
@@ -120,6 +121,7 @@ export function RoomView({
   onEnterRoom,
   onOpenTournament,
   onQuickMatch,
+  onSelectPlayer,
 }: RoomViewProps) {
   const { t, lang } = useI18n();
   const { state, role, connected, reconnecting, reconnectAttempt, error, fatalError, pingMs, send, clearError, retryNow } = useChessRoom(
@@ -134,6 +136,9 @@ export function RoomView({
   const [analysis, setAnalysis] = useState<GameAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState<{ cur: number; total: number } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [spectatorEvalOn, setSpectatorEvalOn] = useState(false);
+  const [spectatorEval, setSpectatorEval] = useState<import('../engine/stockfish').EngineEval | null>(null);
+  const spectatorSfRef = useRef<import('../engine/stockfish').StockfishClient | null>(null);
   const [mistakeTrainerOpen, setMistakeTrainerOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportTargetOverride, setReportTargetOverride] = useState<{
@@ -169,6 +174,13 @@ export function RoomView({
   useEffect(() => {
     setPendingMoveConfirm(null);
   }, [state?.ply, state?.status]);
+
+  useEffect(() => {
+    return () => {
+      spectatorSfRef.current?.terminate();
+      spectatorSfRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -633,6 +645,28 @@ export function RoomView({
       ? state?.fen || replay.fens[0]
       : replay.fens[activePly] || replay.fens[0];
 
+  useEffect(() => {
+    if (role !== 'spectator' || !spectatorEvalOn || Boolean(analysis) || !displayFen) {
+      if (!spectatorEvalOn) setSpectatorEval(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    void (async () => {
+      try {
+        if (!spectatorSfRef.current) {
+          const { StockfishClient } = await import('../engine/stockfish');
+          if (ctrl.signal.aborted) return;
+          spectatorSfRef.current = new StockfishClient();
+        }
+        const ev = await spectatorSfRef.current.evaluateFen(displayFen, 12, ctrl.signal);
+        if (!ctrl.signal.aborted) setSpectatorEval(ev);
+      } catch {
+        // ignore aborted or unavailable engine
+      }
+    })();
+    return () => ctrl.abort();
+  }, [role, spectatorEvalOn, analysis, displayFen]);
+
   const displayLastMove: [Key, Key] | undefined = analysis
     ? selectedAnalyzedMove
       ? [
@@ -789,7 +823,7 @@ export function RoomView({
           {/* Sol kolon: hizalanmış tahta sahnesi */}
           <BoardStage
             compact={zen && abortCountdown === null && isViewingLive}
-            controls={Boolean(analysis)}
+            controls={Boolean(analysis) || (role === 'spectator' && totalPlies > 0)}
             className="lg:sticky lg:top-3"
             statusBar={
               !(zen && abortCountdown === null && isViewingLive) ? (
@@ -811,19 +845,36 @@ export function RoomView({
                                   : uiText("Maç tamamlandı", "Game finished")}
                       </span>
                     </div>
-                    {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ana shrink-0 tabular">
-                        <Clock className="w-3 h-3" /> {abortCountdown}s
-                      </span>
-                    )}
-                    {!isViewingLive && !analysis && (
-                      <button
-                        onClick={() => setViewPly(null)}
-                        className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
-                      >
-                        {uiText("Canlıya Dön", "Return to live game")}
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {role === 'spectator' && !analysis && (
+                        <button
+                          type="button"
+                          aria-pressed={spectatorEvalOn}
+                          onClick={() => setSpectatorEvalOn((v) => !v)}
+                          className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border font-semibold transition-colors ${
+                            spectatorEvalOn
+                              ? 'bg-ana/15 border-ana text-ana'
+                              : 'bg-yuzey-2 border-cizgi text-metin-soluk hover:text-metin'
+                          }`}
+                          title={uiText('Seyirci motor değerlendirmesi', 'Spectator engine eval')}
+                        >
+                          <BarChart3 className="w-3 h-3" /> Eval
+                        </button>
+                      )}
+                      {abortCountdown !== null && state?.status === 'playing' && state.ply < 2 && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ana shrink-0 tabular">
+                          <Clock className="w-3 h-3" /> {abortCountdown}s
+                        </span>
+                      )}
+                      {!isViewingLive && !analysis && (
+                        <button
+                          onClick={() => setViewPly(null)}
+                          className="text-[11px] px-2 py-0.5 rounded bg-safran text-safran-ustu font-semibold shrink-0"
+                        >
+                          {uiText("Canlıya Dön", "Return to live game")}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {!zen && !analysis && state?.status === 'playing' && (
                     <InlineMoveStrip
@@ -857,6 +908,11 @@ export function RoomView({
                 canAddFriend={canAddTopFriend}
                 zen={zen && role !== 'spectator' && topColor !== role}
                 onAddFriend={() => handleQuickAddFriend(topPlayer?.handle)}
+                onClickPlayer={
+                  onSelectPlayer && !topPlayer?.isGuest && (topPlayer?.userId || topPlayer?.handle)
+                    ? () => onSelectPlayer((topPlayer.userId || topPlayer.handle)!)
+                    : undefined
+                }
               />
             }
             evalBar={
@@ -869,6 +925,8 @@ export function RoomView({
                   }
                   flipped={orientation === 'black'}
                 />
+              ) : role === 'spectator' && spectatorEvalOn ? (
+                <EvalBar evaluation={spectatorEval ?? undefined} flipped={orientation === 'black'} />
               ) : undefined
             }
             board={
@@ -972,17 +1030,22 @@ export function RoomView({
                 canAddFriend={canAddBottomFriend}
                 zen={zen && role !== 'spectator' && bottomColor !== role}
                 onAddFriend={() => handleQuickAddFriend(bottomPlayer?.handle)}
+                onClickPlayer={
+                  onSelectPlayer && !bottomPlayer?.isGuest && (bottomPlayer?.userId || bottomPlayer?.handle)
+                    ? () => onSelectPlayer((bottomPlayer.userId || bottomPlayer.handle)!)
+                    : undefined
+                }
                 onLowTime={() => soundEngine.play('lowTime')}
               />
             }
             footer={
-              analysis ? (
+              analysis || (role === 'spectator' && totalPlies > 0) ? (
                 <BoardMoveControls
                   moves={replay.moves}
                   activePly={activePly}
                   startTurn={replay.startTurn}
                   analyzedMove={selectedAnalyzedMove}
-                  onSelectPly={(ply) => setViewPly(ply)}
+                  onSelectPly={(ply) => setViewPly(ply === totalPlies && !analysis ? null : ply)}
                 />
               ) : undefined
             }
@@ -1137,32 +1200,12 @@ export function RoomView({
               );
             })()}
 
-            {state?.status === 'playing' && role !== 'spectator' && (
-              <KeyboardMoveInput
-                fen={state.fen}
-                disabled={!(isViewingLive && state.turn === role) || Boolean(pendingMoveConfirm)}
-                inputRef={moveInputRef}
-                onPlayMove={(from, to, promotion) =>
-                  queueOrSendMove(from, to, promotion, false)
-                }
-              />
-            )}
-
-            {isAdmin && state && (
-              <RoomAdminBar
-                state={state}
-                myUserId={myUserId}
-                hasModerationCallback={Boolean(onAdminModerateUser)}
-                onSend={send}
-                onModerateUser={handleAdminUserMod}
-              />
-            )}
-
             {state?.status === 'finished' && (
               <>
                 <RoomFinishedCard
                   state={state}
                   role={role}
+                  opponentConnected={opponentInfo?.connected ?? false}
                   terminationLabel={terminationLabel}
                   analyzing={analyzing}
                   analysis={analysis}
@@ -1310,6 +1353,27 @@ export function RoomView({
                   />
                 )}
               </>
+            )}
+
+            {state?.status === 'playing' && role !== 'spectator' && (
+              <KeyboardMoveInput
+                fen={state.fen}
+                disabled={!(isViewingLive && state.turn === role) || Boolean(pendingMoveConfirm)}
+                inputRef={moveInputRef}
+                onPlayMove={(from, to, promotion) =>
+                  queueOrSendMove(from, to, promotion, false)
+                }
+              />
+            )}
+
+            {isAdmin && state && (
+              <RoomAdminBar
+                state={state}
+                myUserId={myUserId}
+                hasModerationCallback={Boolean(onAdminModerateUser)}
+                onSend={send}
+                onModerateUser={handleAdminUserMod}
+              />
             )}
           </div>
         </main>

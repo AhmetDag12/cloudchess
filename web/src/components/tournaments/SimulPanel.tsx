@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Eye, Play, Plus, RefreshCw, Swords, Users, X, XCircle } from 'lucide-react';
-import type { Color, SimulDetail, SimulSummary, TimeControl, UserProfile } from '../../../../shared/protocol';
+import type { ClubSummary, Color, SimulDetail, SimulSummary, TimeControl, UserProfile } from '../../../../shared/protocol';
 import type { CreateSimulPayload } from '../../utils/hubApi';
 import { uiText } from '../../i18n/language.ts';
 import { copyToClipboard } from '../../utils/chessHelpers';
 import { formatTimeControl } from '../../utils/timeControl';
 import { TitleBadge } from '../TitleBadge';
 
+function formatBoardClock(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
 interface SimulPanelProps {
   profile: UserProfile | null;
   simuls: SimulSummary[];
+  clubs?: ClubSummary[];
   initialSimulId?: string;
   fetchSimuls: () => Promise<{ ok: boolean; simuls?: SimulSummary[]; error?: string }>;
   fetchSimulDetail: (id: string) => Promise<{ ok: boolean; simul?: SimulDetail; error?: string }>;
@@ -32,6 +38,7 @@ const SIMUL_TEMPOS: Array<{ key: string; label: string; tc: TimeControl }> = [
 export function SimulPanel({
   profile,
   simuls,
+  clubs = [],
   initialSimulId,
   fetchSimuls,
   fetchSimulDetail,
@@ -58,6 +65,7 @@ export function SimulPanel({
   const [hostExtraMinutes, setHostExtraMinutes] = useState(10);
   const [hostColor, setHostColor] = useState<Color>('w');
   const [maxBoards, setMaxBoards] = useState(8);
+  const [clubId, setClubId] = useState('');
 
   useEffect(() => {
     if (initialSimulId) setSelectedId(initialSimulId);
@@ -112,6 +120,7 @@ export function SimulPanel({
       hostExtraMinutes,
       hostColor,
       maxBoards,
+      clubId: clubId || undefined,
     });
     setBusy(false);
     if (!res.ok || !res.simul) {
@@ -121,6 +130,7 @@ export function SimulPanel({
     setCreateOpen(false);
     setName('');
     setDesc('');
+    setClubId('');
     setSelectedId(res.simul.id);
     setDetail(res.simul);
   };
@@ -336,13 +346,36 @@ export function SimulPanel({
               <div className="divide-y divide-cizgi/60">
                 {detail.boards.map((b, idx) => {
                   const isPlayer = Boolean(profile && (profile.userId === detail.hostUserId || profile.userId === b.challengerUserId));
+                  const hostSide = b.hostColor;
+                  const oppSide = hostSide === 'w' ? 'b' : 'w';
+                  const isHostTurn = b.live?.status === 'playing' && b.live.turn === hostSide;
                   return (
                     <div key={b.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono font-bold text-metin-soluk w-5">#{idx + 1}</span>
-                        <TitleBadge title={b.challengerTitle} size="xs" />
-                        <span className="font-semibold text-metin truncate">{b.challengerHandle}</span>
-                        <span className="font-mono text-[11px] text-metin-soluk">({b.challengerRating})</span>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono font-bold text-metin-soluk w-5">#{idx + 1}</span>
+                          <TitleBadge title={b.challengerTitle} size="xs" />
+                          <span className="font-semibold text-metin truncate">{b.challengerHandle}</span>
+                          <span className="font-mono text-[11px] text-metin-soluk">({b.challengerRating})</span>
+                        </div>
+                        {b.live?.status === 'playing' && (
+                          <div className="pl-7 flex items-center gap-2 font-mono text-[10px] tabular">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-semibold ${
+                                isHostTurn
+                                  ? 'bg-safran/15 text-safran'
+                                  : 'bg-yuzey-2 text-metin-soluk'
+                              }`}
+                            >
+                              {isHostTurn
+                                ? uiText('Sıra ev sahibinde', 'Host to move')
+                                : uiText('Sıra rakipte', 'Challenger to move')}
+                            </span>
+                            <span className="text-metin-soluk">
+                              {formatBoardClock(b.live.clocks[hostSide])} / {formatBoardClock(b.live.clocks[oppSide])}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {b.result && (
@@ -489,6 +522,27 @@ export function SimulPanel({
                 </select>
               </div>
             </div>
+            {clubs.some((c) => c.isMember) && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-metin">
+                  {uiText('Kulüp (isteğe bağlı)', 'Club (optional)')}
+                </label>
+                <select
+                  value={clubId}
+                  onChange={(e) => setClubId(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-zemin border border-cizgi text-xs text-metin"
+                >
+                  <option value="">{uiText('Herkese açık simultane', 'Public simul')}</option>
+                  {clubs
+                    .filter((c) => c.isMember)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        [{c.tag}] {c.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 rounded-xl bg-yuzey-2 border border-cizgi text-xs font-semibold text-metin">
                 {uiText('Vazgeç', 'Cancel')}

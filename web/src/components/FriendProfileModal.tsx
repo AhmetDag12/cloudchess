@@ -1,5 +1,5 @@
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   BookOpen,
@@ -9,10 +9,12 @@ import {
   Swords,
   TrendingUp,
   Trophy,
+  UserSearch,
   X,
 } from 'lucide-react';
 import type {
   CloudGameRecord,
+  ColorPreference,
   PublicUserProfile,
   RatingHistoryPoint,
   TimeControl,
@@ -21,6 +23,19 @@ import { loadOpeningsDict, type OpeningInfo } from '../hooks/useOpening';
 import { computePlayerAnalytics } from '../utils/playerStats';
 import { StudioMenuIcon } from './MenuIcons';
 import { TitleBadge } from './TitleBadge';
+
+const OpponentDossierPanel = lazy(() =>
+  import('./openings/OpponentDossierPanel').then((m) => ({ default: m.OpponentDossierPanel }))
+);
+
+const CHALLENGE_TEMPOS: Array<{ key: string; tc: TimeControl }> = [
+  { key: '1+0', tc: { initialMs: 60_000, incrementMs: 0 } },
+  { key: '3+0', tc: { initialMs: 180_000, incrementMs: 0 } },
+  { key: '3+2', tc: { initialMs: 180_000, incrementMs: 2_000 } },
+  { key: '5+0', tc: { initialMs: 300_000, incrementMs: 0 } },
+  { key: '5+3', tc: { initialMs: 300_000, incrementMs: 3_000 } },
+  { key: '10+0', tc: { initialMs: 600_000, incrementMs: 0 } },
+];
 
 interface FriendProfileModalProps {
   userId: string | null;
@@ -39,7 +54,7 @@ interface FriendProfileModalProps {
   }>;
   onClose: () => void;
   onAnalyzeCloudGame: (game: CloudGameRecord) => void;
-  onChallenge?: (toUserId: string, timeControl: TimeControl) => void;
+  onChallenge?: (toUserId: string, timeControl: TimeControl, colorPref?: ColorPreference) => void;
   onSpectateRoom?: (roomCode: string) => void;
   onReportUser?: (target: PublicUserProfile) => void;
   onBlockUser?: (userId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -67,9 +82,15 @@ export function FriendProfileModal({
   const [games, setGames] = useState<CloudGameRecord[]>([]);
   const [ratingHistory, setRatingHistory] = useState<RatingHistoryPoint[]>([]);
   const [openingsDict, setOpeningsDict] = useState<Record<string, OpeningInfo>>({});
-  const [activeTab, setActiveTab] = useState<'stats' | 'games'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'games' | 'dossier'>('stats');
   const [online, setOnline] = useState(false);
   const [activeRoomCode, setActiveRoomCode] = useState<string | undefined>(undefined);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [challengeTempoKey, setChallengeTempoKey] = useState('5+3');
+  const [challengeColor, setChallengeColor] = useState<ColorPreference>('random');
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [gameResultFilter, setGameResultFilter] = useState<'all' | 'w' | 'd' | 'l'>('all');
+  const [gameColorFilter, setGameColorFilter] = useState<'all' | 'w' | 'b'>('all');
 
   useEffect(() => {
     if (!userId) return;
@@ -77,6 +98,10 @@ export function FriendProfileModal({
     setLoading(true);
     setError(null);
     setActiveTab('stats');
+    setChallengeOpen(false);
+    setHoveredIdx(null);
+    setGameResultFilter('all');
+    setGameColorFilter('all');
 
     loadOpeningsDict()
       .then((dict) => {
@@ -118,14 +143,64 @@ export function FriendProfileModal({
     );
   }, [userId, profile?.userId, profile?.handle, games, openingsDict]);
 
-  if (!userId) return null;
-
-  const effectiveBlocked =
-    isBlocked || Boolean(profile?.userId && blockedUserIds?.has(profile.userId));
   const isMe = Boolean(
     (myUserId && (myUserId === userId || (profile?.userId && myUserId === profile.userId))) ||
       (myHandle && profile?.handle && myHandle.toLowerCase() === profile.handle.toLowerCase())
   );
+
+  const headToHead = useMemo(() => {
+    if (isMe || (!myUserId && !myHandle) || games.length === 0) return null;
+    const myHandleLower = myHandle?.toLowerCase();
+    let myWins = 0;
+    let draws = 0;
+    let theirWins = 0;
+    for (const g of games) {
+      const iAmWhite = Boolean(
+        (myUserId && g.white.userId === myUserId) ||
+          (myHandleLower && g.white.handle?.toLowerCase() === myHandleLower)
+      );
+      const iAmBlack = Boolean(
+        (myUserId && g.black.userId === myUserId) ||
+          (myHandleLower && g.black.handle?.toLowerCase() === myHandleLower)
+      );
+      if (!iAmWhite && !iAmBlack) continue;
+      if (g.result === '1/2-1/2') draws++;
+      else if ((g.result === '1-0' && iAmWhite) || (g.result === '0-1' && iAmBlack)) myWins++;
+      else if (g.result === '1-0' || g.result === '0-1') theirWins++;
+    }
+    const total = myWins + draws + theirWins;
+    return total > 0 ? { myWins, draws, theirWins, total } : null;
+  }, [isMe, myUserId, myHandle, games]);
+
+  const filteredGames = useMemo(() => {
+    const targetUid = profile?.userId;
+    const targetHandleLower = profile?.handle?.toLowerCase();
+    return games.filter((g) => {
+      const isWhite = Boolean(
+        (targetUid && g.white.userId === targetUid) ||
+          (targetHandleLower && g.white.handle?.toLowerCase() === targetHandleLower)
+      );
+      const isBlack = Boolean(
+        (targetUid && g.black.userId === targetUid) ||
+          (targetHandleLower && g.black.handle?.toLowerCase() === targetHandleLower)
+      );
+      if (gameColorFilter === 'w' && !isWhite) return false;
+      if (gameColorFilter === 'b' && !isBlack) return false;
+      if (gameResultFilter !== 'all') {
+        if (gameResultFilter === 'd' && g.result !== '1/2-1/2') return false;
+        const won = (g.result === '1-0' && isWhite) || (g.result === '0-1' && isBlack);
+        const lost = (g.result === '0-1' && isWhite) || (g.result === '1-0' && isBlack);
+        if (gameResultFilter === 'w' && !won) return false;
+        if (gameResultFilter === 'l' && !lost) return false;
+      }
+      return true;
+    });
+  }, [games, profile?.userId, profile?.handle, gameColorFilter, gameResultFilter]);
+
+  if (!userId) return null;
+
+  const effectiveBlocked =
+    isBlocked || Boolean(profile?.userId && blockedUserIds?.has(profile.userId));
 
   return (
     <div
@@ -211,67 +286,138 @@ export function FriendProfileModal({
                 </div>
               </div>
 
+              {headToHead && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-ana/10 border border-ana/30 text-xs">
+                  <span className="font-semibold text-metin">
+                    {uiText(`Sen vs ${profile.username}`, `You vs ${profile.username}`)}
+                  </span>
+                  <span className="font-mono font-bold tabular">
+                    <span className="text-ana">{headToHead.myWins}{uiText('G', 'W')}</span>
+                    {' – '}
+                    <span className="text-metin-soluk">{headToHead.draws}{uiText('B', 'D')}</span>
+                    {' – '}
+                    <span className="text-tehlike">{headToHead.theirWins}{uiText('M', 'L')}</span>
+                  </span>
+                </div>
+              )}
+
               {!isMe && (
-                <div className="flex flex-wrap gap-2">
-                  {profile.userId && onChallenge && (
-                    <button
-                      onClick={() => {
-                        if (!profile.userId) return;
-                        onChallenge(profile.userId, { initialMs: 300_000, incrementMs: 3_000 });
-                        onClose();
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
-                    >
-                      <Swords className="w-3.5 h-3.5" /> {uiText("5+3 Maça Davet Et", "Challenge to 5+3")}
-                    </button>
-                  )}
-                  {online && activeRoomCode && onSpectateRoom && (
-                    <button
-                      onClick={() => {
-                        onSpectateRoom(activeRoomCode);
-                        onClose();
-                      }}
-                      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bilgi-yuzey)] hover:opacity-90 border border-[var(--bilgi-cizgi)] text-metin text-xs font-semibold"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-bilgi" /> {uiText("Canlı İzle", "Watch live")}
-                    </button>
-                  )}
-                  {onReportUser && (
-                    <button
-                      onClick={() => {
-                        onReportUser(profile);
-                        onClose();
-                      }}
-                      className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-tehlike/15 hover:bg-tehlike/25 border border-tehlike/40 text-tehlike text-xs font-medium transition-colors"
-                    >
-                      <Flag className="w-3.5 h-3.5" /> {uiText("Şikayet Et", "Report")}
-                    </button>
-                  )}
-                  {profile.userId && (onBlockUser || onUnblockUser) && (
-                    <button
-                      onClick={async () => {
-                        if (!profile.userId) return;
-                        if (effectiveBlocked && onUnblockUser) {
-                          await onUnblockUser(profile.userId);
-                        } else if (!effectiveBlocked && onBlockUser) {
-                          await onBlockUser(profile.userId);
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {profile.userId && onChallenge && (
+                      <button
+                        type="button"
+                        onClick={() => setChallengeOpen((v) => !v)}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
+                      >
+                        <Swords className="w-3.5 h-3.5" /> {uiText("Maça Davet Et", "Challenge")}
+                      </button>
+                    )}
+                    {online && activeRoomCode && onSpectateRoom && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSpectateRoom(activeRoomCode);
                           onClose();
-                        }
-                      }}
-                      className={`flex items-center justify-center gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
-                        effectiveBlocked
-                          ? 'bg-ana/15 hover:bg-ana/25 border-ana/40 text-ana'
-                          : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
-                      }`}
-                    >
-                      <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? uiText("Engeli Kaldır", "Unblock") : uiText("Engelle", "Block")}
-                    </button>
+                        }}
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bilgi-yuzey)] hover:opacity-90 border border-[var(--bilgi-cizgi)] text-metin text-xs font-semibold"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-bilgi" /> {uiText("Canlı İzle", "Watch live")}
+                      </button>
+                    )}
+                    {onReportUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onReportUser(profile);
+                          onClose();
+                        }}
+                        className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-tehlike/15 hover:bg-tehlike/25 border border-tehlike/40 text-tehlike text-xs font-medium transition-colors"
+                      >
+                        <Flag className="w-3.5 h-3.5" /> {uiText("Şikayet Et", "Report")}
+                      </button>
+                    )}
+                    {profile.userId && (onBlockUser || onUnblockUser) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!profile.userId) return;
+                          if (effectiveBlocked && onUnblockUser) {
+                            await onUnblockUser(profile.userId);
+                          } else if (!effectiveBlocked && onBlockUser) {
+                            await onBlockUser(profile.userId);
+                            onClose();
+                          }
+                        }}
+                        className={`flex items-center justify-center gap-1 px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
+                          effectiveBlocked
+                            ? 'bg-ana/15 hover:bg-ana/25 border-ana/40 text-ana'
+                            : 'bg-yuzey-2 border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin'
+                        }`}
+                      >
+                        <Ban className="w-3.5 h-3.5" /> {effectiveBlocked ? uiText("Engeli Kaldır", "Unblock") : uiText("Engelle", "Block")}
+                      </button>
+                    )}
+                  </div>
+
+                  {challengeOpen && profile.userId && onChallenge && (
+                    <div className="p-3 rounded-xl bg-zemin border border-safran/45 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap gap-1.5">
+                        {CHALLENGE_TEMPOS.map((t) => (
+                          <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setChallengeTempoKey(t.key)}
+                            className={`px-2.5 py-1 rounded-lg border font-mono font-bold transition-colors ${
+                              challengeTempoKey === t.key
+                                ? 'bg-safran text-safran-ustu border-safran'
+                                : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                            }`}
+                          >
+                            {t.key}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          {([
+                            ['random', uiText('Rastgele', 'Random')],
+                            ['w', uiText('Beyaz', 'White')],
+                            ['b', uiText('Siyah', 'Black')],
+                          ] as const).map(([c, label]) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => setChallengeColor(c)}
+                              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold ${
+                                challengeColor === c
+                                  ? 'bg-ana/15 border-ana text-ana'
+                                  : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const picked = CHALLENGE_TEMPOS.find((t) => t.key === challengeTempoKey) ?? CHALLENGE_TEMPOS[4];
+                            onChallenge(profile.userId!, picked.tc, challengeColor);
+                            onClose();
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-ana text-ana-ustu font-bold hover:bg-ana-hover"
+                        >
+                          {uiText(`Gönder (${challengeTempoKey})`, `Send (${challengeTempoKey})`)}
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}
 
-              {/* Sekmeler: İstatistik & Açılışlar | Son Maçlar */}
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zemin border border-cizgi text-xs font-semibold">
+              {/* Sekmeler: İstatistik | Son Maçlar | Dosya */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zemin border border-cizgi text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setActiveTab('stats')}
@@ -282,7 +428,7 @@ export function FriendProfileModal({
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  <span>{uiText("İstatistik & Açılışlar", "Statistics and openings")}</span>
+                  <span className="truncate">{uiText("İstatistik", "Stats")}</span>
                 </button>
                 <button
                   type="button"
@@ -294,13 +440,42 @@ export function FriendProfileModal({
                   }`}
                 >
                   <StudioMenuIcon name="history" active={activeTab === 'games'} className="w-3.5 h-3.5 shrink-0" />
-                  <span>{uiText("Son Maçlar (", "Recent games (")}{games.length})</span>
+                  <span className="truncate">{uiText("Maçlar (", "Games (")}{games.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('dossier')}
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg transition-colors ${
+                    activeTab === 'dossier'
+                      ? 'bg-ana text-ana-ustu'
+                      : 'text-metin-soluk hover:text-metin'
+                  }`}
+                >
+                  <UserSearch className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{uiText("Dosya", "Dossier")}</span>
                 </button>
               </div>
 
-              {activeTab === 'stats' && analytics ? (
+              {activeTab === 'dossier' ? (
+                <Suspense
+                  fallback={
+                    <div className="py-8 text-center text-xs text-metin-soluk">
+                      {uiText('Oyuncu dosyası hazırlanıyor...', 'Preparing player dossier…')}
+                    </div>
+                  }
+                >
+                  <OpponentDossierPanel
+                    en={isEnglish()}
+                    initialSource="cloudchess"
+                    initialUsername={profile.handle}
+                    preloadedCloudGames={games}
+                    ecoDict={openingsDict}
+                    compact
+                  />
+                </Suspense>
+              ) : activeTab === 'stats' && analytics ? (
                 <div className="space-y-3">
-                  {/* Reyting Gelişim Grafiği (SVG) */}
+                  {/* Reyting Gelişim Grafiği (SVG — etkileşimli + tıklanabilir) */}
                   <div className="p-3 rounded-xl bg-zemin border border-cizgi space-y-2">
                     {(() => {
                       const series =
@@ -319,7 +494,7 @@ export function FriendProfileModal({
 
                       const coords = series.map((pt, i) => {
                         const x =
-                          series.length === 1 ? 180 : 14 + (i / (series.length - 1)) * (346 - 14);
+                          series.length === 1 ? 190 : 38 + (i / (series.length - 1)) * (348 - 38);
                         const y = 94 - ((pt.rating - low) / span) * (94 - 14);
                         return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), ...pt };
                       });
@@ -330,6 +505,10 @@ export function FriendProfileModal({
                           ? `${coords[0].x},98 ${polyPoints} ${coords[coords.length - 1].x},98`
                           : '';
                       const last = coords[coords.length - 1];
+                      const activePt = hoveredIdx !== null ? coords[hoveredIdx] : null;
+                      const activeGame = activePt?.gameId
+                        ? games.find((g) => g.id === activePt.gameId)
+                        : undefined;
 
                       return (
                         <>
@@ -338,9 +517,16 @@ export function FriendProfileModal({
                               <TrendingUp className="w-3.5 h-3.5 text-ana" /> {uiText("Reyting Grafiği", "Rating history")}
                             </span>
                             <div className="flex items-center gap-2 font-mono text-[11px] tabular">
-                              <span className="text-metin-soluk">
-                                Min {minR} {uiText("• Maks", "• Max")} {maxR}
-                              </span>
+                              {activePt ? (
+                                <span className="text-metin font-semibold">
+                                  {activePt.rating} ({activePt.delta >= 0 ? `+${activePt.delta}` : activePt.delta}) ·{' '}
+                                  {new Date(activePt.ts).toLocaleDateString(uiText('tr-TR', 'en-US'))}
+                                </span>
+                              ) : (
+                                <span className="text-metin-soluk">
+                                  Min {minR} {uiText("• Maks", "• Max")} {maxR}
+                                </span>
+                              )}
                               {series.length >= 2 && (
                                 <span
                                   className={`px-1.5 py-0.5 rounded font-bold ${
@@ -360,29 +546,36 @@ export function FriendProfileModal({
                             className="w-full h-28 overflow-visible"
                             role="img"
                             aria-label={uiText("Reyting gelişim grafiği", "Rating chart")}
+                            onMouseLeave={() => setHoveredIdx(null)}
                           >
+                            <text x="2" y="17" fontSize="9" fill="var(--metin-soluk)" fontFamily="monospace">
+                              {Math.round(high)}
+                            </text>
+                            <text x="2" y="96" fontSize="9" fill="var(--metin-soluk)" fontFamily="monospace">
+                              {Math.round(low)}
+                            </text>
                             <line
-                              x1="14"
+                              x1="36"
                               y1="14"
-                              x2="346"
+                              x2="348"
                               y2="14"
                               stroke="var(--cizgi)"
                               strokeDasharray="3 3"
                               strokeWidth="1"
                             />
                             <line
-                              x1="14"
+                              x1="36"
                               y1="54"
-                              x2="346"
+                              x2="348"
                               y2="54"
                               stroke="var(--cizgi)"
                               strokeDasharray="3 3"
                               strokeWidth="1"
                             />
                             <line
-                              x1="14"
+                              x1="36"
                               y1="94"
-                              x2="346"
+                              x2="348"
                               y2="94"
                               stroke="var(--cizgi)"
                               strokeWidth="1"
@@ -400,21 +593,54 @@ export function FriendProfileModal({
                                 strokeLinejoin="round"
                               />
                             )}
-                            <circle
-                              cx={last.x}
-                              cy={last.y}
-                              r="4.5"
-                              fill="var(--ana)"
-                              stroke="var(--yuzey)"
-                              strokeWidth="2"
-                            />
+                            {coords.map((pt, i) => {
+                              const linkedGame = pt.gameId ? games.find((g) => g.id === pt.gameId) : undefined;
+                              const isActive = hoveredIdx === i || (hoveredIdx === null && i === coords.length - 1);
+                              return (
+                                <g key={`${pt.ts}-${i}`}>
+                                  <circle
+                                    cx={pt.x}
+                                    cy={pt.y}
+                                    r={isActive ? 4.5 : 2.5}
+                                    fill={isActive ? 'var(--safran)' : 'var(--ana)'}
+                                    stroke="var(--yuzey)"
+                                    strokeWidth="1.5"
+                                    className={linkedGame ? 'cursor-pointer' : undefined}
+                                    onMouseEnter={() => setHoveredIdx(i)}
+                                    onClick={() => {
+                                      if (linkedGame) {
+                                        onAnalyzeCloudGame(linkedGame);
+                                        onClose();
+                                      }
+                                    }}
+                                  />
+                                </g>
+                              );
+                            })}
+                            {coords.length === 1 && (
+                              <circle
+                                cx={last.x}
+                                cy={last.y}
+                                r="4.5"
+                                fill="var(--ana)"
+                                stroke="var(--yuzey)"
+                                strokeWidth="2"
+                              />
+                            )}
                           </svg>
 
-                          {series.length < 2 && (
+                          {activeGame ? (
+                            <p className="text-[11px] text-ana text-center font-medium">
+                              {uiText(
+                                'Bu maçı Stockfish analizinde açmak için noktaya tıkla.',
+                                'Click this point to open the game in Analysis.'
+                              )}
+                            </p>
+                          ) : series.length < 2 ? (
                             <p className="text-[11px] text-metin-soluk text-center">
                               {uiText("Reyting eğrisi en az 2 puanlı bulut maçından sonra oluşur.", "Play at least two rated cloud games to see your rating history.")}
                             </p>
-                          )}
+                          ) : null}
                         </>
                       );
                     })()}
@@ -502,14 +728,62 @@ export function FriendProfileModal({
                   </div>
                 </div>
               ) : (
-                /* Maç listesi */
+                /* Maç listesi + sonuç/renk filtreleri */
                 <div className="space-y-2">
-                  {games.length === 0 ? (
+                  {games.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                      <div className="flex items-center gap-1">
+                        {([
+                          ['all', uiText('Tümü', 'All')],
+                          ['w', uiText('Galibiyet', 'Win')],
+                          ['d', uiText('Berabere', 'Draw')],
+                          ['l', uiText('Mağlubiyet', 'Loss')],
+                        ] as const).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setGameResultFilter(key)}
+                            className={`px-2 py-1 rounded-lg border font-semibold ${
+                              gameResultFilter === key
+                                ? 'bg-ana/15 border-ana text-ana'
+                                : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {([
+                          ['all', uiText('İki renk', 'Both')],
+                          ['w', uiText('Beyaz', 'White')],
+                          ['b', uiText('Siyah', 'Black')],
+                        ] as const).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setGameColorFilter(key)}
+                            className={`px-2 py-1 rounded-lg border font-semibold ${
+                              gameColorFilter === key
+                                ? 'bg-safran/15 border-safran text-safran'
+                                : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {filteredGames.length === 0 ? (
                     <div className="p-8 rounded-xl bg-zemin border border-cizgi text-center text-xs text-metin-soluk">
-                      {uiText("Henüz kaydedilmiş bulut maçı yok.", "No saved cloud games yet.")}
+                      {games.length === 0
+                        ? uiText("Henüz kaydedilmiş bulut maçı yok.", "No saved cloud games yet.")
+                        : uiText("Bu filtreyle eşleşen maç yok.", "No games match this filter.")}
                     </div>
                   ) : (
-                    games.map((g) => {
+                    filteredGames.map((g) => {
                       const tc = g.timeControl.daysPerMove
                         ? `${g.timeControl.daysPerMove}g`
                         : `${Math.round(g.timeControl.initialMs / 60_000)}+${Math.round(
@@ -556,6 +830,11 @@ export function FriendProfileModal({
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran text-[10px] font-semibold">
                                   <StudioMenuIcon name="lichess" className="w-2.5 h-2.5 shrink-0" />
                                   Lichess
+                                </span>
+                              )}
+                              {g.opening && (
+                                <span className="px-1.5 py-0.5 rounded bg-yuzey-2 border border-cizgi text-[10px] font-medium text-metin">
+                                  {g.opening}
                                 </span>
                               )}
                               <span>

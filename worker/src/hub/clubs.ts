@@ -2,26 +2,33 @@ import type {
   ClubDetail,
   ClubMember,
   ClubSummary,
+  ClubWallPost,
+  OpenRoomListing,
+  SimulSummary,
   TournamentSummary,
-} from '../../../shared/protocol';
-import { generateCode, sanitizeText } from '../env';
+} from '../../../shared/protocol.ts';
+import { generateCode, sanitizeText } from '../env.ts';
 import type {
   OnlineEntry,
   RequireUserOptions,
   RequireUserResult,
   StoredClub,
+  StoredSimul,
   StoredTournament,
   StoredUser,
-} from './types';
+} from './types.ts';
 
 export interface ClubsHost {
   storage: DurableObjectStorage;
   requireUser(authToken: string, opts?: RequireUserOptions): Promise<RequireUserResult>;
   getUser(userId: string): Promise<StoredUser | null>;
   getOnlineMap(): Map<string, OnlineEntry>;
+  getOpenRoomsMap(): Promise<Record<string, OpenRoomListing>>;
   checkRateLimit(key: string, max: number, windowMs: number): Promise<boolean>;
   getTournamentsList(): Promise<StoredTournament[]>;
   toTournamentSummary(t: StoredTournament): TournamentSummary;
+  getSimulsList(): Promise<StoredSimul[]>;
+  toSimulSummary(s: StoredSimul): SimulSummary;
 }
 
 export async function getClubsList(host: ClubsHost): Promise<StoredClub[]> {
@@ -115,19 +122,24 @@ export async function getClub(host: ClubsHost,
   }
 
   const online = host.getOnlineMap();
+  const openMap = await host.getOpenRoomsMap();
   const members: ClubMember[] = [];
   let ratingSum = 0;
   for (const m of club.members) {
     const u = await host.getUser(m.userId);
     if (!u) continue;
     ratingSum += u.rating.rating;
+    const live = online.get(u.userId);
+    const visibleRoom =
+      live?.activeRoomCode && openMap[live.activeRoomCode] ? live.activeRoomCode : undefined;
     members.push({
       userId: u.userId,
       username: u.username,
       handle: u.handle,
       title: u.title,
       rating: u.rating.rating,
-      online: online.has(u.userId),
+      online: Boolean(live && live.sockets.length > 0),
+      ...(visibleRoom ? { activeRoomCode: visibleRoom } : {}),
       role: m.role,
       joinedAt: m.joinedAt,
     });
@@ -143,6 +155,10 @@ export async function getClub(host: ClubsHost,
     .filter((t) => t.clubId === club.id || (Array.isArray(t.teamClubIds) && t.teamClubIds.includes(club.id)))
     .map((t) => host.toTournamentSummary(t));
 
+  const simuls = (await host.getSimulsList())
+    .filter((s) => s.clubId === club.id)
+    .map((s) => host.toSimulSummary(s));
+
   const summary = await buildClubSummary(host, club, viewerUserId, freshAvg);
   return {
     ok: true,
@@ -152,6 +168,8 @@ export async function getClub(host: ClubsHost,
       inviteCode: isMember ? club.inviteCode : undefined,
       members,
       tournaments,
+      simuls,
+      wallPosts: club.wallPosts ?? [],
     },
   };
 }
@@ -408,6 +426,79 @@ export async function deleteClub(host: ClubsHost,
     clubs.filter((c) => c.id !== clubId)
   );
   return { ok: true, status: 200 };
+}
+
+export async function postClubWallMessage(
+  host: ClubsHost,
+  authToken: string,
+  clubId: string,
+  textRaw: string
+): Promise<{ ok: boolean; status: number; post?: ClubWallPost; wallPosts?: ClubWallPost[]; error?: string }> {
+  const auth = await host.requireUser(authToken);
+  if (!auth.ok) return auth;
+  const caller = auth.user;
+
+  const allowed = await host.checkRateLimit(`club_wall:${caller.userId}`, 10, 60_000);
+  if (!allowed) {
+    return { ok: false, status: 429, error: 'Çok hızlı duvar mesajı gönderiyorsunuz.' };
+  }
+
+  const text = sanitizeText(textRaw || '', 280);
+  if (!text) {
+    return { ok: false, status: 400, error: 'Mesaj boş olamaz.' };
+  }
+
+  const clubs = await getClubsList(host);
+  const club = clubs.find((c) => c.id === clubId);
+  if (!club) return { ok: false, status: 404, error: 'Kulüp bulunamadı.' };
+
+  const isMember = club.members.some((m) => m.userId === caller.userId);
+  if (!isMember) {
+    return { ok: false, status: 403, error: 'Kulüp duvarına yazmak için kulüp üyesi olmalısınız.' };
+  }
+
+  const post: ClubWallPost = {
+    id: generateCode(10),
+    userId: caller.userId,
+    handle: caller.handle,
+    title: caller.title,
+    text,
+    createdAt: Date.now(),
+  };
+  club.wallPosts = [post, ...(club.wallPosts ?? [])].slice(0, 30);
+  await host.storage.put('clubs', clubs);
+  return { ok: true, status: 200, post, wallPosts: club.wallPosts };
+}
+
+export async function deleteClubWallMessage(
+  host: ClubsHost,
+  authToken: string,
+  clubId: string,
+  postId: string
+): Promise<{ ok: boolean; status: number; wallPosts?: ClubWallPost[]; error?: string }> {
+  const auth = await host.requireUser(authToken);
+  if (!auth.ok) return auth;
+  const caller = auth.user;
+
+  const clubs = await getClubsList(host);
+  const club = clubs.find((c) => c.id === clubId);
+  if (!club) return { ok: false, status: 404, error: 'Kulüp bulunamadı.' };
+
+  const posts = club.wallPosts ?? [];
+  const target = posts.find((p) => p.id === postId);
+  if (!target) return { ok: false, status: 404, error: 'Mesaj bulunamadı.' };
+
+  const canDelete =
+    caller.role === 'admin' ||
+    club.ownerUserId === caller.userId ||
+    target.userId === caller.userId;
+  if (!canDelete) {
+    return { ok: false, status: 403, error: 'Bu mesajı silme yetkiniz yok.' };
+  }
+
+  club.wallPosts = posts.filter((p) => p.id !== postId);
+  await host.storage.put('clubs', clubs);
+  return { ok: true, status: 200, wallPosts: club.wallPosts };
 }
 
 // --- Fair Play İnceleme Sırası (Sadece Yönetici, Otomatik Ban Yok) ---

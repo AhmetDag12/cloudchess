@@ -79,9 +79,16 @@ export function SimulStrip({ id, current, authToken, myUserId, onEnterRoom }: {
                 ? 'border-ana bg-ana/10' : due ? 'border-safran bg-safran/10' : 'border-cizgi bg-yuzey'}`}>
               #{i + 1} {b.challengerHandle} {b.result}
               {live?.status === 'waiting' && <span className="block">{uiText('Bekliyor', 'Waiting')}</span>}
-              {live?.status === 'playing' && detail.isHost && (
+              {live?.status === 'playing' && (
                 <span className="block tabular-nums">
-                  {due ? uiText('Sıra sende', 'Your turn') : uiText('Rakipte', 'Opponent')} · {clock(boardTime(live,host,age))} / {clock(boardTime(live,opp,age))}
+                  {detail.isHost
+                    ? due
+                      ? uiText('Sıra sende', 'Your turn')
+                      : uiText('Rakipte', 'Opponent')
+                    : due
+                      ? uiText('Ev sahibinde', 'Host to move')
+                      : uiText('Rakipte', 'Challenger')}{' '}
+                  · {clock(boardTime(live, host, age))} / {clock(boardTime(live, opp, age))}
                 </span>
               )}
             </button>

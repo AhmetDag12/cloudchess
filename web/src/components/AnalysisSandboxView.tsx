@@ -2752,22 +2752,25 @@ export function AnalysisSandboxView({
                 onTruncateFromNode={handleTruncateFromNode}
                 onReorderVariation={handleReorderVariation}
               />
-
-              <KeyboardMoveInput
-                fen={calcMode ? calcTipFen : currentFen}
-                onPlayMove={(from, to, promotion) => {
-                  setThreatPreviewFen(null);
-                  setHoverPreview(null);
-                  setAssistedShapes([]);
-                  if (tryRecordCalcMove(from, to, promotion)) return;
-                  if (checkInlineRetryMove(from, to, promotion)) return;
-                  if (checkReplayTrainingMove(from, to, promotion)) return;
-                  if (checkInteractiveMove(from, to, promotion)) return;
-                  applySandboxMove(from, to, promotion);
-                }}
-              />
-
               </section>
+
+              <div className="bg-yuzey border border-cizgi rounded-xl p-2.5">
+                <KeyboardMoveInput
+                  fen={calcMode ? calcTipFen : currentFen}
+                  inputRef={moveInputRef}
+                  onPlayMove={(from, to, promotion) => {
+                    setThreatPreviewFen(null);
+                    setHoverPreview(null);
+                    setAssistedShapes([]);
+                    if (tryRecordCalcMove(from, to, promotion)) return;
+                    if (checkInlineRetryMove(from, to, promotion)) return;
+                    if (checkReplayTrainingMove(from, to, promotion)) return;
+                    if (checkInteractiveMove(from, to, promotion)) return;
+                    applySandboxMove(from, to, promotion);
+                  }}
+                />
+              </div>
+
               <section hidden={panel !== 'tools'} className="analysis-actions">
               <SandboxToolsCard
                 en={en}

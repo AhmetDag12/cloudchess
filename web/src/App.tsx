@@ -860,6 +860,7 @@ export default function App() {
                 leaveToLobby();
                 social.joinQueue('', tc);
               }}
+              onSelectPlayer={(uidOrHandle) => setInspectUserId(uidOrHandle)}
             />
           )}
 
@@ -1025,6 +1026,7 @@ export default function App() {
               myHandle={social.profile?.handle}
               fetchLeaderboard={social.fetchLeaderboard}
               onSelectPlayer={(uidOrHandle) => setInspectUserId(uidOrHandle)}
+              onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -1092,11 +1094,16 @@ export default function App() {
               onKickClubMember={social.kickClubMember}
               onTransferClubOwner={social.transferClubOwner}
               onDeleteClub={social.deleteClub}
+              onPostClubWall={social.postClubWall}
+              onDeleteClubWall={social.deleteClubWall}
               onCreateClubTournament={(cid) => {
                 setPendingClubTournamentId(cid);
                 setScreen({ kind: 'tournaments' });
               }}
               onOpenTournament={(tid) => setScreen({ kind: 'tournaments', tournamentId: tid })}
+              onOpenSimul={(sid) => setScreen({ kind: 'tournaments', simulId: sid })}
+              onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
+              onChallengeMember={(uid, tc) => social.sendGameInvite(uid, tc, 'random')}
               onSelectPlayer={(uid) => setInspectUserId(uid)}
               onOpenAccount={() => setFriendsOpen(true)}
               onBack={() => {
@@ -1147,7 +1154,7 @@ export default function App() {
             fetchUserGames={social.fetchUserGames}
             onClose={() => setInspectUserId(null)}
             onAnalyzeCloudGame={handleAnalyzeCloudGame}
-            onChallenge={(toUid, tc) => social.sendGameInvite(toUid, tc, 'random')}
+            onChallenge={(toUid, tc, colorPref) => social.sendGameInvite(toUid, tc, colorPref ?? 'random')}
             onSpectateRoom={(roomCode) => enterRoom({ roomCode, name: playerName, spectate: true })}
             onReportUser={(target) => setReportTarget(target)}
             onBlockUser={social.blockUser}

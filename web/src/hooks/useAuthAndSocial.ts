@@ -71,6 +71,7 @@ import {
   apiCreateSimul,
   apiCreateTournament,
   apiDeleteClub,
+  apiDeleteClubWall,
   apiDeleteTournament,
   apiFetchClubDetail,
   apiFetchClubs,
@@ -82,6 +83,7 @@ import {
   apiJoinClub,
   apiKickClubMember,
   apiLeaveClub,
+  apiPostClubWall,
   apiRotateClubInvite,
   apiSimulAction,
   apiTournamentAction,
@@ -1124,6 +1126,16 @@ export function useAuthAndSocial() {
     [apiUrl, authToken, showNotice]
   );
 
+  const postClubWall = useCallback(
+    async (clubId: string, text: string) => apiPostClubWall(apiUrl, authToken, clubId, text),
+    [apiUrl, authToken]
+  );
+
+  const deleteClubWall = useCallback(
+    async (clubId: string, postId: string) => apiDeleteClubWall(apiUrl, authToken, clubId, postId),
+    [apiUrl, authToken]
+  );
+
   const adminFetchFairPlayFlags = useCallback(
     (status: FairPlayStatus | 'all' = 'all') => apiAdminFetchFairPlayFlags(apiUrl, authToken, status),
     [apiUrl, authToken]
@@ -1317,6 +1329,8 @@ export function useAuthAndSocial() {
     kickClubMember,
     transferClubOwner,
     deleteClub,
+    postClubWall,
+    deleteClubWall,
     submitReport,
     adminSystem,
     adminGetStats,

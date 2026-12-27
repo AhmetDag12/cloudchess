@@ -566,6 +566,7 @@ export class LobbyHub extends DurableObject<Env> {
       getUser: (id) => this.getUser(id),
       saveUser: (u) => this.saveUser(u),
       getOnlineMap: () => this.getOnlineMap(),
+      getOpenRoomsMap: () => this.getOpenRoomsMap(),
       checkRateLimit: (k, m, w) => this.checkRateLimit(k, m, w),
       broadcastToUsers: (ids, msg, map) => this.broadcastToUsers(ids, msg, map),
       pushFriendsUpdate: (ids, map) => this.pushFriendsUpdate(ids, map),
@@ -610,9 +611,12 @@ export class LobbyHub extends DurableObject<Env> {
       requireUser: (t, o) => this.requireUser(t, o),
       getUser: (id) => this.getUser(id),
       getOnlineMap: () => this.getOnlineMap(),
+      getOpenRoomsMap: () => this.getOpenRoomsMap(),
       checkRateLimit: (k, m, w) => this.checkRateLimit(k, m, w),
       getTournamentsList: () => this.getTournamentsList(),
       toTournamentSummary: (t) => this.toTournamentSummary(t),
+      getSimulsList: () => simulsHub.getSimulsList(this.simulsHost()),
+      toSimulSummary: (s) => simulsHub.toSimulSummary(s),
     });
   }
 
@@ -1642,6 +1646,14 @@ export class LobbyHub extends DurableObject<Env> {
 
   deleteClub(authToken: string, clubId: string) {
     return clubsHub.deleteClub(this.clubsHost(), authToken, clubId);
+  }
+
+  postClubWallMessage(authToken: string, clubId: string, text: string) {
+    return clubsHub.postClubWallMessage(this.clubsHost(), authToken, clubId, text);
+  }
+
+  deleteClubWallMessage(authToken: string, clubId: string, postId: string) {
+    return clubsHub.deleteClubWallMessage(this.clubsHost(), authToken, clubId, postId);
   }
 
   adminListFairPlayFlags(authToken: string, statusFilter?: FairPlayStatus | 'all') {

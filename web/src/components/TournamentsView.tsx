@@ -183,7 +183,7 @@ export function TournamentsView({
   const [allowBerserk, setAllowBerserk] = useState(true);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const needsClubs = createOpen || detail?.format === 'team_battle';
+  const needsClubs = createOpen || sectionTab === 'simuls' || detail?.format === 'team_battle';
   useEffect(() => {
     if (!needsClubs || !fetchClubs) return;
     let alive = true;
@@ -288,6 +288,24 @@ export function TournamentsView({
     void loadDetail(selectedId);
     return () => { detailVersion.current++; };
   }, [selectedId, loadDetail]);
+
+  const selectedSummarySig = useMemo(() => {
+    if (!selectedId) return '';
+    const sum = tournaments.find((t) => t.id === selectedId);
+    if (!sum) return '';
+    return `${sum.status}:${sum.playerCount}:${sum.currentRound ?? 0}:${sum.winnerHandle ?? ''}`;
+  }, [selectedId, tournaments]);
+  const prevSummarySigRef = useRef('');
+  useEffect(() => {
+    if (!selectedId || !selectedSummarySig) {
+      prevSummarySigRef.current = '';
+      return;
+    }
+    if (prevSummarySigRef.current && prevSummarySigRef.current !== selectedSummarySig) {
+      void loadDetail(selectedId, true);
+    }
+    prevSummarySigRef.current = selectedSummarySig;
+  }, [selectedId, selectedSummarySig, loadDetail]);
 
   useEffect(() => {
     const curId = detail?.id;
@@ -592,6 +610,7 @@ export function TournamentsView({
             <SimulPanel
               profile={profile}
               simuls={simuls}
+              clubs={clubs}
               initialSimulId={initialSimulId}
               fetchSimuls={fetchSimuls}
               fetchSimulDetail={fetchSimulDetail}

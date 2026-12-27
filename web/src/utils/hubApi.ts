@@ -1,6 +1,7 @@
 import type {
   ClubDetail,
   ClubSummary,
+  ClubWallPost,
   Color,
   CorrespondenceGameSummary,
   SimulDetail,
@@ -372,6 +373,59 @@ export async function apiTransferClubOwner(
       return { ok: false, error: data.error || uiText('Kuruculuk devredilemedi.', 'Could not transfer ownership.') };
     }
     return { ok: true, club: data.club };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
+export async function apiPostClubWall(
+  apiUrl: string,
+  authToken: string,
+  clubId: string,
+  text: string
+): Promise<{ ok: boolean; post?: ClubWallPost; wallPosts?: ClubWallPost[]; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(`${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/wall`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ text }),
+    });
+    const data = await readJsonLocalized<{
+      ok?: boolean;
+      post?: ClubWallPost;
+      wallPosts?: ClubWallPost[];
+      error?: string;
+    }>(res);
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || uiText('Mesaj gönderilemedi.', 'Could not post message.') };
+    }
+    return { ok: true, post: data.post, wallPosts: data.wallPosts };
+  } catch {
+    return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
+  }
+}
+
+export async function apiDeleteClubWall(
+  apiUrl: string,
+  authToken: string,
+  clubId: string,
+  postId: string
+): Promise<{ ok: boolean; wallPosts?: ClubWallPost[]; error?: string }> {
+  if (!authToken) return { ok: false, error: uiText('Oturum gerekli.', 'Sign in first.') };
+  try {
+    const res = await fetch(
+      `${apiUrl}/api/clubs/${encodeURIComponent(clubId)}/wall/${encodeURIComponent(postId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
+    );
+    const data = await readJsonLocalized<{ ok?: boolean; wallPosts?: ClubWallPost[]; error?: string }>(res);
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || uiText('Mesaj silinemedi.', 'Could not delete message.') };
+    }
+    return { ok: true, wallPosts: data.wallPosts };
   } catch {
     return { ok: false, error: uiText('Sunucuya ulaşılamadı.', 'Could not reach the server.') };
   }

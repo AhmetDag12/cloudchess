@@ -705,15 +705,36 @@ export function Lobby({
             <section className="play-cover">
               <img src="/art/lobby/knight.svg" className="play-landscape" fetchPriority="high" alt="" width="580" height="330" />
               <div className="play-intro">
-                <button className="play-summary" type="button" onClick={() => {
-                  setSection('open');
-                  onRefreshOpenRooms();
-                }}>
-                  <Globe size={14} />
-                  {waitingRoomsCount} {t('lobby.openRooms')}
-                  {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
-                  <span aria-hidden="true">→</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button className="play-summary" type="button" onClick={() => {
+                    setSection('open');
+                    onRefreshOpenRooms();
+                  }}>
+                    <Globe size={14} />
+                    {waitingRoomsCount} {t('lobby.openRooms')}
+                    {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
+                    <span aria-hidden="true">→</span>
+                  </button>
+                  {activeTournamentsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onOpenTournaments}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/40 text-safran text-[11px] font-bold hover:bg-safran/25 transition-colors"
+                    >
+                      <span>{activeTournamentsCount} {lang === 'en' ? 'live tournaments' : 'aktif turnuva'}</span>
+                    </button>
+                  )}
+                  {onlineFriendsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onOpenFriends}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ana/15 border border-ana/35 text-ana text-[11px] font-bold hover:bg-ana/25 transition-colors"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-ana" />
+                      <span>{onlineFriendsCount} {lang === 'en' ? 'friends online' : 'arkadaş çevrimiçi'}</span>
+                    </button>
+                  )}
+                </div>
                 <h1>{heroTitle}</h1>
                 {heroSubtitle && <p className="mb-3 text-sm">{heroSubtitle}</p>}
                 <button
@@ -1300,33 +1321,26 @@ export function Lobby({
 
                   </div>
                 </details>
-                {/* Ana Aksiyonlar */}
-                <div className="setup-actions grid gap-2.5 pt-1">
+                {/* Oda Oluşturma Aksiyonu (Hızlı Eşleştirme üstteki ana kapakta) */}
+                <div className="setup-actions flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
                   {roomOnly && !activeQueueKey ? (
-                    <p className="self-center text-sm text-metin-soluk">{t('lobby.startWithRoomHint')}</p>
+                    <p className="text-xs text-metin-soluk">{t('lobby.startWithRoomHint')}</p>
                   ) : (
-                  <button
-                    type="button"
-                    onClick={handleQuickQueue}
-                    className={`btn-tok ${
-                      activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
-                    } flex items-center justify-center gap-2 text-sm disabled:opacity-45 touch-manipulation`}
-                  >
-                    <Zap className="w-4 h-4" />
-                    {activeQueueKey
-                      ? `${t('lobby.searching')} ${activeQueueKey} (${queueSearchRange ? `±${queueSearchRange}` : t('lobby.openRange')}) — ${t('lobby.cancel')}`
-                      : `${t('lobby.ratedMatch')} (${selectedTime.key})`}
-                  </button>
+                    <p className="text-xs text-metin-soluk">
+                      {lang === 'en'
+                        ? `Create a shareable room (${selectedTimeLabel}) or use Quick Match above.`
+                        : `Paylaşılabilir oda kur (${selectedTimeLabel}) veya yukarıdan Hızlı Eşleştir.`}
+                    </p>
                   )}
 
                   <button
                     type="button"
                     disabled={loading}
                     onClick={handleCreateRoom}
-                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} flex items-center justify-center gap-2 text-sm touch-manipulation`}
+                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} flex items-center justify-center gap-2 text-sm shrink-0 touch-manipulation`}
                   >
                     <Plus className="w-4 h-4" />
-                    {loading ? '...' : t('lobby.createRoom')}
+                    {loading ? '...' : `${t('lobby.createRoom')} (${selectedTimeLabel})`}
                   </button>
                 </div>
               </div>

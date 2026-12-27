@@ -40,11 +40,20 @@ export function OpenRoomsSection({
   const { t, lang } = useI18n();
   const [filter, setFilter] = useState<'all' | 'waiting' | 'playing'>('all');
   const [speedFilter, setSpeedFilter] = useState<SpeedFilter>('all');
+  const [ratedOnly, setRatedOnly] = useState(false);
   const waiting = openRooms.filter(room => room.status === 'waiting').length;
   const visibleRooms = openRooms.filter((room) => {
     if (filter === 'waiting' && room.status !== 'waiting') return false;
     if (filter === 'playing' && room.status === 'waiting') return false;
     if (speedFilter !== 'all' && classifyRoomSpeed(room.timeControl) !== speedFilter) return false;
+    if (ratedOnly) {
+      const isUnrated =
+        room.customFen ||
+        room.chess960Index !== undefined ||
+        Boolean(room.clockOdds) ||
+        !room.hostRating;
+      if (isUnrated) return false;
+    }
     return true;
   });
   const setJoinCode = onJoinCodeChange;
@@ -142,6 +151,18 @@ export function OpenRoomsSection({
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={ratedOnly}
+            onClick={() => setRatedOnly((v) => !v)}
+            className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+              ratedOnly
+                ? 'bg-safran/15 border-safran text-safran'
+                : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+            }`}
+          >
+            {uiText('Sadece puanlı', 'Rated only')}
+          </button>
         </div>
       </div>
     )}
@@ -168,6 +189,7 @@ export function OpenRoomsSection({
             onClick={() => {
               setFilter('all');
               setSpeedFilter('all');
+              setRatedOnly(false);
             }}
           >
             {uiText('Tüm odaları göster', 'Show all rooms')}

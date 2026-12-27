@@ -2326,7 +2326,8 @@ test('16. Simul spawns clock-odds rooms, tracks live score updates, and finishes
         assert.ok(detail.simul.boards[0].live.clocks.w > 0);
         assert.equal(detail.simul.boards[1].live.status, 'waiting');
         const guest = await apiFetch(`/api/simuls/${simulId}`).then(r => r.json());
-        assert.equal(guest.simul.boards[0].live, undefined);
+        assert.equal(guest.simul.boards[0].live?.turn, 'w');
+        assert.ok(guest.simul.boards[0].live?.clocks.w > 0);
         const second = await openRoomSocket(started.boards[1].roomCode, host.auth);
         try {
           sh = await openRoomSocket(board.roomCode, host.auth);
@@ -2781,5 +2782,124 @@ test('23. Casual room (rated: false) allows takebacks and leaves Glicko-2 rating
     bSock.conn.close();
   }
 });
+
+test('24. Wave 4 (5.8.0): Club Wall RBAC, club simuls listing, and spectator live board clocks on GET /api/simuls/:id', async () => {
+  const owner = await registerE2eUser('WallOwner', '192.0.2.111');
+  const member = await registerE2eUser('WallMember', '192.0.2.112');
+  const outsider = await registerE2eUser('WallOut', '192.0.2.113');
+
+  // Create a public club
+  const createClubRes = await apiFetch('/api/clubs', {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Wall Test Club', tag: 'WTC', isPrivate: false }),
+  });
+  assert.equal(createClubRes.status, 200);
+  const { club } = await createClubRes.json();
+  assert.ok(club?.id);
+
+  // Outsider cannot post to club wall (403)
+  const outsiderPost = await apiFetch(`/api/clubs/${club.id}/wall`, {
+    method: 'POST',
+    headers: { ...outsider.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Unauthorized note' }),
+  });
+  assert.equal(outsiderPost.status, 403);
+
+  // Member joins club and posts a wall message
+  const joinRes = await apiFetch('/api/clubs/join', {
+    method: 'POST',
+    headers: { ...member.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clubId: club.id }),
+  });
+  assert.equal(joinRes.status, 200);
+
+  const memberPostRes = await apiFetch(`/api/clubs/${club.id}/wall`, {
+    method: 'POST',
+    headers: { ...member.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Hello clubmates!' }),
+  });
+  assert.equal(memberPostRes.status, 200);
+  const memberPostData = await memberPostRes.json();
+  assert.equal(memberPostData.ok, true);
+  assert.equal(memberPostData.post.text, 'Hello clubmates!');
+  const postId = memberPostData.post.id;
+
+  // Owner also posts a note; member cannot delete owner's post (403)
+  const ownerPostRes = await apiFetch(`/api/clubs/${club.id}/wall`, {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Founder note' }),
+  });
+  assert.equal(ownerPostRes.status, 200);
+  const ownerPostData = await ownerPostRes.json();
+  const ownerPostId = ownerPostData.post.id;
+
+  const forbiddenDel = await apiFetch(`/api/clubs/${club.id}/wall/${ownerPostId}`, {
+    method: 'DELETE',
+    headers: member.auth,
+  });
+  assert.equal(forbiddenDel.status, 403);
+
+  // Owner CAN delete member's post (200)
+  const ownerDelMemberPost = await apiFetch(`/api/clubs/${club.id}/wall/${postId}`, {
+    method: 'DELETE',
+    headers: owner.auth,
+  });
+  assert.equal(ownerDelMemberPost.status, 200);
+  const afterDel = await ownerDelMemberPost.json();
+  assert.equal(afterDel.wallPosts.some((p) => p.id === postId), false);
+  assert.equal(afterDel.wallPosts.some((p) => p.id === ownerPostId), true);
+
+  // Create a club-linked simul, join with member, start it, and verify spectator sees board.live clocks
+  const simulRes = await apiFetch('/api/simuls', {
+    method: 'POST',
+    headers: { ...owner.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Club Simul E2E',
+      timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+      hostExtraMinutes: 10,
+      hostColor: 'w',
+      maxBoards: 4,
+      clubId: club.id,
+    }),
+  });
+  assert.equal(simulRes.status, 200);
+  const { simul } = await simulRes.json();
+  assert.ok(simul?.id);
+
+  // Club detail now lists the club's simul and wallPosts
+  const clubDetailRes = await apiFetch(`/api/clubs/${club.id}`, { headers: member.auth });
+  assert.equal(clubDetailRes.status, 200);
+  const clubDetail = (await clubDetailRes.json()).club;
+  assert.ok(Array.isArray(clubDetail.simuls) && clubDetail.simuls.some((s) => s.id === simul.id));
+  assert.ok(Array.isArray(clubDetail.wallPosts) && clubDetail.wallPosts.length === 1);
+
+  const joinSimulRes = await apiFetch(`/api/simuls/${simul.id}/join`, {
+    method: 'POST',
+    headers: member.auth,
+  });
+  assert.equal(joinSimulRes.status, 200);
+
+  const startSimulRes = await apiFetch(`/api/simuls/${simul.id}/start`, {
+    method: 'POST',
+    headers: owner.auth,
+  });
+  assert.equal(startSimulRes.status, 200);
+
+  // Unauthenticated spectator fetches GET /api/simuls/:id and receives board.live clocks!
+  const specDetailRes = await apiFetch(`/api/simuls/${simul.id}`);
+  assert.equal(specDetailRes.status, 200);
+  const specSimul = (await specDetailRes.json()).simul;
+  assert.equal(specSimul.status, 'running');
+  assert.equal(specSimul.isHost, false);
+  assert.ok(specSimul.boards[0].live, 'Spectator should receive cached board.live snapshot');
+  assert.equal(typeof specSimul.boards[0].live.clocks.w, 'number');
+
+  // Cleanup: cancel simul and delete club
+  await apiFetch(`/api/simuls/${simul.id}/cancel`, { method: 'POST', headers: owner.auth });
+  await apiFetch(`/api/clubs/${club.id}`, { method: 'DELETE', headers: owner.auth });
+});
+
 
 

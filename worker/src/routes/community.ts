@@ -228,6 +228,31 @@ export async function handleCommunityRoutes(
     }
   }
 
+  const clubWallPostMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)\/wall$/);
+  if (request.method === 'POST' && clubWallPostMatch) {
+    const authToken = extractAuthToken(request);
+    if (!authToken) {
+      return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+    }
+    const cid = decodeURIComponent(clubWallPostMatch[1]);
+    const parsed = await readJson<{ text?: string }>(request);
+    if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+    const result = await getHubStub(env).postClubWallMessage(authToken, cid, parsed.data.text || '');
+    return jsonResponse(request, env, result, result.status);
+  }
+
+  const clubWallDeleteMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)\/wall\/([^/]+)$/);
+  if (request.method === 'DELETE' && clubWallDeleteMatch) {
+    const authToken = extractAuthToken(request);
+    if (!authToken) {
+      return jsonResponse(request, env, { ok: false, error: 'Oturum gerekli.' }, 401);
+    }
+    const cid = decodeURIComponent(clubWallDeleteMatch[1]);
+    const postId = decodeURIComponent(clubWallDeleteMatch[2]);
+    const result = await getHubStub(env).deleteClubWallMessage(authToken, cid, postId);
+    return jsonResponse(request, env, result, result.status);
+  }
+
   const clubMatch = url.pathname.match(/^\/api\/clubs\/([^/]+)$/);
   if (clubMatch) {
     const cid = decodeURIComponent(clubMatch[1]);
@@ -333,9 +358,9 @@ export async function handleCommunityRoutes(
     const authToken = extractAuthToken(request) || undefined;
     const id = decodeURIComponent(simulDetailMatch[1]);
     const result = await getHubStub(env).getSimul(id, authToken);
-    // Only the authenticated host needs the other boards' clocks. Cache snapshots
-    // briefly per isolate to avoid fanning out DO RPCs on rapid host polls.
-    if (result.simul?.isHost && result.simul.status === 'running') {
+    // Expose cached per-board live clocks & turn to host, challengers, and spectators.
+    // The 2.5s per-isolate cache keeps DO fan-out bounded under polling.
+    if (result.simul?.status === 'running') {
       const now = Date.now();
       const cached = cachedSimulLive.get(id);
       if (cached && now - cached.ts < SIMUL_LIVE_CACHE_TTL_MS) {
