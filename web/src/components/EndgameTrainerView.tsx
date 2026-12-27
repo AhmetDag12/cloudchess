@@ -12,12 +12,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BookMarked,
   CheckCircle2,
   Lightbulb,
   RotateCcw,
   Settings,
   GraduationCap,
   Search,
+  Sparkles,
   Undo2,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../shared/protocol';
@@ -27,6 +29,7 @@ import {
   type EndgameCategory,
   type EndgameLesson,
 } from '../data/endgameLessons';
+import { getEndgameTakeaway } from '../data/endgameTakeaways';
 import { StockfishClient } from '../engine/stockfish';
 import { useI18n } from '../i18n';
 import type { UserSettings } from '../storage/settings';
@@ -44,6 +47,7 @@ import { POSITIONAL_STUDIES } from '../data/positionalStudies';
 import { TACTICS_LESSONS } from '../data/tacticsLessons';
 import { PromotionModal } from './PromotionModal';
 import { EndgameProgressStrip } from './lessons/EndgameProgressStrip';
+import { PracticalRulesDrawer } from './lessons/PracticalRulesDrawer';
 import {
   filterEndgameLessons,
   pickRandomUnfinishedLesson,
@@ -129,6 +133,9 @@ export function EndgameTrainerView({
     () => ENDGAME_LESSONS.find((l) => l.id === lessonId) ?? ENDGAME_LESSONS[0],
     [lessonId]
   );
+  const lessonTakeaway = useMemo(() => getEndgameTakeaway(lesson), [lesson]);
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [showPracticalRule, setShowPracticalRule] = useState(false);
 
   const [fenHistory, setFenHistory] = useState(resume.fens);
   const [viewPly, setViewPly] = useState<number | null>(null);
@@ -782,6 +789,15 @@ export function EndgameTrainerView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setRulesDrawerOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/45 hover:bg-safran/25 text-safran text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <BookMarked className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">{en ? 'Practical rules' : 'Pratik kurallar'}</span>
+            <span className="sm:hidden">{en ? 'Rules' : 'Kurallar'}</span>
+          </button>
           <span className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
             {studyTab === 'positional'
               ? `${positionalCompleted}/${POSITIONAL_STUDIES.length}`
@@ -1133,8 +1149,41 @@ export function EndgameTrainerView({
               </div>
             )}
 
+            {status !== 'completed' && (
+              <div className="rounded-xl bg-zemin border border-cizgi overflow-hidden text-xs">
+                <button
+                  type="button"
+                  aria-expanded={showPracticalRule}
+                  onClick={() => setShowPracticalRule((v) => !v)}
+                  className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-yuzey-2 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-bold text-ana">
+                    <Sparkles className="w-3.5 h-3.5 text-safran shrink-0" />
+                    <span>{en ? 'Practical rule · Remember this' : 'Pratik bilgi · Akılda kalsın'}</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-metin-soluk">
+                    {showPracticalRule ? (en ? 'Hide' : 'Gizle') : (en ? 'Show' : 'Göster')}
+                  </span>
+                </button>
+                {showPracticalRule && (
+                  <div className="px-3 pb-3 pt-1 space-y-1.5 border-t border-cizgi">
+                    <strong className="block text-ana">
+                      {en ? lessonTakeaway.mottoEn : lessonTakeaway.mottoTr}
+                    </strong>
+                    <p className="text-metin-soluk leading-relaxed">
+                      {en ? lessonTakeaway.practicalRuleEn : lessonTakeaway.practicalRuleTr}
+                    </p>
+                    <p className="text-[11px] text-safran leading-relaxed">
+                      <strong>{en ? 'Common mistake:' : 'En sık hata:'} </strong>
+                      {en ? lessonTakeaway.commonMistakeEn : lessonTakeaway.commonMistakeTr}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {status === 'completed' && (
-              <div className="p-3 rounded-xl bg-ana/15 border border-ana/50 text-ana space-y-2">
+              <div className="p-3 rounded-xl bg-ana/15 border border-ana/50 text-ana space-y-2.5">
                 <div className="flex items-center justify-between gap-2 font-bold">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
@@ -1147,6 +1196,19 @@ export function EndgameTrainerView({
                       ? en ? 'Assisted' : 'Yardımlı'
                       : en ? 'Clean mastery' : 'Yardımsız ustalık'}
                   </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-zemin/90 border border-cizgi text-xs space-y-1 text-metin">
+                  <strong className="inline-flex items-center gap-1.5 text-ana">
+                    <Sparkles className="w-3.5 h-3.5 text-safran shrink-0" />
+                    <span>{en ? lessonTakeaway.mottoEn : lessonTakeaway.mottoTr}</span>
+                  </strong>
+                  <p className="text-metin-soluk leading-relaxed">
+                    {en ? lessonTakeaway.practicalRuleEn : lessonTakeaway.practicalRuleTr}
+                  </p>
+                  <p className="text-[11px] text-safran leading-relaxed">
+                    <strong>{en ? 'Avoid:' : 'Sık hata:'} </strong>
+                    {en ? lessonTakeaway.commonMistakeEn : lessonTakeaway.commonMistakeTr}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1320,6 +1382,18 @@ export function EndgameTrainerView({
         </div>
       </main>
       )}
+
+      <PracticalRulesDrawer
+        open={rulesDrawerOpen}
+        onClose={() => setRulesDrawerOpen(false)}
+        onJumpToLesson={(id) => {
+          const target = ENDGAME_LESSONS.find((l) => l.id === id);
+          if (!target) return;
+          setStudyTab('endgame');
+          setShowPracticalRule(true);
+          selectLesson(target);
+        }}
+      />
     </div>
   );
 }

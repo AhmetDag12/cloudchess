@@ -328,6 +328,287 @@ const CURATED_ARROW_SPECS: CuratedArrowEntry[] = [
     captionTr: 'Hollanda Savunması: f5 piyonu e4’ü hemen kontrol eder; şah kanadı çaprazı (e8–h5) korunmalıdır.',
     captionEn: 'Dutch Defense: f5 fights for e4 immediately, while Black must watch the e8–h5 diagonal.',
   },
+  {
+    line: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5',
+    shapes: [
+      { orig: 'e5', dest: 'd4', brush: 'green' },
+      { orig: 'd4', dest: 'b3', brush: 'yellow' },
+      { orig: 'c8', dest: 'e6', brush: 'blue' },
+      { orig: 'f2', dest: 'f3', brush: 'red' },
+    ],
+    captionTr: 'Najdorf İngiliz Saldırısı: 6...e5! atı b3’e sürer; Siyah Be6–Be7–O-O–Nbd7 ve ...b5 ile uzun rok şahına karşı yarışır.',
+    captionEn: 'Najdorf English Attack: 6...e5! kicks the knight to b3 while Black readies ...Be6, ...Be7, ...O-O, and ...b5.',
+  },
+  {
+    line: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6',
+    shapes: [
+      { orig: 'g5', dest: 'f6', brush: 'red' },
+      { orig: 'e6', dest: 'd5', brush: 'green' },
+      { orig: 'f8', dest: 'e7', brush: 'blue' },
+      { orig: 'f2', dest: 'f4', brush: 'red' },
+    ],
+    captionTr: 'Najdorf 6.Bg5 Ana Hat: 6...e6! d5 karesini kapatır ve ...Be7–Qc7–Nbd7 ile açmazı sağlamca çözer.',
+    captionEn: 'Najdorf 6.Bg5 Mainline: 6...e6! fortifies d5 and prepares ...Be7, ...Qc7, and ...Nbd7 to neutralize the pin.',
+  },
+  {
+    line: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5',
+    shapes: [
+      { orig: 'e5', dest: 'd4', brush: 'green' },
+      { orig: 'd5', brush: 'yellow' },
+      { orig: 'c8', dest: 'e6', brush: 'blue' },
+      { orig: 'f2', dest: 'f4', brush: 'red' },
+    ],
+    captionTr: 'Najdorf Klasik 6.Be2: 6...e5! merkezde alan alır; Siyah Be6–Nbd7 ile d5’i tutup ...Rc8 ve ...d5 kırışı hazırlar.',
+    captionEn: 'Najdorf Classical 6.Be2: 6...e5! claims space; Black fights for d5 with ...Be6 and ...Nbd7.',
+  },
+  {
+    line: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6',
+    shapes: [
+      { orig: 'c4', dest: 'f7', brush: 'red' },
+      { orig: 'e6', dest: 'd5', brush: 'green' },
+      { orig: 'b7', dest: 'b5', brush: 'green' },
+      { orig: 'c8', dest: 'b7', brush: 'blue' },
+    ],
+    captionTr: 'Najdorf Fischer–Sozin: 6...e6! c4 filinin f7 çaprazını köreltir ve 7...b5! genişlemesini hazırlar.',
+    captionEn: 'Najdorf Fischer–Sozin: 6...e6! blunts the c4 bishop and prepares a fast ...b5! queenside push.',
+  },
+  {
+    line: 'e4 c5 Nf3 d6 Bb5+ Bd7',
+    shapes: [
+      { orig: 'b5', dest: 'd7', brush: 'yellow' },
+      { orig: 'd8', dest: 'd7', brush: 'green' },
+      { orig: 'g7', dest: 'g6', brush: 'blue' },
+    ],
+    captionTr: 'Moskova Varyantı: 3...Bd7! Beyazın aktif filini değişir; Qxd7 sonrası ...Nc6–g6–Bg7 ile akıcı oyun.',
+    captionEn: 'Moscow Variation: 3...Bd7! trades off White’s active bishop, leading to smooth ...Qxd7, ...Nc6, and ...Bg7 play.',
+  },
+  {
+    line: 'e4 c5 c3 Nf6',
+    shapes: [
+      { orig: 'f6', dest: 'e4', brush: 'green' },
+      { orig: 'e4', dest: 'e5', brush: 'red' },
+      { orig: 'c3', dest: 'd4', brush: 'yellow' },
+    ],
+    captionTr: 'Alapin Sicilya (2.c3): 2...Nf6! Beyazın tam d4+e4 merkezi kurmasına izin vermeden e4’e karşı saldırır.',
+    captionEn: 'Sicilian Alapin (2.c3): 2...Nf6! strikes e4 at once so White cannot cruise into a free d4+e4 center.',
+  },
+  {
+    line: 'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5',
+    shapes: [
+      { orig: 'e5', dest: 'd4', brush: 'green' },
+      { orig: 'd4', dest: 'b5', brush: 'red' },
+      { orig: 'd5', brush: 'yellow' },
+      { orig: 'f7', dest: 'f5', brush: 'blue' },
+    ],
+    captionTr: 'Sicilya Sveshnikov: 5...e5! atı kovup aktif taş oyunu ve ...f5 kırışı karşılığında d5 karesini dinamik biçimde bırakır.',
+    captionEn: 'Sicilian Sveshnikov: 5...e5! accepts a dynamic d5 hole in exchange for fierce piece activity and ...f5.',
+  },
+  {
+    line: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3',
+    shapes: [
+      { orig: 'd1', dest: 'd2', brush: 'red' },
+      { orig: 'g7', dest: 'a1', brush: 'green' },
+      { orig: 'h2', dest: 'h4', brush: 'red' },
+      { orig: 'a8', dest: 'c8', brush: 'green' },
+    ],
+    captionTr: 'Sicilya Ejderha Yugoslav Saldırısı: Beyaz Qd2–O-O-O–h4–Bh6 ile saldırırken Siyah ...O-O–Nc6–Rc8–Ne5–Nc4 ile karşı yarışır.',
+    captionEn: 'Dragon Yugoslav Attack: White prepares Qd2–O-O-O–h4–Bh6 while Black counters along the c-file with ...Rc8 and ...Nc4.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4',
+    shapes: [
+      { orig: 'b4', dest: 'c5', brush: 'green' },
+      { orig: 'c2', dest: 'c3', brush: 'blue' },
+      { orig: 'd2', dest: 'd4', brush: 'green' },
+      { orig: 'c1', dest: 'a3', brush: 'yellow' },
+    ],
+    captionTr: 'Evans Gambiti: b4 kanat piyonu feda edilerek c3–d4–O-O–Ba3 ile Siyah şaha karşı hız fırtınası açılır.',
+    captionEn: 'Evans Gambit: sacrifices the b-pawn for explosive c3–d4–O-O–Ba3 tempos against Black’s uncastled king.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O a6 a4',
+    shapes: [
+      { orig: 'a4', dest: 'b5', brush: 'green' },
+      { orig: 'c4', dest: 'a2', brush: 'blue' },
+      { orig: 'f1', dest: 'e1', brush: 'blue' },
+      { orig: 'b1', dest: 'd2', brush: 'green' },
+    ],
+    captionTr: 'Giuoco Pianissimo (a4): ...b5 sürüşünü keser, İtalyan filine a2 yuvası açar ve Re1–Nbd2–f1–g3 manevrasına geçer.',
+    captionEn: 'Giuoco Pianissimo (a4): stops ...b5, clears a2 for the Italian bishop, and starts the Re1–Nbd2–f1–g3 tour.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 Bb5 Nf6 d3',
+    shapes: [
+      { orig: 'd3', dest: 'e4', brush: 'green' },
+      { orig: 'c2', dest: 'c3', brush: 'blue' },
+      { orig: 'b5', dest: 'a4', brush: 'yellow' },
+    ],
+    captionTr: 'Anti-Berlin 4.d3: Kuru Berlin oyunsonundan kaçınıp vezirleri tahtada tutar; c3–O-O–Re1–d4 planı kurulur.',
+    captionEn: 'Anti-Berlin 4.d3: sidesteps the dry Berlin endgame for a rich middlegame with c3, O-O, and Re1.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O a4',
+    shapes: [
+      { orig: 'a4', dest: 'b5', brush: 'green' },
+      { orig: 'd7', dest: 'd5', brush: 'red' },
+      { orig: 'a1', dest: 'a8', brush: 'blue' },
+    ],
+    captionTr: 'Anti-Marshall 8.a4!: Siyahın tehlikeli 8...d5 Marshall Gambiti’ni başlamadan söndürür ve a dikeyini açar.',
+    captionEn: 'Anti-Marshall 8.a4!: sidesteps the fierce 8...d5 Marshall Attack while immediately pressuring b5.',
+  },
+  {
+    line: 'd4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3 Be7 Bd3 Nbd7 Qc2',
+    shapes: [
+      { orig: 'b2', dest: 'b4', brush: 'green' },
+      { orig: 'b4', dest: 'b5', brush: 'green' },
+      { orig: 'c2', dest: 'h7', brush: 'blue' },
+      { orig: 'c6', brush: 'yellow' },
+    ],
+    captionTr: 'Karlsbad Azınlık Hücumu Tabiyası: Qc2 + Bd3 hem ...Bf5’i durdurur hem Rab1 + b4–b5 azınlık hücumunu başlatır.',
+    captionEn: 'Carlsbad Minority Attack Tabiya: Qc2 + Bd3 stops ...Bf5 and sets up Rab1 + b4–b5 against c6.',
+  },
+  {
+    line: 'd4 d5 c4 dxc4 Nf3 Nf6 e3',
+    shapes: [
+      { orig: 'f1', dest: 'c4', brush: 'green' },
+      { orig: 'b7', dest: 'b5', brush: 'red' },
+      { orig: 'a2', dest: 'a4', brush: 'blue' },
+    ],
+    captionTr: 'QGA (4.e3): Beyaz c4’ü rahatça geri alır; Siyah ...b5 ile piyonu korumaya çalışırsa a4! vezir kanadını parçalar.',
+    captionEn: 'QGA (4.e3): smoothly regains c4; any greedy ...b5 attempt gets crushed by a4!.',
+  },
+  {
+    line: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5',
+    shapes: [
+      { orig: 'a4', dest: 'b5', brush: 'red' },
+      { orig: 'f5', dest: 'e4', brush: 'green' },
+      { orig: 'f8', dest: 'b4', brush: 'blue' },
+    ],
+    captionTr: 'Ana Slav (5...Bf5!): Önce ...dxc4 alınıp b7 tuzağı önlendi; şimdi fil dışarıda, sırada ...e6 ve ...Bb4!',
+    captionEn: 'Main Slav (5...Bf5!): after 4...dxc4 prevented Qb3 tricks, the bishop escapes cleanly to dominate e4.',
+  },
+  {
+    line: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5',
+    shapes: [
+      { orig: 'b5', dest: 'c4', brush: 'green' },
+      { orig: 'c8', dest: 'b7', brush: 'green' },
+      { orig: 'c6', dest: 'c5', brush: 'blue' },
+    ],
+    captionTr: 'Yarı-Slav Meran: Beyaz Bd3 oynadıktan sonra ...dxc4 + ...b5! çift tempo kazanır ve ...Bb7 + ...c5! fırtınasını açar.',
+    captionEn: 'Semi-Slav Meran: capturing after Bd3 lets ...dxc4 and ...b5! gain two tempi and unleash ...Bb7 + ...c5!.',
+  },
+  {
+    line: 'e4 c6 d4 d5 e5 Bf5 h4 h5',
+    shapes: [
+      { orig: 'f5', dest: 'h7', brush: 'blue' },
+      { orig: 'h5', dest: 'g4', brush: 'green' },
+      { orig: 'c6', dest: 'c5', brush: 'green' },
+    ],
+    captionTr: 'Caro-Kann Tal Savunması (4...h5!): g4 tuzağını anında durdurur ve f5 filine kalıcı h7 sığınağı açar.',
+    captionEn: 'Caro-Kann Tal Counter (4...h5!): stops g4 cold and guarantees the f5 bishop a safe h7 retreat.',
+  },
+  {
+    line: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5',
+    shapes: [
+      { orig: 'f5', dest: 'e4', brush: 'green' },
+      { orig: 'f5', dest: 'g6', brush: 'blue' },
+      { orig: 'h2', dest: 'h4', brush: 'red' },
+    ],
+    captionTr: 'Klasik Caro-Kann (4...Bf5!): Tempo ile fil gelişir; Ng3 Bg6 h4 gelince mutlaka ...h6! ile h7 kaçışı açılır.',
+    captionEn: 'Classical Caro-Kann (4...Bf5!): develops with tempo; remember ...h6! when White pushes h4 against Bg6.',
+  },
+  {
+    line: 'e4 c6 d4 d5 f3 dxe4 fxe4 e5',
+    shapes: [
+      { orig: 'e5', dest: 'd4', brush: 'green' },
+      { orig: 'd8', dest: 'h4', brush: 'green' },
+      { orig: 'h4', dest: 'e1', brush: 'yellow' },
+    ],
+    captionTr: 'Caro-Kann Fantezi’ye Karşı 4...e5!: Zayıflayan e1–h4 çaprazını (...Qh4+ tehdidiyle) ve d4’ü anında cezalandırır!',
+    captionEn: 'Punishing the Fantasy (4...e5!): strikes d4 immediately while threatening ...Qh4+ along the weakened diagonal!',
+  },
+  {
+    line: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6',
+    shapes: [
+      { orig: 'b6', dest: 'd4', brush: 'green' },
+      { orig: 'b6', dest: 'b2', brush: 'green' },
+      { orig: 'c6', dest: 'd4', brush: 'blue' },
+      { orig: 'd4', brush: 'yellow' },
+    ],
+    captionTr: 'Fransız İlerleme d4 Kuşatması (5...Qb6!): Hem d4’e 3. saldırgan hem b2’ye baskı (c1 filini eve hapseder!).',
+    captionEn: 'French Advance Siege (5...Qb6!): piles a third attacker onto d4 while tying down White’s c1 bishop to b2!',
+  },
+  {
+    line: 'e4 e6 d4 d5 Nc3 Bb4',
+    shapes: [
+      { orig: 'b4', dest: 'e1', brush: 'green' },
+      { orig: 'd5', dest: 'e4', brush: 'green' },
+      { orig: 'c7', dest: 'c5', brush: 'blue' },
+    ],
+    captionTr: 'Fransız Winawer (3...Bb4!): e4 savunucusunu açmaza alır; 4.e5 c5 5.a3 Bxc3+ 6.bxc3 ile Beyazın c piyonlarını bozar.',
+    captionEn: 'French Winawer (3...Bb4!): pins the defender of e4 and prepares ...c5 and ...Bxc3+ to double White’s c-pawns.',
+  },
+  {
+    line: 'e4 e6 d4 d5 Nd2 c5',
+    shapes: [
+      { orig: 'c5', dest: 'd4', brush: 'green' },
+      { orig: 'd8', dest: 'd5', brush: 'blue' },
+      { orig: 'c8', dest: 'g4', brush: 'blue' },
+    ],
+    captionTr: 'Fransız Tarrasch (3...c5!): d2 atı d5’e baskı yapmadığı için Siyah hemen merkezi açıp c8 filini özgürleştirir.',
+    captionEn: 'French Tarrasch (3...c5!): immediately challenges the center while White’s d2 knight blocks the c1 bishop.',
+  },
+  {
+    line: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7',
+    shapes: [
+      { orig: 'f7', dest: 'f5', brush: 'green' },
+      { orig: 'f5', dest: 'f4', brush: 'green' },
+      { orig: 'c4', dest: 'c5', brush: 'red' },
+      { orig: 'e7', dest: 'g6', brush: 'blue' },
+    ],
+    captionTr: 'Şah Hint Mar del Plata: d5 merkezi kilitledi! Beyaz c5’le vezir kanadında, Siyah ...Nd7–f5–f4–g5 ile şah kanadında yarışır!',
+    captionEn: 'KID Mar del Plata: classic opposite-wing race—White pushes c5 while Black storms the king with ...f5–f4–g5!',
+  },
+  {
+    line: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3 c5',
+    shapes: [
+      { orig: 'c5', dest: 'd4', brush: 'green' },
+      { orig: 'e7', dest: 'e6', brush: 'blue' },
+      { orig: 'f8', dest: 'e8', brush: 'green' },
+    ],
+    captionTr: 'Şah Hint Dört Piyon’a Karşı (6...c5!): Beyaz rok atmadan aşırı uzamış merkezi 6...c5! ve 7...e6! ile parçala.',
+    captionEn: 'Countering the KID Four Pawns (6...c5!): rip open White’s overextended center before White castles!',
+  },
+  {
+    line: 'd4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3',
+    shapes: [
+      { orig: 'h2', dest: 'g3', brush: 'green' },
+      { orig: 'h1', dest: 'h8', brush: 'green' },
+      { orig: 'g1', dest: 'f3', brush: 'blue' },
+    ],
+    captionTr: 'Londra Sistemi (Bg3!): ...Bd6’ya karşı fili kendin değişme — bırak Siyah alsın ki hxg3 ile h dikeyi kalene açılsın!',
+    captionEn: 'London System (Bg3!): invite ...Bxg3 hxg3 to open the h-file for White’s rook before leaping Ne5!',
+  },
+  {
+    line: 'd4 d5 Nc3 Nf6 Bf4',
+    shapes: [
+      { orig: 'c3', dest: 'b5', brush: 'green' },
+      { orig: 'f4', dest: 'c7', brush: 'green' },
+      { orig: 'c7', brush: 'yellow' },
+    ],
+    captionTr: 'Jobava Londra: Siyah ...a6 oynamazsa 4.Nb5! ile c7 karesine çifte saldırı tehdidi doğar.',
+    captionEn: 'Jobava London: threatens an immediate 4.Nb5! fork on c7 unless Black spends time on ...a6.',
+  },
+  {
+    line: 'd4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2',
+    shapes: [
+      { orig: 'c2', dest: 'c4', brush: 'green' },
+      { orig: 'g2', dest: 'b7', brush: 'green' },
+      { orig: 'a2', dest: 'a4', brush: 'blue' },
+    ],
+    captionTr: 'Açık Katalan (7.Qc2!): c4 piyonunu geri isterken g2 ejderha fili b7–a8 çaprazına sürekli baskı uygular.',
+    captionEn: 'Open Catalan (7.Qc2!): calmly regains c4 while the g2 bishop rules the entire h1–a8 diagonal.',
+  },
 ];
 
 let curatedMapCache: Map<string, Omit<CuratedArrowEntry, 'line'>> | null = null;
@@ -495,3 +776,28 @@ export function getOpeningTeachingArrows(
 export function getCuratedOpeningArrowCount(): number {
   return getCuratedMap().size;
 }
+
+/**
+ * Generates red/yellow opponent reply arrows from the top continuations in the current Explorer position,
+ * skipping arrows that already overlap with existing plan shapes.
+ */
+export function getOpponentThreatArrows(
+  candidateUcis: Array<{ uci: string; san: string }>,
+  existingShapes: OpeningArrowShape[] = []
+): OpeningArrowShape[] {
+  const existingKeys = new Set(existingShapes.map((s) => `${s.orig}-${s.dest ?? ''}`));
+  const out: OpeningArrowShape[] = [];
+  const brushes: OpeningArrowBrush[] = ['red', 'yellow'];
+
+  for (const cand of candidateUcis) {
+    if (out.length >= 2) break;
+    if (!cand.uci || cand.uci.length < 4) continue;
+    const orig = cand.uci.slice(0, 2);
+    const dest = cand.uci.slice(2, 4);
+    if (existingKeys.has(`${orig}-${dest}`)) continue;
+    existingKeys.add(`${orig}-${dest}`);
+    out.push({ orig, dest, brush: brushes[out.length] });
+  }
+  return out;
+}
+

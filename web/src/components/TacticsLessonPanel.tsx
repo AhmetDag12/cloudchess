@@ -346,9 +346,15 @@ export function TacticsLessonPanel({
                   : en ? 'Clean solve' : 'Yardımsız'}
               </span>
             </div>
-            <p className="text-xs text-metin leading-relaxed">
-              {en ? lesson.closingEn : lesson.closingTr}
-            </p>
+            <div className="p-2.5 rounded-xl bg-zemin/90 border border-cizgi space-y-1 text-xs">
+              <strong className="inline-flex items-center gap-1.5 text-ana">
+                <Sparkles className="w-3.5 h-3.5 text-safran shrink-0" />
+                <span>{en ? 'Remember in real games:' : 'Akılda kalsın · Maçta nasıl tanırsın?'}</span>
+              </strong>
+              <p className="text-metin leading-relaxed">
+                {en ? lesson.closingEn : lesson.closingTr}
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"

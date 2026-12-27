@@ -102,7 +102,7 @@ import type { PracticePosition } from '../utils/gamePractice';
 import { LineWorkout } from './LineWorkout';
 import { StudyShelf, WorkoutBar } from './StudyShelf';
 import { readStudies, rememberLine, storeStudies, type WorkoutSide } from '../utils/openingWorkout';
-import { getOpeningTeachingArrows } from '../utils/openingArrows';
+import { getOpeningTeachingArrows, getOpponentThreatArrows } from '../utils/openingArrows';
 import './openingStudio.css';
 import { Board } from './Board';
 import { BoardStage } from './BoardStage';
@@ -156,6 +156,7 @@ export function OpeningsRepertoireView({
   const selectedMoves = steps.map(m => m.san).join(' ');
   const [previewUci, setPreviewUci] = useState('');
   const [showExplorerArrows, setShowExplorerArrows] = useState(true);
+  const [showOpponentReplyArrows, setShowOpponentReplyArrows] = useState(false);
   const [playerSide, setPlayerSide] = useState<'w'|'b'|'both'>('both');
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -948,15 +949,18 @@ export function OpeningsRepertoireView({
     return getOpeningTeachingArrows(last.fenBefore, last.san, currentFen);
   }, [tab, activeTrap, showExplorerArrows, steps, currentFen]);
 
-  const explorerTeachingArrows: DrawShape[] = useMemo(
-    () =>
-      (explorerTeaching?.shapes ?? []).map((s) => ({
-        orig: s.orig as Key,
-        ...(s.dest ? { dest: s.dest as Key } : {}),
-        brush: s.brush,
-      })),
-    [explorerTeaching]
-  );
+  const explorerTeachingArrows: DrawShape[] = useMemo(() => {
+    const base = explorerTeaching?.shapes ?? [];
+    const extras =
+      tab === 'explorer' && !activeTrap && showOpponentReplyArrows && rankedMoves.length > 0
+        ? getOpponentThreatArrows(rankedMoves, base)
+        : [];
+    return [...base, ...extras].map((s) => ({
+      orig: s.orig as Key,
+      ...(s.dest ? { dest: s.dest as Key } : {}),
+      brush: s.brush,
+    }));
+  }, [explorerTeaching, tab, activeTrap, showOpponentReplyArrows, rankedMoves]);
 
   const trapArrows: DrawShape[] = useMemo(() => {
     if (!activeTrap || tab !== 'explorer') return [];
@@ -1349,20 +1353,36 @@ export function OpeningsRepertoireView({
                 <RotateCcw className="w-3.5 h-3.5" /> {t('openings.resetBoard')}
               </button>
               {tab === 'explorer' && !activeTrap && (
-                <button
-                  type="button"
-                  aria-pressed={showExplorerArrows}
-                  onClick={() => setShowExplorerArrows((v) => !v)}
-                  className={`px-3 py-1.5 rounded-xl border inline-flex items-center gap-1 transition-colors ${
-                    showExplorerArrows
-                      ? 'bg-ana/15 border-ana/40 text-ana font-semibold'
-                      : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
-                  }`}
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span className="sm:hidden">{en ? 'Arrows' : 'Oklar'}</span>
-                  <span className="hidden sm:inline">{en ? 'Explain with arrows' : 'Oklarla anlat'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={showExplorerArrows}
+                    onClick={() => setShowExplorerArrows((v) => !v)}
+                    className={`px-3 py-1.5 rounded-xl border inline-flex items-center gap-1 transition-colors ${
+                      showExplorerArrows
+                        ? 'bg-ana/15 border-ana/40 text-ana font-semibold'
+                        : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span className="sm:hidden">{en ? 'Arrows' : 'Oklar'}</span>
+                    <span className="hidden sm:inline">{en ? 'Explain with arrows' : 'Oklarla anlat'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showOpponentReplyArrows}
+                    onClick={() => setShowOpponentReplyArrows((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition-colors ${
+                      showOpponentReplyArrows
+                        ? 'bg-tehlike/15 border-tehlike/45 text-tehlike font-semibold'
+                        : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    <Swords className="w-3.5 h-3.5" />
+                    <span className="sm:hidden">{en ? 'Replies' : 'Rakip'}</span>
+                    <span className="hidden sm:inline">{en ? 'Opponent replies' : 'Rakip yanıtları'}</span>
+                  </button>
+                </>
               )}
               <button
                 type="button"
