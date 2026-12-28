@@ -5,20 +5,20 @@
 
 /* Turkish additions to Latin. Other languages retain the full Fontsource fallback. */
 @font-face {
-  font-family: 'Montserrat Variable';
+  font-family: 'Baloo 2 Variable';
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400 800;
   font-display: swap;
-  src: url('./fonts/montserrat-tr.woff2') format('woff2');
+  src: url('./fonts/baloo-2-tr.woff2') format('woff2');
   unicode-range: U+011E-011F, U+0130, U+015E-015F;
 }
 
 @font-face {
-  font-family: 'Figtree Variable';
+  font-family: 'Nunito Variable';
   font-style: normal;
-  font-weight: 300 900;
+  font-weight: 200 1000;
   font-display: swap;
-  src: url('./fonts/figtree-tr.woff2') format('woff2');
+  src: url('./fonts/nunito-tr.woff2') format('woff2');
   unicode-range: U+011E-011F, U+0130, U+015E-015F;
 }
 
@@ -50,62 +50,72 @@
 
 /* Açık tema */
 :root {
-  --zemin: #eff3ee;
-  --yuzey: #ffffff;
-  --yuzey-2: #e4ebe5;
-  --yuzey-ic: #e6ede7;
-  --cizgi: #d2ddd5;
-  --metin: #172c25;
-  --metin-soluk: #50665d;
-
-  --ana: #8ccf78;
-  --ana-hover: #9adc86;
-  --ana-kenar: #467542;
-  --ana-ustu: #10190b;
-  --ikincil: #e4ebe5;
-  --ikincil-hover: #dcd8cd;
-  --ikincil-kenar: #bfb9aa;
-  --tehlike: #c93a2e;
-  --tehlike-hover: #b03025;
-  --tehlike-kenar: #8e201d;
-  --tehlike-ustu: #ffffff;
-  --safran: #f2bc61;
-  --safran-kenar: #ad7818;
+  --zemin: #F5EECD;
+  --yuzey: #FFFBEB;
+  --yuzey-2: #ECE4C0;
+  --yuzey-3: #E2D9B2;
+  --yuzey-ic: #EFE8C8;
+  --cizgi: #D6D0A8;
+  --cizgi-guclu: #B5AE85;
+  --metin: #2B211A;
+  --metin-soluk: #654D3E;
+  --ana: #8D9059;
+  --ana-hover: #9A9D64;
+  --ana-kenar: #5E6033;
+  --ana-ustu: #1A1A0B;
+  --ikincil: #ECE4C0;
+  --ikincil-hover: #E2D9B2;
+  --ikincil-kenar: #C5C598;
+  --tehlike: #A8382A;
+  --tehlike-hover: #932F22;
+  --tehlike-kenar: #6E2218;
+  --tehlike-ustu: #FFFFFF;
+  --safran: #D9A23F;
+  --safran-kenar: #8F6216;
   --safran-ustu: #231800;
-  --bilgi: #1d6fa5;
-  --bilgi-yuzey: rgba(29, 111, 165, 0.12);
-  --bilgi-cizgi: rgba(29, 111, 165, 0.35);
-
-  --tahta-acik: #e9efe0;
-  --tahta-koyu: #7fa88a;
+  --bilgi: #2E6A80;
+  --bilgi-yuzey: rgba(46, 106, 128, 0.12);
+  --bilgi-cizgi: rgba(46, 106, 128, 0.35);
+  --ortu: rgba(43, 33, 26, 0.6);
+  --ink-green: #575A2B;
+  --ink-gold: #7D5310;
+  --ink-red: #9A3324;
+  --tahta-acik: #F0E9C9;
+  --tahta-koyu: #8D9059;
   --mv-teal: #0f766e; --mv-sky: #1d4ed8; --mv-amber: #92600a; --mv-orange: #b45309;
   color-scheme: light;
 }
 
 /* Koyu tema */
 [data-tema='koyu'] {
-  --zemin: #101b19;
-  --yuzey: #192a26;
-  --yuzey-2: #243934;
-  --yuzey-ic: #14231f;
-  --cizgi: #344b44;
-  --metin: #f0f6ef;
-  --metin-soluk: #aec3bb;
-
-  --ana: #9adc82;
-  --ana-hover: #b2eb9d;
-  --ana-kenar: #527f45;
-  --ana-ustu: #10190b;
-  --ikincil: #2c433d;
-  --ikincil-hover: #39544c;
-  --ikincil-kenar: #101b19;
-  --tehlike: #ca3431;
-  --tehlike-hover: #e04743;
-  --tehlike-kenar: #8e201d;
-  --tehlike-ustu: #ffffff;
-  --bilgi: #60a5fa;
-  --bilgi-yuzey: rgba(96, 165, 250, 0.15);
-  --bilgi-cizgi: rgba(96, 165, 250, 0.38);
+  --zemin: #1B1612;
+  --yuzey: #251E19;
+  --yuzey-2: #312821;
+  --yuzey-3: #3D332A;
+  --yuzey-ic: #201A15;
+  --cizgi: #4A3E33;
+  --cizgi-guclu: #5E5043;
+  --metin: #F5EECD;
+  --metin-soluk: #C5C598;
+  --ana: #A7AB68;
+  --ana-hover: #B8BC7A;
+  --ana-kenar: #6B6E3A;
+  --ana-ustu: #1A1A0B;
+  --ikincil: #3A3028;
+  --ikincil-hover: #463A30;
+  --ikincil-kenar: #1B1612;
+  --tehlike: #C2473A;
+  --tehlike-hover: #D25546;
+  --tehlike-kenar: #7A2A20;
+  --tehlike-ustu: #FFFFFF;
+  --safran: #E8B85E;
+  --bilgi: #8EC3D6;
+  --bilgi-yuzey: rgba(142, 195, 214, 0.15);
+  --bilgi-cizgi: rgba(142, 195, 214, 0.38);
+  --ortu: rgba(10, 8, 6, 0.72);
+  --ink-green: #C9CC8C;
+  --ink-gold: #F0C878;
+  --ink-red: #FF9E8F;
   --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
   color-scheme: dark;
 }
@@ -113,27 +123,34 @@
 /* "Sistem" seçiliyse cihazın ayarını izle */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema]) {
-    --zemin: #101b19;
-    --yuzey: #192a26;
-    --yuzey-2: #243934;
-    --yuzey-ic: #14231f;
-    --cizgi: #344b44;
-    --metin: #f0f6ef;
-    --metin-soluk: #aec3bb;
-    --ana: #9adc82;
-    --ana-hover: #b2eb9d;
-    --ana-kenar: #527f45;
-    --ana-ustu: #10190b;
-    --ikincil: #2c433d;
-    --ikincil-hover: #39544c;
-    --ikincil-kenar: #101b19;
-    --tehlike: #ca3431;
-    --tehlike-hover: #e04743;
-    --tehlike-kenar: #8e201d;
-    --tehlike-ustu: #ffffff;
-    --bilgi: #60a5fa;
-    --bilgi-yuzey: rgba(96, 165, 250, 0.15);
-    --bilgi-cizgi: rgba(96, 165, 250, 0.38);
+    --zemin: #1B1612;
+    --yuzey: #251E19;
+    --yuzey-2: #312821;
+    --yuzey-3: #3D332A;
+    --yuzey-ic: #201A15;
+    --cizgi: #4A3E33;
+    --cizgi-guclu: #5E5043;
+    --metin: #F5EECD;
+    --metin-soluk: #C5C598;
+    --ana: #A7AB68;
+    --ana-hover: #B8BC7A;
+    --ana-kenar: #6B6E3A;
+    --ana-ustu: #1A1A0B;
+    --ikincil: #3A3028;
+    --ikincil-hover: #463A30;
+    --ikincil-kenar: #1B1612;
+    --tehlike: #C2473A;
+    --tehlike-hover: #D25546;
+    --tehlike-kenar: #7A2A20;
+    --tehlike-ustu: #FFFFFF;
+    --safran: #E8B85E;
+    --bilgi: #8EC3D6;
+    --bilgi-yuzey: rgba(142, 195, 214, 0.15);
+    --bilgi-cizgi: rgba(142, 195, 214, 0.38);
+    --ortu: rgba(10, 8, 6, 0.72);
+    --ink-green: #C9CC8C;
+    --ink-gold: #F0C878;
+    --ink-red: #FF9E8F;
     --mv-teal: #5eead4; --mv-sky: #93c5fd; --mv-amber: #fcd34d; --mv-orange: #fdba74;
     color-scheme: dark;
   }
@@ -144,6 +161,12 @@
   --color-zemin: var(--zemin);
   --color-yuzey: var(--yuzey);
   --color-yuzey-2: var(--yuzey-2);
+  --color-yuzey-3: var(--yuzey-3);
+  --color-cizgi-guclu: var(--cizgi-guclu);
+  --color-ortu: var(--ortu);
+  --text-color-ana: var(--ink-green);
+  --text-color-safran: var(--ink-gold);
+  --text-color-tehlike: var(--ink-red);
   --color-yuzey-ic: var(--yuzey-ic);
   --color-cizgi: var(--cizgi);
   --color-metin: var(--metin);
@@ -160,8 +183,8 @@
   --color-tahta-acik: var(--tahta-acik);
   --color-tahta-koyu: var(--tahta-koyu);
 
-  --font-display: 'Montserrat Variable', system-ui, sans-serif;
-  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --font-display: 'Baloo 2 Variable', system-ui, sans-serif;
+  --font-sans: 'Nunito Variable', system-ui, sans-serif;
   --font-mono: 'Martian Mono', ui-monospace, monospace;
 
   --radius-kontrol: 10px;
@@ -174,11 +197,30 @@ html {
   font-family: var(--font-sans);
 }
 
-h1, h2, h3, .logo {
+h1, h2, .logo, .baslik-sayfa, .baslik-bolum {
   font-family: var(--font-display);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.005em;
+  line-height: 1.1;
 }
+
+h3, h4, .baslik-alt {
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+
+.baslik-sayfa { font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.875rem); }
+.baslik-bolum { font-size: clamp(1.125rem, 1rem + .5vw, 1.375rem); }
+.baslik-alt { font-size: 1rem; }
+.ust-etiket {
+  font-family: var(--font-sans);
+  font-weight: 750;
+  font-size: .75rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--metin-soluk);
+}
+.aciklama { font-size: .875rem; color: var(--metin-soluk); max-width: 60ch; }
 
 .font-mono,
 .saat {
@@ -274,6 +316,11 @@ body {
   -webkit-filter: none !important;
 }
 
+.board-theme-toprak cg-board {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23F0E9C9'/%3E%3Cpath fill='%238D9059' d='M1 0h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 1h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 2h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 3h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 4h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 5h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 6h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 7h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6z'/%3E%3C/svg%3E") !important;
+  background-size: 100% 100% !important;
+}
+
 .board-theme-nane cg-board {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23e9efe0'/%3E%3Cpath fill='%237fa88a' d='M1 0h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 1h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 2h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 3h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 4h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 5h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6zM1 6h1v1H1zm2 0h1v1H3zm2 0h1v1H5zm2 0h1v1H7zM0 7h1v1H0zm2 0h1v1H2zm2 0h1v1H4zm2 0h1v1H6z'/%3E%3C/svg%3E") !important;
   background-size: 100% 100% !important;
@@ -321,6 +368,7 @@ body {
   --sq-d: #b58863;
 }
 .board-theme-green { --sq-l: #eeeed2; --sq-d: #769656; }
+.board-theme-toprak { --sq-l: #F0E9C9; --sq-d: #8D9059; }
 .board-theme-nane { --sq-l: #e9efe0; --sq-d: #7fa88a; }
 .board-theme-olive { --sq-l: #e8e4cf; --sq-d: #8b8f5a; }
 .board-theme-slate { --sq-l: #dee3e6; --sq-d: #8ca2ad; }
@@ -367,26 +415,29 @@ body {
   line-height: 1;
 }
 
+/* Toprak tahtasında zeytin yalnızca kare dolgusu olarak kullanılır. */
+.board-theme-toprak { --koordinat: var(--ana-ustu); }
+
 /* Beyaz yönelimde a1..a8 ve a1..h1 için tek sıradakiler koyu karede -> açık renk */
 .board-shell .cg-wrap.orientation-white coords.ranks coord:nth-child(odd),
 .board-shell .cg-wrap.orientation-white coords.files coord:nth-child(odd) {
-  color: var(--sq-l);
+  color: var(--koordinat, var(--sq-l));
 }
 
 .board-shell .cg-wrap.orientation-white coords.ranks coord:nth-child(even),
 .board-shell .cg-wrap.orientation-white coords.files coord:nth-child(even) {
-  color: var(--sq-d);
+  color: var(--koordinat, var(--sq-d));
 }
 
 /* Siyah yönelimde h1..h8 ve h8..a8 için tek sıradakiler açık karede -> koyu renk */
 .board-shell .cg-wrap.orientation-black coords.ranks coord:nth-child(odd),
 .board-shell .cg-wrap.orientation-black coords.files coord:nth-child(odd) {
-  color: var(--sq-d);
+  color: var(--koordinat, var(--sq-d));
 }
 
 .board-shell .cg-wrap.orientation-black coords.ranks coord:nth-child(even),
 .board-shell .cg-wrap.orientation-black coords.files coord:nth-child(even) {
-  color: var(--sq-l);
+  color: var(--koordinat, var(--sq-l));
 }
 
 /* Taşların son hamle vurgusu */

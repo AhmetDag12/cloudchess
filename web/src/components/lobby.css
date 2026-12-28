@@ -1,12 +1,12 @@
 .play-cover {
-  box-shadow: 0 8px 24px #081e1614;
+  box-shadow: 0 8px 24px color-mix(in srgb,var(--metin) 8%,transparent);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: 20px;
-  border: 1px solid #48614e;
-  background: radial-gradient(ellipse at 80% 42%, #506748, transparent 55%), linear-gradient(110deg,#122b25,#234739);
-  color: #fff9e9;
+  border: 1px solid var(--cizgi-guclu);
+  background: linear-gradient(110deg,var(--yuzey),var(--yuzey-3));
+  color: var(--metin);
 }
 .play-landscape {
   position: absolute;
@@ -32,10 +32,6 @@
 }
 .play-intro .btn-tok { min-height:46px; font-size:16px }
 .play-intro h1 {
-  font-size: clamp(36px,4.2vw,58px);
-  line-height: 1.1;
-  font-weight: 800;
-  letter-spacing: -.04em;
   margin: 10px 0 18px;
 }
 .play-summary {
@@ -43,7 +39,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  color: #c9decb;
+  color: var(--metin-soluk);
   font-size: 14px;
   font-weight: 600;
 }
@@ -51,7 +47,7 @@
   margin-top: 10px;
   min-height: 44px;
   font-size: 14px;
-  color: #ffdda1;
+  color: var(--ink-gold);
   font-weight: 600;
   text-align: left;
 }
@@ -60,17 +56,17 @@
   height: 48px;
   display: flex;
   align-items: center;
-  background: #112721;
-  border-top: 1px solid #ffffff24;
+  background: var(--yuzey-2);
+  border-top: 1px solid var(--cizgi);
 }
 .play-links > * {
   flex: 1;
   font-weight: 600;
   height: 100%;
-  color: #f3f2db;
+  color: var(--metin);
 }
-.play-links > *:hover { background: #ffffff12; }
-.play-links > * + * { border-left: 1px solid #ffffff1c; }
+.play-links > *:hover { background: var(--yuzey-3); }
+.play-links > * + * { border-left: 1px solid var(--cizgi); }
 .join-panel {
   align-self: start;
   padding: 0 18px 18px;
@@ -86,10 +82,8 @@
   margin: 0 -18px;
   height: 135px;
   object-fit: cover;
-  background: linear-gradient(#14352b,#47664a);
+  background: var(--yuzey-3);
 }
-.join-panel h2 { font-size: 18px; }
-.join-panel p { font-size: 13px; }
 @media (max-width: 1023px) {
   .join-panel > img { display: none; }
   .join-panel { padding-top: 16px; gap: 10px; text-align: left; }
@@ -97,9 +91,9 @@
 }
 @media (max-width: 660px) {
   .play-intro { padding: 18px 14px 6px; width: 100%; min-height: 0; }
-  .play-summary, .play-intro h1 { max-width: 60%; }
+  .play-intro > div:first-child, .play-intro h1, .play-intro > .aciklama { max-width: 60%; }
   .play-summary { font-size: 12px; gap: 3px; }
-  .play-intro h1 { font-size: clamp(24px,7.6vw,36px); margin: 8px 0 14px; }
+  .play-intro h1 { margin: 8px 0 14px; }
   .play-landscape { top: 0; right: -8%; width: 58%; max-width: none; height: 147px; object-fit: cover; object-position: center; mask-image: linear-gradient(to right,transparent,#000 32%),linear-gradient(black 74%, transparent); mask-composite: intersect; }
   .play-intro .btn-tok { font-size:13px; padding-inline:10px; gap:5px; max-width:65%; line-height:1.35 }
   .play-intro .play-signin { margin-top: 5px; font-size: 13px; }
@@ -123,15 +117,14 @@
   .study-link { gap: 9px; padding-right: 9px; grid-template-columns: 28% minmax(0,1fr) auto; }
 }
 
-.play-links svg { color:#b6dfad }
-.match-settings h2 { font-size:17px; letter-spacing:-.02em }
+.play-links svg { color:var(--ink-green) }
 .match-settings > div:first-child button { font-size:13px; min-height:34px }
 .match-settings [role=group] button { font-size:14px }
 .match-settings [role=group] button[aria-pressed=true] { font-weight:800 }
 .match-settings > details > summary { min-height:42px; padding-block:11px; font-size:14px }
 .match-settings [role=switch] { position:relative; flex:none }
 .match-settings [role=switch]::after { content:""; position:absolute; inset:-12px -4px }
-.side-chip { display:inline-block; vertical-align:middle; margin-right:6px; width:14px; height:14px; border:1px solid #8d9c91; border-radius:50% }
+.side-chip { display:inline-block; vertical-align:middle; margin-right:6px; width:14px; height:14px; border:1px solid var(--cizgi-guclu); border-radius:50% }
 .side-w { background:#fffdf5 }
 .side-b { background:#14201e }
 .side-random { background:linear-gradient(135deg,#fffdf5 50%,#14201e 50%) }
@@ -141,7 +134,6 @@
   .play-switch button { font-size:13px }
   .match-settings [role=group] button { font-size:13px }
   .match-settings { padding:13px }
-  .match-settings h2 { font-size:15px }
 }
 @media(max-width:370px){
   .play-switch button { gap:4px; font-size:12px }

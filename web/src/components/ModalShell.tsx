@@ -26,7 +26,7 @@ export function ModalShell({
   label,
   onClose,
   panelClassName = 'w-full max-w-md bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl',
-  backdropClassName = 'fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4',
+  backdropClassName = 'fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4',
   children,
 }: ModalShellProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);

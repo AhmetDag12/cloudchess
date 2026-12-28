@@ -1,5 +1,6 @@
+import { PageHeader } from './ui/PageHeader';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { getStoredLang } from '../i18n';
+import { uiText } from '../i18n/language.ts';
 
 type Props = { children: ReactNode };
 type State = { hata: boolean };
@@ -43,7 +44,6 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hata) return this.props.children;
-    const isEn = getStoredLang() === 'en';
     return (
       <div
         role="alert"
@@ -51,14 +51,15 @@ export default class ErrorBoundary extends Component<Props, State> {
       >
         <div className="max-w-sm space-y-4">
           <div className="text-5xl">♛</div>
-          <h1 className="text-xl font-bold">{isEn ? 'New version available' : 'Yeni sürüm var'}</h1>
-          <p className="text-sm opacity-80">
-            {isEn
-              ? 'The page was updated or hit an unexpected error. Refresh to continue.'
-              : 'Sayfa güncellendi ya da beklenmeyen bir sorun oluştu. Yenileyerek devam edebilirsin.'}
-          </p>
+          <PageHeader
+            title={uiText('Yeni sürüm var', 'New version available')}
+            description={uiText(
+              'Sayfa güncellendi ya da beklenmeyen bir sorun oluştu. Yenileyerek devam edebilirsin.',
+              'The page was updated or hit an unexpected error. Refresh to continue.',
+            )}
+          />
           <button className="btn-tok btn-ana" onClick={this.yenile}>
-            {isEn ? 'Refresh' : 'Yenile'}
+            {uiText('Yenile', 'Refresh')}
           </button>
         </div>
       </div>

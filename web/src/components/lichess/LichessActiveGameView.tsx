@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowLeft, ArrowUpDown, ExternalLink, Focus, Settings, ShieldCheck } from 'lucide-react';
 import type { Color, Key } from '@lichess-org/chessground/types';
@@ -147,7 +148,7 @@ export function LichessActiveGameView({
             </button>
             <div className="flex items-center gap-2 min-w-0">
               <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
-              <span className="text-sm font-bold truncate">Lichess • {activeGameId}</span>
+              <PageHeader className="truncate" title={<>Lichess • {activeGameId}</>} />
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -254,9 +255,7 @@ export function LichessActiveGameView({
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
-            <span className="text-sm font-bold truncate">
-              Lichess • {`${gameFull.speed.toUpperCase()} (${gameFull.variant.name})`}
-            </span>
+            <PageHeader className="truncate" title={<>Lichess • {`${gameFull.speed.toUpperCase()} (${gameFull.variant.name})`}</>} />
             {!isOver && (
               <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-ana/10 border border-ana/30 text-[10px] font-semibold text-ana shrink-0">
                 <ShieldCheck className="w-3 h-3" />

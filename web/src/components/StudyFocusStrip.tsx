@@ -177,7 +177,7 @@ export function StudyFocusStrip({
 
   return (
     <section className="lobby-extras space-y-2 pt-1" aria-label={en ? 'Your study queue' : 'Kişisel çalışma sıran'}>
-      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-metin-soluk">
+      <h2 className="ust-etiket px-1">
         {en ? 'Your study queue' : 'Kişisel çalışma sıran'}
       </h2>
       <div className={`grid gap-2.5 ${items.length === 1 ? 'grid-cols-1' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>

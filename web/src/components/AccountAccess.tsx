@@ -1,3 +1,4 @@
+import { SectionHeader } from './ui/SectionHeader';
 import { uiText } from '../i18n/language.ts';
 import { Recovery } from './Recovery';
 import { useEffect, useRef, useState } from 'react';
@@ -37,10 +38,11 @@ export function AccountAccess({ userId, onAuthenticate }: {
   return (
     <div className="rounded-2xl bg-yuzey border border-cizgi p-4 space-y-4">
       {userId ? (
-        <div>
-          <h3 className="font-bold">{uiText("Hesabını kalıcı hâle getir", "Secure your account")}</h3>
-          <p className="text-xs text-metin-soluk mt-1">{uiText("Puanın, unvanın ve geçmişin korunur. Bir giriş yöntemi seçtiğinde eski kodun devre dışı kalır.", "Keep your rating, title and history. Choosing a sign-in method disables your old code.")}</p>
-        </div>
+        <SectionHeader
+          level={3}
+          title={uiText("Hesabını kalıcı hâle getir", "Secure your account")}
+          description={uiText("Puanın, unvanın ve geçmişin korunur. Bir giriş yöntemi seçtiğinde eski kodun devre dışı kalır.", "Keep your rating, title and history. Choosing a sign-in method disables your old code.")}
+        />
       ) : (
         <div className="flex rounded-xl p-1 bg-zemin">
           {(['login', 'register'] as const).map(value => (
@@ -54,7 +56,7 @@ export function AccountAccess({ userId, onAuthenticate }: {
       )}
       {google && !google.redirect && <GoogleSignIn clientId={google.clientId} mode={mode} submit={submit} />}
       {google?.redirect && <>
-        <button type="button" disabled={busy} className="w-full flex justify-center items-center gap-2 rounded-xl py-3 bg-white text-gray-800 font-semibold text-sm"
+        <button type="button" disabled={busy} className="w-full flex justify-center items-center gap-2 rounded-xl py-3 bg-yuzey-2 text-metin font-semibold text-sm"
           onClick={() => startGoogle(google.clientId, mode, userId).catch(() => setError(uiText("Google açılamadı. Tarayıcı ayarlarını kontrol et.", "Could not open Google. Check your browser settings.")))}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
             <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.61Z"/>

@@ -60,7 +60,7 @@ export function OpenRoomsSection({
   const setSection = (_next: 'play') => onGoToPlay();
   return (
 <section className="room-directory space-y-4">
-  <CategoryIntro scene="pair" label={t('nav.open')}
+  <CategoryIntro page scene="pair" label={t('nav.open')}
     heading={uiText('Odaya katıl veya maç izle', 'Join a room or watch a game')}>
     <div className="flex flex-wrap items-center gap-2">
       <button

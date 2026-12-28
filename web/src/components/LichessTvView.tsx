@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { CategoryIntro } from './CategoryIntro';
 import { uiText } from '../i18n/language.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -311,7 +312,7 @@ export function LichessTvView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Tv className="w-4 h-4 text-ana" />
-          <span className="text-sm font-bold">{uiText("Lichess Canlı TV", "Lichess TV")}</span>
+          <PageHeader title={uiText("Lichess canlı TV", "Lichess TV")} />
           {status === 'live' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tehlike/15 border border-tehlike/40 text-tehlike text-[10px] font-semibold">
               <Radio className="w-3 h-3 animate-pulse" /> {uiText("CANLI", "LIVE")}
@@ -452,13 +453,13 @@ export function LichessTvView({
         <div className="space-y-3">
           <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3">
             <div>
-              <h2 className="text-sm font-semibold text-metin">{uiText("Yayın Kanalları", "Channels")}</h2>
+              <h2 className="baslik-bolum">{uiText("Yayın kanalları", "Channels")}</h2>
               <p className="text-[11px] text-metin-soluk mt-0.5">
                 {uiText("Lichess'te o an oynanan en yüksek puanlı ustaların maçlarını canlı izle.", "Watch top-rated players live on Lichess.")}
               </p>
             </div>
 
-            <div className="channel-grid" role="group" aria-label={uiText("Yayın Kanalları", "Channels")}>
+            <div className="channel-grid" role="group" aria-label={uiText("Yayın kanalları", "Channels")}>
               {CHANNELS.map((c) => {
                 const preview = channelPreviews[c.apiKey];
                 const previewLabel = preview?.user?.name

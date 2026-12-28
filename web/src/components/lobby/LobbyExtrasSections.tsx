@@ -51,7 +51,7 @@ export function LobbyExtrasSections({
   return (
     <>
 <section className="lobby-extras space-y-2 pt-1">
-  <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-metin-soluk">
+  <h2 className="ust-etiket px-1">
     {uiText('Açılış ve oyunsonu', 'Openings and endgames')}
   </h2>
   <div className="grid sm:grid-cols-2 gap-2.5">
@@ -74,7 +74,7 @@ export function LobbyExtrasSections({
 </section>
 
 <section className="lobby-extras space-y-2 pt-1">
-  <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-metin-soluk">
+  <h2 className="ust-etiket px-1">
     {t('lobby.trainHeading')}
   </h2>
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -240,7 +240,7 @@ export function LobbyExtrasSections({
 {/* Yarışma & Topluluk: Turnuvalar, Kulüpler, Liderlik */}
 <section className="lobby-extras space-y-2 pt-1">
   <div className="flex items-center justify-between px-1">
-    <h2 className="text-xs font-semibold uppercase tracking-wider text-metin-soluk">
+    <h2 className="ust-etiket">
       {t('lobby.competeHeading')}
     </h2>
     <span className="text-[11px] text-metin-soluk">Arena • Swiss • Glicko-2</span>

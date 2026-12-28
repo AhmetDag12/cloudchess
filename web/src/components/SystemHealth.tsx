@@ -75,7 +75,7 @@ export function SystemHealth({ request, revision }: Props) {
   return <div className="space-y-4 text-xs">
     <div className="flex items-center justify-between gap-2 flex-wrap">
       <div>
-        <h3 className="font-bold text-base flex items-center gap-2"><Activity className="w-5 text-ana"/> {uiText("Sistem sağlığı", "System health")}</h3>
+        <h3 className="baslik-alt flex items-center gap-2"><Activity className="w-5 text-ana"/> {uiText("Sistem sağlığı", "System health")}</h3>
         <p className="text-metin-soluk mt-1">CloudChess 5.5.0 · {last ? uiText("Son ölçüm ", "Last reading ") + date(last) : uiText("Ölçüm bekleniyor", "Waiting for data")}</p>
       </div>
       <label className="flex items-center gap-2 cursor-pointer">
@@ -101,7 +101,7 @@ export function SystemHealth({ request, revision }: Props) {
         {' '}<a className="text-ana underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">{uiText("Hesap kotasını Cloudflare’da incele", "Check quota in Cloudflare")}</a>
       </p>
       <div className={card}>
-        <h4 className="font-bold text-sm">{uiText("İlk içerik süresi", "First contentful paint")}</h4>
+        <h4 className="baslik-alt">{uiText("İlk içerik süresi", "First contentful paint")}</h4>
         <div className="grid grid-cols-2 gap-3">
           {(['mobile','desktop'] as const).map(key => {
             const {total,count} = data.paint[key];
@@ -114,7 +114,7 @@ export function SystemHealth({ request, revision }: Props) {
         <p className="text-metin-soluk">{uiText("Lobiye bağlanan tarayıcılarda ortalama ilk içerik çizimi (FCP). Ekran genişliği 768 pikselin altındaysa mobil sayılır.", "Average FCP for browsers connected to the lobby. Screens under 768 pixels wide count as mobile.")}</p>
       </div>
       <div className={card}>
-        <h4 className="flex items-center gap-2 font-bold text-sm"><ShieldCheck className="w-4 text-ana"/> {uiText("Altyapı", "Infrastructure")}</h4>
+        <h4 className="baslik-alt flex items-center gap-2"><ShieldCheck className="w-4 text-ana"/> {uiText("Altyapı", "Infrastructure")}</h4>
         <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
           {[
             [uiText("Lobi veritabanı", "Lobby database"), size(data.storageBytes)], [uiText("Yedek deposu", "Backup storage"), size(data.vaultBytes)],
@@ -128,7 +128,7 @@ export function SystemHealth({ request, revision }: Props) {
       </div>
       <div className={card}>
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h4 className="flex gap-2 items-center font-bold text-sm"><Archive className="w-4 text-ana"/> {uiText("Otomatik yedekler", "Automatic backups")}</h4>
+          <h4 className="baslik-alt flex gap-2 items-center"><Archive className="w-4 text-ana"/> {uiText("Otomatik yedekler", "Automatic backups")}</h4>
           <button type="button" className="btn-tok btn-tok-ana disabled:opacity-50" disabled={busy || active}
             onClick={() => void run({action:'backup'})}>{active ? uiText("Yedekleniyor…", "Backing up…") : uiText("Şimdi yedekle", "Back up now")}</button>
         </div>
@@ -167,7 +167,7 @@ export function SystemHealth({ request, revision }: Props) {
           <div className="flex justify-end gap-2 flex-wrap">
             <button type="button" className="p-2" onClick={() => setSelected('')}>{uiText("Vazgeç", "Cancel")}</button>
             <button disabled={busy || (!site && (!player.trim() || player.trim() === 'site'))}
-              className="bg-tehlike text-white font-bold p-2 rounded-lg disabled:opacity-50">{uiText("Onayla ve geri yükle", "Confirm restore")}</button>
+              className="bg-tehlike text-tehlike-ustu font-bold p-2 rounded-lg disabled:opacity-50">{uiText("Onayla ve geri yükle", "Confirm restore")}</button>
           </div>
         </form>}
       </div>

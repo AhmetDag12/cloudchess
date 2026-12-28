@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader';
 import type { Dispatch, SetStateAction } from 'react';
 import { ArrowLeft, Settings, X } from 'lucide-react';
 import type { UserProfile } from '../../../../shared/protocol';
@@ -91,7 +92,7 @@ export function LichessConnectedLobbyView(p: LichessConnectedLobbyViewProps) {
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
-            <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
+            <PageHeader className="truncate" title={t('lichess.title')} />
           </div>
           <span
             className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${

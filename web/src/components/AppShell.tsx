@@ -152,7 +152,7 @@ export function AppShell({
     },
     {
       key: 'review',
-      title: uiText('Maç inceleme', 'Game review'),
+      title: t('nav.groupReview'),
       items: [
         { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
         { id: 'insights', label: t('nav.insights'), icon: 'insights' },
@@ -223,7 +223,7 @@ export function AppShell({
               data-group={group.key}
               className={gIdx > 0 ? 'pt-2 border-t border-cizgi/70 space-y-1' : 'space-y-1'}
             >
-              <div className="hidden xl:block px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-metin-soluk/80">
+              <div className="ust-etiket hidden xl:block px-3 pb-0.5">
                 {group.title}
               </div>
               {group.items.map((item) => {
@@ -365,7 +365,7 @@ export function AppShell({
       {showMobileBar && mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-40">
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-ortu backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div
@@ -400,7 +400,7 @@ export function AppShell({
 
             {navGroups.map(group => (
               <section data-group={group.key} key={group.key} className="space-y-1.5">
-                <h2 className="px-1 text-[11px] uppercase tracking-wider font-bold text-metin-soluk">{group.title}</h2>
+                <h2 className="ust-etiket px-1">{group.title}</h2>
                 <div className="grid grid-cols-2 gap-1.5">
               {group.items.map((item) => {
                 const active = activeNav === item.id;

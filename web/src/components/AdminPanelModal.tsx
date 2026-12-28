@@ -723,10 +723,10 @@ export function AdminPanelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-ortu flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={uiText("Süper Yönetici Merkezi", "Super admin center")}
+      aria-label={uiText("Süper yönetici merkezi", "Super admin center")}
     >
       <div className="bg-yuzey border border-cizgi rounded-2xl w-full max-w-5xl h-[92vh] supports-[height:100dvh]:h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-metin">
         {/* Başlık */}
@@ -736,7 +736,7 @@ export function AdminPanelModal({
               <Shield className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-metin truncate">{uiText("Süper Yönetici Merkezi", "Super admin center")}</h2>
+              <h2 className="baslik-bolum truncate">{uiText("Süper yönetici merkezi", "Super admin center")}</h2>
               <p className="text-[11px] text-metin-soluk truncate">
                 {uiText("Site ayarları, bakım modu, kullanıcılar, canlı odalar ve denetim kaydı", "Site settings, maintenance, users, live rooms and audit log")}
               </p>
@@ -837,7 +837,7 @@ export function AdminPanelModal({
         )}
 
         {penalty && (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label={uiText("Yaptırımı onayla", "Confirm action")}>
+          <div className="fixed inset-0 z-50 grid place-items-center bg-ortu p-3" role="dialog" aria-modal="true" aria-label={uiText("Yaptırımı onayla", "Confirm action")}>
             <form className="bg-yuzey text-metin p-4 rounded-2xl space-y-4 w-full max-w-sm border border-cizgi text-sm"
               onSubmit={e => {
                 e.preventDefault();
@@ -848,7 +848,7 @@ export function AdminPanelModal({
                   durationMinutes: duration || undefined, reason: String(data.get('reason')).trim(),
                 });
               }}>
-              <h3 className="font-bold break-all">{penalty.name} · {penalty.action === 'ban' ? uiText("Yasaklama", "Ban") : uiText("Susturma", "Mute")}</h3>
+              <h3 className="baslik-alt break-all">{penalty.name} · {penalty.action === 'ban' ? uiText("Yasaklama", "Ban") : uiText("Susturma", "Mute")}</h3>
               <label className="block">{uiText("Süre", "Time")}
                 <select name="duration" autoFocus defaultValue="60" className="block w-full bg-zemin p-2 rounded-lg mt-1">
                   <option value="15">{uiText("15 dakika", "15 minutes")}</option><option value="60">{uiText("1 saat", "1 hour")}</option>
@@ -863,7 +863,7 @@ export function AdminPanelModal({
               </label>
               <div className="flex justify-end gap-2">
                 <button type="button" className="p-2" onClick={() => setPenalty(null)}>{uiText("Vazgeç", "Cancel")}</button>
-                <button className="bg-tehlike text-white rounded-lg p-2">{uiText("Onayla ve uygula", "Confirm and apply")}</button>
+                <button className="bg-tehlike text-tehlike-ustu rounded-lg p-2">{uiText("Onayla ve uygula", "Confirm and apply")}</button>
               </div>
             </form>
           </div>

@@ -1,3 +1,5 @@
+import { SectionHeader } from './ui/SectionHeader';
+import { PageHeader } from './ui/PageHeader';
 import { parseRoomInvite } from '../utils/roomInvite';
 import './lobby.css';
 import type { BotPersonalityId } from '../engine/maia';
@@ -735,8 +737,8 @@ export function Lobby({
                     </button>
                   )}
                 </div>
-                <h1>{heroTitle}</h1>
-                {heroSubtitle && <p className="mb-3 text-sm">{heroSubtitle}</p>}
+                <PageHeader title={heroTitle} />
+                {heroSubtitle && <p className="aciklama mb-3">{heroSubtitle}</p>}
                 <button
                   type="button"
                   disabled={!activeQueueKey && roomOnly && loading}
@@ -912,17 +914,17 @@ export function Lobby({
             {/* Hızlı Eşleştirme + Oda Kur + Oda Koduyla Katıl */}
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
               <div className="match-settings kart p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-metin">{t('lobby.timeAndRoom')}</h2>
-                  <button
+                <SectionHeader
+                  title={t('lobby.timeAndRoom')}
+                  actions={<button
                     type="button"
                     onClick={() => { timeChosen.current = true; setCustomMode((v) => !v); }}
                     className="inline-flex items-center gap-1 text-[11px] text-ana font-medium hover:underline"
                   >
                     <Clock className="w-3.5 h-3.5" />
                     {customMode ? t('lobby.presets') : t('lobby.customTime')}
-                  </button>
-                </div>
+                  </button>}
+                />
 
                 {!customMode ? (
                   <div className="space-y-3">
@@ -1348,12 +1350,7 @@ export function Lobby({
               {/* Sağ kutu: Kod ile Odaya Katıl */}
               <div className="kart join-panel">
                 <img src="/art/lobby/pair.svg" width="360" height="132" alt="" />
-                <div>
-                  <h2 className="text-sm font-semibold text-metin">{t('lobby.joinWithCode')}</h2>
-                  <p className="text-[11px] text-metin-soluk mt-0.5">
-                    {t('lobby.joinWithCodeDesc')}
-                  </p>
-                </div>
+                <SectionHeader title={t('lobby.joinWithCode')} description={t('lobby.joinWithCodeDesc')} />
 
                 <input
                   aria-label={t('lobby.joinWithCode')}

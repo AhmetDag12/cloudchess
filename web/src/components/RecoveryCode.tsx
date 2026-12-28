@@ -24,8 +24,8 @@ export function RecoveryDialog({ code, loginName, onDismiss }: {
     return () => node.close();
   }, []);
   return <dialog ref={dialog} aria-labelledby="recovery-title" onCancel={onDismiss}
-    className="m-auto w-[92vw] max-w-sm rounded-2xl bg-yuzey text-metin border border-cizgi p-5 backdrop:bg-black/75">
-    <h2 id="recovery-title" className="text-lg font-bold">{uiText("Kurtarma kodunu sakla", "Save your recovery code")}</h2>
+    className="m-auto w-[92vw] max-w-sm rounded-2xl bg-yuzey text-metin border border-cizgi p-5 backdrop:bg-ortu">
+    <h2 id="recovery-title" className="baslik-bolum">{uiText("Kurtarma kodunu sakla", "Save your recovery code")}</h2>
     <p className="mt-2 text-sm">{uiText("Kullanıcı adı", "Username")} <strong>{loginName}</strong></p>
     <RecoveryCode code={code} />
     <button type="button" className="btn-tok btn-tok-ana w-full mt-4" onClick={onDismiss}>{uiText("Kaydettim, devam et", "I saved it, continue")}</button>

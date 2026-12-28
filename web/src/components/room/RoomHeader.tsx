@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -95,9 +96,9 @@ export function RoomHeader({
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <span className="font-mono font-bold text-ana tracking-wider text-sm shrink-0">
-          {roomCode}
-        </span>
+        <PageHeader className="shrink-0" title={<>
+          <span className="sr-only">{uiText('Oda', 'Room')} </span>{roomCode}
+        </>} />
         {state?.chess960Index !== undefined && (
           <span className="px-1.5 py-0.5 rounded bg-safran/15 border border-safran/35 text-safran font-mono text-[10px] font-bold shrink-0">
             960 #{state.chess960Index}

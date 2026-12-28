@@ -154,8 +154,8 @@ export function SiteBanner({ siteConfig }: { siteConfig: SiteConfig | null }) {
             >
               <ToneIcon tone={t.tone} />
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
-                  {uiText("Yönetici Duyurusu •", "Admin announcement •")} {t.from}
+                <div className="ust-etiket">
+                  {uiText("Yönetici duyurusu •", "Admin announcement •")} {t.from}
                 </div>
                 <div className="text-metin font-medium break-words">{t.text}</div>
               </div>

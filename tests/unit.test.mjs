@@ -6010,6 +6010,9 @@ test('5.7.0 Wave 4: UserSettings ergonomics fields sanitize cleanly and remain b
     '../web/src/utils/backup.ts'
   );
 
+  assert.equal(DEFAULT_SETTINGS.boardTheme, 'toprak');
+  assert.equal(sanitizeSettings({}).boardTheme, 'toprak');
+  assert.equal(sanitizeSettings({ boardTheme: 'green' }).boardTheme, 'green');
   assert.equal(DEFAULT_SETTINGS.confirmMove, 'off');
   assert.equal(DEFAULT_SETTINGS.alwaysAutoQueen, false);
   assert.equal(DEFAULT_SETTINGS.premoveEnabled, true);

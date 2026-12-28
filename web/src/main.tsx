@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/montserrat';
-import '@fontsource-variable/figtree';
+import '@fontsource-variable/baloo-2';
+import '@fontsource-variable/nunito';
 import '@fontsource/martian-mono/500.css';
 import './index.css';
 import App from './App';

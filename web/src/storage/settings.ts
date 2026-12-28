@@ -2,6 +2,7 @@ import { uiText } from '../i18n/language.ts';
 import { createContext, useContext } from 'react';
 
 export type BoardTheme =
+  | 'toprak'
   | 'nane'
   | 'brown'
   | 'green'
@@ -93,6 +94,7 @@ export const PIECE_SETS: Array<{ id: PieceSet; label: string }> = [
 ];
 
 export const BOARD_THEMES: Array<{ id: BoardTheme; label: string; swatch: [string, string] }> = [
+  { id: 'toprak', get label() { return uiText("Toprak", "Earth"); }, swatch: ['#F0E9C9', '#8D9059'] },
   { id: 'nane', get label() { return uiText("Nane", "Mint"); }, swatch: ['#e9efe0', '#7fa88a'] },
   { id: 'brown', get label() { return uiText("Ahşap", "Wood"); }, swatch: ['#f0d9b5', '#b58863'] },
   { id: 'walnut', get label() { return uiText("Ceviz", "Walnut"); }, swatch: ['#d7c3a8', '#7c5338'] },
@@ -118,7 +120,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   alwaysAutoQueen: false,
   premoveEnabled: true,
   confirmMove: 'off',
-  boardTheme: 'green',
+  boardTheme: 'toprak',
   pieceSet: 'cburnett',
   analysisDepth: 12,
   confirmResign: true,

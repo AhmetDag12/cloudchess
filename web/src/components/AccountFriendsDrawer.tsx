@@ -151,7 +151,7 @@ export function AccountFriendsDrawer({
       aria-modal="true"
       aria-label={uiText("Hesap ve Arkadaşlar", "Account and friends")}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 flex justify-end"
+      className="fixed inset-0 z-50 bg-ortu flex justify-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -159,14 +159,14 @@ export function AccountFriendsDrawer({
       >
         {/* Başlık */}
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-cizgi bg-yuzey">
-          <div className="flex items-center gap-2 font-semibold text-metin">
+          <h2 className="baslik-bolum flex items-center gap-2">
             <Users className="w-4 h-4 text-ana" />
-            <span>{profile ? uiText("Arkadaşlar & Hesabım", "Friends and account") : uiText("CloudChess hesabı", "CloudChess account")}</span>
+            <span>{profile ? uiText("Arkadaşlar ve hesabım", "Friends and account") : uiText("CloudChess hesabı", "CloudChess account")}</span>
             <span
               className={`w-2 h-2 rounded-full ${hubConnected ? 'bg-ana' : 'bg-cizgi'}`}
               title={hubConnected ? uiText("Çevrimiçi", "Online") : uiText("Bağlanıyor", "Connecting")}
             />
-          </div>
+          </h2>
           <button
             onClick={onClose}
             className="p-1 rounded-lg text-metin-soluk hover:text-metin hover:bg-yuzey-2"
@@ -270,8 +270,8 @@ export function AccountFriendsDrawer({
               {/* Gelen İstekler */}
               {incomingRequests.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ana">
-                    {uiText("Gelen İstekler (", "Incoming requests (")}{incomingRequests.length})
+                  <div className="ust-etiket">
+                    {uiText("Gelen istekler (", "Incoming requests (")}{incomingRequests.length})
                   </div>
                   {incomingRequests.map((req) => (
                     <div
@@ -302,7 +302,7 @@ export function AccountFriendsDrawer({
 
               {/* Arkadaş Listesi */}
               <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
+                <div className="ust-etiket">
                   {uiText("Arkadaşların", "Your friends")}
                 </div>
                 {friends.length === 0 ? (

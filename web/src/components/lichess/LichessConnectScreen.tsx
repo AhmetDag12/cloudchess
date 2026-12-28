@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader';
 import { CategoryIntro } from '../CategoryIntro';
 import { ArrowLeft, ExternalLink, KeyRound, Settings, ShieldCheck, Swords, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -43,7 +44,7 @@ export function LichessConnectScreen({
           </button>
           <div className="flex items-center gap-2 min-w-0">
             <StudioMenuIcon name="lichess" className="w-4 h-4 text-safran shrink-0" />
-            <h1 className="text-sm font-bold truncate">{t('lichess.title')}</h1>
+            <PageHeader className="truncate" title={t('lichess.title')} />
           </div>
         </div>
 

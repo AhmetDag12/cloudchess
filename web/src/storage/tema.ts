@@ -3,7 +3,7 @@
 export type Tema = 'sistem' | 'acik' | 'koyu';
 const KEY = 'cloudchess_tema_v1';
 
-const TEMA_RENK = { acik: '#eff3ee', koyu: '#101b19' } as const;
+const TEMA_RENK = { acik: '#F5EECD', koyu: '#1B1612' } as const;
 
 export function temayiOku(): Tema {
   try {

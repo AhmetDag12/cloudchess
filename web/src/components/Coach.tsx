@@ -36,7 +36,7 @@ function Session({critical, jump}: {critical: AnalyzedMove[]; jump: (ply:number)
   }
   return <section className="kart p-3 text-sm space-y-3">
     <div className="flex justify-between items-center gap-2 flex-wrap">
-      <h3 className="font-bold text-ana">{uiText("Stockfish koçu", "Stockfish coach")}</h3>
+      <h2 className="baslik-bolum">{uiText("Stockfish koçu", "Stockfish coach")}</h2>
       <div className="flex gap-2">{round.map((m,i) =>
         <button type="button" className="rounded-lg px-3 min-h-10 bg-yuzey-2 aria-pressed:text-ana"
           key={m.ply} aria-pressed={m === move}

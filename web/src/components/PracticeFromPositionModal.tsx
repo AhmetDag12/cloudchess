@@ -62,13 +62,13 @@ export function PracticeFromPositionModal({
     <ModalShell
       open={open}
       onClose={onClose}
-      label={initialTitle || (en ? 'Practice from position' : 'Bu Konumdan Pratik Yap')}
+      label={initialTitle || (en ? 'Practice from position' : 'Bu konumdan pratik yap')}
       panelClassName="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi bg-yuzey-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-bold text-metin truncate">
-            {initialTitle || (en ? 'Practice from position' : 'Bu Konumdan Pratik Yap')}
+          <h2 className="baslik-bolum truncate">
+            {initialTitle || (en ? 'Practice from position' : 'Bu konumdan pratik yap')}
           </h2>
           <p className="text-[11px] text-metin-soluk truncate">
             {sideToMove === 'w'
@@ -93,7 +93,7 @@ export function PracticeFromPositionModal({
       <div className="p-4 space-y-4">
         {/* Side selection */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-metin-soluk">
+          <label className="ust-etiket">
             {en ? 'Play as' : 'Oynayacağın taraf'}
           </label>
           <div className="grid grid-cols-3 gap-1.5">
@@ -122,7 +122,7 @@ export function PracticeFromPositionModal({
 
         {/* Mode selection */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-metin-soluk">
+          <label className="ust-etiket">
             {en ? 'Mode' : 'Mod'}
           </label>
           <div className="grid grid-cols-2 gap-1.5">
@@ -164,7 +164,7 @@ export function PracticeFromPositionModal({
 
         {/* Opponent selection */}
         <div className="space-y-2">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-metin-soluk">
+          <label className="ust-etiket">
             {en ? 'Opponent' : 'Rakip'}
           </label>
           <div className="grid grid-cols-3 gap-1.5">

@@ -31,7 +31,7 @@ export function PromotionModal({ color, onSelect, onCancel }: PromotionModalProp
       aria-modal="true"
       aria-label={uiText("Terfi Taşını Seç", "Choose a promotion piece")}
       onClick={onCancel}
-      className="absolute inset-0 z-30 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4 rounded-xl"
+      className="absolute inset-0 z-30 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-4 rounded-xl"
     >
       <div
         onClick={(e) => e.stopPropagation()}

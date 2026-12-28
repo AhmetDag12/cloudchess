@@ -208,7 +208,7 @@ export function FriendProfileModal({
       aria-modal="true"
       aria-label={uiText("Oyuncu Profili", "Player profile")}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

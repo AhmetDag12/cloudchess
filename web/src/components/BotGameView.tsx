@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -1005,7 +1006,7 @@ export function BotGameView({
       </div>
       <dialog ref={confirmRef} aria-labelledby="match-confirm" onClose={() => setPendingAction(null)}
         className="match-confirm m-auto w-[min(92vw,380px)] rounded-2xl bg-yuzey text-metin p-5 border border-cizgi shadow-xl">
-        <h2 className="text-lg" id="match-confirm">{pendingAction === 'resign'
+        <h2 className="baslik-bolum" id="match-confirm">{pendingAction === 'resign'
           ? uiText('Maçı terk etmek istiyor musun?', 'Resign this game?')
           : uiText('Yeni maç başlatılsın mı?', 'Restart this game?')}</h2>
         <p className="mt-2 text-sm text-metin-soluk">{pendingAction === 'resign'
@@ -1035,10 +1036,10 @@ export function BotGameView({
           <div className="flex items-center gap-1.5 min-w-0">
             <StudioMenuIcon name="bot" className="w-4 h-4 text-ana shrink-0" />
             <TitleBadge title={!isStockfish && customMaiaElo === undefined ? botMeta.title : undefined} size="xs" />
-            <span className="text-sm font-bold truncate">
+            <PageHeader className="truncate" title={<>
               {botDisplayName}{' '}
               <span className="font-mono text-xs text-metin-soluk">({effectiveBotElo})</span>
-            </span>
+            </>} />
             {isCoach && (
               <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-ana/15 border border-ana/40 text-ana text-[10px] font-semibold shrink-0">
                 <GraduationCap className="w-3 h-3" />

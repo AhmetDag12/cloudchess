@@ -1,3 +1,4 @@
+import { PageHeader } from '../ui/PageHeader';
 import { StudyArt } from '../StudyArt';
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -229,9 +230,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
   return (
     <section className="bot-choice kart p-3 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-base font-extrabold text-metin sm:text-xl">
-          {en ? 'Choose your opponent' : 'Rakibini seç'}
-        </h1>
+        <PageHeader title={en ? 'Choose your opponent' : 'Rakibini seç'} />
         <div className="inline-flex rounded-xl border border-cizgi bg-zemin p-0.5 text-[11px] font-semibold">
           {(
             [
@@ -271,7 +270,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
             <div aria-live="polite" aria-atomic="true" className="min-w-0 py-3 pr-2 space-y-1 sm:space-y-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <TitleBadge title={selectedBot.title} size="xs" />
-                <h2 className="text-xl font-extrabold text-metin sm:text-3xl">{selectedBot.name}</h2>
+                <h2 className="baslik-bolum">{selectedBot.name}</h2>
                 <span className="font-mono text-[11px] sm:text-sm font-bold text-safran">{selectedBot.elo} ELO</span>
               </div>
               <p className="font-bold text-ana text-xs sm:text-base">{en ? selectedBot.styleEn : selectedBot.styleLabel}</p>
@@ -313,8 +312,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
         <div className="rounded-2xl border border-cizgi bg-zemin p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-extrabold text-metin">
-                {en ? 'Maia-3 Custom Strength' : 'Maia-3 Özel Seviye'}
+              <h2 className="baslik-bolum">
+                {en ? 'Maia-3 custom strength' : 'Maia-3 özel seviye'}
               </h2>
               <p className="text-xs text-metin-soluk">
                 {en
@@ -348,8 +347,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
         <div className="rounded-2xl border border-cizgi bg-zemin p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-extrabold text-metin">
-                {en ? 'Stockfish Engine (Levels 1–8)' : 'Stockfish Motoru (Seviye 1–8)'}
+              <h2 className="baslik-bolum">
+                {en ? 'Stockfish engine (levels 1–8)' : 'Stockfish motoru (seviye 1–8)'}
               </h2>
               <p className="text-xs text-metin-soluk">
                 {en

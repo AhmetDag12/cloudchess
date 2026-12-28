@@ -91,11 +91,11 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     get note() { return uiText("Kullanıcı arayüzü, PWA önbellekleme ve simgeler", "Interface, offline caching and icons"); },
   },
   {
-    name: 'Montserrat, Figtree & Martian Mono (@fontsource)',
-    author: 'ATELIER ANCHOR, Erik Kennedy & Evil Martians',
+    name: 'Baloo 2, Nunito & Martian Mono (@fontsource)',
+    author: 'Ek Type, Vernon Adams & Evil Martians',
     license: 'OFL-1.1',
     url: 'https://fontsource.org',
-    get note() { return uiText("Yerel sunulan Nane arayüz ve satranç saati yazı tipleri", "Locally hosted interface and chess clock fonts"); },
+    get note() { return uiText("Yerel sunulan arayüz ve satranç saati yazı tipleri", "Locally hosted interface and chess clock fonts"); },
   },
   {
     name: 'Cloudflare Workers & Wrangler',
@@ -127,10 +127,10 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
       panelClassName="w-full max-w-lg max-h-[88vh] bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl flex flex-col"
     >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi">
-          <div className="flex items-center gap-2 text-sm font-semibold text-metin">
+          <h2 className="baslik-bolum flex items-center gap-2">
             <Scale className="w-4 h-4 text-ana" />
-            {uiText("Hakkında & Açık Kaynak Lisansları", "About and open source licenses")}
-          </div>
+            {uiText("Hakkında ve açık kaynak lisansları", "About and open source licenses")}
+          </h2>
           <button
             type="button"
             aria-label={uiText('Kapat', 'Close')}
@@ -164,8 +164,8 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
-              {uiText("Motorlar, Yapay Zeka & Kütüphaneler", "Engines, AI and libraries")}
+            <h3 className="ust-etiket">
+              {uiText("Motorlar, yapay zekâ ve kütüphaneler", "Engines, AI and libraries")}
             </h3>
             <div className="space-y-1.5">
               {LIBRARIES.map((lib) => (
@@ -195,8 +195,8 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-metin-soluk">
-                {uiText("Taş Setleri Atıfları (Lichess Açık Kaynak)", "Piece set credits (Lichess open source)")}
+              <h3 className="ust-etiket">
+                {uiText("Taş seti atıfları (Lichess açık kaynak)", "Piece set credits (Lichess open source)")}
               </h3>
               <a
                 href="https://github.com/lichess-org/lila/tree/master/public/piece"

@@ -20,7 +20,7 @@
     "build:all": "npm run prepare:web && npm run build:web",
     "deploy:worker": "npm --workspace=worker run deploy",
     "deploy:web": "npx wrangler deploy -c web/wrangler.toml",
-    "lint": "node scripts/lint.mjs",
+    "lint": "node scripts/lint.mjs && node scripts/check-contrast.mjs",
     "typecheck": "npm --workspace=worker run typecheck && npm --workspace=web exec tsc -- --noEmit",
     "test:unit": "node --test tests/unit.test.mjs",
     "test:e2e": "node --test tests/worker-security.test.mjs",
