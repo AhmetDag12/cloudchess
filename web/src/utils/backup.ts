@@ -50,6 +50,7 @@ export const BACKUP_ALLOWED_LS_KEYS = [
   'cloudchess_style_v1',
   'cloudchess_cinema_v1',
   'cloudchess_atlas_v1',
+  'cloudchess_visual_v1',
   'cc_learning_path',
   'cloudchess_weekly_plan_v1',
   'cloudchess_studies_v1',

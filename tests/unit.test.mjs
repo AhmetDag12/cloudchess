@@ -6861,3 +6861,32 @@ test('atlas recognizes 12 diagrams and all 36 exercises are legal',async()=>{
     }
   }
 });
+
+test('64 square colors, all 4096 knight pairs and 45 blind exercises',async()=>{
+  const {Chess}=await import('chess.js');
+  const {isLight,squares,squareName,knightDistances,knightStep}=await import('../web/src/utils/visualization.ts');
+  const board=new Chess();
+  const distances=squares.map(knightDistances);
+  for(const a of squares){
+    assert.equal(isLight(a),board.squareColor(squareName(a))==='light');
+    for(const b of squares){
+      const d=distances[a][b];
+      assert.equal(d,distances[b][a]);
+      assert.ok(d<=6);
+      assert.equal(d===0,a===b);
+      if(a!==b)assert.equal(d,1+Math.min(...squares.filter(n=>knightStep(a,n)).map(n=>distances[n][b])));
+    }
+  }
+  const {default:levels}=await import('../web/src/data/blind.json',{with:{type:'json'}});
+  assert.equal(levels.length,3);
+  for(const drills of levels){
+    assert.equal(drills.length,15);
+    for(const d of drills){
+      const b=new Chess(d.fen);
+      const piece=b.get(d.origin);
+      for(const san of d.moves)b.move(san,{strict:true});
+      assert.ok(piece);
+      assert.deepEqual(b.get(d.answer),piece);
+    }
+  }
+});

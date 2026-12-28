@@ -1,3 +1,4 @@
+import { Visualization } from './Visualization';
 import { PageHeader } from './ui/PageHeader';
 import { uiText, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -212,6 +213,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   const untimed = durationMode === 'untimed';
   const durationSec = durationMode === '60' ? 60 : ROUND_SECONDS;
 
+  const [exercise, setExercise] = useState(0);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
   const [target, setTarget] = useState<string>('e4');
@@ -303,7 +305,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
   }, []);
 
   useEffect(() => {
-    if (running) return;
+    if (running || exercise) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
@@ -325,7 +327,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [running, startRound]);
+  }, [running, startRound, exercise]);
 
   const handleSquareClick = (sq: string) => {
     if (!running || (!untimed && performance.now() >= deadline.current)) return;
@@ -393,7 +395,11 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </button>
       </header>
 
-      <main className="coordinate-lab flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+      <div className="choice-bar flex-wrap mx-auto p-2">
+        {[uiText('Koordinatlar','Coordinates'), uiText('Kare rengi','Square color'), uiText('En kısa at yolu','Shortest knight path'), uiText('Kör hesap','Blind calculation')].map((v,i) =>
+          <button key={v} disabled={running} aria-pressed={exercise===i} onClick={()=>setExercise(i)}>{v}</button>)}
+      </div>
+      {exercise ? <Visualization key={exercise} mode={exercise} /> : <main className="coordinate-lab flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
         <div className="board-stage board-stage-compact mx-auto w-fit flex flex-col items-center gap-2">
           {/* Süre ve hedef çubuğu */}
@@ -804,7 +810,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             </div>
           </div>
         </div>
-      </main>
+      </main>}
     </div>
   );
 }

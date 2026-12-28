@@ -1,0 +1,443 @@
+[
+  [
+    {
+      "fen": "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3",
+      "moves": [
+        "Bb4",
+        "Qc2"
+      ],
+      "origin": "f8",
+      "answer": "b4"
+    },
+    {
+      "fen": "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3",
+      "moves": [
+        "Bb4",
+        "e3"
+      ],
+      "origin": "f8",
+      "answer": "b4"
+    },
+    {
+      "fen": "rnbqkbnr/ppp2ppp/8/3p4/3P4/8/PPP2PPP/RNBQKBNR w KQkq - 0 4",
+      "moves": [
+        "Nf3",
+        "Nf6"
+      ],
+      "origin": "g1",
+      "answer": "f3"
+    },
+    {
+      "fen": "rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - 1 3",
+      "moves": [
+        "Nf6",
+        "e5"
+      ],
+      "origin": "g8",
+      "answer": "f6"
+    },
+    {
+      "fen": "rnbqkb1r/ppp1pppp/5n2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 0 3",
+      "moves": [
+        "e6",
+        "g3"
+      ],
+      "origin": "e7",
+      "answer": "e6"
+    },
+    {
+      "fen": "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 1 3",
+      "moves": [
+        "d5",
+        "g3"
+      ],
+      "origin": "d7",
+      "answer": "d5"
+    },
+    {
+      "fen": "rnbqkbnr/pp2pppp/2p5/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 1 3",
+      "moves": [
+        "Nf6",
+        "e3"
+      ],
+      "origin": "g8",
+      "answer": "f6"
+    },
+    {
+      "fen": "rnbqkb1r/ppp1pppp/5n2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 0 3",
+      "moves": [
+        "c6",
+        "Nc3"
+      ],
+      "origin": "c7",
+      "answer": "c6"
+    },
+    {
+      "fen": "rnbqkb1r/pppppp1p/5np1/8/8/5NP1/PPPPPPBP/RNBQK2R b KQkq - 1 3",
+      "moves": [
+        "Bg7",
+        "O-O"
+      ],
+      "origin": "f8",
+      "answer": "g7"
+    },
+    {
+      "fen": "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3",
+      "moves": [
+        "d5",
+        "Bf4"
+      ],
+      "origin": "d7",
+      "answer": "d5"
+    },
+    {
+      "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+      "moves": [
+        "a6",
+        "Ba4"
+      ],
+      "origin": "a7",
+      "answer": "a6"
+    },
+    {
+      "fen": "r1bqkbnr/1pp2ppp/p1p5/4p3/4P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 1 5",
+      "moves": [
+        "f6",
+        "d4"
+      ],
+      "origin": "f7",
+      "answer": "f6"
+    },
+    {
+      "fen": "rnbqk1nr/ppppppbp/6p1/8/2P5/2N2N2/PP1PPPPP/R1BQKB1R b KQkq - 3 3",
+      "moves": [
+        "d6",
+        "d4"
+      ],
+      "origin": "d7",
+      "answer": "d6"
+    },
+    {
+      "fen": "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3",
+      "moves": [
+        "Bg7",
+        "e4"
+      ],
+      "origin": "f8",
+      "answer": "g7"
+    },
+    {
+      "fen": "rnbqkb1r/ppp1pppp/5n2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq - 0 3",
+      "moves": [
+        "c6",
+        "Nc3"
+      ],
+      "origin": "c7",
+      "answer": "c6"
+    }
+  ],
+  [
+    {
+      "fen": "rnbq1rk1/p2p1ppp/4pn2/2p3B1/2P5/P1Q5/1P2PPPP/R3KBNR w KQ - 0 9",
+      "moves": [
+        "e3",
+        "Nc6",
+        "Nh3"
+      ],
+      "origin": "e2",
+      "answer": "e3"
+    },
+    {
+      "fen": "r1bq1rk1/pp3ppp/2n1pn2/2pp4/2PP4/P1bBPN2/1P3PPP/R1BQ1RK1 w - - 0 9",
+      "moves": [
+        "bxc3",
+        "Qc7",
+        "Bb2"
+      ],
+      "origin": "b2",
+      "answer": "c3"
+    },
+    {
+      "fen": "rnbq1rk1/pp2bppp/5n2/2Pp4/8/3B1N1P/PPP1QPP1/RNB2RK1 b - - 0 9",
+      "moves": [
+        "Bxc5",
+        "Nbd2",
+        "Re8"
+      ],
+      "origin": "e7",
+      "answer": "c5"
+    },
+    {
+      "fen": "r1bq1rk1/pp1nbppp/2n1p3/2ppP3/3P1P2/2N1BN2/PPPQ2PP/R3KB1R w KQ - 6 9",
+      "moves": [
+        "Be2",
+        "a6",
+        "O-O"
+      ],
+      "origin": "f1",
+      "answer": "e2"
+    },
+    {
+      "fen": "1rbqk2r/p1p2ppp/2nbpn2/1p6/2pP4/1P2BNP1/P3PPBP/RNQ2RK1 b k - 0 9",
+      "moves": [
+        "Bb7",
+        "bxc4",
+        "bxc4"
+      ],
+      "origin": "c8",
+      "answer": "b7"
+    },
+    {
+      "fen": "rn1q1rk1/pppb1ppp/4pn2/8/2pP4/P4NP1/P3PPBP/R1BQ1RK1 w - - 1 9",
+      "moves": [
+        "a4",
+        "Bc6",
+        "Ba3"
+      ],
+      "origin": "a3",
+      "answer": "a4"
+    },
+    {
+      "fen": "rn2kb1r/ppq2ppp/2p1pnb1/3p4/2PP3N/1QN1PP2/PP4PP/R1B1KB1R w KQkq - 3 9",
+      "moves": [
+        "Bd2",
+        "Nbd7",
+        "cxd5"
+      ],
+      "origin": "c1",
+      "answer": "d2"
+    },
+    {
+      "fen": "r1b1kb1r/1pqnppp1/p1p4p/2P4n/3PN3/5N2/PP1B1PPP/R2QKB1R b KQkq - 0 10",
+      "moves": [
+        "Ndf6",
+        "Nc3",
+        "Be6"
+      ],
+      "origin": "d7",
+      "answer": "f6"
+    },
+    {
+      "fen": "rnbq1rk1/pp2ppbp/5np1/2p5/2NP4/2P2NP1/P3PPBP/R1BQ1RK1 b - - 1 9",
+      "moves": [
+        "Nc6",
+        "Nce5",
+        "Bf5"
+      ],
+      "origin": "b8",
+      "answer": "c6"
+    },
+    {
+      "fen": "rn1q1rk1/ppB1ppbp/6p1/3b4/3P4/4P3/PP3PPP/2RQKBNR b K - 0 9",
+      "moves": [
+        "Qd7",
+        "Bg3",
+        "Bxa2"
+      ],
+      "origin": "d8",
+      "answer": "d7"
+    },
+    {
+      "fen": "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 1 9",
+      "moves": [
+        "h3",
+        "h6",
+        "d4"
+      ],
+      "origin": "h2",
+      "answer": "h3"
+    },
+    {
+      "fen": "r1b1kbnr/1pp3pp/p4p2/2p5/4P3/1N6/PPP2PPP/RNBq1RK1 w kq - 0 9",
+      "moves": [
+        "Rxd1",
+        "Bd6",
+        "Na5"
+      ],
+      "origin": "f1",
+      "answer": "d1"
+    },
+    {
+      "fen": "rnbr2k1/ppp2pbp/5np1/4p3/2P1P3/2N2N2/PP2BPPP/R1B1K2R w KQ - 0 9",
+      "moves": [
+        "Bg5",
+        "Nbd7",
+        "Nd5"
+      ],
+      "origin": "c1",
+      "answer": "g5"
+    },
+    {
+      "fen": "r1bq1rk1/ppp1npbp/3p1np1/3Pp3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 1 9",
+      "moves": [
+        "Nd2",
+        "a5",
+        "Rb1"
+      ],
+      "origin": "f3",
+      "answer": "d2"
+    },
+    {
+      "fen": "r1b1k2r/pp1n1ppp/2p1p3/q2n2B1/1b1P4/2N1PN2/PP1Q1PPP/R3KB1R w KQkq - 2 9",
+      "moves": [
+        "Rc1",
+        "h6",
+        "Bh4"
+      ],
+      "origin": "a1",
+      "answer": "c1"
+    }
+  ],
+  [
+    {
+      "fen": "r1b2rk1/p2p1p2/2n1p2p/q1p3p1/2P1n3/P3P1BN/1PQ1KPPP/R4B1R b - - 5 14",
+      "moves": [
+        "f5",
+        "f3",
+        "Nxg3+"
+      ],
+      "origin": "f7",
+      "answer": "f5"
+    },
+    {
+      "fen": "r2r2k1/ppq2ppp/5n2/2p1n3/6b1/P1P1PN2/1BQ1BPPP/R4RK1 w - - 0 15",
+      "moves": [
+        "c4",
+        "Nxf3+",
+        "gxf3"
+      ],
+      "origin": "c3",
+      "answer": "c4"
+    },
+    {
+      "fen": "r2qr1k1/pp1b1ppp/1b3n2/3p4/5B2/1N1n1N1P/PPPQ1PP1/R3R1K1 w - - 0 16",
+      "moves": [
+        "Qxd3",
+        "Re4",
+        "Be3"
+      ],
+      "origin": "d2",
+      "answer": "d3"
+    },
+    {
+      "fen": "2r2rk1/1bqnbppp/p3p3/1p1pP3/3n1P2/P1N1B3/1PP1B1PP/3RQR1K w - - 0 16",
+      "moves": [
+        "Bxd4",
+        "Bc5",
+        "Qh4"
+      ],
+      "origin": "e3",
+      "answer": "d4"
+    },
+    {
+      "fen": "1r1q1rk1/pbp2ppp/3bpn2/3n2B1/2QP4/P4NP1/3NPPBP/R4RK1 b - - 4 14",
+      "moves": [
+        "h6",
+        "Bxf6",
+        "Nxf6"
+      ],
+      "origin": "h7",
+      "answer": "h6"
+    },
+    {
+      "fen": "r2qr1k1/1pp2ppp/pnb1pn2/8/P2P4/B1Q2NP1/P3PPBP/2R2RK1 b - - 2 14",
+      "moves": [
+        "Nxa4",
+        "Qb3",
+        "Qd5"
+      ],
+      "origin": "b6",
+      "answer": "a4"
+    },
+    {
+      "fen": "r3kb1r/pp1n1pp1/1qp3p1/3p4/Q2P4/4PP2/PP1B2PP/2KR1B1R b kq - 3 14",
+      "moves": [
+        "a5",
+        "e4",
+        "dxe4"
+      ],
+      "origin": "a7",
+      "answer": "a5"
+    },
+    {
+      "fen": "3rkb1r/1pq1pp2/p1p1bnpp/2P1N2n/3P4/2N1BQ2/PP3PPP/R3KB1R b KQk - 3 14",
+      "moves": [
+        "Ng7",
+        "Bc4",
+        "Bxc4"
+      ],
+      "origin": "h5",
+      "answer": "g7"
+    },
+    {
+      "fen": "r4rk1/ppq1ppbp/5np1/2p1N3/3P4/2P1P1P1/PB2QPbP/R4RK1 w - - 0 15",
+      "moves": [
+        "Kxg2",
+        "Ne4",
+        "f3"
+      ],
+      "origin": "g1",
+      "answer": "g2"
+    },
+    {
+      "fen": "rn1r2k1/pp2ppbp/2b3p1/5q1P/3P4/1QN1P1B1/1P3PP1/2R1KB1R b K - 0 15",
+      "moves": [
+        "e6",
+        "hxg6",
+        "hxg6"
+      ],
+      "origin": "e7",
+      "answer": "e6"
+    },
+    {
+      "fen": "r1nqr1k1/3bbppn/p2p3p/Pp1Pp3/1Pp1P3/2P1BNNP/2BQ1PPK/R3R3 w - - 5 23",
+      "moves": [
+        "Nf5",
+        "Bg5",
+        "Nxg5"
+      ],
+      "origin": "g3",
+      "answer": "f5"
+    },
+    {
+      "fen": "r1b1k2r/2p1n1pp/p7/Npp1b3/2P2p2/2N1B3/PP3PPP/R2R2K1 w kq - 0 15",
+      "moves": [
+        "Bxc5",
+        "Bxc3",
+        "bxc3"
+      ],
+      "origin": "e3",
+      "answer": "c5"
+    },
+    {
+      "fen": "r1r2k2/pp3pbp/2p2Bp1/2n1p3/2P1P3/5N2/PP2BPPP/2KR3R b - - 0 14",
+      "moves": [
+        "Bxf6",
+        "Bd3",
+        "a5"
+      ],
+      "origin": "g7",
+      "answer": "f6"
+    },
+    {
+      "fen": "r1bq1r1k/1ppnn1bp/3p2p1/3Pp3/1pP1Pp2/PNN2P2/4B1PP/1RBQ1RK1 w - - 0 15",
+      "moves": [
+        "axb4",
+        "g5",
+        "Bd2"
+      ],
+      "origin": "a3",
+      "answer": "b4"
+    },
+    {
+      "fen": "r1b1r1k1/1p1nqpp1/2p3np/4p3/p2PP3/2P2NB1/B4PPP/2QRR1K1 b - - 3 22",
+      "moves": [
+        "Ra5",
+        "Qd2",
+        "exd4"
+      ],
+      "origin": "a8",
+      "answer": "a5"
+    }
+  ]
+]
