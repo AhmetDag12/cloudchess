@@ -6781,3 +6781,19 @@ test('5.11.0 expands to 14 courses (7W/7B, 71 chapters), mixed course exam, cour
 
 
 
+
+test('style picker ranks all 405 profiles for each side and normalizes unknown ratings', async () => {
+  const {rankCourses}=await import('../web/src/utils/stylePicker.ts');
+  const {OPENING_COURSES:courses}=await import('../web/src/data/openingCourses/index.ts');
+  for(let i=0;i<405;i++)for(const side of ['w','b']){
+    const a=[i%3,Math.floor(i/3)%3,Math.floor(i/9)%3,Math.floor(i/27)%5,Math.floor(i/135)];
+    const [best,alt]=rankCourses(courses,a,side);
+    assert.ok(best.score<=100 && best.score>=alt.score && alt.score>=0);
+    assert.notEqual(best.course.id,alt.course.id);
+    for(const item of [best,alt]){
+      assert.equal(item.course.side,side);
+      if(a[3]===4)assert.ok(!item.reasons.includes(3));
+    }
+  }
+  assert.equal(rankCourses(courses,[0,1,2,4,1],'b')[0].score,100);
+});

@@ -1,3 +1,4 @@
+import { StylePicker } from './StylePicker';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -732,6 +733,7 @@ export function OpeningCoursesPanel({
       {/* Right column: shared tabBar + Course Catalog / Overview / Player */}
       <div className="space-y-3 min-w-0">
         {tabBar}
+        {!activeCourse && <StylePicker open={openCourse} />}
 
         {/* ================================================================ */}
         {/* VIEW 1: COURSE CATALOG                                          */}
