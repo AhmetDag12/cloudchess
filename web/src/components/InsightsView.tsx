@@ -47,6 +47,8 @@ import { MOVE_CLASSES } from '../engine/analyzer';
 import { themeLabelTr } from '../utils/lichessApi';
 import type { ReviewContext } from './AnalysisSandboxView';
 import { MoveBadge } from './MoveBadge';
+import { CourseDeparture } from './CourseDeparture';
+import { useDepartures } from './useDepartures';
 import { matchCourseIdByOpeningName } from '../utils/courseLookup';
 
 interface InsightsViewProps {
@@ -59,7 +61,7 @@ interface InsightsViewProps {
   onAnalyzeGame: (ctx: ReviewContext, fromRetry?: boolean) => void;
   onStartThemedPuzzles: (theme: string, planDate?: string) => void;
   onOpenOpenings?: () => void;
-  onOpenOpeningCourse?: (courseId: string) => void;
+  onOpenOpeningCourse?: import('../utils/courseDeviation').CourseLink;
   onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
   onPlayFromFen?: (fen: string) => void;
 }
@@ -210,6 +212,7 @@ export function InsightsView({
     return map;
   }, [filteredGames, userNames]);
 
+  const departures = useDepartures(gameById);
   const pendingDeepGames = useMemo(() => {
     const names = new Set(userNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
     return filteredGames.filter((g) => {
@@ -402,6 +405,15 @@ export function InsightsView({
           </div>
         ) : (
           <>
+            {!!departures?.length && <details className="kart p-3">
+              <summary className="cursor-pointer font-bold">{uiText('İlk kurs sapmaları', 'First course deviations')} · {departures.length}</summary>
+              <div className="space-y-2 max-h-96 overflow-auto">
+                {departures.map(d => <div key={d.gameId}>
+                  <p className="ust-etiket mt-2">{d.date} · {gameById.get(d.gameId)?.whiteName} – {gameById.get(d.gameId)?.blackName}</p>
+                  <CourseDeparture item={d} open={onOpenOpeningCourse} />
+                </div>)}
+              </div>
+            </details>}
             <div className="choice-bar report-nav" role="group" aria-label={t('nav.insights')}>
               {([
                 ['overview', uiText('Genel', 'Overview')],

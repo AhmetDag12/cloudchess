@@ -58,6 +58,7 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 interface OpeningCoursesPanelProps {
   tabBar: ReactNode;
   theme?: BoardTheme;
+  courseTarget?: import('../../utils/courseDeviation').CourseTarget;
   initialCourseId?: string | null;
   onImportEntries: (entries: RepertoireEntry[], label: string) => Promise<void>;
   onPlayFromFen?: (fen: string) => void;
@@ -80,6 +81,7 @@ const DIFFICULTY_LABELS: Record<CourseDifficulty, { tr: string; en: string; cls:
 export function OpeningCoursesPanel({
   tabBar,
   theme,
+  courseTarget,
   initialCourseId,
   onImportEntries,
   onPlayFromFen,
@@ -126,11 +128,12 @@ export function OpeningCoursesPanel({
   useEffect(() => {
     if (initialCourseId && OPENING_COURSES.some((c) => c.id === initialCourseId)) {
       setSelectedCourseId(initialCourseId);
-      setSelectedChapterId(null);
+      setSelectedChapterId(courseTarget?.chapterId ?? null);
+      setStepIdx(courseTarget?.before ?? 0);
       setExamDeck(null);
       setAutoPlaying(false);
     }
-  }, [initialCourseId]);
+  }, [initialCourseId, courseTarget]);
 
   const activeCourse: OpeningCourse | null = useMemo(() => {
     if (!selectedCourseId) return null;

@@ -148,7 +148,7 @@ type ActiveScreen =
   | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string; planDate?: string }
   | { kind: 'coordinates' }
   | { kind: 'insights'; openRetry?: boolean }
-  | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses'; courseId?: string }
+  | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses'; courseId?: string; target?: import('./utils/courseDeviation').CourseTarget }
   | { kind: 'lessons'; initialTab?: 'endgame' | 'positional'; positionalId?: string }
   | { kind: 'tv' }
   | { kind: 'lichess' }
@@ -880,7 +880,7 @@ export default function App() {
           )}
 
           {screen.kind === 'analysis' && (
-            <AnalysisSandboxView
+            <AnalysisSandboxView onOpenOpeningCourse={(courseId, target) => setScreen({ kind: 'openings', initialTab: 'courses', courseId, target })}
               key={screen.ctx?.id || screen.ctx?.pgn || screen.ctx?.initialFen}
               initial={screen.ctx}
               profile={social.profile}
@@ -952,7 +952,7 @@ export default function App() {
                 setScreen({ kind: 'puzzles', mode: 'training', theme, planDate })
               }
               onOpenOpenings={() => setScreen({ kind: 'openings', initialTab: 'repertoire' })}
-              onOpenOpeningCourse={(courseId) => setScreen({ kind: 'openings', initialTab: 'courses', courseId })}
+              onOpenOpeningCourse={(courseId, target) => setScreen({ kind: 'openings', initialTab: 'courses', courseId, target })}
               onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
               onPlayFromFen={(fen) => setPracticeTarget({ fen })}
             />
@@ -962,7 +962,7 @@ export default function App() {
             <OpeningsRepertoireView
               key={`${screen.initialTab ?? 'explorer'}-${screen.courseId ?? ''}`}
               initialTab={screen.initialTab}
-              initialCourseId={screen.courseId}
+              initialCourseId={screen.courseId} courseTarget={screen.target}
               libraryVersion={libraryVersion}
               onOpenImport={() => setImportOpen(true)}
               onAnalyze={pgn => setScreen({ kind: 'analysis', ctx: { pgn } })}

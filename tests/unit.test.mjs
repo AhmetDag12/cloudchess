@@ -6797,3 +6797,28 @@ test('style picker ranks all 405 profiles for each side and normalizes unknown r
   }
   assert.equal(rankCourses(courses,[0,1,2,4,1],'b')[0].score,100);
 });
+
+test('course index stays current and accepts every chapter, transpositions and alternative moves',async()=>{
+  const {courseDeviation:find}=await import('../web/src/utils/courseDeviation.ts');
+  const {buildCourseIndex}=await import('../scripts/course-index.mjs');
+  const {default:data}=await import('../web/src/data/courseIndex.json',{with:{type:'json'}});
+  assert.deepEqual(buildCourseIndex(),data);
+  const {OPENING_COURSES}=await import('../web/src/data/openingCourses/index.ts');
+  for(const c of OPENING_COURSES)for(const ch of c.chapters){
+    assert.equal(find(ch.steps.map(s=>s.san).join(' '),c.side),null);
+  }
+  const pgn='1. e4 e5 2.Nf3 {comment} Nc6 3.Bc4 (3.Bb5 a6) h6 4.d4';
+  const item=find(pgn,'b');
+  assert.equal(item.mine,true);
+  assert.equal(item.number,3);
+  assert.equal(item.mover,'b');
+  assert.equal(item.played,'h6');
+  assert.equal(item.target.before,5);
+  assert.equal(find(pgn,'w').mine,false);
+  assert.equal(find(pgn).mine,false);
+  assert.equal(find('1.e4 e5 2.Bc4 Nc6 3.Nf3 h6').id,'course_italian');
+  assert.equal(find('1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6'),null);
+  assert.equal(find('1.e4 a5'),null);
+  assert.equal(find('invalid'),null);
+  assert.equal(find(pgn,null,'8/8/8/8/8/8/K7/7k w - - 0 1'),null);
+});

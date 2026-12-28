@@ -148,7 +148,10 @@ export interface ReviewContext {
   initialAnalysis?: GameAnalysis;
 }
 
+import { CourseDeparture } from './CourseDeparture';
+import { courseDeviation } from '../utils/courseDeviation';
 interface AnalysisSandboxViewProps {
+  onOpenOpeningCourse?: import('../utils/courseDeviation').CourseLink;
   initial?: ReviewContext;
   profile: UserProfile | null;
   authToken?: string;
@@ -162,6 +165,7 @@ interface AnalysisSandboxViewProps {
 }
 
 export function AnalysisSandboxView({
+  onOpenOpeningCourse,
   initial,
   profile,
   authToken,
@@ -409,6 +413,7 @@ export function AnalysisSandboxView({
     };
   }, [tree, activeNodeId, pathNodes.length]);
 
+  const deviation = useMemo(() => courseDeviation(effectivePgn, userColor, tree.initialFen), [effectivePgn, userColor, tree.initialFen]);
   const opening = useOpening(effectivePgn);
   const replay = useMemo(
     () => buildReplayPositions(effectivePgn, tree.initialFen === STANDARD_START_FEN ? undefined : tree.initialFen),
@@ -2586,6 +2591,7 @@ export function AnalysisSandboxView({
                   onPreviewThreatLine={handlePreviewThreatLine}
                 />
               )}
+              {deviation && <CourseDeparture item={deviation} open={onOpenOpeningCourse} />}
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                   {en ? 'Your side' : 'Oynadığın taraf'}

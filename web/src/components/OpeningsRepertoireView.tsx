@@ -116,6 +116,7 @@ const OpeningCoursesPanel = lazy(() =>
 interface OpeningsRepertoireViewProps {
   libraryVersion: number;
   initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses';
+  courseTarget?: import('../utils/courseDeviation').CourseTarget;
   initialCourseId?: string;
   onOpenImport: () => void;
   settings: UserSettings;
@@ -134,6 +135,7 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 export function OpeningsRepertoireView({
   libraryVersion,
   initialTab,
+  courseTarget,
   initialCourseId,
   onOpenImport,
   settings,
@@ -1161,7 +1163,7 @@ export function OpeningsRepertoireView({
           <OpeningCoursesPanel
             tabBar={studioTabBar}
             theme={settings.boardTheme}
-            initialCourseId={requestedCourseId}
+            initialCourseId={requestedCourseId} courseTarget={requestedCourseId === initialCourseId ? courseTarget : undefined}
             onPlayFromFen={onPlayFromFen}
             onImportEntries={async (entries, label) => {
               if (!entries.length) return;
