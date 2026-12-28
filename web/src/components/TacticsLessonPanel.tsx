@@ -269,7 +269,7 @@ export function TacticsLessonPanel({
                   {'★'.repeat(lesson.difficulty)}{'☆'.repeat(3 - lesson.difficulty)}
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-extrabold text-metin truncate">
+              <h2 className="baslik-bolum truncate">
                 {en ? lesson.titleEn : lesson.titleTr}
               </h2>
             </div>

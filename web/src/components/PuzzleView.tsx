@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { StudyArt } from './StudyArt';
 import { adaptiveTarget, readAttempts, recordAttempt } from '../utils/adaptivePuzzles';
 import { readPuzzleQueue, updatePuzzleQueue } from '../utils/puzzleReview';
@@ -704,9 +705,10 @@ export function PuzzleView({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Puzzle className="w-4 h-4 text-ana shrink-0" />
-          <h1 className="text-base font-bold truncate">
-            {mode === 'storm' ? uiText("Bulmaca Fırtınası", "Puzzle Storm") : uiText("Taktik Bulmacaları", "Tactical puzzles")}
-          </h1>
+          <PageHeader
+            className="truncate"
+            title={mode === 'storm' ? uiText("Bulmaca fırtınası", "Puzzle storm") : uiText("Taktik bulmacaları", "Tactical puzzles")}
+          />
         </div>
 
         <div className="flex items-center gap-2">
@@ -1036,10 +1038,10 @@ export function PuzzleView({
           {(queue.length > 0 || reviewing || saveFailed) && (
             <section className="kart p-3 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold flex items-center gap-2">
+                <h2 className="baslik-bolum flex items-center gap-2">
                   <RotateCcw className="w-4 h-4 text-ana" />
                   {en ? 'Puzzles to revisit' : 'Tekrar edilecek bulmacalar'} · {queue.length}
-                </h3>
+                </h2>
                 {queue.length > 0 && (
                   <button
                     type="button"
@@ -1118,14 +1120,14 @@ export function PuzzleView({
             <details>
               <summary className="cursor-pointer flex items-center gap-3 font-bold text-metin">
                 <StudyArt scene="tactics"/>
-                <span className="flex-1">{en?'Study path':'Çalışma yolu'}
+                <h2 className="baslik-bolum flex-1">{en?'Study path':'Çalışma yolu'}
                   <progress className="block mt-2 w-full h-1.5 accent-ana" value={completed.length} max={pathTopics.length}/>
-                </span>
+                </h2>
                 <span className="font-mono text-xs text-ana">{completed.length}/{pathTopics.length}</span>
               </summary>
               <p className="text-xs text-metin-soluk my-2">{en?'Solve one puzzle without a hint for each topic.':'Her konu için bir bulmacayı ipucu almadan çöz.'}</p>
               {pathTopics.map(([id,tr,label],i)=><div key={id}>
-                {i%4===0 && <h3 className="mt-2 mb-1 text-xs font-bold">{(en?['Foundations','Middlegame','Calculation and endings']:['Temeller','Oyun ortası','Hesap ve oyun sonu'])[i/4]}</h3>}
+                {i%4===0 && <h3 className="baslik-alt mt-2 mb-1">{(en?['Foundations','Middlegame','Calculation and endings']:['Temeller','Oyun ortası','Hesap ve oyun sonu'])[i/4]}</h3>}
                 <button type="button" aria-pressed={theme===id} className="w-full text-left px-3 min-h-10 rounded-lg aria-pressed:bg-ana/15 aria-pressed:text-ana"
                   onClick={e=>{setTheme(id);e.currentTarget.closest('details')?.removeAttribute('open');window.scrollTo(0,0);}}>
                   {completed.includes(id)?'✓':i+1} · {en?label:tr}
@@ -1282,7 +1284,7 @@ export function PuzzleView({
                     >
                       <polyline
                         fill="none"
-                        stroke="#72b068"
+                        stroke="var(--ink-green)"
                         strokeWidth="2"
                         strokeLinejoin="round"
                         strokeLinecap="round"

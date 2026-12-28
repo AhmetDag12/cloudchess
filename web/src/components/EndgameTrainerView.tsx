@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { StudyArt } from './StudyArt';
 import { drillAnswers, drillStepCount, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
 import { endgameRoots } from '../data/endgameRoots';
@@ -778,27 +779,28 @@ export function EndgameTrainerView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
-              <GraduationCap className="w-4 h-4 text-safran shrink-0" />
-              <span className="hidden sm:inline">{t('lessons.title')}</span>
-              <span className="sm:hidden">{uiText('Oyunsonu', 'Endgames')}</span>
-            </h1>
-            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">{t('lessons.subtitle')}</p>
-          </div>
+          <PageHeader
+            icon={<GraduationCap className="hidden sm:block w-4 h-4 text-safran shrink-0" />}
+            title={<>
+              <span className="hidden sm:inline truncate">{t('lessons.title')}</span>
+              <span className="sm:hidden truncate">{uiText('Oyunsonu', 'Endgames')}</span>
+            </>}
+            description={<span className="hidden sm:block truncate">{t('lessons.subtitle')}</span>}
+          />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setRulesDrawerOpen(true)}
+            title={uiText('Pratik kurallar', 'Practical rules')}
             className="px-2.5 py-1.5 rounded-xl bg-safran/15 border border-safran/45 hover:bg-safran/25 text-safran text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
           >
             <BookMarked className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">{en ? 'Practical rules' : 'Pratik kurallar'}</span>
-            <span className="sm:hidden">{en ? 'Rules' : 'Kurallar'}</span>
+            <span className="max-[430px]:sr-only sm:hidden">{en ? 'Rules' : 'Kurallar'}</span>
           </button>
-          <span className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
+          <span className="px-1 sm:px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
             {studyTab === 'positional'
               ? `${positionalCompleted}/${POSITIONAL_STUDIES.length}`
               : studyTab === 'tactics'
@@ -887,7 +889,7 @@ export function EndgameTrainerView({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-sm font-semibold text-ana">{color} · {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}</div>
-              <h2 className="font-extrabold text-base sm:text-xl tracking-tight">{title}</h2>
+              <h2 className="baslik-bolum">{title}</h2>
             </div>
             <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
               onClick={() => listRef.current?.scrollIntoView({block:'start'})}>{en ? 'Lessons' : 'Dersler'} ↓</button>
@@ -1253,7 +1255,7 @@ export function EndgameTrainerView({
 
           <div ref={listRef} className="lesson-library kart p-3.5 space-y-3 scroll-mt-20">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-bold">{en ? 'Lesson library' : 'Ders kitaplığı'}</h2>
+              <h2 className="baslik-bolum">{en ? 'Lesson library' : 'Ders kitaplığı'}</h2>
               <label className="flex items-center gap-2 text-xs cursor-pointer">
                 <input type="checkbox" checked={unfinished} onChange={e => setUnfinished(e.target.checked)} />
                 {en ? 'Unfinished' : 'Tamamlanmayanlar'}

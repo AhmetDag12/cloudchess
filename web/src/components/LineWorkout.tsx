@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -195,18 +196,13 @@ export function LineWorkout({
         >
           <ArrowLeft size={18} />
         </button>
-        <div className="min-w-0">
-          <p className="text-xs text-ana font-semibold">
-            {mode === 'learn'
-              ? en
-                ? 'Guided lesson'
-                : 'Rehberli ders'
-              : en
-                ? 'Line practice'
-                : 'Varyant çalışması'}
-          </p>
-          <h1 className="font-bold truncate">{title}</h1>
-        </div>
+        <PageHeader
+          eyebrow={mode === 'learn'
+            ? (en ? 'Guided lesson' : 'Rehberli ders')
+            : (en ? 'Line practice' : 'Varyant çalışması')}
+          title={title}
+          className="truncate"
+        />
         <span className="ml-auto font-mono text-sm">
           {mode === 'learn' ? `${learnPly + 1}/${line.length}` : `${completed}/${total}`}
         </span>
@@ -388,7 +384,7 @@ export function LineWorkout({
                 ))}
               </div>
               <div aria-live="polite">
-                <h2 className="font-extrabold text-xl">
+                <h2 className="baslik-bolum">
                   {!step
                     ? en
                       ? 'Line complete'

@@ -503,8 +503,8 @@ export function PuzzleStormView({
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-safran/15 border border-safran/35 text-safran text-[11px] font-bold">
                 <Zap className="w-3.5 h-3.5" /> {isEnglish() ? activeCfg.labelEn : activeCfg.labelTr}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-metin pt-1">
-                {uiText("Bulmaca Fırtınası", "Puzzle Storm")}
+              <h2 className="baslik-bolum pt-1">
+                {uiText("Bulmaca fırtınası", "Puzzle storm")}
               </h2>
               <p className="text-xs sm:text-sm text-metin-soluk">
                 {isEnglish() ? activeCfg.descEn : activeCfg.descTr}
@@ -580,8 +580,8 @@ export function PuzzleStormView({
         <div className="kart p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-xl font-extrabold text-metin flex items-center gap-2">
-                <Zap className="w-5 h-5 text-safran" /> {uiText("Fırtına Tamamlandı", "Storm complete")}
+              <h2 className="baslik-bolum flex items-center gap-2">
+                <Zap className="w-5 h-5 text-safran" /> {uiText("Fırtına tamamlandı", "Storm complete")}
               </h2>
               <p className="text-xs text-metin-soluk mt-0.5">
                 {isEnglish() ? activeCfg.labelEn : activeCfg.labelTr} ·{' '}

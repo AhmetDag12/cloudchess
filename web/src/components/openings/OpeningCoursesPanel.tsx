@@ -740,9 +740,9 @@ export function OpeningCoursesPanel({
           <div className="kart p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-metin inline-flex items-center gap-1.5">
+                <h2 className="baslik-bolum inline-flex items-center gap-1.5">
                   <GraduationCap className="w-4 h-4 text-ana" />
-                  {en ? 'Opening Masterclass Courses' : 'Açılış Ustalık Kursları'}
+                  {en ? 'Opening masterclass courses' : 'Açılış ustalık kursları'}
                 </h2>
                 <p className="text-[11px] text-metin-soluk mt-0.5">
                   {en
@@ -888,7 +888,7 @@ export function OpeningCoursesPanel({
             </div>
 
             <div>
-              <h2 className="text-base font-bold text-metin">
+              <h2 className="baslik-bolum">
                 {en ? activeCourse.titleEn : activeCourse.titleTr}
               </h2>
               <p className="text-xs text-metin-soluk mt-1 leading-relaxed">
@@ -899,7 +899,7 @@ export function OpeningCoursesPanel({
             {/* Strategic DNA Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-1">
-                <strong className="text-[11px] text-ana uppercase tracking-wide">
+                <strong className="ust-etiket">
                   {en ? 'Pawn structure' : 'Piyon yapısı'}
                 </strong>
                 <p className="text-metin-soluk leading-relaxed">
@@ -907,7 +907,7 @@ export function OpeningCoursesPanel({
                 </p>
               </div>
               <div className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-1">
-                <strong className="text-[11px] text-ana uppercase tracking-wide">
+                <strong className="ust-etiket">
                   {en ? 'Ideal piece homes' : 'İdeal taş kareleri'}
                 </strong>
                 <p className="text-metin-soluk leading-relaxed">
@@ -928,9 +928,9 @@ export function OpeningCoursesPanel({
 
             {/* Golden Rules ("Akılda Kalsın") */}
             <div className="space-y-1.5">
-              <h3 className="text-xs font-bold text-metin inline-flex items-center gap-1.5">
+              <h3 className="baslik-alt inline-flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-safran" />
-                {en ? 'Golden rules to remember' : 'Akılda kalsın — Altın kurallar'}
+                {en ? 'Golden rules to remember' : 'Akılda tutulacak altın kurallar'}
               </h3>
               <div className="grid grid-cols-1 gap-1.5">
                 {activeCourse.goldenRules.map((rule, idx) => (
@@ -952,7 +952,7 @@ export function OpeningCoursesPanel({
             {/* Chapter List */}
             <div className="space-y-1.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-metin inline-flex items-center gap-1.5">
+                <h3 className="baslik-alt inline-flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-ana" />
                   {en ? 'Course chapters' : 'Kurs bölümleri'} ({activeCourse.chapters.length})
                 </h3>
@@ -1220,7 +1220,7 @@ export function OpeningCoursesPanel({
             </div>
 
             <div>
-              <h2 className="text-sm font-bold text-metin">
+              <h2 className="baslik-bolum">
                 {en ? activeChapter.titleEn : activeChapter.titleTr}
               </h2>
               <p className="text-[11px] text-metin-soluk mt-0.5">
@@ -1312,7 +1312,7 @@ export function OpeningCoursesPanel({
                         }}
                         className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold ${
                           previewPitfall
-                            ? 'bg-tehlike text-white border-tehlike'
+                            ? 'bg-tehlike text-tehlike-ustu border-tehlike'
                             : 'bg-zemin border-tehlike/50 text-tehlike'
                         }`}
                       >

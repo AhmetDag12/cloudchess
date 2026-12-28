@@ -17,7 +17,7 @@ export function GamePractice({ games, repertoire, side, en, onImport, onStart }:
   return (
     <section className="rounded-xl border border-cizgi bg-zemin p-3 text-xs space-y-2">
       <div className="flex flex-wrap justify-between items-center gap-2">
-        <h3 className="font-bold text-sm">{en ? 'Learn from your games' : 'Maçlarından öğren'}</h3>
+        <h3 className="baslik-alt">{en ? 'Learn from your games' : 'Maçlarından öğren'}</h3>
         <button className="text-ana font-semibold p-1" onClick={onImport}>
           {en ? 'Import & analyze' : 'İçe aktar ve analiz et'}
         </button>

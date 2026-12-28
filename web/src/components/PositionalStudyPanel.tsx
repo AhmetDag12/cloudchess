@@ -404,7 +404,7 @@ export function PositionalStudyPanel({
                   : en ? 'Black to move' : 'Siyah oynar'}
               </span>
             </div>
-            <h2 className="font-extrabold text-base sm:text-xl tracking-tight">
+            <h2 className="baslik-bolum">
               {en ? study.titleEn : study.titleTr}
             </h2>
           </div>
@@ -690,7 +690,7 @@ export function PositionalStudyPanel({
 
         <div className="lesson-library kart p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-sm">
+            <h2 className="baslik-bolum">
               {en ? 'Positional plan studies' : 'Konumsal plan dersleri'}
             </h2>
             <span className="text-xs font-mono text-metin-soluk">

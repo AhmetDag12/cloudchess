@@ -51,7 +51,7 @@ export function PracticalRulesDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-40 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={en ? 'Practical Endgame Rules Pocket Guide' : 'Pratik Oyunsonu Kuralları Cep Rehberi'}
@@ -62,10 +62,10 @@ export function PracticalRulesDrawer({
       <div className="w-full max-w-2xl max-h-[88dvh] flex flex-col rounded-2xl bg-yuzey border border-cizgi shadow-2xl overflow-hidden">
         <div className="px-4 py-3 border-b border-cizgi flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-extrabold text-metin inline-flex items-center gap-1.5">
+            <h2 className="baslik-bolum inline-flex items-center gap-1.5">
               <BookMarked className="w-4 h-4 text-safran shrink-0" />
               <span>
-                {en ? 'Practical Endgame Pocket Guide' : 'Pratik Oyunsonu Cep Rehberi'}
+                {en ? 'Practical endgame pocket guide' : 'Pratik oyunsonu cep rehberi'}
               </span>
             </h2>
             <p className="text-[11px] text-metin-soluk mt-0.5">
@@ -193,7 +193,7 @@ export function PracticalRulesDrawer({
               </div>
 
               <div className="space-y-1.5 text-center py-2">
-                <h3 className="text-lg font-extrabold text-metin">
+                <h3 className="baslik-alt">
                   {en ? activeCard.titleEn : activeCard.titleTr}
                 </h3>
                 <p className="text-xs text-metin-soluk">

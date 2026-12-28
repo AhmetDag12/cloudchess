@@ -139,8 +139,8 @@ export function PracticalTree({ fen, filters, play, save, prefix, train, side, s
   const targets = new Set(result?.paths.flat().filter(m => m.side === side).map(m => normFen(m.before)));
   const count = targets.size;
   return <section className="p-3 bg-zemin border border-cizgi rounded-xl text-xs space-y-2">
-    <h3 className="flex gap-2 items-center font-bold text-sm"><GitBranch size={16} className="text-ana" />
-      {en ? 'Practical variation tree' : 'Pratik varyant ağacı'}</h3>
+    <h2 className="baslik-bolum flex gap-2 items-center"><GitBranch size={16} className="text-ana" />
+      {en ? 'Practical variation tree' : 'Pratik varyant ağacı'}</h2>
     {choice && evaluation && <div className="rounded-lg p-3 bg-ana/10 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-ana text-base">{choice.san}</strong>

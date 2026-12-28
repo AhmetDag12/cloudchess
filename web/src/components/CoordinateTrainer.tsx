@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { uiText, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -379,7 +380,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Crosshair className="w-4 h-4 text-ana" />
-          <span className="text-sm font-bold">{uiText("Koordinat Antrenörü", "Coordinate trainer")}</span>
+          <PageHeader title={uiText("Koordinat antrenörü", "Coordinate trainer")} />
         </div>
 
         <button
@@ -414,6 +415,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                 displayFiles.map((file, fIdx) => {
                   const sq = `${file}${rank}`;
                   const isLight = (rIdx + fIdx) % 2 === 0;
+                  const coordColor = settings.boardTheme === 'toprak'
+                    ? 'var(--ana-ustu)'
+                    : themeSwatch[isLight ? 1 : 0];
                   const isFlashed = flash?.sq === sq;
                   const piece = showPieces ? START_PIECES[sq] : undefined;
                   return (
@@ -450,16 +454,16 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       )}
                       {showHelperCoords && fIdx === 0 && (
                         <span
-                          style={{ color: isLight ? themeSwatch[1] : themeSwatch[0] }}
-                          className="absolute top-0.5 left-1 text-[10px] font-bold pointer-events-none opacity-90"
+                          style={{ color: coordColor }}
+                          className="absolute top-0.5 left-1 text-[10px] font-bold pointer-events-none"
                         >
                           {rank}
                         </span>
                       )}
                       {showHelperCoords && rIdx === 7 && (
                         <span
-                          style={{ color: isLight ? themeSwatch[1] : themeSwatch[0] }}
-                          className="absolute bottom-0.5 right-1 text-[10px] font-bold pointer-events-none opacity-90"
+                          style={{ color: coordColor }}
+                          className="absolute bottom-0.5 right-1 text-[10px] font-bold pointer-events-none"
                         >
                           {file}
                         </span>
@@ -488,7 +492,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                 <div className="w-full max-w-xs bg-yuzey border border-cizgi rounded-2xl p-5 text-center space-y-3 shadow-2xl">
                   {finished ? (
                     <>
-                      <div className="text-xs uppercase tracking-wider text-metin-soluk">
+                      <div className="ust-etiket">
                         {wasNonRecordRun === 'untimed' ? uiText("Alıştırma Tamamlandı", "Practice finished") : uiText("Süre Doldu", "Time’s up")}
                       </div>
                       <div className="font-mono text-4xl font-extrabold text-ana">
@@ -524,7 +528,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                   ) : (
                     <>
                       <Crosshair className="w-8 h-8 text-ana mx-auto" />
-                      <h2 className="text-base font-bold text-metin">{uiText("Tahta Görüşü Testi", "Board vision test")}</h2>
+                      <h2 className="baslik-bolum">{uiText("Tahta görüşü testi", "Board vision test")}</h2>
                       <p className="text-xs text-metin-soluk leading-relaxed">
                         {durationMode === 'untimed'
                           ? uiText("Süre baskısı olmadan tahtadaki kareleri sakin tempoda bul ve notasyonu refleks haline getir.", "Practice finding squares at your own pace with no countdown.")

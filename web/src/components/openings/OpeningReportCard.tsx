@@ -81,7 +81,7 @@ export function OpeningReportCard({ games, side, en, openingDict, onSelectLine }
       <div className="mt-2.5 space-y-2.5">
         {report.strongest.length > 0 && (
           <div className="space-y-1">
-            <div className="text-[10px] font-semibold text-ana uppercase tracking-wide">
+            <div className="ust-etiket">
               {en ? 'Strongest openings' : 'En güçlü açılışların'}
             </div>
             {report.strongest.map((row) => (
@@ -91,7 +91,7 @@ export function OpeningReportCard({ games, side, en, openingDict, onSelectLine }
         )}
         {report.struggling.length > 0 && (
           <div className="space-y-1">
-            <div className="text-[10px] font-semibold text-tehlike uppercase tracking-wide">
+            <div className="ust-etiket">
               {en ? 'Needs work' : 'En kırılgan açılışların'}
             </div>
             {report.struggling.map((row) => (

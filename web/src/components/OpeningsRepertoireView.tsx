@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { prepareOpeningPaths } from '../utils/prepareOpeningPaths';
 import { MoveNote } from './MoveNote';
 import {
@@ -1126,17 +1127,15 @@ export function OpeningsRepertoireView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold text-metin truncate flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-safran shrink-0" />
-              <span>{t('openings.title')}</span>
-            </h1>
-            <p className="text-xs text-metin-soluk break-words line-clamp-2">
+          <PageHeader
+            icon={<BookOpen className="w-4 h-4 text-safran shrink-0" />}
+            title={<span className="truncate">{t('openings.title')}</span>}
+            description={<span className="break-words line-clamp-2">
               {currentOpeningInfo
                 ? `${currentOpeningInfo.eco} · ${title}`
                 : t('openings.subtitle')}
-            </p>
-          </div>
+            </span>}
+          />
         </div>
 
         <button
@@ -1785,7 +1784,7 @@ export function OpeningsRepertoireView({
 
               {explorerSource === 'my_games' && (
                 <div className="personal-book">
-                  <h2>{en ? 'My opening decisions' : 'Açılış kararlarım'}</h2>
+                  <h2 className="baslik-bolum">{en ? 'My opening decisions' : 'Açılış kararlarım'}</h2>
                   <select className="bg-zemin p-2 rounded-lg border border-cizgi"
                     aria-label={en ? 'My color' : 'Oynadığım renk'} value={playerSide}
                     onChange={e => setPlayerSide(e.target.value as typeof playerSide)}>
