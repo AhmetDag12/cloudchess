@@ -1,0 +1,314 @@
+[
+  {
+    "id": "carlsbad",
+    "course": "course_queens_gambit",
+    "errors": "b piyonunu desteksiz bırakmak · e4’ü terk etmek",
+    "errorsEn": "Leaving the b-pawn loose · yielding e4",
+    "tasks": [
+      {
+        "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 w - - 0 1",
+        "move": "b2b4",
+        "tr": "Azınlık saldırısına iki karelik sürüşle başla",
+        "en": "Launch the minority attack with a double push"
+      },
+      {
+        "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 w - - 0 1",
+        "move": "e3e4",
+        "tr": "Merkezden d5’e saldır",
+        "en": "Challenge d5 from the centre"
+      },
+      {
+        "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 b - - 0 1",
+        "move": "f6e4",
+        "tr": "Atı merkez karakoluna getir",
+        "en": "Occupy the central outpost with a knight"
+      }
+    ]
+  },
+  {
+    "id": "iqp",
+    "course": "course_queens_gambit",
+    "errors": "Gereksiz taş değişimi · d5 ablukasını kaldırmak",
+    "errorsEn": "Unnecessary trades · lifting the d5 blockade",
+    "tasks": [
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 w - - 0 1",
+        "move": "d4d5",
+        "tr": "İzole piyonu sür",
+        "en": "Advance the isolated pawn"
+      },
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 w - - 0 1",
+        "move": "f3e5",
+        "tr": "Atı izole piyonun koruduğu ileri kareye koy",
+        "en": "Use the advanced knight post guarded by the isolani"
+      },
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 b - - 0 1",
+        "move": "f6d5",
+        "tr": "Piyonu atla bloke et",
+        "en": "Blockade the pawn with the knight"
+      }
+    ]
+  },
+  {
+    "id": "maroczy",
+    "course": "course_sicilian_najdorf",
+    "errors": "d5 denetimini vermek · b5 kırışını unutmak",
+    "errorsEn": "Giving up d5 · overlooking the b5 break",
+    "tasks": [
+      {
+        "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 w - - 0 1",
+        "move": "c3d5",
+        "tr": "Atla merkezi işgal et",
+        "en": "Occupy the centre with a knight"
+      },
+      {
+        "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 b - - 0 1",
+        "move": "b7b5",
+        "tr": "Kanattan c4’e saldır",
+        "en": "Attack c4 from the flank"
+      },
+      {
+        "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 b - - 0 1",
+        "move": "d6d5",
+        "tr": "İki merkez piyonuna saldır",
+        "en": "Attack both central pawns"
+      }
+    ]
+  },
+  {
+    "id": "boleslavsky",
+    "course": "course_sicilian_najdorf",
+    "errors": "d5’i boşaltmak · d6 piyonunu savunmasız bırakmak",
+    "errorsEn": "Vacating d5 · leaving d6 undefended",
+    "tasks": [
+      {
+        "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 w - - 0 1",
+        "move": "c3d5",
+        "tr": "Atla zayıf kareyi tut",
+        "en": "Occupy the hole with the knight"
+      },
+      {
+        "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 b - - 0 1",
+        "move": "c8e6",
+        "tr": "Fili d5’i denetleyecek şekilde geliştir",
+        "en": "Develop the bishop to cover d5"
+      },
+      {
+        "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 b - - 0 1",
+        "move": "d6d5",
+        "tr": "Geri piyonu özgürleştir",
+        "en": "Free the backward pawn"
+      }
+    ]
+  },
+  {
+    "id": "stonewall",
+    "course": "course_london",
+    "errors": "Kötü fili hapsetmek · e4’ü gözden kaçırmak",
+    "errorsEn": "Trapping the bad bishop · neglecting e4",
+    "tasks": [
+      {
+        "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 w - - 0 1",
+        "move": "f3e5",
+        "tr": "İki piyonun koruduğu kareye atı yerleştir",
+        "en": "Post the knight on the square defended twice by pawns"
+      },
+      {
+        "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 w - - 0 1",
+        "move": "g2g4",
+        "tr": "Şah kanadında iki kare ilerle",
+        "en": "Advance two squares on the kingside"
+      },
+      {
+        "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 b - - 0 1",
+        "move": "c7c5",
+        "tr": "d4 merkezine saldır",
+        "en": "Attack the d4 centre"
+      }
+    ]
+  },
+  {
+    "id": "benoni",
+    "course": "course_kings_indian",
+    "errors": "b5’i hafife almak · e5 kırışını geciktirmek",
+    "errorsEn": "Ignoring b5 · delaying e5",
+    "tasks": [
+      {
+        "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 w - - 0 1",
+        "move": "e4e5",
+        "tr": "d6 tabanını merkezden zorla",
+        "en": "Challenge the d6 base from the centre"
+      },
+      {
+        "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 b - - 0 1",
+        "move": "b7b5",
+        "tr": "Vezir kanadında c4’e saldır",
+        "en": "Strike at c4 on the queenside"
+      },
+      {
+        "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 w - - 0 1",
+        "move": "a2a4",
+        "tr": "b5’i kenardan frenle",
+        "en": "Restrain b5 from the edge"
+      }
+    ]
+  },
+  {
+    "id": "french_chain",
+    "course": "course_french",
+    "errors": "d4’ü ihmal etmek · c8 filini hapsetmek",
+    "errorsEn": "Neglecting d4 · trapping the c8 bishop",
+    "tasks": [
+      {
+        "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 b - - 0 1",
+        "move": "c7c5",
+        "tr": "Zincirin tabanına saldır",
+        "en": "Attack the chain base"
+      },
+      {
+        "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 b - - 0 1",
+        "move": "f7f6",
+        "tr": "Zincirin ucuna saldır",
+        "en": "Challenge the chain head"
+      },
+      {
+        "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 w - - 0 1",
+        "move": "f2f4",
+        "tr": "Zincirin ucunu destekle",
+        "en": "Support the chain head"
+      }
+    ]
+  },
+  {
+    "id": "kid_chain",
+    "course": "course_kings_indian",
+    "errors": "Yanlış kanatta oynamak · merkezi erken açmak",
+    "errorsEn": "Playing on the wrong wing · opening the centre too early",
+    "tasks": [
+      {
+        "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 w - - 0 1",
+        "move": "c4c5",
+        "tr": "d6’ya saldır",
+        "en": "Attack d6"
+      },
+      {
+        "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 b - - 0 1",
+        "move": "f7f5",
+        "tr": "e4’e saldır",
+        "en": "Attack e4"
+      },
+      {
+        "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 w - - 0 1",
+        "move": "b2b4",
+        "tr": "c5 sürüşünü destekle",
+        "en": "Support the c5 push"
+      }
+    ]
+  },
+  {
+    "id": "hanging_pawns",
+    "course": "course_queens_gambit",
+    "errors": "Piyon çiftini erken ayırmak · ablukaya izin vermek",
+    "errorsEn": "Splitting the pair too soon · allowing a blockade",
+    "tasks": [
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 w - - 0 1",
+        "move": "d4d5",
+        "tr": "e6’ya saldır",
+        "en": "Attack e6"
+      },
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 w - - 0 1",
+        "move": "c4c5",
+        "tr": "d6’yı denetle",
+        "en": "Control d6"
+      },
+      {
+        "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 b - - 0 1",
+        "move": "f6d5",
+        "tr": "d piyonunu bloke et",
+        "en": "Blockade the d-pawn"
+      }
+    ]
+  },
+  {
+    "id": "hedgehog",
+    "course": "course_english_catalan",
+    "errors": "Erken kırış · son yatayı zayıflatmak",
+    "errorsEn": "Premature break · weakening the back rank",
+    "tasks": [
+      {
+        "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 b - - 0 1",
+        "move": "b6b5",
+        "tr": "Kanattan alan aç",
+        "en": "Gain space on the flank"
+      },
+      {
+        "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 b - - 0 1",
+        "move": "d6d5",
+        "tr": "Merkezde alan aç",
+        "en": "Gain space in the centre"
+      },
+      {
+        "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 w - - 0 1",
+        "move": "f2f4",
+        "tr": "e5’i denetle",
+        "en": "Control e5"
+      }
+    ]
+  },
+  {
+    "id": "caro_slav",
+    "course": "course_slav",
+    "errors": "Fili e6 arkasında bırakmak · c5’i geciktirmek",
+    "errorsEn": "Locking the bishop behind e6 · delaying c5",
+    "tasks": [
+      {
+        "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 b - - 0 1",
+        "move": "c8f5",
+        "tr": "Fili e4’ü tutacak şekilde çıkar",
+        "en": "Develop the bishop to cover e4"
+      },
+      {
+        "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 b - - 0 1",
+        "move": "c6c5",
+        "tr": "d4’e karşı kırış yap",
+        "en": "Break against d4"
+      },
+      {
+        "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 w - - 0 1",
+        "move": "c4d5",
+        "tr": "Merkezde değiş",
+        "en": "Exchange in the centre"
+      }
+    ]
+  },
+  {
+    "id": "symmetrical",
+    "course": "course_english_catalan",
+    "errors": "Rakibi otomatik taklit etmek · açık hattı vermek",
+    "errorsEn": "Blindly copying moves · conceding the open file",
+    "tasks": [
+      {
+        "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 w - - 0 1",
+        "move": "a1d1",
+        "tr": "Kaleyi açık hatta koy",
+        "en": "Occupy the open file"
+      },
+      {
+        "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 b - - 0 1",
+        "move": "a8d8",
+        "tr": "Açık hatta karşı koy",
+        "en": "Contest the open file"
+      },
+      {
+        "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 w - - 0 1",
+        "move": "b2b4",
+        "tr": "c5’e kanattan saldır",
+        "en": "Attack c5 from the flank"
+      }
+    ]
+  }
+]

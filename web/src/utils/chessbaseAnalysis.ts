@@ -34,6 +34,7 @@ export interface PawnStructureInfo {
     | 'hanging_pawns'
     | 'stonewall'
     | 'hedgehog'
+    | 'benoni' | 'boleslavsky'
     | 'symmetrical';
   labelTr: string;
   labelEn: string;
@@ -167,17 +168,6 @@ export function classifyPawnStructure(fen: string): PawnStructureInfo | null {
     };
   }
 
-  // Maróczy Bind (White c4+e4 with no d-pawn, Black d6+c5 or e6)
-  if (whitePawns.has('c4') && whitePawns.has('e4') && !whiteFiles.has(3) && blackPawns.has('d6')) {
-    return {
-      id: 'maroczy',
-      labelTr: 'Maróczy Kıskacı',
-      labelEn: 'Maróczy Bind',
-      planTr: 'Beyaz d5 karesini ve alan üstünlüğünü korur; Siyah ...b5 veya ...d5 kırışını arar.',
-      planEn: 'White clamps d5 and space; Black prepares ...b5 or ...d5 pawn breaks.',
-    };
-  }
-
   // Hedgehog (Black a6+b6+d6+e6 without c-pawn, White c4+e4)
   if (
     blackPawns.has('a6') &&
@@ -192,6 +182,28 @@ export function classifyPawnStructure(fen: string): PawnStructureInfo | null {
       labelEn: 'Hedgehog Structure',
       planTr: 'Siyah sabırla ...b5 ve ...d5 kırışlarını hazırlar; Beyaz f4-f5 veya b4 baskısı kurar.',
       planEn: 'Black coils for ...b5 and ...d5 breaks; White probes with f4-f5 or queenside pressure.',
+    };
+  }
+
+  if (whitePawns.has('d5') && whitePawns.has('e4') && blackPawns.has('c5') && blackPawns.has('d6') && !blackFiles.has(4)) {
+    return { id:'benoni', labelTr:'Benoni', labelEn:'Benoni',
+      planTr:'Beyaz e5 ile merkezi açar. Siyah b5 sürüşüyle vezir kanadında karşı oyun arar.',
+      planEn:'White opens the centre with e5. Black seeks counterplay with b5 on the queenside.' };
+  }
+  if (whitePawns.has('e4') && !whiteFiles.has(3) && !whitePawns.has('c4') && blackPawns.has('e5') && blackPawns.has('d6') && !blackFiles.has(2)) {
+    return { id:'boleslavsky', labelTr:'Boleslavsky', labelEn:'Boleslavsky',
+      planTr:'Beyaz d5 karesini ve geri d6 piyonunu hedefler. Siyah d5 sürüşünü hazırlar.',
+      planEn:'White targets the d5 hole and backward d6 pawn. Black prepares the d5 break.' };
+  }
+
+  // Maróczy Bind (White c4+e4 with no d-pawn, Black d6+c5 or e6)
+  if (whitePawns.has('c4') && whitePawns.has('e4') && !whiteFiles.has(3) && blackPawns.has('d6')) {
+    return {
+      id: 'maroczy',
+      labelTr: 'Maróczy Kıskacı',
+      labelEn: 'Maróczy Bind',
+      planTr: 'Beyaz d5 karesini ve alan üstünlüğünü korur; Siyah ...b5 veya ...d5 kırışını arar.',
+      planEn: 'White clamps d5 and space; Black prepares ...b5 or ...d5 pawn breaks.',
     };
   }
 

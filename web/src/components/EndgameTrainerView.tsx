@@ -1,3 +1,4 @@
+import { PawnAtlas } from './PawnAtlas';
 import { PageHeader } from './ui/PageHeader';
 import { StudyArt } from './StudyArt';
 import { drillAnswers, drillStepCount, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
@@ -69,7 +70,9 @@ const TacticsLessonPanel = lazy(() =>
 
 interface EndgameTrainerViewProps {
   settings: UserSettings;
-  initialTab?: 'endgame' | 'positional' | 'tactics';
+  atlasId?: string;
+  openCourse?: (id: string) => void;
+  initialTab?: 'endgame' | 'positional' | 'tactics' | 'atlas';
   initialPositionalId?: string;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -96,6 +99,7 @@ function countBoardPieces(fen: string): number {
 
 export function EndgameTrainerView({
   settings,
+  atlasId, openCourse,
   initialTab = 'endgame',
   initialPositionalId,
   onBack,
@@ -105,7 +109,7 @@ export function EndgameTrainerView({
   onLessonCompleted,
 }: EndgameTrainerViewProps) {
   const { t, lang } = useI18n();
-  const [studyTab, setStudyTab] = useState<'endgame' | 'positional' | 'tactics'>(initialTab);
+  const [studyTab, setStudyTab] = useState<'endgame' | 'positional' | 'tactics' | 'atlas'>(initialTab);
   const [positionalCompleted, setPositionalCompleted] = useState(
     () => POSITIONAL_STUDIES.filter((s) => loadPositionalProgress().completedIds.includes(s.id)).length
   );
@@ -783,7 +787,7 @@ export function EndgameTrainerView({
             icon={<GraduationCap className="hidden sm:block w-4 h-4 text-safran shrink-0" />}
             title={<>
               <span className="hidden sm:inline truncate">{t('lessons.title')}</span>
-              <span className="sm:hidden truncate">{uiText('Oyunsonu', 'Endgames')}</span>
+              <span className="sm:hidden truncate">{studyTab === 'atlas' ? uiText('Piyon atlası', 'Pawn atlas') : uiText('Oyunsonu', 'Endgames')}</span>
             </>}
             description={<span className="hidden sm:block truncate">{t('lessons.subtitle')}</span>}
           />
@@ -801,7 +805,7 @@ export function EndgameTrainerView({
             <span className="max-[430px]:sr-only sm:hidden">{en ? 'Rules' : 'Kurallar'}</span>
           </button>
           <span className="px-1 sm:px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi font-mono text-xs font-bold text-ana tabular">
-            {studyTab === 'positional'
+            {studyTab === 'atlas' ? '12' : studyTab === 'positional'
               ? `${positionalCompleted}/${POSITIONAL_STUDIES.length}`
               : studyTab === 'tactics'
                 ? `${tacticsCompleted}/${TACTICS_LESSONS.length}`
@@ -856,10 +860,11 @@ export function EndgameTrainerView({
           >
             {en ? `Positional plans (${POSITIONAL_STUDIES.length})` : `Konumsal planlar (${POSITIONAL_STUDIES.length})`}
           </button>
+          <button aria-pressed={studyTab === 'atlas'} onClick={() => setStudyTab('atlas')}>{en ? 'Pawn atlas' : 'Piyon atlası'}</button>
         </div>
       </div>
 
-      {studyTab === 'tactics' ? (
+      {studyTab === 'atlas' ? <PawnAtlas initial={atlasId} open={openCourse} /> : studyTab === 'tactics' ? (
         <Suspense fallback={<div className="max-w-6xl mx-auto p-6 text-center text-xs text-metin-soluk">{en ? 'Loading…' : 'Yükleniyor…'}</div>}>
           <TacticsLessonPanel
             settings={settings}

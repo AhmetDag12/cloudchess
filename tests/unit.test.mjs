@@ -6847,3 +6847,17 @@ test('28 sourced model games replay legally with 140 decision points on the cour
   }
   assert.equal(seen.size,28);
 });
+
+test('atlas recognizes 12 diagrams and all 36 exercises are legal',async()=>{
+  const {Chess}=await import('chess.js');
+  const {classifyPawnStructure}=await import('../web/src/utils/chessbaseAnalysis.ts');
+  const {default:atlas}=await import('../web/src/data/atlas.json',{with:{type:'json'}});
+  assert.equal(new Set(atlas.map(a=>a.id)).size,12);
+  for(const a of atlas){
+    assert.equal(a.tasks.length,3);
+    for(const t of a.tasks){
+      assert.equal(classifyPawnStructure(t.fen).id,a.id);
+      assert.equal(new Chess(t.fen).move(t.move).lan,t.move);
+    }
+  }
+});

@@ -149,7 +149,7 @@ type ActiveScreen =
   | { kind: 'coordinates' }
   | { kind: 'insights'; openRetry?: boolean }
   | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses'; courseId?: string; target?: import('./utils/courseDeviation').CourseTarget }
-  | { kind: 'lessons'; initialTab?: 'endgame' | 'positional'; positionalId?: string }
+  | { kind: 'lessons'; initialTab?: 'endgame' | 'positional' | 'atlas'; atlasId?: string; positionalId?: string }
   | { kind: 'tv' }
   | { kind: 'lichess' }
   | { kind: 'leaderboard' }
@@ -880,7 +880,9 @@ export default function App() {
           )}
 
           {screen.kind === 'analysis' && (
-            <AnalysisSandboxView onOpenOpeningCourse={(courseId, target) => setScreen({ kind: 'openings', initialTab: 'courses', courseId, target })}
+            <AnalysisSandboxView
+              onAtlas={(atlasId) => setScreen({ kind: 'lessons', initialTab: 'atlas', atlasId })}
+              onOpenOpeningCourse={(courseId, target) => setScreen({ kind: 'openings', initialTab: 'courses', courseId, target })}
               key={screen.ctx?.id || screen.ctx?.pgn || screen.ctx?.initialFen}
               initial={screen.ctx}
               profile={social.profile}
@@ -981,6 +983,8 @@ export default function App() {
             <EndgameTrainerView
               key={libraryVersion}
               initialTab={screen.initialTab}
+              atlasId={screen.atlasId}
+              openCourse={(courseId) => setScreen({kind:'openings', initialTab:'courses', courseId})}
               initialPositionalId={screen.positionalId}
               onAnalyze={(initialFen, pgn, userColor, source) => setScreen({
                 kind: 'analysis',

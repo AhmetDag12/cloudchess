@@ -55,6 +55,7 @@ import type { StudyChapter } from '../storage/studies';
 import { buildPersistedAnalysisSummary } from '../utils/analysisPersistence';
 import { buildUnifiedPgn } from '../utils/annotatedPgn';
 import {
+  classifyPawnStructure,
   getConceptArrows,
   gradeReplayGuess,
   injectTacticalAnalysisIntoTree,
@@ -151,6 +152,7 @@ export interface ReviewContext {
 import { CourseDeparture } from './CourseDeparture';
 import { courseDeviation } from '../utils/courseDeviation';
 interface AnalysisSandboxViewProps {
+  onAtlas?: (id:string) => void;
   onOpenOpeningCourse?: import('../utils/courseDeviation').CourseLink;
   initial?: ReviewContext;
   profile: UserProfile | null;
@@ -165,6 +167,7 @@ interface AnalysisSandboxViewProps {
 }
 
 export function AnalysisSandboxView({
+  onAtlas,
   onOpenOpeningCourse,
   initial,
   profile,
@@ -437,6 +440,7 @@ export function AnalysisSandboxView({
   );
 
   const currentFen = getNodeFen(tree, activeNodeId);
+  const atlas = classifyPawnStructure(currentFen);
   const prevFen = pathNodes.length > 0 ? pathFens[pathNodes.length - 1] : '';
   const activeSan = pathNodes.length > 0 ? pathNodes[pathNodes.length - 1].san : '';
   const currentLastMove: [Key, Key] | undefined = useMemo(() => {
@@ -2591,6 +2595,9 @@ export function AnalysisSandboxView({
                   onPreviewThreatLine={handlePreviewThreatLine}
                 />
               )}
+              {atlas && onAtlas && activeNodeId !== 'root' && <button className="btn btn-ikincil" onClick={() => onAtlas(atlas.id)}>
+                {en ? 'Pawn atlas' : 'Piyon atlası'} · {en ? atlas.labelEn : atlas.labelTr}
+              </button>}
               {deviation && <CourseDeparture item={deviation} open={onOpenOpeningCourse} />}
               {totalPlies > 0 && (
                 <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
