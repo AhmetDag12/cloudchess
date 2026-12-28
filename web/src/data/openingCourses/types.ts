@@ -157,3 +157,108 @@ export function courseChapterToRepertoireEntries(
   }
   return entries;
 }
+
+export interface CourseExamCard {
+  id: string;
+  chapterId: string;
+  chapterTitleTr: string;
+  chapterTitleEn: string;
+  ply: number;
+  fenBefore: string;
+  fenAfter: string;
+  from: Square;
+  to: Square;
+  uci: string;
+  san: string;
+  whyTr: string;
+  whyEn: string;
+  arrows: CourseArrow[];
+  leadInSans: string[];
+}
+
+/**
+ * Builds an interleaved mixed-exam deck from critical decision moves across all chapters of a course.
+ * Deduplicates by 4-field FEN + UCI so identical positions never appear twice.
+ */
+export function buildMixedCourseExam(
+  course: OpeningCourse,
+  options?: { maxCards?: number; shuffle?: boolean }
+): CourseExamCard[] {
+  const maxCards = options?.maxCards ?? 12;
+  const shouldShuffle = options?.shuffle ?? false;
+  const seen = new Set<string>();
+  const priorityCards: CourseExamCard[] = [];
+  const secondaryCards: CourseExamCard[] = [];
+
+  for (const ch of course.chapters) {
+    const replayed = replayCourseChapter(ch);
+    const userSteps = replayed.filter((s) => s.ply >= 4 && s.mover === course.side);
+    const tailSet = new Set(userSteps.slice(-3).map((s) => s.ply));
+
+    const leadIn: string[] = [];
+    for (const s of replayed) {
+      if (s.ply >= 4 && s.mover === course.side) {
+        const key = `${s.fenBefore.split(' ').slice(0, 4).join(' ')} ${s.uci}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          const card: CourseExamCard = {
+            id: `${ch.id}:${s.ply}:${s.uci}`,
+            chapterId: ch.id,
+            chapterTitleTr: ch.titleTr,
+            chapterTitleEn: ch.titleEn,
+            ply: s.ply,
+            fenBefore: s.fenBefore,
+            fenAfter: s.fenAfter,
+            from: s.from,
+            to: s.to,
+            uci: s.uci,
+            san: s.san,
+            whyTr: s.whyTr,
+            whyEn: s.whyEn,
+            arrows: s.arrows,
+            leadInSans: [...leadIn],
+          };
+          const isCritical = Boolean(s.opponentThreats?.length || s.pitfall || tailSet.has(s.ply));
+          if (isCritical) priorityCards.push(card);
+          else secondaryCards.push(card);
+        }
+      }
+      leadIn.push(s.san);
+    }
+  }
+
+  // Spread picks across chapters evenly before capping at maxCards
+  const byChapter = new Map<string, CourseExamCard[]>();
+  for (const card of [...priorityCards, ...secondaryCards]) {
+    const list = byChapter.get(card.chapterId) ?? [];
+    list.push(card);
+    byChapter.set(card.chapterId, list);
+  }
+
+  const deck: CourseExamCard[] = [];
+  const lists = [...byChapter.values()];
+  let round = 0;
+  while (deck.length < maxCards) {
+    let addedInRound = false;
+    for (const list of lists) {
+      if (deck.length >= maxCards) break;
+      const item = list[round];
+      if (item) {
+        deck.push(item);
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
+    round++;
+  }
+
+  if (shouldShuffle) {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+  }
+
+  return deck;
+}
+

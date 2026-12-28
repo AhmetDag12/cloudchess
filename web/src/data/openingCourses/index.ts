@@ -4,10 +4,14 @@ import { RUY_LOPEZ_COURSE } from './ruyLopez.ts';
 import { QUEENS_GAMBIT_COURSE } from './queensGambit.ts';
 import { LONDON_SYSTEM_COURSE } from './londonSystem.ts';
 import { ENGLISH_CATALAN_COURSE } from './englishCatalan.ts';
+import { VIENNA_GAME_COURSE } from './viennaGame.ts';
+import { SCOTCH_GAME_COURSE } from './scotchGame.ts';
 import { CARO_KANN_COURSE } from './caroKann.ts';
 import { FRENCH_DEFENSE_COURSE } from './frenchDefense.ts';
 import { KINGS_INDIAN_COURSE } from './kingsIndian.ts';
 import { SLAV_DEFENSE_COURSE } from './slavDefense.ts';
+import { NIMZO_INDIAN_COURSE } from './nimzoIndian.ts';
+import { GRUNFELD_DEFENSE_COURSE } from './grunfeldDefense.ts';
 import type { OpeningCourse } from './types.ts';
 
 export * from './types.ts';
@@ -19,10 +23,14 @@ export const OPENING_COURSES: OpeningCourse[] = [
   QUEENS_GAMBIT_COURSE,
   LONDON_SYSTEM_COURSE,
   ENGLISH_CATALAN_COURSE,
+  VIENNA_GAME_COURSE,
+  SCOTCH_GAME_COURSE,
   CARO_KANN_COURSE,
   FRENCH_DEFENSE_COURSE,
   KINGS_INDIAN_COURSE,
   SLAV_DEFENSE_COURSE,
+  NIMZO_INDIAN_COURSE,
+  GRUNFELD_DEFENSE_COURSE,
 ];
 
 export function findCourseById(id: string): OpeningCourse | undefined {
