@@ -4,6 +4,12 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.11.0
+
+- **14 Açılış Ustalık Kursu (7B / 7S, 71 Derin Bölüm, 914 Hamle Açıklaması):** Kütüphaneye **Viyana Oyunu**, **İskoç Oyunu**, **Nimzo-Hint Savunması** (`8...cxd4?` tuzağıyla) ve **Grünfeld Savunması** (`5...e6?` tuzağıyla) eklendi. Tüm kurslara **zorluk rozetleri**, canlı TR/EN/ECO **kurs arama**, 2.8sn **Otomatik anlatım turu** ve bölümler arası **Karışık Kurs Sınavı** getirildi.
+- **İçgörüler → Kurs Köprüsü & Oyunsonu Kural Kartları:** **İçgörüler** ekranında açılan her eşleşen açılış satırına tek tık **"Kursu çalış →"** düğmesi eklendi. 16 maddelik **Pratik Oyunsonu Cep Rehberi** aktif hatırlama **Kural Kartları (Flashcards)** moduyla genişletildi.
+- **66 Küratörlü Ok Diyagramı & 560 Doğrulanmış Açılış Notu:** `openingArrows.ts` sıfır tekrarla **66 benzersiz diyagrama**, `openingNotes.ts` ise rakip tehditleri ve tuzak çürütmeleriyle **560 `chess.js` doğrulamalı nota** çıkarıldı.
+
 ## 5.10.0
 
 - **10 İnteraktif Açılış Ustalık Kursu (51 Derin Bölüm, 670+ Hamle Açıklaması):** Açılışlar ekranına tembel yüklenen **Kurslar** sekmesi eklendi (5 Siyah: **Sicilya Najdorf** amiral gemisi 6 bölüm, **Caro-Kann**, **Fransız**, **Şah Hint**, **Slav & Yarı-Slav**; 5 Beyaz: **İtalyan**, **İspanyol / Ruy Lopez**, **Vezir Gambiti**, **Londra Sistemi**, **İngiliz & Katalan**). Her kursta *Neden Oynanır?*, piyon yapısı, ideal taş kareleri, 4 **Altın Kural**, her hamlede kısa TR/EN açıklama, renk kodlu oklar, tıklanabilir **"Rakip şimdi ne yapabilir?"** canlı tehdit önizlemeleri, **"Neden X değil?"** tuzak uyarıları, aktif hatırlama **Test** modu (`cloudchess_course_progress_v1`, yedekleme uyumlu), tek tık **FSRS Repertuara Ekle** ve tabiyadan **Bot’la Pratik Yap** desteği yer alır.

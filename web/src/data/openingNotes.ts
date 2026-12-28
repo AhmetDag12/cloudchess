@@ -2104,5 +2104,700 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
     "d4 d5 Bf4 c5",
     "HEMEN VUR (2...c5!) — Londra’ya karşı c6 yerine c5 sürerek hem d4’e vur hem ...Qb6 yolunu aç!",
     "STRIKE AT ONCE (2...c5!) — Against the London, push c5 in one go to hit d4 and open ...Qb6!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR b KQkq - g8f6": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6",
+    "Siyahın en doğru yanıtı: g4 vezir baskısını önler.",
+    "Black’s solid reply, guarding g4 and attacking e4."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR w KQkq - d2d3": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6 d3",
+    "e4’ü sağlamlaştırıp c1 filini açar ve bir sonraki hamle f4! kırışını hazırlar.",
+    "Solidifies e4, frees the c1 bishop, and prepares a crushing f4! push."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2NP4/PPP2PPP/R1BQK1NR b KQkq - f8c5": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5",
+    "Siyah filini aktif kareye çıkarır.",
+    "Black brings the bishop out actively."
+  ],
+  "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1PP2/2NP4/PPP3PP/R1BQK1NR b KQkq - d7d6": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 f4 d6",
+    "Siyah e5’i tutar ve f8 kanadını açar.",
+    "Black shores up e5 and opens the c8 bishop."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - g2g3": [
+    "e4 e5 Nc3 Nc6 g3",
+    "Kapalı Viyana / Fianchetto! Siyahın e5 yapısına g2 uzun çaprazından baskı kurmaya hazırlanıyorsun.",
+    "Fianchetto Vienna! Builds rock-solid positional pressure while keeping f4 ready."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/2b1p3/4P3/2N3P1/PPPP1P1P/R1BQKBNR w KQkq - f1g2": [
+    "e4 e5 Nc3 Nc6 g3 Bc5 Bg2",
+    "Fil e4’ü destekler ve d5 karesini ateşler.",
+    "Rules the h1–a8 diagonal and eyes d5."
+  ],
+  "r1bqk2r/ppp2ppp/2np1n2/2b1p3/4P3/2NP2P1/PPP2PBP/R1BQK1NR w KQkq - g1e2": [
+    "e4 e5 Nc3 Nc6 g3 Bc5 Bg2 Nf6 d3 d6 Nge2",
+    "Örnek Viyana düzeni! At f3 yerine e2’de olduğu için f2–f4 yolu AÇIK ve ...Bg4 açmazı etkisiz. Sırada h3, O-O ve f4!",
+    "Textbook harmony! Placing the knight on e2 keeps f2–f4 wide open and laughs off ...Bg4! Next: h3, O-O, f4!"
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - f8c5": [
+    "e4 e5 Nc3 Bc5",
+    "Siyah f2’ye baskı kurarak atını esnek bırakıyor.",
+    "Black eyes f2 and delays ...Nf6."
+  ],
+  "rnbqk1nr/pppp1ppp/8/2b1p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - g1f3": [
+    "e4 e5 Nc3 Bc5 Nf3",
+    "e5’e hemen saldırı — artık 3...Nf6? gelirse 4.Nxe5! piyon kazandırır!",
+    "Attacks e5 immediately while threatening the famous 4.Nxe5! fork trick!"
+  ],
+  "rnbqk1nr/ppp2ppp/3p4/2b1p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - c3a4": [
+    "e4 e5 Nc3 Bc5 Nf3 d6 Na4",
+    "c5’teki değerli fili hemen avla! Fil çiftini alıp merkezi açmaya hazırlanıyorsun.",
+    "Hunts down Black’s active c5 bishop to grab the bishop pair and prepare d4!"
+  ],
+  "rnbqk1nr/ppp2ppp/3p4/2b1p3/N3P3/5N2/PPPP1PPP/R1BQKB1R b KQkq - c5b6": [
+    "e4 e5 Nc3 Bc5 Nf3 d6 Na4 Bb6",
+    "Siyah fili değişmemek için geri çekiyor (ama duble piyon yapısını göze alır).",
+    "Retreats to keep a diagonal, inviting doubled pawns."
+  ],
+  "rnbqk1nr/ppp2ppp/1b1p4/4p3/N3P3/5N2/PPPP1PPP/R1BQKB1R w KQkq - a4b6": [
+    "e4 e5 Nc3 Bc5 Nf3 d6 Na4 Bb6 Nxb6",
+    "Fil çifti cepte ve Siyahın vezir kanadı piyon yapısı bozuldu!",
+    "Snags the bishop pair while damaging Black’s queenside structure!"
+  ],
+  "rnbqk1nr/1pp2ppp/1p1p4/4p3/4P3/5N2/PPPP1PPP/R1BQKB1R w KQkq - d2d4": [
+    "e4 e5 Nc3 Bc5 Nf3 d6 Na4 Bb6 Nxb6 axb6 d4",
+    "MERKEZİ AÇ! Fil çiftin açık tahtada parlıyor — exd4 sonrası Nxd4/Qxd4 ile çok rahat üstünlük!",
+    "OPEN THE CENTER! Your bishop pair thrives once files and diagonals fly open!"
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/4B3/PPP2PPP/RN1QKB1R b KQkq - d8f6": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6",
+    "Siyah hem d4’e 3. saldırganı getirir hem c5 filini korur.",
+    "Adds pressure on d4 while defending c5 indirectly."
+  ],
+  "r1b1k1nr/pppp1ppp/2n2q2/2b5/3NP3/2P1B3/PP3PPP/RN1QKB1R b KQkq - g8e7": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7",
+    "Siyah ...d5 kırışına hazırlanıyor.",
+    "Black prepares ...d5 and ...O-O."
+  ],
+  "r1b1k2r/ppppnppp/2n2q2/2b5/3NP3/2P1B3/PP3PPP/RN1QKB1R w KQkq - f1c4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4",
+    "Aktif gelişim! O-O, Nd2/Be2 ve f4 ile tüm taşların uyumlu — Beyaz çok rahat bir alan üstünlüğüne sahip!",
+    "Active development! Next: O-O, f4 (or Nd2), and lasting central space!"
+  ],
+  "r1bqkb1r/pppp1ppp/2N2n2/8/4P3/8/PPP2PPP/RNBQKB1R b KQkq - b7c6": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6",
+    "Siyah merkeze doğru alır ama a7–c6–c7 piyonları zayıflar.",
+    "Recaptures toward the center at the cost of a damaged queenside."
+  ],
+  "r1bqkb1r/p1pp1ppp/2p2n2/4P3/8/8/PPP2PPP/RNBQKB1R b KQkq - d8e7": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7",
+    "Siyah e5 piyonunu açmaza alarak şimdilik tutunur.",
+    "Pins the e5 pawn to the king temporarily."
+  ],
+  "r1b1kb1r/p1ppqppp/2p2n2/4P3/8/8/PPP2PPP/RNBQKB1R w KQkq - d1e2": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2",
+    "Açmazı sakin kırar ve e5’i tekrar tehdit eder!",
+    "Calmly breaks the pin and renews the threat on f6!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - f1c4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4",
+    "İSKOÇ GAMBİTİ! d4’ü hemen almıyorsun — f7’ye nişan alıp hızlı kısa rok + Re1 ile Siyah şahı merkezde yakalayacaksın!",
+    "THE SCOTCH GAMBIT! Skips recapturing d4 to target f7 and launch a blazing e-file attack!"
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/8/2BpP3/5N2/PPP2PPP/RNBQK2R w KQkq - e1g1": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O",
+    "Şah güvende! Artık e dikeyi kalene açılmak üzere!",
+    "Castle into safety while preparing Re1 down the open e-file!"
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/8/2BpP3/5N2/PPP2PPP/RNBQ1RK1 b kq - f6e4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4",
+    "Siyah ikinci piyonu alır ama şahı hâlâ e8’de!",
+    "Greedy! Black leaves the king on e8."
+  ],
+  "r1bqkb1r/pppp1ppp/2n5/8/2Bpn3/5N2/PPP2PPP/RNBQ1RK1 w kq - f1e1": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4 Re1",
+    "ÖLÜMCÜL AÇMAZ! e4 atı şaha çivilendi — Siyah 6...d5 oynamazsa taş kaybeder!",
+    "BRUTAL PIN! Forces 6...d5 immediately or the knight falls!"
+  ],
+  "r1bqkb1r/ppp2ppp/2n5/3p4/2Bpn3/5N2/PPP2PPP/RNBQR1K1 w kq - c4d5": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4 Re1 d5 Bxd5",
+    "Zehirli taktik! 7...Qxd5 8.Nc3! ile vezir ve açmazdaki e4 atına yıkıcı çifte saldırı!",
+    "Tactical crusher! After 7...Qxd5, 8.Nc3! hits both the queen and the pinned e4 knight!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - d8h4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4",
+    "Siyah erken vezirle e4’e yükleniyor.",
+    "Black attacks e4 immediately with the queen."
+  ],
+  "r1b1kbnr/pppp1ppp/2n5/8/3NP2q/8/PPP2PPP/RNBQKB1R w KQkq - b1c3": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3",
+    "En temiz yanıt: e4’ü doğal bir gelişimle savun!",
+    "Cleanly defends e4 with development."
+  ],
+  "r1b1k1nr/pppp1ppp/2n5/8/1b1NP2q/2N5/PPP2PPP/R1BQKB1R w KQkq - f1e2": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4 Be2",
+    "Piyon yemi! e4 alırsa 7.Nb5! ve 8.O-O ile büyük gelişim fırtınası kopar!",
+    "Poisoned pawn! If Black grabs e4, White’s lead in development becomes overwhelming!"
+  ],
+  "r1b1k1nr/pppp1ppp/2n5/8/1b1NP2q/2N5/PPP1BPPP/R1BQK2R b KQkq - h4e4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4 Be2 Qxe4",
+    "Siyah piyonu alır ancak vezir tahtanın ortasında açık hedef!",
+    "Black takes the bait, leaving the queen exposed."
+  ],
+  "r1b1k1nr/pppp1ppp/2n5/8/1b1Nq3/2N5/PPP1BPPP/R1BQK2R w KQkq - d4b5": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4 Be2 Qxe4 Nb5",
+    "DEV TEHDİT! c7’ye çifte baskı (şah+kale çatalı!), O-O ve Bf3/Re1 geliyor — Siyah savunmada dağılır!",
+    "MONSTER THREAT! Hits c7, threatening a royal fork while preparing Bf3 and Re1!"
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/2N1P3/PP3PPP/R1BQKBNR w KQ - f1d3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3",
+    "Beyaz f1 filini h7’ye doğru çıkarır.",
+    "White develops the bishop eyeing h7."
+  ],
+  "rnbq1rk1/pp3ppp/4pn2/2pp4/1bPP4/2NBPN2/PP3PPP/R1BQ1RK1 b - - b8c6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6",
+    "Klasik ana tabiya! Artık ...dxc4, ...cxd4 veya ...b6–Bb7 ile her türlü eşitlik ve orta oyun şansı elinde!",
+    "The classic Rubinstein tabiya! Black has smooth pressure with ...dxc4, ...cxd4, or ...b6–...Bb7!"
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - d1c2": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2",
+    "Klasik Capablanca Varyantı: c3’ü vezirle korur (e4 de hazırlar).",
+    "Classical 4.Qc2: avoids doubled c-pawns by using the queen."
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PPQ1PPPP/R1B1KBNR b KQkq - e8g8": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O",
+    "Gelişimde önde kal! (Vezir c2’de şah kanadından uzak.)",
+    "Lead in development while White’s queen wanders early!"
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/P1N5/1PQ1PPPP/R1B1KBNR b KQ - b4c3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+",
+    "Değiş — Beyazın veziri tekrar oynamak zorunda kalacak!",
+    "Forces White’s queen to move yet again!"
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/2PP4/P1b5/1PQ1PPPP/R1B1KBNR w KQ - c2c3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3",
+    "Beyaz fil çiftini aldı ama gelişimde 2 tempo geride!",
+    "White keeps clean pawns, yet lags badly in development."
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/2PP4/P1Q5/1P2PPPP/R1B1KBNR b KQ - d7d5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 d5",
+    "HEMEN MERKEZİ AÇ! Beyazın şahı e1’de ve taşları çıkmamış — ...dxc4, ...b6–Bb7 ve ...c5! geliyor!",
+    "STRIKE NOW! Punishes White’s slow queen moves with ...dxc4, ...b6–...Bb7, and ...c5!."
+  ],
+  "rnbq1rk1/ppp2ppp/4pn2/3p2B1/2PP4/P1Q5/1P2PPPP/R3KBNR b KQ - d5c4": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 d5 Bg5 dxc4",
+    "Açık hatlar! 8.Qxc4 b6! ve ...Ba6! ile Beyazın c4 vezirini tempo ile kovala!",
+    "After 8.Qxc4, hit the queen with tempo via ...b6 and ...Ba6! (or ...Qd5)!"
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - a2a3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3",
+    "Sämisch Varyantı! Beyaz piyon yapısını bozma pahasına fil çiftini alıyor.",
+    "The Sämisch: demands the bishop pair at the cost of shattered c-pawns."
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/P1N5/1P2PPPP/R1BQKBNR b KQkq - b4c3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+",
+    "Hemen boz! Duble c3–c4 piyonları sonsuza kadar hedef olacak.",
+    "Shatters White’s queenside pawn structure permanently!"
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/2PP4/P1b5/1P2PPPP/R1BQKBNR w KQkq - b2c3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3",
+    "c4 piyonu artık bir başka piyon tarafından korunamaz!",
+    "The c4 pawn is now permanently weak and isolated from neighbors!"
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/2PP4/P1P5/4PPPP/R1BQKBNR b KQkq - c7c5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5",
+    "c4 piyonunu yerine ÇİVİLE! (Artık Beyaz c5 süremez, d4 de baskıda.)",
+    "FIXES the c4 pawn permanently so White can never trade it off!"
+  ],
+  "rnbqk2r/pp1p1ppp/4pn2/2p5/2PP4/P1P1P3/5PPP/R1BQKBNR b KQkq - b8c6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6",
+    "At ...a5 rotasına hazırlanıyor — c4 hedefi!",
+    "Heads straight for ...Na5 to pile onto c4!"
+  ],
+  "r1bqk2r/pp1p1ppp/2n1pn2/2p5/2PP4/P1P1P3/5PPP/R1BQKBNR w KQkq - f1d3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3",
+    "Beyaz şah kanadı saldırısı kuruyor.",
+    "White gears up for kingside play."
+  ],
+  "r1bq1rk1/pp1p1ppp/2n1pn2/2p5/2PP4/P1PBP3/4NPPP/R1BQK2R b KQ - b7b6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3 O-O Ne2 b6",
+    "UNUTULMAZ NIMZO KUŞATMASI! Sıradaki iki hamle: ...Ba6! ve ...Na5! — Beyazın c4 piyonu tamamen düşecek!",
+    "THE TEXTBOOK NIMZO SIEGE! Next two moves: ...Ba6! and ...Na5!—the weak c4 pawn falls right off the board!"
+  ],
+  "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N1P3/PP3PPP/R1BQKBNR b KQkq - c7c5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5",
+    "Hübner kapısı: d4’e hemen saldır.",
+    "Hübner move order challenging d4 early."
+  ],
+  "r1bqk2r/pp1p1ppp/2n1pn2/2p5/1bPP4/2NBPN2/PP3PPP/R1BQK2R b KQkq - b4c3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+",
+    "Koyu renkli duvarı kurmadan önce c piyonlarını dublele!",
+    "Doubles White’s c-pawns right before sealing the center!"
+  ],
+  "r1bqk2r/pp1p1ppp/2n1pn2/2p5/2PP4/2PBPN2/P4PPP/R1BQK2R b KQkq - d7d6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6",
+    "e5 sürüşünü destekler ve c8 filine hazırlanır.",
+    "Prepares ...e5 to close the center."
+  ],
+  "r1bqk2r/pp3ppp/2nppn2/2p5/2PP4/2PBPN2/P4PPP/R1BQK2R w KQkq - e3e4": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6 e4",
+    "Beyaz merkezde alan almaya çalışır.",
+    "White grabs space in the center."
+  ],
+  "r1bqk2r/pp3ppp/2nppn2/2p5/2PPP3/2PB1N2/P4PPP/R1BQK2R b KQkq - e6e5": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6 e4 e5",
+    "HÜBNER DUVARI! Merkez kilitlendi — Beyazın fil çifti kendi piyonlarına çarpıyor, senin atların ve c4 kuşatman (...Ba6–Na5) şahane!",
+    "THE HÜBNER WALL! Closes the position so White’s bishops are blunted while your knights feast on c4!"
+  ],
+  "rnbqk2r/ppp1ppbp/6p1/8/3PP3/2P5/P4PPP/R1BQKBNR w KQkq - f1c4": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4",
+    "Beyaz f7’ye nişan alıp Ne2–O-O planlar (Nf3 yerine Ne2 ki ...Bg4 açmazı olmasın).",
+    "Targets f7 and prepares Ne2 to avoid ...Bg4 pins."
+  ],
+  "rnbqk2r/ppp1ppbp/6p1/8/2BPP3/2P5/P4PPP/R1BQK1NR b KQkq - c7c5": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5",
+    "GRÜNFELD BOMBASI (7...c5!) — d4’e 2. saldırgan! Artık ...Nc6 ve ...Bg4 ile d4 ateşe veriliyor!",
+    "THE GRÜNFELD BOMB (7...c5!) — Second attacker on d4! Next come ...Nc6, ...O-O, and ...Bg4!"
+  ],
+  "rnbqk2r/pp2ppbp/6p1/2p5/2BPP3/2P5/P4PPP/R1BQK1NR w KQkq - g1e2": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2",
+    "Beyaz d4’ü e2’deki atla destekler.",
+    "Reinforces d4 while keeping the f-pawn free."
+  ],
+  "rnbqk2r/pp2ppbp/6p1/2p5/2BPP3/2P5/P3NPPP/R1BQK2R b KQkq - b8c6": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2 Nc6",
+    "d4’e 3. saldırgan! Beyaz şimdi 9.Be3 ile d4’ü savunmak zorunda!",
+    "THIRD attacker on d4! Forces White into defensive 9.Be3!"
+  ],
+  "r1bqk2r/pp2ppbp/2n3p1/2p5/2BPP3/2P1B3/P3NPPP/R2QK2R b KQkq - e8g8": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2 Nc6 Be3 O-O",
+    "Kusursuz Grünfeld baskısı! Sıradaki fikirler: ...cxd4, ...Bg4, ...Na5! (c4 filini kov!) ve ...Rc8 ile c dikeyi!",
+    "Dream Grünfeld pressure! Follow up with ...Bg4, ...Na5! (hitting c4!), and ...Rc8!"
+  ],
+  "rnbqk2r/ppp1ppbp/6p1/8/3PP3/2P5/P4PPP/R1BQKBNR w KQkq - g1f3": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3",
+    "Modern ana hat: Beyaz ...Bg4’e rağmen f3’te gelişip Rb1 ile b7’ye basmayı planlıyor.",
+    "Modern mainline: develops to f3, readying Rb1 pressure on b7."
+  ],
+  "rnbqk2r/pp2ppbp/6p1/2p5/3PP3/2P2N2/P4PPP/R1BQKB1R w KQkq - a1b1": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1",
+    "Kaleyi b7 hattına getirir ve ...Bg4 sonrası b7’yi hedef alır.",
+    "Steps off the a1–h8 diagonal while eyeing b7!"
+  ],
+  "rnbq1rk1/pp2ppbp/6p1/2p5/3PP3/2P2N2/P3BPPP/1RBQK2R b K - c5d4": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4",
+    "Merkezi açarak ...Nc6 ve ...Qa5+ (veya ...Bg4) baskısını ateşle!",
+    "Opens the c-file and lines up ...Qa5+ tactics!"
+  ],
+  "rnbq1rk1/pp2ppbp/6p1/8/3PP3/5N2/P3BPPP/1RBQK2R b K - d8a5": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4 Qa5+",
+    "AKTİF ŞAH! Hem şah çekip Beyazın rokunu/koordinasyonunu test eder hem a2 piyonuna göz kırpar!",
+    "ACTIVE CHECK! Hits a2 and disrupts White’s harmony before ...Qxa2 or ...Rd8 + ...Bg4!"
+  ],
+  "rnbqk2r/ppp1ppbp/5np1/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - d1b3": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3",
+    "Rus Sistemi! d5 ve b7’ye baskı kurarak Değişim yapmadan merkez tutmak istiyor.",
+    "Russian System: hits d5 and b7 trying to keep the center intact."
+  ],
+  "rnbqk2r/ppp1ppbp/5np1/3p4/2PP4/1QN2N2/PP2PPPP/R1B1KB1R b KQkq - d5c4": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4",
+    "c4 piyonunu alıp veziri tekrar hareket ettir!",
+    "Grab c4 so White’s queen moves twice!"
+  ],
+  "rnbqk2r/ppp1ppbp/5np1/8/2pP4/1QN2N2/PP2PPPP/R1B1KB1R w KQkq - b3c4": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4",
+    "Beyaz geri aldı ve 7.e4 kurmaya hazır.",
+    "White recaptures aiming for e4."
+  ],
+  "rnbq1rk1/ppp1ppbp/5np1/8/2QPP3/2N2N2/PP3PPP/R1B1KB1R b KQ - c8g4": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4 O-O e4 Bg4",
+    "PRİNCE / SMYSLOV SİLAHI! d4’ün en büyük savunucusunu (f3 atını) yok etmekle tehdit ediyorsun; sırada ...Nfd7–b6/c6 ve ...c5!",
+    "Attacks the key f3 defender of d4! Follow up with ...Nfd7 (or ...Nc6) and a fierce ...c5! counter-break!"
+  ],
+  "rnbqkb1r/ppp1pp1p/5np1/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - c1f4": [
+    "d4 Nf6 c4 g6 Nc3 d5 Bf4",
+    "Beyaz c1 filini dışarı çıkarır ama b2 ve e4 kareleri yumuşar.",
+    "Solid bishop move, yet leaves b2 and c3 vulnerable to queenside tactics."
+  ],
+  "rnbqk2r/ppp1ppbp/5np1/3p4/2PP1B2/2N1P3/PP3PPP/R2QKBNR b KQkq - c7c5": [
+    "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7 e3 c5",
+    "HEMEN VUR! Beyaz henüz rok atmadan merkezi patlat!",
+    "Strike d4 right away while White’s king is uncastled!"
+  ],
+  "rnbqk2r/pp2ppbp/5np1/2pp4/2PP1B2/2N1P3/PP3PPP/R2QKBNR w KQkq - d4c5": [
+    "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7 e3 c5 dxc5",
+    "Beyaz piyon alır ama g7 filinin uzun çaprazı tamamen açılır!",
+    "Opens the deadly h8–a1 diagonal right into White’s queenside!"
+  ],
+  "rnbqk2r/pp2ppbp/5np1/2Pp4/2P2B2/2N1P3/PP3PPP/R2QKBNR b KQkq - d8a5": [
+    "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7 e3 c5 dxc5 Qa5",
+    "BOMBA TAKTİK (6...Qa5!) — c3 atı e1 şahına açmazda! 7...Ne4! ile c3’e çifte saldırı geliyor, Beyaz ağır savunmada!",
+    "TACTICAL BOMBSHELL (6...Qa5!) — Pins c3 to e1, immediately threatening ...Ne4! winning material!"
+  ],
+  "rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - a7a6": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 a6",
+    "4...a6? erken olur çünkü e4’e baskı yokken Beyaz 5.c4! (Maroczy Bağı) oynayıp Siyahın ...d5 ve ...b5 sürüşlerini kalıcı olarak kilitler.",
+    "4...a6? is premature: without pressure on e4, White plays 5.c4! (Maroczy Bind) and clamps down on d5 and b5."
+  ],
+  "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq - e7e5": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e5",
+    "5...e5? 5...a6 olmadan oynanırsa 6.Bb5+! gelir; Siyah d5 karesini ve taş koordinasyonunu kaybeder.",
+    "Playing 5...e5? without 5...a6 allows 6.Bb5+!, disrupting Black’s pieces and conceding d5."
+  ],
+  "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R b KQkq - f6g4": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 Ng4",
+    "6...Ng4? e3 filini hemen avlamaya çalışır ama 7.Bg5! sonrası Siyahın atı havada kalır ve gelişim geriliği büyür.",
+    "6...Ng4? chases the e3 bishop prematurely; after 7.Bg5!, Black’s knight is exposed and development lags."
+  ],
+  "rnbqkb1r/1p2pppp/p2p1n2/6B1/3NP3/2N5/PPP2PPP/R2QKB1R b KQkq - e7e5": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e5",
+    "6...e5? burada büyük hatadır: 7.Bxf6! gxf6 (veya Qxf6 8.Nd5!) sonrası Siyahın piyon yapısı parçalanır ve d5 karesi Beyaza kalır.",
+    "6...e5? fails tactically to 7.Bxf6! Qxf6 8.Nd5! or 7...gxf6 leaving d5 shattered."
+  ],
+  "rnbqkb1r/1p2pppp/p2p1n2/8/2BNP3/2N5/PPP2PPP/R1BQK2R b KQkq - e7e5": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e5",
+    "6...e5? burada çok zayıftır: c4 fili d5 karesini ekstra kontrol ettiği için Siyahın d5 zayıflığı kalıcı ve ölümcül olur.",
+    "6...e5? is a major strategic blunder here because White’s c4 bishop permanently dominates the d5 hole."
+  ],
+  "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - b5c6": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6",
+    "4.Bxc6 dxc6 5.Nxe5? oynarsan Siyah 5...Qd4! ile hem atına hem e4’üne çatal atıp piyonu üstünlükle geri alır.",
+    "4.Bxc6 dxc6 5.Nxe5? falls for 5...Qd4!, forking the knight and e4 pawn!"
+  ],
+  "r1bqkb1r/2pp1ppp/p1n5/1p2p3/3Pn3/1B3N2/PPP2PPP/RNBQ1RK1 b kq - d7d5": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4 d4 b5 Bb3 d5",
+    "Siyah merkezdeki atını destekler.",
+    "Black shores up the e4 knight."
+  ],
+  "r1bq1rk1/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w - - c2c3": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3",
+    "8.c3 oynarsan Siyah 8...d5! (Marshall Gambiti) sürer; piyon feda edip şahına karşı korkunç bir taktik fırtına başlatır.",
+    "8.c3 invites 8...d5! (the Marshall Attack), unleashing ferocious kingside tactics if you aren’t deeply booked up."
+  ],
+  "rnbqkb1r/ppp2ppp/5n2/3p2B1/3P4/2N5/PP2PPPP/R2QKBNR b KQkq - c7c6": [
+    "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6",
+    "Siyah d5’i beton gibi güçlendirir.",
+    "Black fortifies d5 with ...c6."
+  ],
+  "r1bqkb1r/pp3ppp/2n2n2/2pp4/3P4/2N2NP1/PP2PP1P/R1BQKB1R w KQkq - f1g2": [
+    "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2",
+    "d5 üzerindeki baskı büyüyor.",
+    "Pressure on d5 intensifies."
+  ],
+  "rnbq1rk1/ppp2ppp/3bpn2/3p4/3P4/4PNB1/PPPN1PPP/R2QKB1R b KQ - c7c5": [
+    "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3 O-O Ngf3 c5",
+    "Siyah vezir kanadında alan açar.",
+    "Black strikes at the center."
+  ],
+  "r1b1kb1r/pp2pppp/1qn2n2/2pp4/3P1B2/2P1P3/PP1N1PPP/R2QKBNR w KQkq - a1b1": [
+    "d4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nd2 Qb6 Rb1",
+    "6.Rb1? kaleyi pasif savunmaya bağlar ve Siyah ...Bf5! ile b1 kalesine tempo kazanarak saldırır.",
+    "6.Rb1? ties the rook down passively and walks straight into ...Bf5! with tempo."
+  ],
+  "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - c1f4": [
+    "d4 Nf6 Bf4",
+    "Londra fili hemen dışarıda.",
+    "London bishop out immediately."
+  ],
+  "rnbqkb1r/pppppp1p/5np1/8/3P1B2/2N5/PPP1PPPP/R2QKBNR b KQkq - d7d5": [
+    "d4 Nf6 Bf4 g6 Nc3 d5",
+    "Siyah 4.e4’ü durdurmak için d5 sürer.",
+    "Black stops e4 with ...d5."
+  ],
+  "rnbq1rk1/ppp1ppbp/5np1/3p4/3P1B1P/2N1P3/PPPQ1PP1/R3KBNR b KQ - c7c5": [
+    "d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7 h4 O-O Qd2 c5",
+    "Siyah merkezden karşı vurmaya çalışır.",
+    "Black strikes in the center."
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/2P5/2N3P1/PP1PPP1P/R1BQKBNR b KQkq - g7g6": [
+    "c4 e5 Nc3 Nc6 g3 g6",
+    "Siyah da fianchetto kuruyor.",
+    "Black mirrors with ...g6."
+  ],
+  "r1bqkbnr/pp1ppppp/2n5/2p5/2P5/2N5/PP1PPPPP/R1BQKBNR w KQkq - g1f3": [
+    "c4 c5 Nc3 Nc6 Nf3",
+    "Hızlı d4 kırışını hazırlıyor!",
+    "Prepares an early d4 break!"
+  ],
+  "rnbqk2r/ppp1bppp/4pn2/3p4/2PP4/6P1/PP2PPBP/RNBQK1NR w KQkq - g1f3": [
+    "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3",
+    "Kısa rok hazırlığı ve e5 kontrolü.",
+    "Prepares O-O and controls e5."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR w KQkq - f2f4": [
+    "e4 e5 Nc3 Nc6 Bc4 Nf6 f4",
+    "4.f4? burada acele olur çünkü Siyah 4...Nxe4! 5.Nxe4 d5! ile merkez çatalı atıp eşitlik sağlar.",
+    "4.f4? is premature here because 4...Nxe4! 5.Nxe4 d5! forks bishop and knight in the center."
+  ],
+  "r1bqk2r/pppp1ppp/2n2n2/2b1p3/4P3/2N3P1/PPPP1PBP/R1BQK1NR w KQkq - d2d3": [
+    "e4 e5 Nc3 Nc6 g3 Bc5 Bg2 Nf6 d3",
+    "e4 kilitlendi, c1 fili özgür.",
+    "Secures e4 and opens the c1 bishop."
+  ],
+  "rnbqk1nr/pppp1ppp/8/2b1p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - d7d6": [
+    "e4 e5 Nc3 Bc5 Nf3 d6",
+    "Siyah e5’i piyonla savunur.",
+    "Black defends e5 solidly."
+  ],
+  "r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - d4c6": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6",
+    "5.Nxc6? oynarsan Siyah 5...Qf6! ile f2’de mat tehdit eder ve c6 atını kaybetmeden vezir saldırısı başlatır!",
+    "5.Nxc6? runs straight into 5...Qf6!, threatening mate on f2 and forcing awkward concessions!"
+  ],
+  "r1bqkb1r/pppp1ppp/2n5/8/2Bpn3/5N2/PPP2PPP/RNBQR1K1 b kq - d7d5": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4 Re1 d5",
+    "Siyahın tek çaresi: d5 ile atı korur.",
+    "Black’s only try to defend e4."
+  ],
+  "r1b1kbnr/pppp1ppp/2n5/8/3NP2q/2N5/PPP2PPP/R1BQKB1R b KQkq - f8b4": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4",
+    "Siyah c3 atını açmaza alıp e4’ü düşürmeye çalışır.",
+    "Pins the c3 defender of e4."
+  ],
+  "rn1qkbnr/pp3ppp/4p3/2ppPb2/3P4/5N2/PPP1BPPP/RNBQK2R w KQkq - c1e3": [
+    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3",
+    "Beyaz d4’ü korur ve c5’e baskı yapar.",
+    "White defends d4 and eyes c5."
+  ],
+  "rn1qkbnr/pp3ppp/4p3/2ppPb2/3P4/4BN2/PPP1BPPP/RN1QK2R b KQkq - d8b6": [
+    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 Qb6",
+    "b2 piyonuna ve d4 merkezine çifte baskı!",
+    "Double pressure on b2 and d4!"
+  ],
+  "rn2kbnr/pp3ppp/1q2p3/2ppPb2/3P4/4BN2/PPP1BPPP/RN1QK2R w KQkq - b1c3": [
+    "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 Qb6 Nc3",
+    "Beyaz aktif gelişimle b2’yi bırakıp taktik arar.",
+    "White develops dynamically."
+  ],
+  "rn1qkbnr/pp2pppp/2p3b1/8/3P3P/6N1/PPP2PP1/R1BQKBNR b KQkq - e7e6": [
+    "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 e6",
+    "6...e6? oynarsan 7.h5! gelir ve g6 filin tahtanın ortasında hapsolur!",
+    "6...e6? loses the g6 bishop on the spot to 7.h5!."
+  ],
+  "rn1qkbnr/pp2ppp1/2p3bp/8/3P3P/6N1/PPP2PP1/R1BQKBNR w KQkq - g1f3": [
+    "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3",
+    "Beyaz gelişir ve Ne5’i tehdit eder.",
+    "White develops and eyes Ne5."
+  ],
+  "rnbqkbnr/pp2pppp/2p5/3P4/3P4/8/PPP2PPP/RNBQKBNR b KQkq - c6d5": [
+    "e4 c6 d4 d5 exd5 cxd5",
+    "Simetrik olmayan Karlsbad yapısı: c6 karesi artık atın için serbest!",
+    "Opens c6 for your b8 knight!"
+  ],
+  "rn1qkbnr/pp3ppp/2p5/4p3/3PP1b1/5N2/PPP3PP/RNBQKB1R w KQkq - f1c4": [
+    "e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3 Bg4 Bc4",
+    "Beyaz f7’ye karşı tehdit kurmaya çalışır.",
+    "White counter-targets f7."
+  ],
+  "r1b1kbnr/pp3ppp/1qn1p3/2ppP3/3P4/2P2N2/PP3PPP/RNBQKB1R w KQkq - a2a3": [
+    "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3",
+    "Beyaz b4 ile vezir kanadında alan kazanmak istiyor.",
+    "White prepares b4 expansion."
+  ],
+  "rnbqk1nr/pp3ppp/4p3/2ppP3/1b1P4/2N5/PPP2PPP/R1BQKBNR w KQkq - a2a3": [
+    "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3",
+    "Beyaz fil çiftini istiyor.",
+    "White demands the bishop pair."
+  ],
+  "rnbqk2r/pp2nppp/4p3/2ppP3/3P4/P1P5/2P2PPP/R1BQKBNR w KQkq - g1f3": [
+    "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Nf3",
+    "Beyaz sağlam gelişimi seçer.",
+    "White chooses solid development."
+  ],
+  "rnb1kbnr/pp3ppp/4p3/2pq4/3P4/8/PPPN1PPP/R1BQKBNR w KQkq - g1f3": [
+    "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3",
+    "Beyaz gelişip Bc4 hazırlıyor.",
+    "White develops and prepares Bc4."
+  ],
+  "rnb1kbnr/pp3ppp/4p3/2pq4/3P4/5N2/PPPN1PPP/R1BQKB1R b KQkq - c5d4": [
+    "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3 cxd4",
+    "Önce d4 piyonunu temizle!",
+    "Snap off the d4 pawn first!"
+  ],
+  "rnb1kbnr/pp3ppp/4p3/3q4/3p4/5N2/PPPN1PPP/R1BQKB1R w KQkq - f1c4": [
+    "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3 cxd4 Bc4",
+    "Beyaz veziri kovup gelişir.",
+    "White develops with tempo on the queen."
+  ],
+  "r1bqkbnr/ppp2ppp/2n5/3p4/3P4/5N2/PPP2PPP/RNBQKB1R w KQkq - f1d3": [
+    "e4 e6 d4 d5 exd5 exd5 Nf3 Nc6 Bd3",
+    "Beyaz doğal kareye çıkar.",
+    "Natural bishop development."
+  ],
+  "rnbq1rk1/ppp1ppbp/3p1np1/8/2PPPP2/2N5/PP4PP/R1BQKBNR w KQ - g1f3": [
+    "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3",
+    "Beyaz gelişmeye çalışıyor.",
+    "White tries to catch up in development."
+  ],
+  "rnbq1rk1/ppppppbp/5np1/8/2PP4/5NP1/PP2PP1P/RNBQKB1R w KQ - f1g2": [
+    "d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2",
+    "Beyaz uzun çapraza yerleşti.",
+    "White completes the fianchetto."
+  ],
+  "rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - c8f5": [
+    "d4 d5 c4 c6 Nf3 Nf6 Nc3 Bf5",
+    "4...Bf5? çok erken! Beyaz 5.cxd5 cxd5 6.Qb3! ile b7 ve d5’e çifte saldırı yapıp piyon kazanır!",
+    "4...Bf5? is premature! White hits b7 and d5 simultaneously with 5.cxd5 cxd5 6.Qb3!."
+  ],
+  "r1bqkb1r/pp2pppp/2n2n2/3p4/3P4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - c1f4": [
+    "d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Nf3 Nc6 Bf4",
+    "Beyaz da filini dışarı çıkarır.",
+    "White brings out the bishop."
+  ],
+  "rnbqkbnr/pp2pppp/8/2pp4/3P1B2/4P3/PPP2PPP/RN1QKBNR b KQkq - b8c6": [
+    "d4 d5 Bf4 c5 e3 Nc6",
+    "d4’e baskı ve ...cxd4 tehdidi.",
+    "Develops with pressure on d4."
+  ],
+  "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/2N5/PPQ1PPPP/R1B1KBNR w KQ - a2a3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3",
+    "Beyaz fil çiftini istiyor.",
+    "White asks for the bishop pair."
+  ],
+  "rnbqk2r/pp1p1ppp/4pn2/2p5/2PP4/P1P5/4PPPP/R1BQKBNR w KQkq - e2e3": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3",
+    "Beyaz gelişir ve f1 filini açar.",
+    "White prepares Bd3 and Ne2."
+  ],
+  "r1bq1rk1/pp1p1ppp/2n1pn2/2p5/2PP4/P1PBP3/4NPPP/R1BQK2R b KQ - c5d4": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3 O-O Ne2 cxd4",
+    "8...cxd4? oynarsan 9.cxd4! ile Beyazın duble c piyonlarını KENDİ elinle çözersin ve c4 hedefini yok edersin!",
+    "8...cxd4? is a positional gift: 9.cxd4! magically repairs White’s doubled c-pawns and erases your c4 target!"
+  ],
+  "rnbqk2r/pp1p1ppp/4pn2/2p5/1bPP4/2NBP3/PP3PPP/R1BQK1NR b KQkq - b8c6": [
+    "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6",
+    "d4’e baskı ve ...e5 hazırlığı.",
+    "Adds d4 pressure and readies ...e5."
+  ],
+  "rnbq1rk1/pp2ppbp/6p1/8/3pP3/2P2N2/P3BPPP/1RBQK2R w K - c3d4": [
+    "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4",
+    "Beyaz dev d4+e4 merkezini tutar.",
+    "White keeps twin center pawns."
+  ],
+  "rnbqk2r/ppp1ppbp/5np1/3p4/2PP4/1QN2N2/PP2PPPP/R1B1KB1R b KQkq - e7e6": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 e6",
+    "5...e6? pasiftir: c8 filini içeride kilitler ve Beyaza 6.Bg5 / 6.cxd5 ile bedava baskı hediye eder.",
+    "5...e6? is too passive—it buries your c8 bishop and hands White easy pressure on d5 and b7."
+  ],
+  "rnbqkb1r/ppp1pp1p/5np1/3p4/2PP1B2/2N5/PP2PPPP/R2QKBNR b KQkq - f8g7": [
+    "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7",
+    "Ejderha fili uzun çaprazda!",
+    "Dragon bishop claims the diagonal!"
+  ],
+  "rn1q1rk1/1p2bppp/p2pbn2/4p3/4P3/1NN1BP2/PPPQ2PP/R3KB1R w KQ - e1c1": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O",
+    "Beyaz 10.O-O-O ardından 11.g4 ve 12.h4 ile şah kanadını açmaya geliyor. 10...Nbd7! ardından 11...b5 ve 12...Nb6–c4! veya merkezde zamanında ...d5! kırışı yap.",
+    "White castles long and storms with 11.g4–h4–g5 to rip open Black’s king. Answer with 10...Nbd7!, ...b5, and ...Nb6–c4!—always watching for a liberating ...d5! break."
+  ],
+  "rn1q1rk1/1p2bppp/p2pbn2/4p3/4P3/1NN1BP2/PPPQ2PP/R3KB1R w KQ - g2g4": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O g4",
+    "Beyaz rok atmadan hemen 10.g4 ve 11.g5 ile f6 atını kovmak istiyor. 10...d5! merkez karşı darbesi (veya 10...Nbd7–b5) Beyazın merkezdeki şahını cezalandırır!",
+    "White skips O-O-O for a move to kick the f6 knight immediately with g5. Strike in the center with 10...d5! while White’s king is still stuck on e1!"
+  ],
+  "r1b1k2r/1pqnbppp/p2ppn2/6B1/3NPP2/2N2Q2/PPP3PP/2KR1B1R w kq - g2g4": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7 g4",
+    "Beyaz g4–g5 ve Bxf6 ile f6 savunucusunu kovmak istiyor. 10...b5! 11.Bxf6 Nxf6 12.g5 Nd7! ile sakin kal; ...Bb7 ve ...b4 ile Beyaz şahı sars!",
+    "White pushes g4–g5 to drive away the f6 knight and open lines. Strike back with 10...b5! After 11.Bxf6 Nxf6 12.g5 Nd7!, ...Bb7 and ...b4 hit White’s king fast!"
+  ],
+  "rn1q1rk1/1p2bppp/p2pbn2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - f2f4": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7 O-O O-O Be3 Be6 f4",
+    "Beyaz f4–f5 sürerek e6 filini kovmak ve g4 ile şah kanadından yürümek istiyor. 10...exf4! 11.Bxf4 Nc6! oyna: e5 karesini atın için harika bir üs yap!",
+    "White wants f5 to kick the e6 bishop and gain kingside space. Capture 10...exf4! 11.Bxf4 Nc6!, turning e5 into a monster outpost for your knight!"
+  ],
+  "rnbqk2r/4bppp/p2ppn2/1p6/3NP3/1BN5/PPP2PPP/R1BQ1RK1 w kq - d1f3": [
+    "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6 Bb3 b5 O-O Be7 Qf3",
+    "DİKKAT! Beyaz 9.Qf3 ile e4–e5! sürüp a8 kaleni çaprazdan düşürmeyi tehdit ediyor. 9...Qc7! veya 9...Qb6! ile a8–h1 çaprazını ve e5 karesini koru, sonra ...O-O ve ...Bb7 oyna!",
+    "WATCH OUT! 9.Qf3 threatens 10.e5!, attacking the f6 knight and revealing an x-ray on the a8 rook. Stop it cold with 9...Qc7! (guarding e5 and stepping off threats) before playing ...O-O and ...Bb7!"
+  ],
+  "r1bqk2r/bpp2ppp/p1np1n2/4p3/P1B1P3/2PP1N2/1P3PPP/RNBQR1K1 b kq - e8g8": [
+    "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O a6 a4 Ba7 Re1 O-O",
+    "Siyah ...Be6 ile c4 filini değişip konumu eşitlemek istiyor. h3 ve Nbd2 oyna; ...Be6 gelirse Bxe6! fxe6 sonrası zayıf e6 piyonuna baskı kur veya Bb3 çek.",
+    "Black plans ...Be6 to challenge your strong c4 bishop. Play h3 and Nbd2; meet ...Be6 calmly with Bxe6 fxe6 (targeting e6) or Bb3."
+  ],
+  "r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - f8c5": [
+    "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Bc5",
+    "DİKKAT! 5.Nxf7? oynarsan 5...Bxf2+! 6.Kxf2 Nxe4+ ile vahşi bir f2 tuzağına düşersin! 5.Bxf7+! Şahla al — 5...Ke7 6.Bb3 ile güvenli biçimde bir piyon önde ve rok hakkını bozmuş olursun!",
+    "TRAP ALERT! 5.Nxf7? walks into 5...Bxf2+! 6.Kxf2 Nxe4+ with a ferocious counterattack! Refute it calmly with 5.Bxf7+! Ke7 6.Bb3—cleanly up a pawn with Black’s king stuck!"
+  ],
+  "r1bqkb1r/ppp2ppp/2n2n2/3Pp1N1/2B5/8/PPPP1PPP/RNBQK2R b KQkq - f6d5": [
+    "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5",
+    "Siyah piyonu hemen geri almaya çalışıyor — bu büyük bir hata! 6.Nxf7! (veya 6.d4!) 6...Kxf7 7.Qf3+! ile d5 atını açmazdan kazanıp Siyah şahı orta tahtada yakala!",
+    "Black greedily recaptures—walking straight into the Fried Liver Attack! Punish with 6.Nxf7! Kxf7 7.Qf3+!, pinning d5 and dragging Black’s king into the open!"
+  ],
+  "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - f8e7": [
+    "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7",
+    "En sağlam savunma: Siyah e dikeyini kapatıp ...O-O ve ...b5–d6 ile taş gibi dizilir. 6.Re1! ile e4’ü koru, sonra c3, h3 ve d4 ile klasik İspanyol mengenesini kur.",
+    "The main defense: shields the e-file and prepares ...b5, ...d6, and ...O-O. Play 6.Re1! to protect e4, then set up c3, h3, and d4 for the classic Spanish squeeze."
+  ],
+  "rnbqkb1r/ppp1pppp/5n2/8/2pP4/4PN2/PP3PPP/RNBQKB1R b KQkq - b7b5": [
+    "d4 d5 c4 dxc4 Nf3 Nf6 e3 b5",
+    "Siyah fazla piyonu zorla korumaya çalışıyor. 5.a4! c6 6.axb5 cxb5 7.b3! veya 5...a6 6.axb5 ile Siyahın vezir kanadı tamamen çöker!",
+    "Black tries to cling to the extra pawn on c4. Smash it immediately with 5.a4!—if 5...c6 6.axb5 cxb5 7.b3! (or Qf3!) wins material!"
+  ],
+  "rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/2N5/PPP1PPPP/R2QKBNR b KQkq - e7e6": [
+    "d4 d5 Nc3 Nf6 Bf4 e6",
+    "Siyah ...a6 oynamadan 3...e6 oynadı — c7 karesi açıkta! 4.Nb5! Na6 (veya Bd6 5.Nxd6+!) ile Siyahın taşlarını boz veya fil çiftini al!",
+    "Black skipped ...a6, leaving c7 vulnerable to Nb5! Strike with 4.Nb5!—forcing ugly ...Na6 or winning the bishop pair after ...Bd6 5.Nxd6+!"
+  ],
+  "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - e7e6": [
+    "c4 e6",
+    "Siyah ...d5 oynayıp sağlam Vezir Gambiti yapısına girmek istiyor. 2.Nf3 d5 3.d4 Nf6 4.g3! ile Katalan uzun çapraz baskısına geç!",
+    "Black aims for ...d5 and a solid QGD fortress. Steer straight into the deadly Catalan with 2.Nf3 d5 3.d4 Nf6 4.g3!."
+  ],
+  "rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - b8c6": [
+    "e4 e5 Nc3 Nc6",
+    "Siyah güvenli ve simetrik kalıp 3...Nf6 veya 3...Bc5 ile rahat gelişmek istiyor. 3.Bc4! ile f7’ye nişan al (3...Bc5? oynarsa 4.Qg4! şoku!) veya 3.g3–Bg2 ile sakin üstünlük kur.",
+    "Black mirrors Nc3 aiming for easy symmetry. Aim at f7 with 3.Bc4! (meeting 3...Bc5? with 4.Qg4!) or squeeze positionally with 3.g3."
+  ],
+  "rnbqkb1r/pppp1ppp/5n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR b KQkq - e5f4": [
+    "e4 e5 Nc3 Nf6 f4 exf4",
+    "Siyah gambiti kabul edip bir piyon öne geçmeye çalışıyor. 4.e5! f6 atının gidecek güvenli karesi kalmaz — 4...Ng8’e döner, sonra Nf3–d4–Bxf4 ile ezici gelişim üstünlüğü!",
+    "Black greedily accepts the f4 pawn. Blast back with 4.e5! The f6 knight is forced back to g8 while White dominates the entire board!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR b KQkq - f8c5": [
+    "e4 e5 Nc3 Nc6 Bc4 Bc5",
+    "Siyah f2’ye bakarak normal İtalyan oynadığını sanıyor. 4.Qg4! g7 piyonuna doğrudan saldırı — 4...Qf6?? 5.Nd5! çatalı, 4...g6 5.Qf3! mat tehdidi!",
+    "Black thinks it’s a normal Italian setup. Strike g7 with 4.Qg4!—if 4...Qf6?? 5.Nd5! wins on the spot; if 4...g6 5.Qf3! threatens mate on f7!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - f8c5": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5",
+    "Siyah d4 atına baskı yapıp f2’ye nişan alıyor. 5.Be3! ile d4’ü koru ve 6.Nxc6 tehdidiyle Siyahı 5...Qf6’ya zorla!",
+    "Black puts pressure directly on the d4 knight. Defend d4 actively with 5.Be3! threatening Nxc6 against the c5 bishop!"
+  ],
+  "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - g8f6": [
+    "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6",
+    "Siyah e4’e karşı saldırıyor. 5.Nxc6 bxc6 6.e5! ile hemen f6 atını kovalayıp alan kazan!",
+    "Black counterattacks the e4 pawn. Play 5.Nxc6 bxc6 6.e5!, doubling Black’s pawns and seizing space with tempo!"
+  ],
+  "rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - b1c3": [
+    "e4 c6 d4 d5 Nc3",
+    "Beyaz e4’ü koruyup aktif taş oyunu ve hızlı gelişim arıyor. 3...dxe4 4.Nxe4 Bf5! ile aktif fil, sağlam yapı ve rahat eşitlik al.",
+    "White defends e4 and aims for active piece play. Trade 3...dxe4 4.Nxe4 and develop with tempo via 4...Bf5!."
+  ],
+  "rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - e4d5": [
+    "e4 c6 d4 d5 exd5",
+    "Beyaz Karlsbad yapısı (4.Bd3) veya Panov Saldırısı (4.c4) ile baskı arıyor. 3...cxd5 sonrası Nc6, Nf6, Bg4/Bf5 ile tüm taşlarını özgürce geliştir.",
+    "White aims for either a quiet Exchange structure or the sharp Panov (4.c4). After 3...cxd5, enjoy smooth development with ...Nc6, ...Nf6, and ...Bg4/Bf5."
+  ],
+  "rn1qkbnr/pp2pppp/2p5/3pPb2/3P4/8/PPP2PPP/RNBQKBNR w KQkq - h2h4": [
+    "e4 c6 d4 d5 e5 Bf5 h4",
+    "DİKKAT! Beyaz 5.g4 ve 6.h5 ile f5 filini yakalamayı tehdit ediyor! 4...h5! (veya 4...h6) ile g4’ü kes ve filine h7 sığınağı aç — saldırı anında söner!",
+    "WATCH OUT! White threatens 5.g4 and 6.h5 to trap your f5 bishop! Play 4...h5! immediately to stop g4 and secure the h7 retreat!"
+  ],
+  "rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - b1c3": [
+    "e4 e6 d4 d5 Nc3",
+    "En keskin test: Beyaz e4’ü taşla koruyup aktif gelişim istiyor. 3...Nf6! (Klasik) veya 3...Bb4! (Winawer açmazı) ile e4’e hemen baskıyı artır!",
+    "White’s sharpest try, defending e4 with a piece. Hit e4 immediately with 3...Nf6! (Classical) or 3...Bb4! (Winawer pin)."
+  ],
+  "rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR w KQkq - g1f3": [
+    "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3",
+    "Beyaz Be2, O-O, d5 ve b4–c5 vezir kanadı hücumu kuracak. 5...O-O 6.Be2 e5! 7.O-O Nc6 8.d5 Ne7 ve ...Nd7 + ...f5! ile şah kanadından mat yarışı!",
+    "White plans Be2, O-O, d5, and a fast b4–c5 queenside offensive. Play 5...O-O 6.Be2 e5! 7.O-O Nc6 8.d5 Ne7 and unleash ...f5–f4–g5!."
+  ],
+  "rnbqkb1r/ppp1pp1p/5np1/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - g1f3": [
+    "d4 Nf6 c4 g6 Nc3 d5 Nf3",
+    "Beyaz 5.Qb3 ile d5’e ve b7’ye baskı kurmak istiyor. 4...Bg7 5.Qb3 dxc4 6.Qxc4 O-O 7.e4 Bg4! ile d4 savunucusunu hemen tehdit et!",
+    "White prepares 5.Qb3 pressuring d5 and b7. Meet 5.Qb3 with ...dxc4, ...O-O, and ...Bg4! undermining d4."
   ]
 };

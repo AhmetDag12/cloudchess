@@ -142,6 +142,10 @@ def main():
         rules_dialog = page.get_by_role("dialog", name="Practical Endgame Rules Pocket Guide")
         expect(rules_dialog).to_be_visible()
         expect(rules_dialog.get_by_text("The Lucena Bridge")).to_be_visible()
+        rules_dialog.get_by_role("button", name="Flashcards").click()
+        expect(rules_dialog.get_by_role("button", name="Reveal rule")).to_be_visible()
+        rules_dialog.get_by_role("button", name="Reveal rule").click()
+        expect(rules_dialog.get_by_role("button", name="Practice this lesson")).to_be_visible()
         rules_dialog.get_by_role("button", name="Close").click()
         expect(rules_dialog).to_have_count(0)
 
@@ -153,18 +157,24 @@ def main():
         ctx.set_offline(False)
         page.evaluate("window.dispatchEvent(new Event('online'))")
         expect(page.locator("[data-offline-banner='true']")).to_have_count(0)
-        print("Offline status banner, practical rules guide, tactics & positional switching OK")
+        print("Offline status banner, practical rules guide & flashcards, tactics & positional switching OK")
 
-        # 4b. Opening Courses tab (Sicilian Najdorf masterclass) & Explorer opponent-reply arrows
+        # 4b. Opening Courses tab (search, Najdorf masterclass, mixed exam, auto-play) & Explorer opponent-reply arrows
         page.goto(f"{base}/openings", wait_until="domcontentloaded")
         expect(page.get_by_role("button", name="Opponent replies")).to_be_visible()
         page.get_by_role("button", name="Courses").click()
         expect(page.get_by_text("Opening Masterclass Courses")).to_be_visible()
+        course_search = page.get_by_label("Search courses")
+        course_search.fill("Vienna")
+        expect(page.get_by_text("Vienna Game", exact=False).first).to_be_visible()
+        course_search.fill("")
         page.get_by_text("Sicilian Defense: Najdorf Masterclass").click()
         expect(page.get_by_text("Golden rules to remember")).to_be_visible()
+        expect(page.get_by_role("button", name="Mixed course exam")).to_be_visible()
         page.get_by_role("button", name="Learn with arrows").first.click()
         expect(page.get_by_text("Key takeaways (Remember this!)")).to_be_visible()
-        print("Opening Masterclass Courses (Najdorf) & Opponent replies toggle OK")
+        expect(page.get_by_role("button", name="Auto-play")).to_be_visible()
+        print("Opening Masterclass Courses (search, Najdorf, mixed exam, auto-play) & Opponent replies OK")
 
         # 5. CoachContinuation trap/defense preview & Open on main board handoff
         page.goto(f"{base}/analysis", wait_until="domcontentloaded")

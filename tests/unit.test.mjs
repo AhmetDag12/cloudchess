@@ -5445,7 +5445,7 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
     mergeBackupLocalStorage,
   } = await import('../web/src/utils/backup.ts');
 
-  assert.equal(BACKUP_APP_VERSION, '5.10.0');
+  assert.equal(BACKUP_APP_VERSION, '5.11.0');
   const validPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -6613,8 +6613,8 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
   const { openingNotes } = await import('../web/src/data/openingNotes.ts');
   const { BACKUP_ALLOWED_LS_KEYS } = await import('../web/src/utils/backup.ts');
 
-  // 1. All 10 opening courses & 51 chapters valid under strict chess.js
-  assert.equal(OPENING_COURSES.length, 10);
+  // 1. All opening courses & chapters valid under strict chess.js
+  assert.ok(OPENING_COURSES.length >= 14, `expected >= 14 courses, got ${OPENING_COURSES.length}`);
   const sqRe = /^[a-h][1-8]$/;
   const seenCourseIds = new Set();
   const seenChapterIds = new Set();
@@ -6666,7 +6666,7 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
       assert.ok(fsrsEntries.every((e) => e.color === course.side && e.note && (e.shapes?.length ?? 0) >= 1));
     }
   }
-  assert.equal(seenChapterIds.size, 51);
+  assert.ok(seenChapterIds.size >= 71, `expected >= 71 chapters, got ${seenChapterIds.size}`);
   assert.ok(totalSteps >= 650);
   assert.equal(findCourseForOpeningName('Sicilian Defense: Najdorf')?.id, 'course_sicilian_najdorf');
 
@@ -6702,6 +6702,74 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
 
   assert.ok(Object.keys(openingNotes).length >= 420);
   assert.ok(BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_course_progress_v1'));
+});
+
+test('5.11.0 expands to 14 courses (7W/7B, 71 chapters), mixed course exam, courseLookup, 66+ arrows, and 540+ notes', async () => {
+  const {
+    OPENING_COURSES,
+    replayCourseChapter,
+    buildMixedCourseExam,
+  } = await import('../web/src/data/openingCourses/index.ts');
+  const { matchCourseIdByOpeningName } = await import('../web/src/utils/courseLookup.ts');
+  const { getCuratedOpeningArrowCount } = await import('../web/src/utils/openingArrows.ts');
+  const { openingNotes } = await import('../web/src/data/openingNotes.ts');
+
+  assert.equal(OPENING_COURSES.length, 14);
+  assert.equal(OPENING_COURSES.filter((c) => c.side === 'w').length, 7);
+  assert.equal(OPENING_COURSES.filter((c) => c.side === 'b').length, 7);
+  const totalChapters = OPENING_COURSES.reduce((sum, c) => sum + c.chapters.length, 0);
+  assert.equal(totalChapters, 71);
+  const totalSteps = OPENING_COURSES.reduce(
+    (sum, c) => sum + c.chapters.reduce((cs, ch) => cs + replayCourseChapter(ch).length, 0),
+    0
+  );
+  assert.ok(totalSteps >= 900, `expected >= 900 total plies, got ${totalSteps}`);
+
+  // Mixed course exam produces valid legal cards across Najdorf + all 4 new courses
+  for (const cid of [
+    'course_sicilian_najdorf',
+    'course_vienna',
+    'course_scotch',
+    'course_nimzo_indian',
+    'course_grunfeld',
+  ]) {
+    const course = OPENING_COURSES.find((c) => c.id === cid);
+    assert.ok(course, `missing course ${cid}`);
+    const deck = buildMixedCourseExam(course, { maxCards: 10, shuffle: false });
+    assert.ok(deck.length >= 4, `expected >= 4 exam cards for ${cid}, got ${deck.length}`);
+    for (const card of deck) {
+      const b = new Chess(card.fenBefore);
+      assert.equal(b.turn(), course.side);
+      b.move(card.san, { strict: true });
+    }
+  }
+
+  // Lightweight family lookup resolves all 14 courses + ASCII Grunfeld
+  const familyExpectations = [
+    ['Sicilian Defense: Najdorf Variation', 'course_sicilian_najdorf'],
+    ['Italian Game: Giuoco Piano', 'course_italian'],
+    ['Ruy Lopez: Closed', 'course_ruy_lopez'],
+    ["Queen's Gambit Declined: Exchange", 'course_queens_gambit'],
+    ['Caro-Kann Defense: Advance', 'course_caro_kann'],
+    ['French Defense: Advance', 'course_french'],
+    ["King's Indian Defense: Classical", 'course_kings_indian'],
+    ['Slav Defense: Main Line', 'course_slav'],
+    ['Semi-Slav Defense: Meran', 'course_slav'],
+    ['London System', 'course_london'],
+    ['English Opening: Symmetrical', 'course_english_catalan'],
+    ['Catalan Opening: Open', 'course_english_catalan'],
+    ['Vienna Game: Vienna Gambit', 'course_vienna'],
+    ['Scotch Game: Mieses', 'course_scotch'],
+    ['Nimzo-Indian Defense: Rubinstein', 'course_nimzo_indian'],
+    ['Grünfeld Defense: Exchange', 'course_grunfeld'],
+    ['Grunfeld Defense', 'course_grunfeld'],
+  ];
+  for (const [name, expectedId] of familyExpectations) {
+    assert.equal(matchCourseIdByOpeningName(name), expectedId, `lookup mismatch for ${name}`);
+  }
+
+  assert.ok(getCuratedOpeningArrowCount() >= 66, `expected >= 66 curated arrows, got ${getCuratedOpeningArrowCount()}`);
+  assert.ok(Object.keys(openingNotes).length >= 540, `expected >= 540 opening notes, got ${Object.keys(openingNotes).length}`);
 });
 
 

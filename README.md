@@ -23,13 +23,13 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
-## What's new in 5.10.0
+## What's new in 5.11.0
 
-- **10 Interactive Opening Masterclass Courses (51 Chapters):** New **Courses** tab in Openings covering Sicilian Najdorf, Italian, Ruy Lopez, Queen's Gambit, London, English & Catalan, Caro-Kann, French, King's Indian, and Slav & Semi-Slav — with "Why play it?", Golden Rules, move-by-move TR/EN notes, color-coded arrows, clickable **"What can the opponent do next?"** threat previews, **"Why NOT X?"** pitfall previews, active-recall quizzes, 1-click FSRS repertoire import, and Bot sparring from tabiyas.
-- **Explorer Opponent-Reply Arrows & 421 Curated Move Notes:** **56 curated opening arrow diagrams**, an **"Opponent replies"** red/yellow overlay toggle in Opening Explorer, and **421 verified bilingual move notes**.
-- **Endgame Practical Takeaways & 16-Rule Pocket Guide:** Memorable motto, practical rule, and common-mistake warning on **all 110 endgame lessons** (in-lesson card + automatic post-solve banner) plus a filterable **16-Rule Practical Endgame Pocket Guide** linked directly to playable lessons.
+- **14 Opening Masterclass Courses (7W / 7B, 71 Chapters, 914 Explanations):** Adds **Vienna Game**, **Scotch Game**, **Nimzo-Indian Defense**, and **Grünfeld Defense** alongside the 10 existing courses — plus difficulty badges, live TR/EN/ECO course search, a 2.8s **Auto-play tour**, and an interleaved **Mixed Course Exam**.
+- **Insights → Course Deep Links & Endgame Rule Flashcards:** Jump straight from an expanded opening row in **Insights** into its full masterclass course, and drill all 16 practical endgame rules in active-recall **Flashcards** mode.
+- **66 Curated Arrow Diagrams & 560 Verified Notes:** Zero-duplicate `openingArrows.ts` coverage for all 14 courses plus 560 strict `chess.js`-verified bilingual opening notes (including opponent threats and pitfalls).
 
-See the [release notes](CHANGELOG.md) for 5.9.0 and earlier versions.
+See the [release notes](CHANGELOG.md) for 5.10.0 and earlier versions.
 
 ## Data and privacy
 

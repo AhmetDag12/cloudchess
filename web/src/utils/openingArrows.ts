@@ -609,6 +609,106 @@ const CURATED_ARROW_SPECS: CuratedArrowEntry[] = [
     captionTr: 'Açık Katalan (7.Qc2!): c4 piyonunu geri isterken g2 ejderha fili b7–a8 çaprazına sürekli baskı uygular.',
     captionEn: 'Open Catalan (7.Qc2!): calmly regains c4 while the g2 bishop rules the entire h1–a8 diagonal.',
   },
+  {
+    line: 'e4 e5 Nc3 Nf6 f4 d5',
+    shapes: [
+      { orig: 'f4', dest: 'e5', brush: 'green' },
+      { orig: 'd5', dest: 'e4', brush: 'red' },
+      { orig: 'e5', brush: 'yellow' },
+    ],
+    captionTr: 'Viyana Gambiti (3.f4 d5!): Siyahın e5’teki merkeze karşı en keskin yanıtı; Beyaz f4’le e5’i düşürüp f hattını açmak ister.',
+    captionEn: 'Vienna Gambit (3.f4 d5!): Black’s sharpest counterpunch in the center against White’s plan to crack open the f-file.',
+  },
+  {
+    line: 'e4 e5 Nc3 Nf6 Bc4 Nxe4 Qh5 Nd6 Bb3',
+    shapes: [
+      { orig: 'h5', dest: 'f7', brush: 'red' },
+      { orig: 'h5', dest: 'e5', brush: 'red' },
+      { orig: 'b3', dest: 'f7', brush: 'green' },
+    ],
+    captionTr: 'Viyana Kopya Varyantı (5.Qh5 Nd6 6.Bb3): Beyaz vezir ve fil aynı anda f7’ye nişan alırken e5 piyonu da baskı altındadır.',
+    captionEn: 'Vienna Copycat (5.Qh5 Nd6 6.Bb3): queen and bishop zero in on f7 while keeping pressure on the e5 pawn.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5',
+    shapes: [
+      { orig: 'c5', dest: 'd4', brush: 'red' },
+      { orig: 'c1', dest: 'e3', brush: 'green' },
+      { orig: 'c2', dest: 'c3', brush: 'blue' },
+    ],
+    captionTr: 'İskoç Klasik (4...Bc5): d4’teki ata doğrudan baskı kurar; Beyaz Be3 veya Nb3 ile karşılık verip merkez üstünlüğünü korur.',
+    captionEn: 'Scotch Classical (4...Bc5): attacks the d4 knight directly; White answers with Be3 or Nb3 to keep central control.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5',
+    shapes: [
+      { orig: 'e5', dest: 'f6', brush: 'red' },
+      { orig: 'd8', dest: 'e7', brush: 'yellow' },
+      { orig: 'f1', dest: 'd3', brush: 'green' },
+    ],
+    captionTr: 'İskoç Mieses (6.e5!): Siyah atı kovalar; Siyah genellikle 6...Qe7 açmazıyla karşı koyarken Beyaz gelişim temposu kazanır.',
+    captionEn: 'Scotch Mieses (6.e5!): drives the knight away; Black counters with the 6...Qe7 pin while White builds a lead in space.',
+  },
+  {
+    line: 'e4 e5 Nf3 Nc6 d4 exd4 Bc4',
+    shapes: [
+      { orig: 'c4', dest: 'f7', brush: 'green' },
+      { orig: 'e1', dest: 'g1', brush: 'blue' },
+      { orig: 'c2', dest: 'c3', brush: 'green' },
+    ],
+    captionTr: 'İskoç Gambiti (4.Bc4): d4’ü hemen almak yerine hızlı gelişim ve f7 baskısına oynar; rok ve c3–d4 dalgası hazırdır.',
+    captionEn: 'Scotch Gambit (4.Bc4): sacrifices a quick recapture for rapid development, f7 pressure, castling, and a c3–d4 push.',
+  },
+  {
+    line: 'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5',
+    shapes: [
+      { orig: 'b4', dest: 'c3', brush: 'red' },
+      { orig: 'd3', dest: 'h7', brush: 'green' },
+      { orig: 'e3', dest: 'e4', brush: 'blue' },
+    ],
+    captionTr: 'Nimzo-Hint Rubinstein (4.e3 O-O 5.Bd3 d5): Siyah d5 ile e4’ü frenlerken Beyaz sakin gelişim ve ilerdeki e4 kırışına hazırlanır.',
+    captionEn: 'Nimzo-Indian Rubinstein (4.e3 O-O 5.Bd3 d5): Black clamps down on e4 while White prepares smooth development and an eventual e4 break.',
+  },
+  {
+    line: 'd4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5',
+    shapes: [
+      { orig: 'c5', dest: 'd4', brush: 'red' },
+      { orig: 'c3', brush: 'yellow' },
+      { orig: 'f2', dest: 'f3', brush: 'green' },
+    ],
+    captionTr: 'Nimzo-Hint Sämisch (4.a3 Bxc3+ 5.bxc3 c5): Beyaz fil çifti ve kalın merkez alır, Siyah ise duble c4/c3 piyonlarına yüklenir.',
+    captionEn: 'Nimzo-Indian Sämisch (4.a3 Bxc3+ 5.bxc3 c5): White gets the bishop pair and a broad center while Black targets the doubled c-pawns.',
+  },
+  {
+    line: 'd4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3',
+    shapes: [
+      { orig: 'c3', dest: 'g7', brush: 'green' },
+      { orig: 'b7', dest: 'b6', brush: 'yellow' },
+      { orig: 'c1', dest: 'g5', brush: 'blue' },
+    ],
+    captionTr: 'Nimzo-Hint Klasik (4.Qc2): Beyaz piyon yapısını bozmadan fil çiftini alır; c3’teki vezir uzun çaprazı ve c hattını kontrol eder.',
+    captionEn: 'Nimzo-Indian Classical (4.Qc2): White keeps intact pawns with the bishop pair while the queen on c3 eyes the long diagonal.',
+  },
+  {
+    line: 'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7',
+    shapes: [
+      { orig: 'g7', dest: 'd4', brush: 'red' },
+      { orig: 'c7', dest: 'c5', brush: 'red' },
+      { orig: 'e4', brush: 'green' },
+    ],
+    captionTr: 'Grünfeld Değişim (4.cxd5 Nxd5 5.e4): Beyaz dev merkezi ele geçirir; Siyah Bg7 ve ...c5! ile d4 üssünü hedefe koyar.',
+    captionEn: 'Grünfeld Exchange (4.cxd5 Nxd5 5.e4): White builds a huge center and Black immediately targets d4 with Bg7 and ...c5!',
+  },
+  {
+    line: 'd4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4 O-O e4',
+    shapes: [
+      { orig: 'e4', brush: 'green' },
+      { orig: 'c4', dest: 'f7', brush: 'green' },
+      { orig: 'c8', dest: 'g4', brush: 'red' },
+    ],
+    captionTr: 'Grünfeld Rus Sistemi (5.Qb3): Beyaz d4’ü korurken merkezde e4’ü kurar; Siyah aktif taş oyunu ve d4/e4 baskısıyla yanıt verir.',
+    captionEn: 'Grünfeld Russian System (5.Qb3): White secures d4 and installs e4; Black fights back dynamically against the central pawns.',
+  },
 ];
 
 let curatedMapCache: Map<string, Omit<CuratedArrowEntry, 'line'>> | null = null;
