@@ -1,6 +1,11 @@
 # CloudChess release notes
 
-## Unreleased
+## 5.12.0
+
+- Added a five-question opening selector with ranked choices for each color.
+- Linked first departures in Analysis and Insights to exact course positions. Only the player's own departures receive a personalized prompt.
+- Added 28 sourced master games with 140 interactive decisions, a pawn atlas with 36 exercises and three visualization modes including 45 blind calculation positions.
+- Added bilingual A4 repertoire and personal coach cards, local backup support and browser checks for both languages.
 
 - Added the Earth (Toprak) palette for light, dark and system themes. New players start with the Earth board. Saved board preferences stay intact.
 - Updated Turkish and English navigation groups to Play, Learn, Review and Community. Page and section headings use Baloo 2, with Nunito for body text and subheadings. Both include local Turkish glyphs.

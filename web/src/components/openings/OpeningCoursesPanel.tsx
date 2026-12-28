@@ -1,3 +1,4 @@
+import { RepertoireCard } from './RepertoireCard';
 import { Cinema } from './Cinema';
 import { StylePicker } from './StylePicker';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -1038,6 +1039,7 @@ export function OpeningCoursesPanel({
                 })}
               </div>
             </div>
+            <RepertoireCard course={activeCourse} />
             <button className="btn btn-ana w-full" onClick={() => setCinema(true)}>
               {en ? 'Model game cinema' : 'Model maçlar sineması'}
             </button>

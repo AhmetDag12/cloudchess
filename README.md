@@ -23,6 +23,15 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
+## What's new in 5.12.0
+
+- In Openings → Courses, answer five questions for White and Black suggestions. Open a course to print an A4 repertoire or replay two sourced master games with five decisions each.
+- Analysis and Insights show who first left a known course position. Jump to the position before the move. Insights can also print a coach card for the current filters.
+- In Lessons, use the pawn atlas for 12 structures and 36 board tasks. Coordinates adds square colors, shortest knight paths and 45 blind calculation exercises.
+- Style, replay position, atlas progress and practice statistics stay on this device and are included in local backups.
+
+Regenerate the course index with `node scripts/course-index.mjs` after changing a line. To audit the scores, download the [PGN Mentor](https://www.pgnmentor.com/files.html) player ZIP files for Carlsen, Fischer, Giri, Karpov, Kasparov, Kramnik and Nakamura into one folder, then run `python scripts/check-model-games.py FOLDER`. Each game links to its source. Questions and explanations are original. Run `python scripts/check-study.py` with Playwright and a local preview on port 4173 for the bilingual print and navigation checks.
+
 ## What's new in 5.11.0
 
 - **14 Opening Masterclass Courses (7W / 7B, 71 Chapters, 914 Explanations):** Adds **Vienna Game**, **Scotch Game**, **Nimzo-Indian Defense**, and **Grünfeld Defense** alongside the 10 existing courses — plus difficulty badges, live TR/EN/ECO course search, a 2.8s **Auto-play tour**, and an interleaved **Mixed Course Exam**.

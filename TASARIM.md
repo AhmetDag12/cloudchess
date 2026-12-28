@@ -55,3 +55,10 @@ Toprak teması için Chromium’da Türkçe ve İngilizce lobi, analiz ve ders e
 Yerel üretim derlemesini sunan sunucunun adresini `BASE` ortam değişkenine atayıp `python scripts/check-navigation.py` çalıştırın. Testler menünün klavye odağını, dokunma hedeflerini, bulmaca eylemlerini, bot maçı onayını, özel konumdan oda kurma seçeneğini, oda filtrelerini, kulüp aramasını ve temel gezinmeyi denetler. Örnek oda, kulüp, sıralama ve TV verileriyle yapılan arayüz kontrolleri canlı hizmetleri sınamaz.
 
 Bu kontroller tüm WCAG ölçütlerini veya gerçek kullanıcıların görev performansını doğrulamaz. Sonraki kullanılabilirlik çalışmasında yeni ve deneyimli oyunculara süre seçme, açılış bulma, ipucu kullanma ve yanlışlıkla açılan terk penceresinden dönme görevleri verilebilir. Eski ve yeni sürümün gösterim sırasını dengeleyerek yardımsız tamamlama oranı, yanlış dokunma ve görev süresi karşılaştırılabilir.
+
+## 5.12.0 çalışma ekranları
+
+- Stil önerilerinde oyun tarzı, konum, teori, seviye ve süre sırasıyla %30, %20, %20, %20 ve %10 ağırlık taşır. Bilinmeyen seviye hesaptan çıkarılır ve kalan ağırlıklar yeniden ölçeklenir.
+- Sapma, tanınan bir kurs konumundaki kayıtlı devamların dışında kalan ilk hamledir. Motor değerlendirmesi değildir. Konum eşleştirmesi ilk dört FEN alanını kullanır.
+- Sinema ve Atlas ipuçları tahta üzerinde oklarla gösterilir. Sonuç metni renkten bağımsızdır. Antrenmanlarda doğruluk ve ortalama süre cihazda kalır.
+- Baskıda yalnızca kart görünür. A4 dikey sayfada 10 mm kenar boşluğu, açık zemin ve Merida taşları kullanılır. Ekran teması baskı renklerini değiştirmez.

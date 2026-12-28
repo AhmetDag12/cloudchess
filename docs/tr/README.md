@@ -4,6 +4,13 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## 5.12.0
+
+- Açılışlar → Kurslar altında beş soruyla iki renk için öneri al. Kursun sonunda iki usta maçını beşer kritik soruyla incele veya tek sayfalık repertuvarı yazdır.
+- Analiz ve İçgörüler ilk kurs sapmasını tarafıyla gösterir. İlgili konumu açabilir, İçgörüler filtrelerine göre koç karneni PDF olarak yazdırabilirsin.
+- Dersler → Piyon atlası bölümünde 12 yapı ve 36 uygulama var. Koordinatlar bölümünde kare rengi, en kısa at yolu ve 45 kör hesap çalışması bulunur.
+- Yeni tercihler ve ilerleme cihazında tutulur ve yerel yedeğe eklenir. Maçların kaynakları oynatıcıda bağlantılıdır.
+
 ## 5.11.0
 
 - **14 Açılış Ustalık Kursu (7B / 7S, 71 Derin Bölüm, 914 Hamle Açıklaması):** Kütüphaneye **Viyana Oyunu**, **İskoç Oyunu**, **Nimzo-Hint Savunması** (`8...cxd4?` tuzağıyla) ve **Grünfeld Savunması** (`5...e6?` tuzağıyla) eklendi. Tüm kurslara **zorluk rozetleri**, canlı TR/EN/ECO **kurs arama**, 2.8sn **Otomatik anlatım turu** ve bölümler arası **Karışık Kurs Sınavı** getirildi.

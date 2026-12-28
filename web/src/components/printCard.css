@@ -1,0 +1,76 @@
+.study-print {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  html:has(.study-print),
+  body:has(.study-print) {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body:has(.study-print) > :not(.study-print) {
+    display: none !important;
+  }
+  .study-print {
+    display: block;
+    color: #211b15;
+    color-scheme: light;
+    font:
+      10pt/1.25 'Nunito Variable',
+      sans-serif;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    overflow-wrap: anywhere;
+  }
+  .study-print header {
+    font-weight: 800;
+    border-bottom: 2pt solid;
+    padding-bottom: 2mm;
+  }
+  .study-print h2 {
+    font-size: 17pt;
+    margin: 3mm 0 1mm;
+  }
+  .study-print h3 {
+    font-size: 11pt;
+    margin: 3mm 0 1mm;
+  }
+  .study-print p {
+    margin: 1mm 0;
+  }
+  .study-print .positions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+    margin: 4mm 0;
+  }
+  .study-print figure {
+    display: flex;
+    gap: 2mm;
+    font-size: 8.5pt;
+    line-height: 1.18;
+  }
+  .study-print .diagram {
+    flex: none;
+    width: 34mm;
+    height: 34mm;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    border: 0.3mm solid;
+  }
+  .study-print .diagram img {
+    width: 100%;
+    height: 100%;
+  }
+  .study-print .diagram span {
+    min-height: 0;
+    min-width: 0;
+  }
+}

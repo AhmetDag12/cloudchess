@@ -1,3 +1,4 @@
+import { CoachCard } from './CoachCard';
 import { PageHeader } from './ui/PageHeader';
 import { CategoryIntro } from './CategoryIntro';
 import { RetryPositions } from './RetryPositions';
@@ -405,6 +406,7 @@ export function InsightsView({
           </div>
         ) : (
           <>
+            {departures && <CoachCard report={insights} games={gameById} period={filter.dateRange} departures={departures} motif={motifTitle} />}
             {!!departures?.length && <details className="kart p-3">
               <summary className="cursor-pointer font-bold">{uiText('İlk kurs sapmaları', 'First course deviations')} · {departures.length}</summary>
               <div className="space-y-2 max-h-96 overflow-auto">
