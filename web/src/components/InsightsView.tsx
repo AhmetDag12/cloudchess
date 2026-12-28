@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { CategoryIntro } from './CategoryIntro';
 import { RetryPositions } from './RetryPositions';
 import { uiText, percent } from '../i18n/language.ts';
@@ -343,14 +344,14 @@ export function InsightsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-metin truncate flex items-center gap-1.5">
-              <BarChart3 className="w-4 h-4 text-ana shrink-0" />
-              <span className="hidden sm:block">{t('insights.title')}</span>
-              <span className="sm:hidden">{t('nav.insights')}</span>
-            </h1>
-            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">{t('insights.subtitle')}</p>
-          </div>
+          <PageHeader
+            icon={<BarChart3 className="w-4 h-4 text-ana shrink-0" />}
+            title={<>
+              <span className="hidden sm:block truncate">{t('insights.title')}</span>
+              <span className="sm:hidden truncate">{t('nav.insights')}</span>
+            </>}
+            description={<span className="hidden sm:block truncate">{t('insights.subtitle')}</span>}
+          />
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -647,7 +648,7 @@ export function InsightsView({
                       />
                       <polyline
                         fill="none"
-                        stroke="#72b068"
+                        stroke="var(--ink-green)"
                         strokeOpacity="0.45"
                         strokeWidth="1.8"
                         strokeLinejoin="round"
@@ -657,7 +658,7 @@ export function InsightsView({
                       {sparkline.coords.length >= 3 && (
                         <polyline
                           fill="none"
-                          stroke="#d8b259"
+                          stroke="var(--ink-gold)"
                           strokeWidth="2.4"
                           strokeLinejoin="round"
                           strokeLinecap="round"
@@ -672,7 +673,7 @@ export function InsightsView({
                             cx={c.x}
                             cy={c.y}
                             r="3.5"
-                            fill="#72b068"
+                            fill="var(--ink-green)"
                             className="cursor-pointer hover:opacity-80"
                             onClick={() => {
                               if (!rec) return;

@@ -166,7 +166,7 @@ export function HistoryDrawer({
       aria-modal="true"
       aria-label={t('history.title')}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 flex justify-end"
+      className="fixed inset-0 z-50 bg-ortu flex justify-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}

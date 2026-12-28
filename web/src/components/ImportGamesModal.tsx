@@ -309,7 +309,7 @@ export function ImportGamesModal({
       open={open}
       label={lang === 'en' ? 'Import Games' : 'Oyun İçe Aktar'}
       onClose={onClose}
-      backdropClassName="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+      backdropClassName="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
       panelClassName="w-full max-w-2xl max-h-[90vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
@@ -596,7 +596,7 @@ export function ImportGamesModal({
           {/* Kayıtlı / İçe Aktarılan Maçlar Listesi */}
           {games.length > 0 && (
             <div className="space-y-2">
-              <div className="font-semibold text-metin-soluk uppercase tracking-wider text-[10px]">
+              <div className="ust-etiket">
                 {lang === 'en' ? `Stored Library (${games.length})` : `Yerel Maç Kütüphanesi (${games.length})`}
               </div>
               <div className="max-h-60 overflow-y-auto divide-y divide-cizgi border border-cizgi rounded-xl bg-zemin">

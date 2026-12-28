@@ -171,9 +171,9 @@ export function MistakeTrainer({
 
       {!current || !drillCard ? (
         <div className="bg-yuzey border border-cizgi rounded-2xl p-5 space-y-4">
-          <h3 className="font-bold text-base text-metin" role="status">
+          <h2 className="baslik-bolum" role="status">
             {en ? 'Game mistake drill complete' : 'Maç hata antrenmanı tamamlandı'} · {puzzles.length}
-          </h3>
+          </h2>
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-xl bg-zemin border border-cizgi p-3">
               <strong className="block text-xl font-mono text-ana">{firstCount}</strong>

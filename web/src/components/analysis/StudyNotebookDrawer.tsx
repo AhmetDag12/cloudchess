@@ -338,17 +338,17 @@ export function StudyNotebookDrawer({
       aria-modal="true"
       aria-label={en ? 'Study Notebook' : 'Çalışma Defteri'}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-end"
+      className="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md h-full bg-yuzey border-l border-cizgi flex flex-col shadow-2xl"
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
-          <div className="flex items-center gap-2 text-sm font-bold text-metin">
+          <h2 className="baslik-bolum flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-ana" />
-            {en ? 'Local Study Notebook' : 'Yerel Çalışma Defteri'}
-          </div>
+            {en ? 'Local study notebook' : 'Yerel çalışma defteri'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -458,7 +458,7 @@ export function StudyNotebookDrawer({
                       </div>
                     ) : (
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h3 className="font-bold text-sm text-metin truncate">{activeStudy.title}</h3>
+                        <h3 className="baslik-alt truncate">{activeStudy.title}</h3>
                         <button
                           type="button"
                           onClick={() => {

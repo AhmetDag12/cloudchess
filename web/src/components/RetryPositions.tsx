@@ -502,7 +502,7 @@ function Round({
     ];
     return (
       <div className="rounded-xl p-3 bg-zemin space-y-3">
-        <h3 className="font-bold" role="status">
+        <h3 className="baslik-alt" role="status">
           {en ? 'Round complete' : 'Tur tamamlandı'} · {queue.length}
         </h3>
         <div className="grid grid-cols-3 text-center gap-1">

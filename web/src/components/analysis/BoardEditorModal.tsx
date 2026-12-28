@@ -166,14 +166,14 @@ export function BoardEditorModal({
   return (
     <ModalShell
       open={open}
-      label={en ? 'Visual Board Editor' : 'Görsel Tahta Düzenleyici'}
+      label={en ? 'Visual board editor' : 'Görsel tahta düzenleyici'}
       onClose={onClose}
-      backdropClassName="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
+      backdropClassName="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
       panelClassName="w-full max-w-3xl max-h-[92vh] flex flex-col bg-yuzey border border-cizgi rounded-2xl overflow-hidden shadow-2xl"
     >
         <div className="flex items-center justify-between px-4 py-3 border-b border-cizgi shrink-0">
-          <h2 className="text-sm font-bold text-metin">
-            {en ? 'Board Editor' : 'Tahta Düzenleyici'}
+          <h2 className="baslik-bolum">
+            {en ? 'Board editor' : 'Tahta düzenleyici'}
           </h2>
           <button
             type="button"
@@ -213,8 +213,8 @@ export function BoardEditorModal({
                       }}
                       className={`relative flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-ana ${
                         isLight
-                          ? 'bg-[#e8dcc8] hover:brightness-95'
-                          : 'bg-[#8d7458] hover:brightness-110'
+                          ? 'bg-tahta-acik hover:brightness-95'
+                          : 'bg-tahta-koyu hover:brightness-110'
                       }`}
                     >
                       {piece && (
@@ -222,18 +222,14 @@ export function BoardEditorModal({
                       )}
                       {fIdx === 0 && (
                         <span
-                          className={`pointer-events-none absolute top-0.5 left-1 text-[9px] font-mono font-bold ${
-                            isLight ? 'text-[#735c42]' : 'text-[#efe5d4]'
-                          }`}
+                          className="pointer-events-none absolute top-0.5 left-1 text-[9px] font-mono font-bold text-ana-ustu"
                         >
                           {rank}
                         </span>
                       )}
                       {rIdx === 7 && (
                         <span
-                          className={`pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-mono font-bold ${
-                            isLight ? 'text-[#735c42]' : 'text-[#efe5d4]'
-                          }`}
+                          className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-mono font-bold text-ana-ustu"
                         >
                           {file}
                         </span>

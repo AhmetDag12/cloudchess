@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { MoveNote } from './MoveNote';
 import { MaiaAnalysis } from './MaiaAnalysis';
 import { analysisGuide } from '../utils/positionGuide';
@@ -1853,15 +1854,13 @@ export function AnalysisSandboxView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm font-bold sm:hidden">{t('nav.analysis')}</h1>
-            <h1 className="text-sm font-bold truncate hidden sm:block">
-              {review.result ? `${en ? "Game analysis" : "Maç Analizi"} (${review.result})` : (en ? 'Analysis board & FEN / PGN' : 'Analiz Tahtası & FEN / PGN')}
-            </h1>
-            <p className="text-[11px] text-ana break-words line-clamp-2">
-              {opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest analiz')}
-            </p>
-          </div>
+          <PageHeader
+            title={<>
+              <span className="sm:hidden">{t('nav.analysis')}</span>
+              <span className="hidden sm:block truncate">{review.result ? `${en ? "Game analysis" : "Maç analizi"} (${review.result})` : (en ? 'Analysis board and FEN / PGN' : 'Analiz tahtası ve FEN / PGN')}</span>
+            </>}
+            description={<span className="break-words line-clamp-2">{opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest analiz')}</span>}
+          />
         </div>
 
         <div className="analysis-tools flex items-center gap-1.5 flex-wrap justify-end">
@@ -2745,7 +2744,7 @@ export function AnalysisSandboxView({
                     : 'hidden lg:block space-y-2'
                 }
               >
-                <h2 className="section-label">{uiText('Hamleler ve varyantlar', 'Moves and variations')}</h2>
+                <h2 className="baslik-bolum section-label">{uiText('Hamleler ve varyantlar', 'Moves and variations')}</h2>
               <VariationMoveTree
                 tree={tree}
                 activeNodeId={activeNodeId}
