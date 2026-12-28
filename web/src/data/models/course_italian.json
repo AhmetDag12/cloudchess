@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Kramnik.zip",
+    "white": "Kramnik,V",
+    "black": "Radjabov,T",
+    "event": "42nd Olympiad 2016",
+    "site": "Baku AZE",
+    "date": "2016.09.11",
+    "result": "1-0",
+    "eco": "C50",
+    "moves": "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6 c3 a6 Re1 Ba7 a4 O-O h3 Ne7 Nbd2 Ng6 d4 h6 Bf1 Re8 a5 Bd7 b4 Bc6 d5 Bd7 c4 Nf4 c5 g5 Nc4 Qe7 Be3 Bb5 Rc1 Nxe4 cxd6 Nxd6 Bxf4 gxf4 Ncxe5 Bxf1 Kxf1 Nb5 Qd2 Qf6 Re4 Qg7 Rxf4 Rxe5 Rg4 Rh5 Rxg7+ Kxg7 g4 Rxh3 Kg2 Rxf3 Kxf3 Rd8 g5 Rd6 gxh6+",
+    "questions": [
+      {
+        "before": 8,
+        "tr": "d3 üzerinden merkezdeki e4 karesi kontrol ediliyor. Buradaki piyon sürüşlerini yeniden değerlendir.",
+        "en": "From d3 the piece controls e4 in the centre. Reassess the pawn breaks there."
+      },
+      {
+        "before": 20,
+        "tr": "d4 sürüşü e5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on d4 attacks e5. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 32,
+        "tr": "c5 sürüşü d6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c5 attacks d6. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 54,
+        "tr": "g4 üzerinden g7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From g4 the piece attacks g7. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 64,
+        "tr": "g5 sürüşü h6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on g5 attacks h6. Anticipate the lines that an exchange would open."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Giri.zip",
+    "white": "Giri,A",
+    "black": "Iordachescu,V",
+    "event": "43rd Olympiad 2018",
+    "site": "Batumi GEO",
+    "date": "2018.10.03",
+    "result": "1-0",
+    "eco": "C55",
+    "moves": "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 a3 h6 Nbd2 Nh7 Nf1 Ng5 c3 Bg4 Bxg5 Bxg5 h3 Bd7 d4 Bf6 Qd2 Kh7 Rad1 Na5 Ba2 Ba4 Rb1 Bb3 Bxb3 Nxb3 Qd3 Na5 Qb5 c6 Qd3 b5 Ne3 a6 b4 Nb7 Rbd1 h5 g4 g6 gxh5 gxh5 Kh1 Rg8 Qe2 exd4 Nxd4 Rg6 Qxh5+ Rh6 Qxf7+ Kh8 Ng4 Bxd4 Nxh6 Qh4 Qe6 Bxf2 Rg1",
+    "questions": [
+      {
+        "before": 8,
+        "tr": "Rokla şah merkezden ayrıldı ve kale merkeze yaklaştı.",
+        "en": "Castling moves the king out of the centre and brings the rook closer to it."
+      },
+      {
+        "before": 24,
+        "tr": "d4 sürüşü e5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on d4 attacks e5. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 38,
+        "tr": "b5 üzerinden a5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b5 the piece attacks a5. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 48,
+        "tr": "g4 sürüşü h5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on g4 attacks h5. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 58,
+        "tr": "h5 üzerinden çifte saldırı var. g6 ve h7 aynı anda hedefte.",
+        "en": "Double attack from h5. Both g6 and h7 are under attack."
+      }
+    ]
+  }
+]

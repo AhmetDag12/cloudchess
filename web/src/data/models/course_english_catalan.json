@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Carlsen.zip",
+    "white": "Carlsen,M",
+    "black": "Rapport,R",
+    "event": "84th Tata Steel Masters",
+    "site": "Wijk aan Zee NED",
+    "date": "2022.01.21",
+    "result": "1-0",
+    "eco": "E04",
+    "moves": "Nf3 d5 d4 Nf6 c4 e6 g3 dxc4 Bg2 Nc6 O-O Rb8 Be3 Bd6 Qc1 b5 b3 Bb7 bxc4 bxc4 Qxc4 Nb4 a3 Nbd5 Bg5 O-O Nbd2 h6 Bxf6 Nxf6 Rfc1 Nd7 Qa4 c5 Qxa7 Bxf3 Bxf3 cxd4 Ra2 Qe7 a4 Rfd8 Qxd4 Rb4 Qc3 Nb6 a5 Qa7 Qe3 Be7 Rcc2 Bg5 Qc5 Be7 axb6 Qxa2 Qxe7 Qxc2 Qxd8+ Kh7 b7",
+    "questions": [
+      {
+        "before": 16,
+        "tr": "b3 sürüşü c4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on b3 attacks c4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 18,
+        "tr": "c4 sürüşü b5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c4 attacks b5. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 34,
+        "tr": "a7 üzerinden çifte saldırı var. b7 ve b8 aynı anda hedefte.",
+        "en": "Double attack from a7. Both b7 and b8 are under attack."
+      },
+      {
+        "before": 42,
+        "tr": "d4 üzerinden d6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From d4 the piece attacks d6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 52,
+        "tr": "c5 üzerinden çifte saldırı var. b4 ve g5 aynı anda hedefte.",
+        "en": "Double attack from c5. Both b4 and g5 are under attack."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Carlsen.zip",
+    "white": "Carlsen,M",
+    "black": "Giri,A",
+    "event": "84th Tata Steel Masters",
+    "site": "Wijk aan Zee NED",
+    "date": "2022.01.16",
+    "result": "1-0",
+    "eco": "E06",
+    "moves": "d4 Nf6 c4 e6 Nf3 d5 g3 Be7 Bg2 O-O O-O dxc4 Na3 Bxa3 bxa3 Bd7 a4 Bc6 Ba3 Re8 Qc2 Nbd7 Rac1 a6 Qxc4 Nb6 Qc3 Nxa4 Qb3 Qd5 Rxc6 Qxc6 Ne5 Qb5 Qc2 Nd5 Rb1 Qa5 Bxd5 exd5 Rxb7 c5 Qf5 Rf8 Nxf7 Qd8 dxc5 Qf6 Qxf6 gxf6 Nh6+ Kh8 c6 Rfc8 c7 Nc3 Bb2 d4 Nf7+ Kg7 Nd6 Kg6 Kf1 Nb5 Nxc8 Rxc8 a4 Nxc7 Bxd4 Ne6 Be3",
+    "questions": [
+      {
+        "before": 18,
+        "tr": "a3 üzerinden f8 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a3 the piece attacks f8. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 24,
+        "tr": "c4 üzerinden c6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c4 the piece attacks c6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 32,
+        "tr": "e5 üzerinden c6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From e5 the piece attacks c6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 56,
+        "tr": "b2 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b2 the piece attacks c3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 60,
+        "tr": "d6 üzerinden c8 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From d6 the piece attacks c8. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]

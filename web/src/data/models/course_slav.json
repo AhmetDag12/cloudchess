@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Giri.zip",
+    "white": "Nyback,T",
+    "black": "Giri,A",
+    "event": "Corus B",
+    "site": "Wijk aan Zee NED",
+    "date": "2010.01.22",
+    "result": "0-1",
+    "eco": "D12",
+    "moves": "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4 Be4 f3 Bg6 Qb3 Qc7 Bd2 Nbd7 cxd5 Nxd5 Nxd5 exd5 Nxg6 hxg6 O-O-O Qb6 Qa4 a5 e4 dxe4 fxe4 Bb4 Bg5 Be7 Bxe7 Kxe7 Qa3+ Qb4 Qe3 c5 d5 Kd6 a3 Qa4 Rd3 b5 Rc3 Rhc8 Be2 Ne5 Kd2 b4 Rc2 bxa3 bxa3 Rab8 Rhc1 c4 Rc3 Rb2+ R1c2 Qb5 Rxb2 Qxb2+ Rc2 Qb1 Qc3 Rc5 g3 f5 Rb2 Qxe4 Kc1 Nd3+",
+    "questions": [
+      {
+        "before": 7,
+        "tr": "f5 üzerinden b1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From f5 the piece attacks b1. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 29,
+        "tr": "e4 sürüşü f3 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on e4 attacks f3. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 39,
+        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 53,
+        "tr": "a3 sürüşü b2 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on a3 attacks b2. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 63,
+        "tr": "b2 üzerinden çifte saldırı var. d2 ve c3 aynı anda hedefte.",
+        "en": "Double attack from b2. Both d2 and c3 are under attack."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Kasparov.zip",
+    "white": "Sasikiran,K",
+    "black": "Kasparov,G",
+    "event": "Olympiad",
+    "site": "Bled SLO",
+    "date": "2002.10.28",
+    "result": "0-1",
+    "eco": "D15",
+    "moves": "Nf3 d5 d4 Nf6 c4 c6 Nc3 a6 c5 Nbd7 Bf4 Nh5 Bg5 h6 Bd2 Qc7 e4 dxe4 Nxe4 Ndf6 Nc3 Be6 Ne5 g6 Qf3 Rd8 Be3 Ng7 Bc4 Bxc4 Nxc4 Ne6 O-O Bg7 Rfd1 O-O Rac1 Nd5 Nxd5 Rxd5 Nb6 Nxd4 Qg4 h5 Nxd5 cxd5 Qg5 Ne2+ Kf1 Nxc1 Rxc1 e5 b3 Re8 Bd2 Qc6 Qe3 d4 Qe2 e4 Bf4 Qf6 Bd6 Bh6 Rd1 Re6 Kg1 d3 Qf1 e3 fxe3 Bxe3+ Kh1 Qxf1+ Rxf1 d2",
+    "questions": [
+      {
+        "before": 11,
+        "tr": "h5 üzerinden f4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From h5 the piece attacks f4. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 21,
+        "tr": "e6 üzerinden a2 piyonuna baskı var. Savunucuları say.",
+        "en": "From e6 the piece bears on the pawn at a2. Count its defenders."
+      },
+      {
+        "before": 37,
+        "tr": "d5 üzerinden çifte saldırı var. c3 ve e3 aynı anda hedefte.",
+        "en": "Double attack from d5. Both c3 and e3 are under attack."
+      },
+      {
+        "before": 57,
+        "tr": "d4 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From d4 the piece attacks e3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 73,
+        "tr": "f1 üzerinden çifte saldırı var. d1 ve h1 aynı anda hedefte.",
+        "en": "Double attack from f1. Both d1 and h1 are under attack."
+      }
+    ]
+  }
+]

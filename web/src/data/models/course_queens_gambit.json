@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Kramnik.zip",
+    "white": "Kramnik,V",
+    "black": "Bruzon,L",
+    "event": "37th Olympiad",
+    "site": "Turin ITA",
+    "date": "2006.06.03",
+    "result": "1-0",
+    "eco": "D52",
+    "moves": "Nf3 d5 d4 Nf6 c4 c6 Nc3 e6 Bg5 Nbd7 e3 Qa5 cxd5 Nxd5 Qd2 Bb4 Rc1 h6 Bh4 O-O a3 Bxc3 bxc3 Qxa3 e4 Ne7 Bd3 Ng6 Bg3 e5 O-O Re8 Rfe1 Qa5 Qb2 Qd8 Bb1 a5 Rcd1 a4 Ba2 Qe7 Qc1 Ra5 Qd2 exd4 Nxd4 Qc5 Bc7 Ra8 Bxf7+ Kxf7 Qa2+ Kf8 Ne6+ Rxe6 Qxe6 Ne7 Re3 Ke8 Rf3 Qh5 Bd6",
+    "questions": [
+      {
+        "before": 12,
+        "tr": "d5 sürüşü c6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on d5 attacks c6. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 20,
+        "tr": "a3 üzerinden b4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a3 the piece attacks b4. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 30,
+        "tr": "Rokla şah merkezden ayrıldı ve kale merkeze yaklaştı.",
+        "en": "Castling moves the king out of the centre and brings the rook closer to it."
+      },
+      {
+        "before": 50,
+        "tr": "f7 üzerinden çifte saldırı var. g6 ve e8 aynı anda hedefte.",
+        "en": "Double attack from f7. Both g6 and e8 are under attack."
+      },
+      {
+        "before": 54,
+        "tr": "e6 üzerinden çifte saldırı var. c5 ve f8 aynı anda hedefte.",
+        "en": "Double attack from e6. Both c5 and f8 are under attack."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Kramnik.zip",
+    "white": "Kramnik,V",
+    "black": "Mamedyarov,S",
+    "event": "Sparkassen GM",
+    "site": "Dortmund GER",
+    "date": "2010.07.25",
+    "result": "1-0",
+    "eco": "D38",
+    "moves": "d4 Nf6 c4 e6 Nf3 d5 Nc3 Bb4 Bg5 Nbd7 cxd5 exd5 e3 c5 dxc5 Qa5 Rc1 Ne4 Qxd5 Nxc3 bxc3 Bxc3+ Kd1 O-O Bc4 Nf6 Bxf6 Bxf6 Ke2 b5 cxb6 Qxd5 Bxd5 Ba6+ Bc4 axb6 a4 Bb2 Rc2 Rfc8 Nd2 b5 axb5 Bxb5 Rb1 Bxc4+ Rxc4 Bf6 Rxc8+ Rxc8 Ne4 Re8 f4 Bd4 exd4 Rxe4+ Kd3 f5 g3 Re7 Rb5",
+    "questions": [
+      {
+        "before": 10,
+        "tr": "d5 sürüşü e6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on d5 attacks e6. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 18,
+        "tr": "d5 üzerinden çifte saldırı var. e4 ve d7 aynı anda hedefte.",
+        "en": "Double attack from d5. Both e4 and d7 are under attack."
+      },
+      {
+        "before": 30,
+        "tr": "b6 sürüşü a7 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on b6 attacks a7. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 48,
+        "tr": "c8 üzerinden çifte saldırı var. a8 ve g8 aynı anda hedefte.",
+        "en": "Double attack from c8. Both a8 and g8 are under attack."
+      },
+      {
+        "before": 50,
+        "tr": "e4 üzerinden f6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From e4 the piece attacks f6. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]

@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Kasparov.zip",
+    "white": "Danailov, Silvio",
+    "black": "Kasparov, Gary",
+    "event": "Wch U20",
+    "site": "Dortmund",
+    "date": "1980.??.??",
+    "result": "0-1",
+    "eco": "E92",
+    "moves": "c4 g6 Nf3 Bg7 Nc3 d6 d4 Nf6 e4 O-O Be2 e5 dxe5 dxe5 Qxd8 Rxd8 Bg5 Nbd7 Nd5 c6 Ne7+ Kf8 Nxc8 Rdxc8 O-O-O Nc5 Bxf6 Bxf6 Bd3 a5 Rhe1 Re8 Bf1 Bd8 g3 a4 Kc2 Ba5 Re3 Rad8 Rxd8 Rxd8 Bh3 f6 Re2 Ke7 Bg2 Nd3 a3 Nc5 h4 h5 Re3 g5 hxg5 fxg5 Re2 Nb3 Kb1 Kf6",
+    "questions": [
+      {
+        "before": 11,
+        "tr": "e5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on e5 attacks d4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 19,
+        "tr": "c6 üzerinden d5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c6 the piece attacks d5. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 37,
+        "tr": "a5 üzerinden e1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a5 the piece attacks e1. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 39,
+        "tr": "d8 üzerinden d1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From d8 the piece attacks d1. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 53,
+        "tr": "g5 sürüşü h4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on g5 attacks h4. Anticipate the lines that an exchange would open."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Kasparov.zip",
+    "white": "Ljubojevic, Ljubomir",
+    "black": "Kasparov, Gary",
+    "event": "Linares",
+    "site": "Linares",
+    "date": "1993.??.??",
+    "result": "0-1",
+    "eco": "E97",
+    "moves": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Be2 O-O Nf3 e5 O-O Nc6 d5 Ne7 Nd2 a5 Rb1 Nd7 a3 f5 b4 Kh8 f3 f4 Nb3 axb4 axb4 g5 Bd2 Ng6 Ra1 Rxa1 Qxa1 Nf6 Qa7 g4 fxg4 Nxg4 h3 Nh6 Be1 Rg8 Nd2 Bf6 Kh1 Bh4 Nf3 Bxe1 Nxe1 Nh4 Rf2 Qg5 Nf3 Nxf3 Bxf3 Bxh3",
+    "questions": [
+      {
+        "before": 11,
+        "tr": "e5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on e5 attacks d4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 21,
+        "tr": "f5 sürüşü e4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on f5 attacks e4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 27,
+        "tr": "b4 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b4 the piece attacks c3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 37,
+        "tr": "g4 sürüşü f3 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on g4 attacks f3. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 47,
+        "tr": "h4 üzerinden e1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From h4 the piece attacks e1. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]

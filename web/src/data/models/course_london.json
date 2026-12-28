@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Carlsen.zip",
+    "white": "Carlsen,M",
+    "black": "Ghaem Maghami,E",
+    "event": "42nd Olympiad 2016",
+    "site": "Baku AZE",
+    "date": "2016.09.12",
+    "result": "1-0",
+    "eco": "D02",
+    "moves": "d4 d5 Nf3 Nf6 Bf4 e6 e3 Bd6 Bg3 c5 c3 Nc6 Nbd2 Bxg3 hxg3 Qd6 Bb5 Bd7 Bxc6 Bxc6 Ne5 Qc7 Qf3 h6 Qf4 Qe7 g4 Nh7 Qg3 Rg8 O-O Nf6 Rac1 Rc8 c4 dxc4 dxc5 Qxc5 Ndxc4 Ke7 b4 Qxb4 Nd3 Ne4 Nxb4 Nxg3 fxg3 Bb5 Rxf7+ Kxf7 Nd6+ Ke7 Nxc8+ Kd7 Nxa7 Ba4 Nd3",
+    "questions": [
+      {
+        "before": 8,
+        "tr": "g3 üzerinden d6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From g3 the piece attacks d6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 18,
+        "tr": "c6 üzerinden d7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c6 the piece attacks d7. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 34,
+        "tr": "c4 sürüşü d5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c4 attacks d5. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 40,
+        "tr": "b4 üzerinden c5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b4 the piece attacks c5. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 50,
+        "tr": "d6 üzerinden çifte saldırı var. b5 ve f7 aynı anda hedefte.",
+        "en": "Double attack from d6. Both b5 and f7 are under attack."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Carlsen.zip",
+    "white": "Carlsen,M",
+    "black": "Kaidanov,G",
+    "event": "Qatar Masters Open 2023",
+    "site": "Doha QAT",
+    "date": "2023.10.19",
+    "result": "1-0",
+    "eco": "D00",
+    "moves": "d4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nd2 e6 Ngf3 cxd4 exd4 Nh5 Be3 Bd6 Bd3 Nf4 Bxf4 Bxf4 O-O O-O Re1 Bd7 Nb3 b6 Qe2 g6 a4 f6 Bb5 Qc7 a5 Rae8 g3 Bh6 axb6 axb6 c4 dxc4 Qxc4 Qd6 Ra6 Rb8 Nc5 Nxd4 Nxd4 Qxc5 Ra7 Rbd8 b4 Qxc4 Bxc4 Rfe8 b5 Bc8 Nc6 Rd6 Rc7 Bd7 Ra1 Bf8 Raa7 Bxc6 bxc6 Rd1+ Kg2 Rc1 Ra4 b5 Bxb5 Rc5 Bc4 Bd6 Rb7 Kh8 Bxe6 Re7 Rxe7 Bxe7 Ra8+ Kg7 Ra7 Rxc6 Rxe7+ Kf8 Rf7+",
+    "questions": [
+      {
+        "before": 18,
+        "tr": "f4 üzerinden d6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From f4 the piece attacks d6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 32,
+        "tr": "a5 sürüşü b6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on a5 attacks b6. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 40,
+        "tr": "c4 üzerinden c6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c4 the piece attacks c6. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 56,
+        "tr": "c6 üzerinden d8 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c6 the piece attacks d8. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 82,
+        "tr": "a7 üzerinden e7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a7 the piece attacks e7. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]

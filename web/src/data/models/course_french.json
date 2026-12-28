@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Giri.zip",
+    "white": "Van Foreest,Jorden",
+    "black": "Giri,A",
+    "event": "86th Tata Steel Masters",
+    "site": "Wijk aan Zee NED",
+    "date": "2024.01.27",
+    "result": "0-1",
+    "eco": "C01",
+    "moves": "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 Qe2+ Be7 O-O O-O h3 c5 dxc5 Bxc5 Nbd2 Re8 Qd1 Nc6 Nb3 Bb6 Re1 Bd7 Bf4 Nb4 Qd2 Nxd3 Qxd3 Re4 Be3 Bxe3 Rxe3 Qb6 Rae1 Rae8 Nfd4 a5 Qc3 Rc8 Qd2 a4 Rxe4 Nxe4 Qa5 Qf6",
+    "questions": [
+      {
+        "before": 13,
+        "tr": "Rokla şah merkezden ayrıldı ve kale merkeze yaklaştı.",
+        "en": "Castling moves the king out of the centre and brings the rook closer to it."
+      },
+      {
+        "before": 15,
+        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 29,
+        "tr": "d3 üzerinden çifte saldırı var. e1 ve f4 aynı anda hedefte.",
+        "en": "Double attack from d3. Both e1 and f4 are under attack."
+      },
+      {
+        "before": 31,
+        "tr": "e4 üzerinden çifte saldırı var. e1 ve f4 aynı anda hedefte.",
+        "en": "Double attack from e4. Both e1 and f4 are under attack."
+      },
+      {
+        "before": 41,
+        "tr": "c8 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c8 the piece attacks c3. Look for a counterthreat before retreating."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Carlsen.zip",
+    "white": "Karjakin,Sergey",
+    "black": "Carlsen,M",
+    "event": "Corus A",
+    "site": "Wijk aan Zee NED",
+    "date": "2010.01.27",
+    "result": "0-1",
+    "eco": "C11",
+    "moves": "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Be7 Qd2 O-O Be2 a6 O-O b5 Kh1 Qc7 a3 Bb7 Rad1 Rac8 Qe1 cxd4 Nxd4 Nxd4 Bxd4 Bc5 Qh4 Bxd4 Rxd4 f6 Bd3 h6 exf6 Rxf6 f5 Rcf8 Rg1 Nc5 fxe6 Nxe6 Rg4 Nf4 Qg3 Qe7 Rxf4 Rxf4 Ne2 Rf1 Nd4 Rxg1+ Kxg1 Re8 h4 Qe1+ Kh2 Qxg3+ Kxg3 Kf7 Kf2 Kf6 g3 Bc8 c3 Bg4 Bc2 g5 hxg5+ hxg5 Bb3 Ke5 Bc2 Rf8+ Kg2 Bd7 Nf3+ Kf6 Bb3 g4 Nd4 Ke5 Bc2 a5 Bd1 Ke4",
+    "questions": [
+      {
+        "before": 9,
+        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
+        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+      },
+      {
+        "before": 27,
+        "tr": "d4 üzerinden çifte saldırı var. c3 ve e3 aynı anda hedefte.",
+        "en": "Double attack from d4. Both c3 and e3 are under attack."
+      },
+      {
+        "before": 43,
+        "tr": "c5 üzerinden d3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c5 the piece attacks d3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 59,
+        "tr": "e1 üzerinden çifte saldırı var. g1 ve g3 aynı anda hedefte.",
+        "en": "Double attack from e1. Both g1 and g3 are under attack."
+      },
+      {
+        "before": 75,
+        "tr": "e5 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From e5 the piece attacks d4. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]

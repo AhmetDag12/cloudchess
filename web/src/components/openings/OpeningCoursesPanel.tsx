@@ -1,3 +1,4 @@
+import { Cinema } from './Cinema';
 import { StylePicker } from './StylePicker';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
@@ -592,6 +593,9 @@ export function OpeningCoursesPanel({
     return activeCourse.chapters[idx + 1];
   }, [activeCourse, activeChapter]);
 
+  const [cinema, setCinema] = useState(false);
+  if (cinema && activeCourse) return <Cinema course={activeCourse} close={() => setCinema(false)} />;
+
   return (
     <main className="studio-layout">
       {/* Left column: interactive board & controls */}
@@ -1034,6 +1038,9 @@ export function OpeningCoursesPanel({
                 })}
               </div>
             </div>
+            <button className="btn btn-ana w-full" onClick={() => setCinema(true)}>
+              {en ? 'Model game cinema' : 'Model maçlar sineması'}
+            </button>
           </div>
         )}
 

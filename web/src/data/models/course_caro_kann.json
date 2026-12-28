@@ -1,0 +1,78 @@
+[
+  {
+    "source": "https://www.pgnmentor.com/players/Karpov.zip",
+    "white": "Sokolov, Andrei",
+    "black": "Karpov, Anatoly",
+    "event": "Linares cf",
+    "site": "Linares",
+    "date": "1987.??.??",
+    "result": "0-1",
+    "eco": "B10",
+    "moves": "e4 c6 c4 d5 exd5 cxd5 cxd5 Nf6 Nc3 Nxd5 Nf3 Nxc3 bxc3 g6 h4 Bg7 h5 Nc6 Rb1 Qc7 Ba3 Bf5 Rb5 a6 Rc5 Qd7 Qb3 O-O hxg6 hxg6 Bc4 Bf6 d4 b5 Bd5 Na5 Qd1 Nb7 Ne5 Bxe5 dxe5 Nxc5 Qd4 Nd3+ Kf1 Qa7 Bxe7 Qxd4 cxd4 Nf4",
+    "questions": [
+      {
+        "before": 9,
+        "tr": "d5 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From d5 the piece attacks c3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 21,
+        "tr": "f5 üzerinden b1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From f5 the piece attacks b1. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 23,
+        "tr": "a6 üzerinden b5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a6 the piece attacks b5. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 33,
+        "tr": "b5 üzerinden c4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b5 the piece attacks c4. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 45,
+        "tr": "a7 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From a7 the piece attacks d4. Look for a counterthreat before retreating."
+      }
+    ]
+  },
+  {
+    "source": "https://www.pgnmentor.com/players/Karpov.zip",
+    "white": "Kamsky, Gata",
+    "black": "Karpov, Anatoly",
+    "event": "FIDE-Wch",
+    "site": "Elista",
+    "date": "1996.??.??",
+    "result": "0-1",
+    "eco": "B14",
+    "moves": "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Bb4 cxd5 Nxd5 Bd2 Nc6 Bd3 Be7 O-O O-O Qe2 Nf6 Ne4 Qb6 a3 Bd7 Rfd1 Rad8 Nxf6+ Bxf6 Qe4 g6 Be3 Ne7 Ne5 Nf5 Nc4 Qa6 a4 Bc6 Qf4 Bd5 Ne5 Qb6 Bxf5 exf5 Rd2 Bg7 h4 Rfe8 Qg3 Rc8 Nd7 Qc6 Nc5 b6 Nd3 Qd7 a5 Re4 Nf4 b5 Rdd1 Bc4 Rac1 h6 Rc3 b4 Rc2 Rc6 Rdc1 Bb5 Kh2 Kh7 Rxc6 Bxc6 Rc4 Bf8 Nd3 Qe6 d5 Bxd5 Rxe4 Bxe4 Bxa7 Bd6 Nf4 Qe5 Nh3 Qe7",
+    "questions": [
+      {
+        "before": 11,
+        "tr": "b4 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From b4 the piece attacks c3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 35,
+        "tr": "f5 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From f5 the piece attacks e3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 39,
+        "tr": "c6 üzerinden e4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From c6 the piece attacks e4. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 59,
+        "tr": "e4 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From e4 the piece attacks e3. Look for a counterthreat before retreating."
+      },
+      {
+        "before": 79,
+        "tr": "e6 üzerinden c4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
+        "en": "From e6 the piece attacks c4. Look for a counterthreat before retreating."
+      }
+    ]
+  }
+]
