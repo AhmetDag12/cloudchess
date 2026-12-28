@@ -1,3 +1,4 @@
+import { LessonLauncher } from './lessons/LessonLauncher';
 import { uiText } from '../i18n/language.ts';
 import { useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -42,6 +43,7 @@ function Session({critical, jump}: {critical: AnalyzedMove[]; jump: (ply:number)
           key={m.ply} aria-pressed={m === move}
           onClick={() => select(i)}>{uiText("Konum", "Position")} {i+1} {attempts[m.ply]?.show ? attempts[m.ply].retry ? "↻" : "✓" : ""}</button>)}</div>
     </div>
+    <LessonLauncher game={critical} />
     <Exercise move={move} jump={jump} attempt={attempts[move.ply]}
       update={next => setAttempts(previous => ({...previous,[move.ply]:next}))}/>
     <div className="flex items-center gap-3 flex-wrap border-t border-cizgi pt-2">
@@ -86,9 +88,9 @@ function Exercise({move:m, jump, attempt, update}: {
         onClick={() => { update({answer:san, show:san === m.bestMoveSan, retry:retry || san !== m.bestMoveSan}); jump(m.ply-1); }}>{san}</button>)}
     </div>
     <div aria-live="polite">
-      {answer && <p>{answer === m.bestMoveSan ? uiText("Doğru! Motorun ilk tercihini buldun.", "Correct! You found the engine’s first choice.") : uiText("Başka bir hamle daha güçlü. Rakibin vereceği cevabı düşün.", "Look for a stronger move. How would your opponent respond?")}</p>}
+      {answer && <p>{answer === m.bestMoveSan ? uiText("Doğru! Motorun ilk tercihini buldun.", "Correct! You found the engine’s first choice.") : uiText("Bu hamle motorun ilk tercihi değil. Rakibin en güçlü yanıtını düşün ve yeniden dene.", "This differs from the engine’s first choice. Consider the strongest reply and try again.")}</p>}
       {show && <div className="space-y-2 mt-2">
-        <p>{uiText("Partide", "You played")} {m.san} {uiText("oynandı. Motorun önerisi", "in the game. The engine prefers")} <b>{m.bestMoveSan}</b>.</p>
+        <p>{uiText("Maçta oynanan", "Played in the game")} {m.san} · {uiText("Motorun önerisi", "Engine suggestion")} <b>{m.bestMoveSan}</b>.</p>
         {m.explanation?.textTr && <p>{uiText(m.explanation.textTr, m.explanation.textEn)}</p>}
         {m.pvSan.length > 1 && <p>{uiText("Örnek devam", "Sample line")} <code>{m.pvSan.slice(0,6).join(' ')}</code></p>}
         <button type="button" className="text-ana min-h-10" onClick={() => jump(m.ply)}>{uiText("Oynanan hamleye git", "Go to played move")}</button>

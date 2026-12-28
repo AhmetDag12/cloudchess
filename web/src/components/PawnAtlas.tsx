@@ -1,3 +1,6 @@
+import { useGuidedProgress } from './lessons/lessonProgress';
+import { completedPractice } from '../utils/lessonMemory';
+import { LessonLauncher } from './lessons/LessonLauncher';
 import { useState } from 'react';
 import type { Square } from 'chess.js';
 import { Board } from './Board';
@@ -20,6 +23,7 @@ export function PawnAtlas({ initial, open }: { initial?: string; open?: (id: str
     [result, set] = useState(''),
     [reset, bump] = useState(0);
   const [done, mark] = useState(() => readStudy<Record<string, boolean>>(key, {}));
+  useGuidedProgress(() => mark(readStudy<Record<string, boolean>>(key, {})));
   const a = atlas[i],
     info = labels[i],
     t = a.tasks[Math.max(j, 0)],
@@ -65,6 +69,7 @@ export function PawnAtlas({ initial, open }: { initial?: string; open?: (id: str
             onMove={(from, to) => {
               bump((r) => r + 1);
               if (from + to === t.move) {
+                completedPractice('atlas:' + a.id + '_' + j, hint || !!result);
                 set('ok');
                 const updated = { ...done, [a.id + j]: true };
                 mark(updated);
@@ -75,6 +80,7 @@ export function PawnAtlas({ initial, open }: { initial?: string; open?: (id: str
         </div>
         <div className="kart p-4 space-y-4">
           <h3 className="baslik-alt">{en ? info.labelEn : info.labelTr}</h3>
+          <LessonLauncher initial={'atlas:' + a.id + '_' + Math.max(j, 0)} />
           <div className="choice-bar">
             {[-1, 0, 1, 2].map((n) => (
               <button key={n} aria-pressed={j === n} onClick={() => start(n)}>

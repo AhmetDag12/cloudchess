@@ -1,5 +1,10 @@
 # CloudChess release notes
 
+## Unreleased
+
+- Unified 291 guided lessons, including 12 new worked examples, with step-by-step playback, board recall and local FSRS scheduling. Game reviews share the existing mistake cards.
+- Added move-by-move Lucena and Philidor walkthroughs and support for alternate tablebase continuations in all 80 technique drills.
+
 ## 5.12.0
 
 - Added a five-question opening selector with ranked choices for each color.

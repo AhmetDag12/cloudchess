@@ -6890,3 +6890,92 @@ test('64 square colors, all 4096 knight pairs and 45 blind exercises',async()=>{
     }
   }
 });
+
+test('guided library replays all bilingual lines and preserves the endgame goal', async () => {
+  const { library, replay, explain } = await import('../web/src/utils/guidedLessons.ts');
+  const { endgameRoots } = await import('../web/src/data/endgameRoots.ts');
+  const { replayLine } = await import('../web/src/utils/openingStudy.ts');
+  const en = library(true);
+  const tr = library(false);
+  assert.equal(new Set(en.map(l => l.id)).size, 291);
+  assert.equal(en.filter(l => l.kind === 'endgame').length, 118);
+  assert.equal(en.filter(l => l.id.startsWith('example:')).length, 12);
+  for (const [i, lesson] of en.entries()) {
+    assert.equal(lesson.id, tr[i].id);
+    assert.ok(lesson.question && tr[i].question && lesson.rule && tr[i].rule);
+    assert.notEqual(lesson.question, tr[i].question, lesson.id);
+    if (lesson.preview) assert.ok(replayLine(lesson.preview).length);
+    const lines = replay(lesson);
+    assert.ok(lines.length);
+    for (const [j, seq] of lines.entries()) {
+      assert.deepEqual(lesson.lines[j].moves, tr[i].lines[j].moves);
+      assert.ok(seq.length, lesson.id);
+      if (lesson.id.startsWith('endgame:')) {
+        assert.ok(endgameRoots[lesson.fen].hold.includes(seq[0].move.lan),lesson.id);
+      }
+      for (const {move,note} of seq) {
+        assert.ok(note || explain(move,true));
+        assert.notEqual(explain(move,true), explain(move,false));
+      }
+    }
+  }
+  const lucena = en.find(l => l.id === 'endgame:rook_lucena');
+  assert.equal(replay(lucena)[0].at(-1).move.san,'Re4');
+  for (const id of ['ladder','back-rank']) {
+    const seq = replay(en.find(l => l.id === 'example:' + id))[0];
+    assert.ok(seq.at(-1).move.san.endsWith('#'));
+  }
+});
+
+test('guided technique accepts alternate tablebase branches through the next decision', async () => {
+  const { techniqueLine, replay, library } = await import('../web/src/utils/guidedLessons.ts');
+  const { drillAnswers } = await import('../web/src/utils/lessonSession.ts');
+  const lesson=library(true).find(l=>l.id==='endgame:tech_0');
+  const initial=techniqueLine('tech_0').slice(0,2);
+  const alternatives=Object.entries(drillAnswers('tech_0',initial));
+  assert.ok(alternatives.length > 1);
+  for (const [move,reply] of alternatives) {
+    const moves=techniqueLine('tech_0',[...initial,move,reply]);
+    const seq=replay({...lesson,lines:[{moves,notes:[]}]})[0];
+    assert.equal(seq[2].move.lan,move);
+    assert.equal(seq[3].move.lan,reply);
+    assert.equal(seq.length,5);
+  }
+});
+
+test('guided FSRS revives dates, grades assistance and refuses early interval inflation',async t=>{
+  useTestStorage(t);
+  const {recordLesson,loadMemory,lessonKey,gradeLesson}=await import('../web/src/utils/lessonMemory.ts');
+  const {Rating,isMistakeCardDue}=await import('../web/src/utils/mistakeFsrs.ts');
+  const {BACKUP_ALLOWED_LS_KEYS}=await import('../web/src/utils/backup.ts');
+  assert.ok(BACKUP_ALLOWED_LS_KEYS.includes(lessonKey));
+  assert.equal(gradeLesson(true,true),Rating.Again);
+  assert.equal(gradeLesson(false,true),Rating.Hard);
+  assert.equal(gradeLesson(false,false),Rating.Good);
+  const now=Date.parse('2026-01-01T09:00:00Z');
+  const id='example:ladder';
+  const first=recordLesson(id,Rating.Good,now);
+  assert.deepEqual(loadMemory()[id],first);
+  assert.equal(isMistakeCardDue(first,now),false);
+  const early=recordLesson(id,Rating.Good,now+1000);
+  assert.equal(+early.memory.due,+first.memory.due);
+  assert.equal(isMistakeCardDue(early,+early.memory.due),true);
+  assert.ok(recordLesson(id,Rating.Again,+early.memory.due).attempts===3);
+  localStorage.setItem(lessonKey,JSON.stringify({[id]:{id,memory:{due:'invalid'}}}));
+  assert.deepEqual(loadMemory(),{});
+});
+
+test('post-game lessons use existing mistake memory and ignore illegal engine tails',async()=>{
+  const {gameLesson,replay}=await import('../web/src/utils/guidedLessons.ts');
+  const {mistakeCardKey}=await import('../web/src/utils/mistakeFsrs.ts');
+  const {Chess}=await import('chess.js');
+  const m={color:'w',fenBefore:new Chess().fen(),ply:1,playedSan:'a3',bestMoveUci:'e2e4',
+    pvSan:['e4','e5','Nf3','illegal'],textTr:'Merkezi tut.',textEn:'Take the centre.'};
+  const lesson=gameLesson(m,true);
+  assert.equal(lesson.id,mistakeCardKey(m));
+  assert.equal(lesson.rule,m.textEn);
+  assert.equal(gameLesson(m,false).rule,m.textTr);
+  assert.deepEqual(replay(lesson)[0].map(s=>s.move.san),['e4','e5','Nf3']);
+  assert.equal(gameLesson({...m,color:'b'},true),null);
+  assert.equal(gameLesson({...m,bestMoveUci:'a3a4'},true),null);
+});

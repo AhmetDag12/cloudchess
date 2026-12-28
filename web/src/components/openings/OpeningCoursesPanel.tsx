@@ -1,3 +1,6 @@
+import { useGuidedProgress } from '../lessons/lessonProgress';
+import { completedPractice } from '../../utils/lessonMemory';
+import { LessonLauncher } from '../lessons/LessonLauncher';
 import { RepertoireCard } from './RepertoireCard';
 import { Cinema } from './Cinema';
 import { StylePicker } from './StylePicker';
@@ -105,6 +108,7 @@ export function OpeningCoursesPanel({
   const [importing, setImporting] = useState(false);
   const [importDoneLabel, setImportDoneLabel] = useState<string | null>(null);
   const [progress, setProgress] = useState<OpeningCourseProgress>(() => loadCourseProgress());
+  useGuidedProgress(() => setProgress(loadCourseProgress()));
 
   // Quiz state
   const [quizPly, setQuizPly] = useState(0); // 0-indexed into replayed steps
@@ -295,6 +299,7 @@ export function OpeningCoursesPanel({
       setQuizCompleted(true);
       if (!completedSavedRef.current) {
         completedSavedRef.current = true;
+        completedPractice('opening:' + activeChapter.id, quizUsedAssist);
         const nextProg = markCourseChapterCompleted(
           activeChapter.id,
           quizUsedAssist ? 'assisted' : 'clean'
@@ -1241,6 +1246,8 @@ export function OpeningCoursesPanel({
                 {en ? activeChapter.summaryEn : activeChapter.summaryTr}
               </p>
             </div>
+
+            <LessonLauncher initial={'opening:' + activeChapter.id} />
 
             {/* LEARN MODE */}
             {mode === 'learn' && (

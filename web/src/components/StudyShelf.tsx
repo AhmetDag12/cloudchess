@@ -1,5 +1,5 @@
-import { memo, useMemo, useState } from 'react';
-import { Chess } from 'chess.js';
+import { useMemo, useState } from 'react';
+import { StudyDiagram } from './StudyDiagram';
 import { Bookmark, ChevronLeft, ChevronRight, History, Play } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { percent } from '../i18n/language';
@@ -11,30 +11,7 @@ import {
   type StudyLine,
   type WorkoutSide,
 } from '../utils/openingWorkout';
-import { replayLine, notation } from '../utils/openingStudy';
-
-const Diagram = memo(function Diagram({ moves }: { moves: string }) {
-  const fen = replayLine(moves).at(-1)!.fenAfter;
-  return (
-    <div className="study-diagram" aria-hidden="true">
-      {new Chess(fen)
-        .board()
-        .flat()
-        .map(
-          (piece, i) =>
-            piece && (
-              <img
-                key={i}
-                draggable={false}
-                alt=""
-                src={'/pieces/merida/' + piece.color + piece.type.toUpperCase() + '.svg'}
-                style={{ gridRow: Math.floor(i / 8) + 1, gridColumn: (i % 8) + 1 }}
-              />
-            )
-        )}
-    </div>
-  );
-});
+import { notation } from '../utils/openingStudy';
 
 export function StudyShelf({
   studies,
@@ -169,7 +146,7 @@ export function StudyShelf({
                 className="study-tile"
                 onClick={() => select(moves)}
               >
-                <Diagram moves={moves} />
+                <StudyDiagram moves={moves} />
                 <span className="min-w-0">
                   <small className="flex items-center justify-between gap-1">
                     <span className="inline-flex items-center gap-1">

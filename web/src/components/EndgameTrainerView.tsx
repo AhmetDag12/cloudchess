@@ -1,3 +1,6 @@
+import { useGuidedProgress } from './lessons/lessonProgress';
+import { completedPractice } from '../utils/lessonMemory';
+import { LessonLauncher } from './lessons/LessonLauncher';
 import { PawnAtlas } from './PawnAtlas';
 import { PageHeader } from './ui/PageHeader';
 import { StudyArt } from './StudyArt';
@@ -133,6 +136,11 @@ export function EndgameTrainerView({
   const boardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(() => loadEndgameProgress());
+  useGuidedProgress(() => {
+    setProgress(loadEndgameProgress());
+    setPositionalCompleted(loadPositionalProgress().completedIds.length);
+    setTacticsCompleted(loadTacticsProgress().completedIds.length);
+  });
 
   const lesson: EndgameLesson = useMemo(
     () => ENDGAME_LESSONS.find((l) => l.id === lessonId) ?? ENDGAME_LESSONS[0],
@@ -228,6 +236,7 @@ export function EndgameTrainerView({
     (targetId: string) => {
       soundEngine.play('solved');
       const tier = usedAssistanceRef.current ? 'assisted' : 'clean';
+      completedPractice('endgame:' + targetId, tier === 'assisted');
       const next = markEndgameLessonCompleted(targetId, tier);
       setProgress(next);
       setStatus('completed');
@@ -823,6 +832,7 @@ export function EndgameTrainerView({
       </header>
 
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
+        <LessonLauncher />
         <div className="choice-bar lesson-switch" role="group" aria-label={en ? 'Study mode' : 'Çalışma türü'}>
           <button
             type="button"
@@ -899,6 +909,7 @@ export function EndgameTrainerView({
             <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
               onClick={() => listRef.current?.scrollIntoView({block:'start'})}>{en ? 'Lessons' : 'Dersler'} ↓</button>
           </div>
+          <LessonLauncher initial={'endgame:' + lesson.id} />
           {lesson.line && (() => {
             const doneSteps = status === 'completed'
               ? drillTotalSteps

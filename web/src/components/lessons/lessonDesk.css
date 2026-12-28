@@ -1,0 +1,88 @@
+.lesson-desk {
+  width: min(1060px, 100%);
+  max-width: 100%;
+  max-height: 94dvh;
+  margin: auto;
+  border: 1px solid var(--cizgi);
+  border-radius: 1.25rem;
+  background: var(--zemin);
+  color: var(--metin);
+  overscroll-behavior: contain;
+}
+.lesson-desk::backdrop {
+  background: var(--ortu);
+}
+.lesson-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.lesson-diagram {
+  width: min(100%, 65dvh);
+  margin-inline: auto;
+  position: relative;
+}
+.lesson-desk .btn {
+  min-height: 42px;
+  font-size: 0.875rem;
+}
+.lesson-desk .kart {
+  border: 1px solid var(--cizgi);
+  background: var(--yuzey);
+  border-radius: 1rem;
+}
+.lesson-desk button.kart:hover {
+  border-color: var(--ana);
+  background: var(--yuzey-2);
+}
+.lesson-desk :focus-visible {
+  outline: 2px solid var(--ink-gold);
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .lesson-desk {
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .lesson-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .lesson-diagram {
+    width: min(100%, 44dvh);
+  }
+}
+.lesson-desk .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.lesson-desk .study-diagram {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  flex: none;
+  width: clamp(64px, 8vw, 88px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  background: repeating-conic-gradient(var(--tahta-koyu) 0 25%, var(--tahta-acik) 0 50%) 0 0/25% 25%;
+}
+.lesson-desk .study-diagram img {
+  width: 100%;
+  height: 100%;
+}
+@supports (width: round(down, 100%, 8px)) {
+  .lesson-diagram {
+    width: round(down, min(100%, 65dvh), 8px);
+  }
+  @media (max-width: 720px) {
+    .lesson-diagram {
+      width: round(down, min(100%, 44dvh), 8px);
+    }
+  }
+}

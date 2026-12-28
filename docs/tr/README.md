@@ -4,6 +4,14 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## Adım adım çalışma
+
+**Dersler → Adım adım dersler ve FSRS tekrarı** altında 118 oyunsonu, 32 taktik, 34 konumsal çalışma, 36 piyon görevi ve 71 açılış bölümü bulunur. Tek ders seçebilir veya beşli bir çalışma başlatabilirsin. Stockfish koçundaki **Bu kararları çalış** düğmesiyle maçının en kritik üç kararına kadar aynı akışta çalışabilirsin.
+
+Önce oklarla örneği incele. Sonra **Kendim deneyeyim** ile hamleleri tahtada oyna. Tekrar zamanı geldiğinde oklar gizlenir. Yanlış hamle veya çözümü açmak daha erken tekrara yol açar. İpucu kullanımı ile yardımsız çözüm ayrı değerlendirilir. Erken yapılan başarılı tekrar bir sonraki tarihi ileri atmaz. Ders hafızası cihazda kalır ve yerel yedeğe girer. Maç konumları hata antrenörüyle aynı kayıtları kullanır.
+
+Serbest oyunsonlarında ilk kararı pekiştirdikten sonra tam konumu bitirmek için oyunsonu tahtasına dön. Lucena ve Philidor örneklerinde kalenin nereye ve neden taşındığını her hamlede görebilirsin.
+
 ## 5.12.0
 
 - Açılışlar → Kurslar altında beş soruyla iki renk için öneri al. Kursun sonunda iki usta maçını beşer kritik soruyla incele veya tek sayfalık repertuvarı yazdır.

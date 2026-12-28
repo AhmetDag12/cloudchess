@@ -1,3 +1,6 @@
+import { useGuidedProgress } from './lessons/lessonProgress';
+import { completedPractice } from '../utils/lessonMemory';
+import { LessonLauncher } from './lessons/LessonLauncher';
 import { StudyArt } from './StudyArt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
@@ -86,6 +89,7 @@ export function PositionalStudyPanel({
   const { lang } = useI18n();
   const en = lang === 'en';
   const [progress, setProgress] = useState(loadPositionalProgress);
+  useGuidedProgress(() => setProgress(loadPositionalProgress()));
   const [studyId, setStudyId] = useState(() => {
     if (POSITIONAL_STUDIES.some((s) => s.id === initialStudyId)) {
       return initialStudyId!;
@@ -242,6 +246,7 @@ export function PositionalStudyPanel({
     setPendingPromo(null);
     if (markComplete) {
       soundEngine.play('solved');
+      completedPractice('position:' + study.id, usedAssistance);
       const next = markPositionalStudyCompleted(study.id, usedAssistance ? 'assisted' : 'clean');
       setProgress(next);
       onProgressChange?.(
@@ -413,6 +418,7 @@ export function PositionalStudyPanel({
           </span>
         </div>
 
+        <LessonLauncher initial={'position:' + study.id} />
         <BoardStage
           compact
           board={

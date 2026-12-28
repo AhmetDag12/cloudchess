@@ -1,3 +1,6 @@
+import { useGuidedProgress } from './lessons/lessonProgress';
+import { completedPractice } from '../utils/lessonMemory';
+import { LessonLauncher } from './lessons/LessonLauncher';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
@@ -55,6 +58,7 @@ export function TacticsLessonPanel({
   const { lang } = useI18n();
   const en = lang === 'en';
   const [progress, setProgress] = useState(loadTacticsProgress);
+  useGuidedProgress(() => setProgress(loadTacticsProgress()));
   const [category, setCategory] = useState<'all' | TacticsLessonCategory>('all');
   const [query, setQuery] = useState('');
   const [onlyUnfinished, setOnlyUnfinished] = useState(false);
@@ -182,7 +186,8 @@ export function TacticsLessonPanel({
         soundEngine.play('solved');
         setPly(lesson.solutionUcis.length);
         setStatus('solved');
-        const tier = usedHelp ? 'assisted' : 'clean';
+        const tier = usedHelp || showArrows ? 'assisted' : 'clean';
+        completedPractice('tactics:' + lesson.id, usedHelp || showArrows);
         const nextProg = markTacticsLessonCompleted(lesson.id, tier);
         setProgress(nextProg);
         onProgressChange?.(
@@ -302,6 +307,7 @@ export function TacticsLessonPanel({
           </p>
         </div>
 
+        <LessonLauncher initial={'tactics:' + lesson.id} />
         <BoardStage
           compact
           board={
