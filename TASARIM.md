@@ -1,4 +1,10 @@
-# CloudChess 5.5.0 arayüz incelemesi
+# CloudChess arayüzü
+
+## Toprak teması
+
+Açık temada krem, koyu temada kahverengi zemin kullanılır. Zeytin rengi ana düğmeleri ve koyu tahta karelerini doldurur. Yazılarda `text-ana`, üzerine gelindiğinde ve seçili durumlarda da `--ink-green` kullanır. Yeni oyuncular Toprak tahtasıyla başlar. Tarayıcıda kayıtlı tahta seçimi korunur.
+
+Sayfa ve bölüm başlıkları Baloo 2, alt başlıklar ve gövde Nunito, saatler Martian Mono kullanır. Her görünümün bir `h1` başlığı vardır. `PageHeader` sayfa başlığını, `SectionHeader` ikinci veya üçüncü düzey başlığı oluşturur. Dar ekranlarda uzun başlıklar için kısa çeviriler kullanılır. Menü grupları Oyna, Öğren, İncele ve Topluluk olarak sıralanır.
 
 ## Kullanıcı hangi işi tamamlamak istiyor?
 
@@ -26,17 +32,25 @@ Taktik, açılış, ders, bot ve boş oda görselleri [StudyArt](web/src/compone
 - [Renk kullanımı](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) ve [görünür odak](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) ilkeleri doğrultusunda seçili bölüm, hamle sırası ve klavye odağını birden fazla görsel ipucuyla belirttik.
 - [WCAG kontrast hesabında](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) normal metin için AA eşiği 4,5:1. Aşağıdaki değerler opak renk çiftlerinin bağıl parlaklıklarından hesaplandı.
 
-| Metin ve zemin | Açık | Koyu |
-| --- | ---: | ---: |
-| Yeşil vurgu / kart | 7,13:1 | 10,16:1 |
-| Altın vurgu / kart | 6,45:1 | 9,67:1 |
-| İkincil metin / ikincil yüzey | 5,09:1 | 6,62:1 |
-| Ana düğme yazısı / ana düğme | 9,70:1 | 11,09:1 |
-| Onay yazısı / kırmızı düğme | 5,09:1 | 5,19:1 |
+| Ön plan / arka plan | Eşik | Açık | Koyu |
+| --- | ---: | ---: | ---: |
+| `metin` / `zemin` | 4,5:1 | 13,48:1 | 15,38:1 |
+| `metin` / `yuzey` | 4,5:1 | 15,17:1 | 14,08:1 |
+| `metin-soluk` / `yuzey` | 4,5:1 | 7,54:1 | 9,24:1 |
+| `metin-soluk` / `yuzey-2` | 4,5:1 | 6,12:1 | 8,11:1 |
+| `ana-ustu` / `ana` | 4,5:1 | 5,24:1 | 7,24:1 |
+| `ink-green` / `yuzey` | 4,5:1 | 6,98:1 | 9,78:1 |
+| `ink-gold` / `yuzey` | 4,5:1 | 6,50:1 | 10,36:1 |
+| `ink-red` / `yuzey` | 4,5:1 | 7,05:1 | 8,24:1 |
+| `tehlike-ustu` / `tehlike` | 4,5:1 | 6,43:1 | 4,93:1 |
+| `bilgi` / `yuzey` | 4,5:1 | 5,80:1 | 8,55:1 |
+| `ink-gold` / `zemin` (odak çerçevesi) | 3,0:1 | 5,77:1 | 11,31:1 |
+
+`npm run lint`, [kontrast denetimini](scripts/check-contrast.mjs) de çalıştırır. Bir renk eksikse veya herhangi bir oran eşik altına düşerse denetim başarısız olur. Tablo yalnızca belirtilen renk çiftlerini kapsar.
 
 ## Kontrol kapsamı
 
-Chromium ölçümleri 320 × 740, 360 × 720, 390 × 844, 768 × 1024, 1024 × 768, 1280 × 720, 1366 × 880 ve 1440 × 900 görünüm alanlarını kapsar. Türkçe ve İngilizce olarak lobi, odalar, bot seçimi, Lichess, taktik, Fırtına, açılışlar, dersler, koordinatlar, analiz, içgörüler, turnuvalar, kulüpler, sıralama ve TV incelendi. Bu 240 görünümde belge genişliği ekranı aşmadı. Kısa telefon ekranlarında menü dikey kaydırılabilir. Masaüstünde normal misafir hesabı kullanıldı.
+Toprak teması için Chromium’da Türkçe ve İngilizce lobi, analiz ve ders ekranları 390 × 844 ve 1440 × 900 görünüm alanlarında açık ve koyu temayla kontrol edilir. `scripts/check-responsive-offline.py` altı farklı görünüm alanında sayfa başlığını ve yatay taşmayı, kısa yatay ekranlarda da tahta yüksekliğini denetler.
 
 Yerel üretim derlemesini sunan sunucunun adresini `BASE` ortam değişkenine atayıp `python scripts/check-navigation.py` çalıştırın. Testler menünün klavye odağını, dokunma hedeflerini, bulmaca eylemlerini, bot maçı onayını, özel konumdan oda kurma seçeneğini, oda filtrelerini, kulüp aramasını ve temel gezinmeyi denetler. Örnek oda, kulüp, sıralama ve TV verileriyle yapılan arayüz kontrolleri canlı hizmetleri sınamaz.
 

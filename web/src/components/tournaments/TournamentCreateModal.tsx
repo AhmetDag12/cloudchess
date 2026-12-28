@@ -84,9 +84,9 @@ export function TournamentCreateModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={uiText('Yeni Turnuva Oluştur', 'New tournament')}
+      aria-label={uiText('Yeni turnuva oluştur', 'New tournament')}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
     >
       <form
         onClick={(e) => e.stopPropagation()}
@@ -94,8 +94,8 @@ export function TournamentCreateModal({
         className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-ana" /> {uiText('Turnuva Oluştur', 'Create tournament')}
+          <h2 className="baslik-bolum flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-ana" /> {uiText('Turnuva oluştur', 'Create tournament')}
           </h2>
           <button
             type="button"

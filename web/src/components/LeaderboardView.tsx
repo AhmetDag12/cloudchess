@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { uiText, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -157,15 +158,13 @@ export function LeaderboardView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
-              <StudioMenuIcon name="leaderboard" className="w-4 h-4 text-safran shrink-0" />
-              <span className="truncate">{uiText("Lider Tablosu", "Leaderboard")}</span>
-            </h1>
-            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
+          <PageHeader
+            icon={<StudioMenuIcon name="leaderboard" className="w-4 h-4 text-safran shrink-0" />}
+            title={<span className="truncate">{uiText("Lider tablosu", "Leaderboard")}</span>}
+            description={<span className="hidden sm:block truncate">
               {uiText("Toplam", "Total")} {totalRanked.toLocaleString(uiText("tr-TR", "en-US"))} {uiText("sıralamalı oyuncu", "ranked players")}
-            </p>
-          </div>
+            </span>}
+          />
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -396,7 +395,7 @@ export function LeaderboardView({
           </div>
         ) : (
           <div className="ranking-list kart overflow-hidden">
-            <div className="grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi text-[10px] font-bold uppercase tracking-wider text-metin-soluk">
+            <div className="ust-etiket grid grid-cols-[32px_minmax(0,1fr)_56px] sm:grid-cols-[52px_1fr_84px_124px_76px] items-center gap-2 px-3 py-2 bg-yuzey-2 border-b border-cizgi">
               <span>#</span>
               <span>{uiText("Oyuncu", "Player")}</span>
               <span className="text-right">ELO</span>

@@ -1,3 +1,5 @@
+import { SectionHeader } from './ui/SectionHeader';
+import { PageHeader } from './ui/PageHeader';
 import { CategoryIntro } from './CategoryIntro';
 import { uiText } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -493,19 +495,22 @@ export function ClubsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
-              <StudioMenuIcon name="clubs" className="w-4 h-4 text-ana shrink-0" />
-              <span className="line-clamp-2 [overflow-wrap:anywhere]">
-                {selectedId && detail ? `[${detail.tag}] ${detail.name}` : t('clubs.title')}
-              </span>
-            </h1>
-            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
+          <PageHeader
+            icon={<StudioMenuIcon name="clubs" className="w-4 h-4 text-ana shrink-0" />}
+            title={selectedId && detail ? (
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{`[${detail.tag}] ${detail.name}`}</span>
+            ) : (
+              <>
+                <span className="sm:hidden">{t('nav.clubs')}</span>
+                <span className="hidden sm:block">{t('clubs.title')}</span>
+              </>
+            )}
+            description={<span className="hidden sm:block truncate">
               {selectedId && detail
                 ? `${detail.memberCount} • Ø ${detail.avgRating} ELO • ${detail.ownerHandle}`
                 : t('clubs.subtitle')}
-            </p>
-          </div>
+            </span>}
+          />
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -581,7 +586,7 @@ export function ClubsView({
                         Ø {detail.avgRating} ELO
                       </span>
                     </div>
-                    <h2 className="text-lg font-extrabold text-metin">{detail.name}</h2>
+                    <h2 className="baslik-bolum">{detail.name}</h2>
                     {detail.description && (
                       <p className="text-xs text-metin-soluk">{detail.description}</p>
                     )}
@@ -627,8 +632,8 @@ export function ClubsView({
                   <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-safran/10 border border-safran/35 text-xs text-metin">
                     <Megaphone className="w-4 h-4 text-safran shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-safran">
-                        {uiText('Kulüp Duyurusu', 'Club Announcement')}
+                      <div className="ust-etiket">
+                        {uiText('Kulüp duyurusu', 'Club announcement')}
                       </div>
                       <p className="text-metin [overflow-wrap:anywhere]">{detail.pinnedNotice}</p>
                     </div>
@@ -1174,10 +1179,7 @@ export function ClubsView({
               onSubmit={handleJoinByCode}
               className="join-strip kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
             >
-              <div className="text-xs">
-                <div className="font-semibold text-metin">{t('clubs.joinByCodeTitle')}</div>
-                <div className="text-[11px] text-metin-soluk">{t('clubs.joinByCodeDesc')}</div>
-              </div>
+              <SectionHeader title={t('clubs.joinByCodeTitle')} description={t('clubs.joinByCodeDesc')} />
               <div className="flex items-center gap-2 shrink-0">
                 <input
                   type="text"
@@ -1212,8 +1214,7 @@ export function ClubsView({
             ) : listError && clubs.length === 0 ? null : clubs.length === 0 ? (
               <div className="kart p-8 text-center space-y-3">
                 <Plus className="empty-scene" aria-hidden="true" />
-                <h2 className="text-lg font-bold">{uiText('Kendi takımını kur', 'Start a team')}</h2>
-                <p className="text-xs text-metin-soluk">{t('clubs.empty')}</p>
+                <SectionHeader title={uiText('Kendi takımını kur', 'Start a team')} description={t('clubs.empty')} />
                 <button
                   type="button"
                   onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
@@ -1248,7 +1249,7 @@ export function ClubsView({
                             </span>
                           )}
                         </div>
-                        <h3 className="font-bold text-metin">
+                        <h3 className="baslik-alt">
                           <button type="button" className="club-title" onClick={() => setSelectedId(c.id)}>
                             {c.name}
                           </button>
@@ -1293,9 +1294,9 @@ export function ClubsView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={uiText("Yeni Kulüp Oluştur", "Create a new club")}
+          aria-label={uiText("Yeni kulüp oluştur", "Create a new club")}
           onClick={() => setCreateOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -1303,8 +1304,8 @@ export function ClubsView({
             className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-metin flex items-center gap-2">
-                <Shield className="w-4 h-4 text-ana" /> {uiText("Kulüp Oluştur", "Create club")}
+              <h2 className="baslik-bolum flex items-center gap-2">
+                <Shield className="w-4 h-4 text-ana" /> {uiText("Kulüp oluştur", "Create club")}
               </h2>
               <button
                 type="button"

@@ -1,5 +1,6 @@
 """Responsive landscape/tablet, keyboard move input, offline banner, and Settings a11y checks."""
 import os
+import re
 import shutil
 from playwright.sync_api import expect, sync_playwright
 
@@ -42,7 +43,13 @@ def main():
             is_short_landscape = w > h and h <= 500
             for route in ROUTES:
                 page.goto(f"{base}{route}", wait_until="domcontentloaded")
-                page.wait_for_timeout(350)
+                # Lazy routes and local fonts may finish after DOMContentLoaded.
+                heading = page.locator("h1")
+                expect(heading).to_have_count(1)
+                expect(heading).to_have_class(re.compile(r"\bbaslik-sayfa\b"))
+                if route in BOARD_ROUTES:
+                    page.locator(".board-shell").first.wait_for(state="visible")
+                page.evaluate("document.fonts.ready")
                 metrics = page.evaluate("""() => {
                     const sw = document.documentElement.scrollWidth;
                     const iw = window.innerWidth;
@@ -120,7 +127,7 @@ def main():
         dialog.get_by_role("button", name="About and open source licenses").click()
         lic = page.get_by_role("dialog", name="Licenses and credits")
         expect(lic).to_be_visible()
-        for expected_text in ("ts-fsrs", "AGPL-3.0", "cemoss17", "Syzygy"):
+        for expected_text in ("ts-fsrs", "AGPL-3.0", "cemoss17", "Syzygy", "Baloo 2, Nunito & Martian Mono"):
             expect(lic.get_by_text(expected_text).first).to_be_visible()
         lic.get_by_role("button", name="Close").click()
         expect(lic).to_have_count(0)
@@ -163,7 +170,7 @@ def main():
         page.goto(f"{base}/openings", wait_until="domcontentloaded")
         expect(page.get_by_role("button", name="Opponent replies")).to_be_visible()
         page.get_by_role("button", name="Courses").click()
-        expect(page.get_by_text("Opening Masterclass Courses")).to_be_visible()
+        expect(page.get_by_role("heading", name="Opening masterclass courses")).to_be_visible()
         course_search = page.get_by_label("Search courses")
         course_search.fill("Vienna")
         expect(page.get_by_text("Vienna Game", exact=False).first).to_be_visible()

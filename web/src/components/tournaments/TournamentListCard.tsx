@@ -38,7 +38,7 @@ export function TournamentListCard({ tournament: t, nowMs, onSelect }: Tournamen
             )}
             {t.isPrivate && <Lock className="w-3 h-3 text-safran" />}
           </div>
-          <h3 className="font-bold text-sm text-metin truncate">{t.name}</h3>
+          <h3 className="baslik-alt truncate">{t.name}</h3>
         </div>
         <span className="text-[11px] font-mono text-metin-soluk shrink-0">
           {t.durationMinutes} {uiText('dk', 'min')}

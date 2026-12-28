@@ -1,3 +1,4 @@
+import { PageHeader } from './ui/PageHeader';
 import { CategoryIntro } from './CategoryIntro';
 import { copyToClipboard } from '../utils/chessHelpers';
 import { uiText, isEnglish } from '../i18n/language.ts';
@@ -526,19 +527,22 @@ export function TournamentsView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold flex items-center gap-1.5">
-              <StudioMenuIcon name="tournaments" className="w-4 h-4 text-ana shrink-0" />
-              <span className="line-clamp-2 [overflow-wrap:anywhere]">
-                {selectedId && detail ? detail.name : tr('tournaments.title')}
-              </span>
-            </h1>
-            <p className="hidden sm:block text-[11px] text-metin-soluk truncate">
+          <PageHeader
+            icon={<StudioMenuIcon name="tournaments" className="w-4 h-4 text-ana shrink-0" />}
+            title={selectedId && detail ? (
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{detail.name}</span>
+            ) : (
+              <>
+                <span className="sm:hidden">{tr('nav.tournaments')}</span>
+                <span className="hidden sm:block">{tr('tournaments.title')}</span>
+              </>
+            )}
+            description={<span className="hidden sm:block truncate">
               {selectedId && detail
                 ? (isEnglish() ? `${detail.timeKey} • ${detail.durationMinutes} min • ${detail.createdByHandle}` : `${detail.timeKey} • ${detail.durationMinutes} dk • ${detail.createdByHandle}`)
                 : tr('tournaments.subtitle')}
-            </p>
-          </div>
+            </span>}
+          />
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -675,7 +679,7 @@ export function TournamentsView({
                         </span>
                       )}
                     </div>
-                    <h2 className="text-lg sm:text-xl font-extrabold text-metin">{detail.name}</h2>
+                    <h2 className="baslik-bolum">{detail.name}</h2>
                     {detail.description && (
                       <p className="text-xs text-metin-soluk">{detail.description}</p>
                     )}

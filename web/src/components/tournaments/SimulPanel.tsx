@@ -196,7 +196,7 @@ export function SimulPanel({
             className="btn-tok btn-tok-ana text-xs py-2 px-3 inline-flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
-            {uiText('Simultane Aç', 'Host Simul')}
+            {uiText('Simultane Aç', 'Host simul')}
           </button>
         </div>
       </div>
@@ -221,7 +221,7 @@ export function SimulPanel({
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-extrabold text-metin">{detail.name}</h2>
+                  <h2 className="baslik-bolum">{detail.name}</h2>
                   <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusBadge(detail.status).cls}`}>
                     {statusBadge(detail.status).label}
                   </span>
@@ -454,7 +454,7 @@ export function SimulPanel({
           aria-modal="true"
           aria-label={uiText('Yeni Simultane Oluştur', 'Host New Simul')}
           onClick={() => setCreateOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3"
+          className="fixed inset-0 z-50 bg-ortu backdrop-blur-[2px] flex items-center justify-center p-3"
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -462,9 +462,9 @@ export function SimulPanel({
             className="w-full max-w-md bg-yuzey border border-cizgi rounded-2xl p-4 space-y-3.5 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-metin">
-                {uiText('Simultane Gösteri Oluştur', 'Host Simul')}
-              </h3>
+              <h2 className="baslik-bolum">
+                {uiText('Simultane gösteri oluştur', 'Host simul')}
+              </h2>
               <button type="button" onClick={() => setCreateOpen(false)} aria-label={uiText('Kapat', 'Close')} className="p-1 text-metin-soluk hover:text-metin">
                 <X className="w-4 h-4" />
               </button>

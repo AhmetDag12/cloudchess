@@ -1,5 +1,11 @@
 # CloudChess release notes
 
+## Unreleased
+
+- Added the Earth (Toprak) palette for light, dark and system themes. New players start with the Earth board. Saved board preferences stay intact.
+- Updated Turkish and English navigation groups to Play, Learn, Review and Community. Page and section headings use Baloo 2, with Nunito for body text and subheadings. Both include local Turkish glyphs.
+- Added contrast checks to lint and a single page heading check to responsive browser tests.
+
 ## 5.11.0
 
 - **14 Opening Masterclass Courses (7W / 7B, 71 Deep Chapters, 914 Move Explanations):** Expand the lazy-loaded **Courses** library with 4 new masterclasses: **Vienna Game** (White, 5 chapters), **Scotch Game** (White, 5 chapters), **Nimzo-Indian Defense** (Black, 5 chapters including `8...cxd4?` pitfall), and **Grünfeld Defense** (Black, 5 chapters including `5...e6?` pitfall). Every course now includes **Difficulty badges**, live TR/EN/ECO **course search**, a 2.8s **Auto-play guided tour**, and an interleaved **Mixed Course Exam** (`buildMixedCourseExam`) across all chapters.
