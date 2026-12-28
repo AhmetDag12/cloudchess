@@ -115,6 +115,7 @@ const OpeningCoursesPanel = lazy(() =>
 interface OpeningsRepertoireViewProps {
   libraryVersion: number;
   initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses';
+  initialCourseId?: string;
   onOpenImport: () => void;
   settings: UserSettings;
   onBack: () => void;
@@ -132,6 +133,7 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 export function OpeningsRepertoireView({
   libraryVersion,
   initialTab,
+  initialCourseId,
   onOpenImport,
   settings,
   onBack,
@@ -143,7 +145,10 @@ export function OpeningsRepertoireView({
 }: OpeningsRepertoireViewProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'explorer' | 'repertoire' | 'review' | 'courses'>(initialTab ?? 'explorer');
-  const [requestedCourseId, setRequestedCourseId] = useState<string | null>(null);
+  const [requestedCourseId, setRequestedCourseId] = useState<string | null>(initialCourseId ?? null);
+  useEffect(() => {
+    if (initialCourseId) setRequestedCourseId(initialCourseId);
+  }, [initialCourseId]);
   const [flipped, setFlipped] = useState(false);
 
   // Tahta pozisyon gecmisi (Kasif / Repertuvarim modlari icin)

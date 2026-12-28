@@ -14,12 +14,16 @@ import {
   FlipHorizontal2,
   GraduationCap,
   Lightbulb,
+  Pause,
   Play,
   RotateCcw,
   Save,
+  Search,
   ShieldAlert,
+  Shuffle,
   Sparkles,
   Swords,
+  X,
 } from 'lucide-react';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import { Board } from '../Board';
@@ -36,10 +40,13 @@ import type { RepertoireEntry } from '../../storage/idb';
 import { soundEngine } from '../../audio/sounds';
 import { isLegalPromotion } from '../../utils/chessHelpers';
 import {
+  buildMixedCourseExam,
   courseChapterToRepertoireEntries,
   OPENING_COURSES,
   replayCourseChapter,
   type CourseArrow,
+  type CourseDifficulty,
+  type CourseExamCard,
   type CourseOpponentThreat,
   type OpeningCourse,
   type OpeningCourseChapter,
@@ -63,6 +70,12 @@ function toDrawShapes(arrows: CourseArrow[]): DrawShape[] {
   }));
 }
 
+const DIFFICULTY_LABELS: Record<CourseDifficulty, { tr: string; en: string; cls: string }> = {
+  core: { tr: 'Temel', en: 'Core', cls: 'bg-ana/15 text-ana border-ana/35' },
+  sharp: { tr: 'Keskin', en: 'Sharp', cls: 'bg-tehlike/15 text-tehlike border-tehlike/35' },
+  master: { tr: 'Usta', en: 'Master', cls: 'bg-safran/15 text-safran border-safran/35' },
+};
+
 export function OpeningCoursesPanel({
   tabBar,
   theme,
@@ -74,10 +87,12 @@ export function OpeningCoursesPanel({
   const en = lang === 'en';
 
   const [sideFilter, setSideFilter] = useState<'all' | 'w' | 'b'>('all');
+  const [courseQuery, setCourseQuery] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(initialCourseId ?? null);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [mode, setMode] = useState<'learn' | 'quiz'>('learn');
   const [stepIdx, setStepIdx] = useState(0); // 0 = start before move 1, 1..N = after move N
+  const [autoPlaying, setAutoPlaying] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [showArrows, setShowArrows] = useState(true);
   const [activeThreat, setActiveThreat] = useState<CourseOpponentThreat | null>(null);
@@ -96,10 +111,23 @@ export function OpeningCoursesPanel({
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   const completedSavedRef = useRef(false);
 
+  // Mixed Course Exam state
+  const [examDeck, setExamDeck] = useState<CourseExamCard[] | null>(null);
+  const [examIdx, setExamIdx] = useState(0);
+  const [examSolved, setExamSolved] = useState(false);
+  const [examWrongSan, setExamWrongSan] = useState<string | null>(null);
+  const [examHintShown, setExamHintShown] = useState(false);
+  const [examCardAssisted, setExamCardAssisted] = useState(false);
+  const [examCleanCount, setExamCleanCount] = useState(0);
+  const [examDone, setExamDone] = useState(false);
+  const [examResetSig, setExamResetSig] = useState(0);
+
   useEffect(() => {
     if (initialCourseId && OPENING_COURSES.some((c) => c.id === initialCourseId)) {
       setSelectedCourseId(initialCourseId);
       setSelectedChapterId(null);
+      setExamDeck(null);
+      setAutoPlaying(false);
     }
   }, [initialCourseId]);
 
@@ -138,6 +166,8 @@ export function OpeningCoursesPanel({
   function openCourse(course: OpeningCourse) {
     setSelectedCourseId(course.id);
     setSelectedChapterId(null);
+    setExamDeck(null);
+    setAutoPlaying(false);
     setFlipped(false);
     setActiveThreat(null);
     setPreviewPitfall(false);
@@ -146,12 +176,47 @@ export function OpeningCoursesPanel({
 
   function openChapter(chapter: OpeningCourseChapter, startMode: 'learn' | 'quiz' = 'learn') {
     setSelectedChapterId(chapter.id);
+    setExamDeck(null);
+    setAutoPlaying(false);
     setMode(startMode);
     setStepIdx(1);
     setActiveThreat(null);
     setPreviewPitfall(false);
     setImportDoneLabel(null);
     resetQuiz();
+  }
+
+  function startMixedExam(course: OpeningCourse) {
+    setSelectedChapterId(null);
+    setAutoPlaying(false);
+    setActiveThreat(null);
+    setPreviewPitfall(false);
+    const deck = buildMixedCourseExam(course, { maxCards: 12, shuffle: true });
+    setExamDeck(deck);
+    setExamIdx(0);
+    setExamSolved(false);
+    setExamWrongSan(null);
+    setExamHintShown(false);
+    setExamCardAssisted(false);
+    setExamCleanCount(0);
+    setExamDone(false);
+    setPendingPromo(null);
+    setExamResetSig((n) => n + 1);
+  }
+
+  function advanceExamCard() {
+    if (!examDeck) return;
+    if (examIdx + 1 >= examDeck.length) {
+      setExamDone(true);
+      return;
+    }
+    setExamIdx((i) => i + 1);
+    setExamSolved(false);
+    setExamWrongSan(null);
+    setExamHintShown(false);
+    setExamCardAssisted(false);
+    setPendingPromo(null);
+    setExamResetSig((n) => n + 1);
   }
 
   function resetQuiz() {
@@ -166,12 +231,32 @@ export function OpeningCoursesPanel({
   }
 
   const currentStep = stepIdx > 0 ? replayed[stepIdx - 1] ?? null : null;
+  const activeExamCard = examDeck && !examDone ? examDeck[examIdx] ?? null : null;
 
   // Clear threat / pitfall preview whenever step changes
   useEffect(() => {
     setActiveThreat(null);
     setPreviewPitfall(false);
   }, [stepIdx, selectedChapterId, mode]);
+
+  // Auto-play guided tour in Learn mode (2.8s per ply)
+  useEffect(() => {
+    if (!autoPlaying || !activeChapter || mode !== 'learn') return;
+    if (stepIdx >= replayed.length) {
+      setAutoPlaying(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setStepIdx((cur) => {
+        if (cur + 1 >= replayed.length) {
+          setAutoPlaying(false);
+          return replayed.length;
+        }
+        return cur + 1;
+      });
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [autoPlaying, activeChapter, mode, stepIdx, replayed.length]);
 
   // Keyboard navigation in Learn mode
   useEffect(() => {
@@ -182,9 +267,11 @@ export function OpeningCoursesPanel({
       if (target && (target.isContentEditable || target.closest('input,select,textarea,[role=dialog]'))) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        setAutoPlaying(false);
         setStepIdx((i) => Math.max(0, i - 1));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
+        setAutoPlaying(false);
         setStepIdx((i) => Math.min(replayed.length, i + 1));
       }
     };
@@ -219,7 +306,39 @@ export function OpeningCoursesPanel({
     }
   }, [activeChapter, activeCourse, mode, quizStep, quizCompleted, quizUsedAssist]);
 
+  function playExamMove(from: string, to: string, promo?: PromotionPiece) {
+    if (!activeExamCard || examSolved || examDone) return;
+    if (!promo && isLegalPromotion(activeExamCard.fenBefore, from, to)) {
+      setPendingPromo({ from, to });
+      return;
+    }
+    const uci = from + to + (promo ?? '');
+    if (uci === activeExamCard.uci) {
+      soundEngine.play('solved');
+      setExamSolved(true);
+      setExamWrongSan(null);
+      if (!examCardAssisted) setExamCleanCount((c) => c + 1);
+    } else {
+      soundEngine.play('wrong');
+      let badSan = `${from}-${to}`;
+      try {
+        const b = new Chess(activeExamCard.fenBefore);
+        const m = b.move({ from: from as Square, to: to as Square, ...(promo ? { promotion: promo } : {}) });
+        if (m) badSan = m.san;
+      } catch {
+        // ignore
+      }
+      setExamWrongSan(badSan);
+      setExamCardAssisted(true);
+      setExamResetSig((n) => n + 1);
+    }
+  }
+
   function playQuizMove(from: string, to: string, promo?: PromotionPiece) {
+    if (examDeck && !examDone) {
+      playExamMove(from, to, promo);
+      return;
+    }
     if (!quizStep || !isUserQuizTurn) return;
     if (!promo && isLegalPromotion(quizStep.fenBefore, from, to)) {
       setPendingPromo({ from, to });
@@ -252,6 +371,41 @@ export function OpeningCoursesPanel({
     const baseSide = activeCourse?.side ?? 'b';
     const orientation: 'white' | 'black' =
       (baseSide === 'w') !== flipped ? 'white' : 'black';
+
+    if (activeCourse && examDeck) {
+      if (!activeExamCard) {
+        return {
+          fen: overviewPreview.fen,
+          lastMove: overviewPreview.lastMove,
+          arrows: showArrows ? overviewPreview.shapes : [],
+          orientation,
+          movableColor: undefined as 'white' | 'black' | undefined,
+        };
+      }
+      const arrows: DrawShape[] = [];
+      if (examSolved && showArrows) {
+        arrows.push(...toDrawShapes(activeExamCard.arrows));
+      } else if (examHintShown) {
+        arrows.push({
+          orig: activeExamCard.from as Key,
+          dest: activeExamCard.to as Key,
+          brush: 'green',
+        });
+      }
+      return {
+        fen: examSolved ? activeExamCard.fenAfter : activeExamCard.fenBefore,
+        lastMove: examSolved
+          ? ([activeExamCard.from as Key, activeExamCard.to as Key] as [Key, Key])
+          : undefined,
+        arrows,
+        orientation,
+        movableColor: examSolved
+          ? undefined
+          : activeCourse.side === 'w'
+            ? ('white' as const)
+            : ('black' as const),
+      };
+    }
 
     if (!activeChapter || !activeCourse) {
       return {
@@ -350,6 +504,10 @@ export function OpeningCoursesPanel({
   }, [
     activeCourse,
     activeChapter,
+    examDeck,
+    activeExamCard,
+    examSolved,
+    examHintShown,
     flipped,
     overviewPreview,
     showArrows,
@@ -366,9 +524,14 @@ export function OpeningCoursesPanel({
   ]);
 
   const filteredCourses = useMemo(() => {
-    if (sideFilter === 'all') return OPENING_COURSES;
-    return OPENING_COURSES.filter((c) => c.side === sideFilter);
-  }, [sideFilter]);
+    const q = courseQuery.trim().toLowerCase();
+    return OPENING_COURSES.filter((c) => {
+      if (sideFilter !== 'all' && c.side !== sideFilter) return false;
+      if (!q) return true;
+      const haystack = `${c.eco} ${c.titleTr} ${c.titleEn} ${c.taglineTr} ${c.taglineEn} ${c.ecoFamilies.join(' ')}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [sideFilter, courseQuery]);
 
   const totalChapters = useMemo(
     () => OPENING_COURSES.reduce((sum, c) => sum + c.chapters.length, 0),
@@ -440,7 +603,9 @@ export function OpeningCoursesPanel({
               lastMove={boardView.lastMove}
               movableColor={boardView.movableColor}
               arrows={boardView.arrows}
-              resetSignal={mode === 'quiz' ? quizResetSig : undefined}
+              resetSignal={
+                examDeck ? examResetSig : mode === 'quiz' ? quizResetSig : undefined
+              }
               onMove={(from, to) => playQuizMove(from, to)}
             />
           }
@@ -466,7 +631,10 @@ export function OpeningCoursesPanel({
               <button
                 type="button"
                 disabled={stepIdx <= 0}
-                onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+                onClick={() => {
+                  setAutoPlaying(false);
+                  setStepIdx((i) => Math.max(0, i - 1));
+                }}
                 className="px-3 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 inline-flex items-center gap-1"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -475,7 +643,10 @@ export function OpeningCoursesPanel({
               <button
                 type="button"
                 disabled={stepIdx >= replayed.length}
-                onClick={() => setStepIdx((i) => Math.min(replayed.length, i + 1))}
+                onClick={() => {
+                  setAutoPlaying(false);
+                  setStepIdx((i) => Math.min(replayed.length, i + 1));
+                }}
                 className="px-3 py-1.5 rounded-xl bg-ana text-ana-ustu font-semibold hover:bg-ana-hover disabled:opacity-40 inline-flex items-center gap-1"
               >
                 {en ? 'Next' : 'Sonraki'}
@@ -483,8 +654,28 @@ export function OpeningCoursesPanel({
               </button>
               <button
                 type="button"
-                disabled={stepIdx === 0}
-                onClick={() => setStepIdx(0)}
+                aria-pressed={autoPlaying}
+                disabled={stepIdx >= replayed.length && !autoPlaying}
+                onClick={() => {
+                  if (!autoPlaying && stepIdx >= replayed.length) setStepIdx(0);
+                  setAutoPlaying((v) => !v);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition-colors disabled:opacity-40 ${
+                  autoPlaying
+                    ? 'bg-safran text-safran-ustu border-safran font-semibold'
+                    : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
+                }`}
+              >
+                {autoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{autoPlaying ? (en ? 'Pause' : 'Duraklat') : (en ? 'Auto-play' : 'Otomatik anlat')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={stepIdx === 0 && !autoPlaying}
+                onClick={() => {
+                  setAutoPlaying(false);
+                  setStepIdx(0);
+                }}
                 className="px-2.5 py-1.5 rounded-xl bg-yuzey border border-cizgi hover:border-ana/50 disabled:opacity-40 inline-flex items-center gap-1"
                 aria-label={en ? 'Reset chapter' : 'Başa dön'}
               >
@@ -564,35 +755,64 @@ export function OpeningCoursesPanel({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs">
-              {(
-                [
-                  ['all', en ? 'All' : 'Tümü'],
-                  ['w', en ? 'White' : 'Beyaz'],
-                  ['b', en ? 'Black' : 'Siyah'],
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  aria-pressed={sideFilter === val}
-                  onClick={() => setSideFilter(val)}
-                  className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
-                    sideFilter === val
-                      ? 'bg-ana text-ana-ustu border-ana'
-                      : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    ['all', en ? 'All' : 'Tümü'],
+                    ['w', en ? 'White' : 'Beyaz'],
+                    ['b', en ? 'Black' : 'Siyah'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    aria-pressed={sideFilter === val}
+                    onClick={() => setSideFilter(val)}
+                    className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+                      sideFilter === val
+                        ? 'bg-ana text-ana-ustu border-ana'
+                        : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex-1 min-w-[160px] flex items-center gap-1.5 rounded-lg border border-cizgi bg-zemin px-2.5 focus-within:border-ana">
+                <Search className="w-3.5 h-3.5 text-metin-soluk shrink-0" />
+                <input
+                  type="search"
+                  aria-label={en ? 'Search courses' : 'Kurs ara'}
+                  value={courseQuery}
+                  onChange={(e) => setCourseQuery(e.target.value)}
+                  placeholder={en ? 'Search course or ECO…' : 'Kurs veya ECO ara…'}
+                  className="w-full min-w-0 py-1.5 bg-transparent text-xs outline-none text-metin"
+                />
+                {courseQuery && (
+                  <button
+                    type="button"
+                    aria-label={en ? 'Clear search' : 'Aramayı temizle'}
+                    onClick={() => setCourseQuery('')}
+                    className="text-metin-soluk hover:text-metin"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
+            {filteredCourses.length === 0 ? (
+              <p className="text-xs text-metin-soluk py-4 text-center">
+                {en ? 'No courses match your search.' : 'Aramana uyan kurs bulunamadı.'}
+              </p>
+            ) : (
             <div className="space-y-2.5">
               {filteredCourses.map((course) => {
                 const doneCount = course.chapters.filter((ch) =>
                   progress.completedChapterIds.includes(ch.id)
                 ).length;
+                const diffMeta = DIFFICULTY_LABELS[course.difficulty];
                 return (
                   <button
                     key={course.id}
@@ -610,6 +830,9 @@ export function OpeningCoursesPanel({
                             {course.side === 'w'
                               ? en ? 'White' : 'Beyaz'
                               : en ? 'Black' : 'Siyah'}
+                          </span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold ${diffMeta.cls}`}>
+                            {en ? diffMeta.en : diffMeta.tr}
                           </span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-safran/15 text-safran font-semibold">
                             {course.chapters.length} {en ? 'chapters' : 'bölüm'}
@@ -641,13 +864,14 @@ export function OpeningCoursesPanel({
                 );
               })}
             </div>
+            )}
           </div>
         )}
 
         {/* ================================================================ */}
         {/* VIEW 2: COURSE OVERVIEW ("NEDEN OYNANIR?" + CHAPTERS)            */}
         {/* ================================================================ */}
-        {activeCourse && !activeChapter && (
+        {activeCourse && !activeChapter && !examDeck && (
           <div className="kart p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -732,15 +956,25 @@ export function OpeningCoursesPanel({
                   <BookOpen className="w-3.5 h-3.5 text-ana" />
                   {en ? 'Course chapters' : 'Kurs bölümleri'} ({activeCourse.chapters.length})
                 </h3>
-                <button
-                  type="button"
-                  disabled={importing}
-                  onClick={() => handleImportFullCourse(activeCourse)}
-                  className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana text-[11px] font-semibold text-metin inline-flex items-center gap-1"
-                >
-                  <Save className="w-3 h-3 text-ana" />
-                  {en ? 'Add full course to FSRS' : 'Tüm kursu FSRS’e ekle'}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startMixedExam(activeCourse)}
+                    className="px-2.5 py-1 rounded-lg bg-safran/15 border border-safran/45 hover:bg-safran hover:text-safran-ustu text-[11px] font-bold text-safran inline-flex items-center gap-1 transition-colors"
+                  >
+                    <Shuffle className="w-3 h-3" />
+                    {en ? 'Mixed course exam' : 'Karışık kurs sınavı'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => handleImportFullCourse(activeCourse)}
+                    className="px-2.5 py-1 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana text-[11px] font-semibold text-metin inline-flex items-center gap-1"
+                  >
+                    <Save className="w-3 h-3 text-ana" />
+                    {en ? 'Add full course to FSRS' : 'Tüm kursu FSRS’e ekle'}
+                  </button>
+                </div>
               </div>
               {importDoneLabel && (
                 <div role="status" className="px-2.5 py-1.5 rounded-lg bg-ana/15 border border-ana/40 text-[11px] text-ana font-medium">
@@ -799,6 +1033,150 @@ export function OpeningCoursesPanel({
         )}
 
         {/* ================================================================ */}
+        {/* VIEW 2b: INTERLEAVED MIXED COURSE EXAM                           */}
+        {/* ================================================================ */}
+        {activeCourse && examDeck && (
+          <div className="kart p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setExamDeck(null)}
+                className="text-xs font-semibold text-metin-soluk hover:text-ana inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {en ? activeCourse.titleEn : activeCourse.titleTr}
+              </button>
+              <span className="font-mono text-[11px] font-bold text-safran inline-flex items-center gap-1">
+                <Shuffle className="w-3.5 h-3.5" />
+                {examDone
+                  ? `${examCleanCount}/${examDeck.length} ${en ? 'clean' : 'temiz'}`
+                  : `${examIdx + 1}/${examDeck.length}`}
+              </span>
+            </div>
+
+            {!examDone && activeExamCard ? (
+              <div className="space-y-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-1.5">
+                  <strong className="block text-metin">
+                    {activeCourse.side === 'w'
+                      ? en ? 'Find the key White course move:' : 'Beyazın kritik kurs hamlesini bul:'
+                      : en ? 'Find the key Black course move:' : 'Siyahın kritik kurs hamlesini bul:'}
+                  </strong>
+                  <div className="font-mono text-[11px] text-metin-soluk flex flex-wrap items-center gap-1">
+                    {activeExamCard.leadInSans.map((san, i) => (
+                      <span key={`${i}-${san}`}>
+                        {i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}
+                        {san}
+                      </span>
+                    ))}
+                    <span className="px-1.5 py-0.5 rounded bg-safran/20 text-safran font-bold">?</span>
+                  </div>
+                </div>
+
+                {examWrongSan && !examSolved && (
+                  <div role="status" className="p-2 rounded-lg bg-tehlike/15 border border-tehlike/40 text-tehlike">
+                    {en
+                      ? `${examWrongSan} isn’t the key antidote here. Try again or show the hint arrow!`
+                      : `${examWrongSan} buradaki ana yanıt değil. Tekrar dene veya ipucu okunu göster!`}
+                  </div>
+                )}
+
+                {examHintShown && !examSolved && (
+                  <div className="p-2 rounded-lg bg-safran/15 border border-safran/40 text-safran space-y-0.5">
+                    <strong className="font-mono">{activeExamCard.san}</strong>
+                    <p className="text-metin">{en ? activeExamCard.whyEn : activeExamCard.whyTr}</p>
+                  </div>
+                )}
+
+                {examSolved ? (
+                  <div className="p-3 rounded-xl bg-ana/15 border border-ana/50 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-ana font-bold">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span className="font-mono">{activeExamCard.san}</span>
+                        <span>{en ? 'Correct!' : 'Doğru!'}</span>
+                      </span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zemin border border-cizgi">
+                        {examCardAssisted ? (en ? 'Assisted' : 'Yardımlı') : (en ? 'Clean' : 'Temiz')}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-metin-soluk">
+                      {en ? activeExamCard.chapterTitleEn : activeExamCard.chapterTitleTr}
+                    </p>
+                    <p className="text-metin leading-relaxed">
+                      {en ? activeExamCard.whyEn : activeExamCard.whyTr}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={advanceExamCard}
+                      className="px-3 py-1.5 rounded-lg bg-ana text-ana-ustu font-bold inline-flex items-center gap-1 hover:bg-ana-hover"
+                    >
+                      {examIdx + 1 >= examDeck.length
+                        ? (en ? 'See exam summary' : 'Sınav özetini gör')
+                        : (en ? 'Next question' : 'Sonraki soru')}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExamHintShown(true);
+                        setExamCardAssisted(true);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-safran text-safran font-semibold inline-flex items-center gap-1"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5" />
+                      {en ? 'Show hint arrow' : 'İpucu okunu göster'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={advanceExamCard}
+                      className="px-2.5 py-1.5 rounded-lg bg-yuzey-2 border border-cizgi text-metin-soluk hover:text-metin font-semibold inline-flex items-center gap-1 ml-auto"
+                    >
+                      {en ? 'Skip' : 'Atla'}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-ana/15 border border-ana/50 space-y-3 text-xs text-center">
+                <CheckCircle2 className="w-7 h-7 text-ana mx-auto" />
+                <div>
+                  <strong className="text-sm text-metin block">
+                    {en ? 'Mixed exam finished!' : 'Karışık sınav tamamlandı!'}
+                  </strong>
+                  <p className="text-metin-soluk mt-1">
+                    {en
+                      ? `You solved ${examCleanCount} of ${examDeck.length} positions cleanly across all chapters.`
+                      : `Tüm bölümlerden karışık ${examDeck.length} konumun ${examCleanCount} tanesini yardımsız çözdün.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startMixedExam(activeCourse)}
+                    className="px-3 py-1.5 rounded-lg bg-ana text-ana-ustu font-bold inline-flex items-center gap-1"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    {en ? 'New mixed exam' : 'Yeni karışık sınav'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExamDeck(null)}
+                    className="px-3 py-1.5 rounded-lg bg-zemin border border-cizgi text-metin font-semibold"
+                  >
+                    {en ? 'Back to course' : 'Kursa dön'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================================================================ */}
         {/* VIEW 3: INTERACTIVE CHAPTER PLAYER (LEARN + QUIZ)                */}
         {/* ================================================================ */}
         {activeCourse && activeChapter && (
@@ -827,6 +1205,7 @@ export function OpeningCoursesPanel({
                 <button
                   type="button"
                   onClick={() => {
+                    setAutoPlaying(false);
                     setMode('quiz');
                     resetQuiz();
                   }}
@@ -856,7 +1235,10 @@ export function OpeningCoursesPanel({
                 <div className="rounded-xl bg-zemin border border-cizgi px-2.5 py-2 flex flex-wrap items-center gap-1 text-xs font-mono max-h-24 overflow-y-auto">
                   <button
                     type="button"
-                    onClick={() => setStepIdx(0)}
+                    onClick={() => {
+                      setAutoPlaying(false);
+                      setStepIdx(0);
+                    }}
                     className={`px-1.5 py-0.5 rounded ${
                       stepIdx === 0 ? 'bg-ana/20 text-ana font-bold' : 'text-metin-soluk hover:text-metin'
                     }`}
@@ -867,7 +1249,10 @@ export function OpeningCoursesPanel({
                     <button
                       key={s.ply}
                       type="button"
-                      onClick={() => setStepIdx(s.ply)}
+                      onClick={() => {
+                        setAutoPlaying(false);
+                        setStepIdx(s.ply);
+                      }}
                       className={`px-1.5 py-0.5 rounded transition-colors ${
                         stepIdx === s.ply
                           ? 'bg-ana text-ana-ustu font-bold'
@@ -921,6 +1306,7 @@ export function OpeningCoursesPanel({
                       <button
                         type="button"
                         onClick={() => {
+                          setAutoPlaying(false);
                           setActiveThreat(null);
                           setPreviewPitfall((v) => !v);
                         }}
@@ -957,6 +1343,7 @@ export function OpeningCoursesPanel({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => {
+                              setAutoPlaying(false);
                               setPreviewPitfall(false);
                               setActiveThreat((cur) => (cur?.san === th.san ? null : th));
                             }}

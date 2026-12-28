@@ -46,6 +46,7 @@ import { MOVE_CLASSES } from '../engine/analyzer';
 import { themeLabelTr } from '../utils/lichessApi';
 import type { ReviewContext } from './AnalysisSandboxView';
 import { MoveBadge } from './MoveBadge';
+import { matchCourseIdByOpeningName } from '../utils/courseLookup';
 
 interface InsightsViewProps {
   profile: UserProfile | null;
@@ -57,6 +58,7 @@ interface InsightsViewProps {
   onAnalyzeGame: (ctx: ReviewContext, fromRetry?: boolean) => void;
   onStartThemedPuzzles: (theme: string, planDate?: string) => void;
   onOpenOpenings?: () => void;
+  onOpenOpeningCourse?: (courseId: string) => void;
   onOpenLessons?: (tab?: 'endgame' | 'positional') => void;
   onPlayFromFen?: (fen: string) => void;
 }
@@ -119,6 +121,7 @@ export function InsightsView({
   onAnalyzeGame,
   onStartThemedPuzzles,
   onOpenOpenings,
+  onOpenOpeningCourse,
   onOpenLessons,
   onPlayFromFen,
 }: InsightsViewProps) {
@@ -1430,10 +1433,28 @@ export function InsightsView({
                                 <tr key={`${rowKey}-games`} className="bg-zemin/80">
                                   <td colSpan={6} className="p-2.5">
                                     <div className="space-y-1.5">
-                                      <div className="text-[11px] font-semibold text-metin-soluk">
-                                        {lang === 'en'
-                                          ? `Games in ${op.name} (${op.gameIds.length})`
-                                          : `${op.name} maçların (${op.gameIds.length})`}
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-[11px] font-semibold text-metin-soluk">
+                                          {lang === 'en'
+                                            ? `Games in ${op.name} (${op.gameIds.length})`
+                                            : `${op.name} maçların (${op.gameIds.length})`}
+                                        </div>
+                                        {onOpenOpeningCourse && (() => {
+                                          const matchedCourseId = matchCourseIdByOpeningName(op.name);
+                                          if (!matchedCourseId) return null;
+                                          return (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                onOpenOpeningCourse(matchedCourseId);
+                                              }}
+                                              className="inline-flex items-center gap-1 rounded-full border border-ana/30 bg-ana/10 px-2.5 py-0.5 text-[11px] font-semibold text-ana hover:bg-ana/15 transition-colors cursor-pointer"
+                                            >
+                                              {uiText('Kursu çalış →', 'Study course →')}
+                                            </button>
+                                          );
+                                        })()}
                                       </div>
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                         {op.gameIds.slice(0, 8).map((gid) => {

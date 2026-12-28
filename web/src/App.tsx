@@ -148,7 +148,7 @@ type ActiveScreen =
   | { kind: 'puzzles'; mode: 'daily' | 'training' | 'storm'; theme?: string; planDate?: string }
   | { kind: 'coordinates' }
   | { kind: 'insights'; openRetry?: boolean }
-  | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' }
+  | { kind: 'openings'; initialTab?: 'explorer' | 'repertoire' | 'review' | 'courses'; courseId?: string }
   | { kind: 'lessons'; initialTab?: 'endgame' | 'positional'; positionalId?: string }
   | { kind: 'tv' }
   | { kind: 'lichess' }
@@ -952,6 +952,7 @@ export default function App() {
                 setScreen({ kind: 'puzzles', mode: 'training', theme, planDate })
               }
               onOpenOpenings={() => setScreen({ kind: 'openings', initialTab: 'repertoire' })}
+              onOpenOpeningCourse={(courseId) => setScreen({ kind: 'openings', initialTab: 'courses', courseId })}
               onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
               onPlayFromFen={(fen) => setPracticeTarget({ fen })}
             />
@@ -959,8 +960,9 @@ export default function App() {
 
           {screen.kind === 'openings' && (
             <OpeningsRepertoireView
-              key={screen.initialTab ?? 'explorer'}
+              key={`${screen.initialTab ?? 'explorer'}-${screen.courseId ?? ''}`}
               initialTab={screen.initialTab}
+              initialCourseId={screen.courseId}
               libraryVersion={libraryVersion}
               onOpenImport={() => setImportOpen(true)}
               onAnalyze={pgn => setScreen({ kind: 'analysis', ctx: { pgn } })}

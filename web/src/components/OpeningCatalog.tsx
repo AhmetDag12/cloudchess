@@ -13,6 +13,7 @@ import {
   scoreFor,
   searchLines,
 } from '../utils/openingStudy';
+import { matchCourseIdByOpeningName } from '../utils/courseLookup';
 
 type Catalog = ReturnType<typeof openingIndex>;
 
@@ -64,21 +65,6 @@ export function OpeningCatalog({ index, onSelect, showQuick }: { showQuick: bool
   </section>;
 }
 
-const COURSE_BY_FAMILY: Record<string, string> = {
-  'Sicilian Defense': 'course_sicilian_najdorf',
-  'Italian Game': 'course_italian',
-  'Ruy Lopez': 'course_ruy_lopez',
-  "Queen's Gambit": 'course_queens_gambit',
-  'Caro-Kann Defense': 'course_caro_kann',
-  'French Defense': 'course_french',
-  "King's Indian Defense": 'course_kings_indian',
-  'Slav Defense': 'course_slav',
-  'Semi-Slav Defense': 'course_slav',
-  'London System': 'course_london',
-  'English Opening': 'course_english_catalan',
-  'Catalan Opening': 'course_english_catalan',
-};
-
 export function OpeningPlan({
   eco,
   name,
@@ -92,7 +78,7 @@ export function OpeningPlan({
   const en = lang === 'en';
   const family = familyOf(name);
   const structure = openingStructureOf(name, en);
-  const courseId = family ? COURSE_BY_FAMILY[family[0]] : undefined;
+  const courseId = matchCourseIdByOpeningName(name);
   return <div className="rounded-xl border border-ana/25 bg-ana/5 p-3 text-xs leading-relaxed space-y-1.5">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <div className="flex items-baseline gap-2 min-w-0">
