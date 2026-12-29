@@ -67,7 +67,7 @@ const LIBRARIES: Array<{ name: string; author: string; license: string; url: str
     author: 'Lichess.org',
     license: 'CC0 1.0',
     url: 'https://database.lichess.org/',
-    get note() { return uiText("12.000 bulmaca, ECO sözlüğü, 573.237 maç örneklemi ve 12.451 değerlendirme", "12,000 puzzles, ECO catalog, 573,237 game sample and 12,451 evaluations"); },
+    get note() { return uiText("18.000 bulmaca, ECO sözlüğü, 573.237 maç örneklemi ve 12.451 değerlendirme", "18,000 puzzles, ECO catalog, 573,237 game sample and 12,451 evaluations"); },
   },
   {
     name: 'python-chess & Syzygy',

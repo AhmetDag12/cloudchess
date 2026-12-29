@@ -69,8 +69,8 @@ export const PUZZLE_MOTIF_EXPLANATIONS: Record<string, MotifExplanation> = {
   doubleCheck: {
     trTitle: 'Çifte Şah',
     enTitle: 'Double Check',
-    tr: 'İki taş aynı anda şah çektiği için rakip taş kesemez veya alamaz; şah hareket etmek zorundadır.',
-    en: 'Two pieces give check simultaneously, forcing the king to move with no blocking or capture.',
+    tr: 'İki taş birden şah çekiyor. Şahın güvenle kaçabileceği ya da bir saldırganı alabileceği kareleri say.',
+    en: 'Two pieces give check at once. Count the squares where the king can escape or safely capture an attacker.',
     priority: 9,
   },
   discoveredAttack: {
@@ -329,13 +329,18 @@ export const PUZZLE_MOTIF_EXPLANATIONS: Record<string, MotifExplanation> = {
 
 export function explainPuzzleSolution(
   puzzle: Pick<PuzzleItem, 'fen' | 'solution' | 'themes'>,
-  lang: 'tr' | 'en'
+  lang: 'tr' | 'en',
+  preferredMotif?: string
 ): PuzzleTeachingNote {
   const themes = Array.isArray(puzzle.themes) ? puzzle.themes : [];
   let primaryMotif = 'crushing';
   let bestPriority = -1;
   for (const t of themes) {
     const info = PUZZLE_MOTIF_EXPLANATIONS[t];
+    if (info && t === preferredMotif) {
+      primaryMotif = t;
+      break;
+    }
     if (info && info.priority > bestPriority) {
       bestPriority = info.priority;
       primaryMotif = t;

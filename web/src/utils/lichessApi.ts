@@ -41,6 +41,7 @@ export interface PuzzleBucketMeta {
   max: number;
   count: number;
   themeCounts: Record<string, number>;
+  middlegameCounts?: Record<string, number>;
 }
 
 export interface PuzzleDbIndex {
@@ -85,7 +86,7 @@ export const PUZZLE_THEME_LABELS: Record<string, string> = {
   get defensiveMove() { return uiText("Savunma Hamlesi", "Defensive move"); },
   get quietMove() { return uiText("Sessiz Hamle", "Quiet move"); },
   get opening() { return uiText("Açılış", "Opening"); },
-  get middlegame() { return uiText("Oyunortası", "Middlegame"); },
+  get middlegame() { return uiText("Oyun ortası", "Middlegame"); },
   get crushing() { return uiText("Ezici Üstünlük", "Decisive advantage"); },
   get advantage() { return uiText("Üstünlük", "Advantage"); },
   get kingsideAttack() { return uiText("Şah Kanadı Hücumu", "Kingside attack"); },
@@ -295,7 +296,7 @@ export async function fetchDailyPuzzle(signal?: AbortSignal, allowLocalFallback 
       }
     }
   } catch {
-    // Çevrimdışıysa yerel 12.000+ Lichess veritabanından günün indeksine göre seç
+    // Çevrimdışıysa yerel Lichess veritabanından günün indeksine göre seç
   }
 
   if (signal?.aborted || !allowLocalFallback) return null;
@@ -308,6 +309,19 @@ export async function fetchDailyPuzzle(signal?: AbortSignal, allowLocalFallback 
   return decodeTuple(rows[daySeed], index.themes, true);
 }
 
+export async function fetchPuzzleExample({ bucket, id }: {bucket: string, id: string}): Promise<PuzzleItem | null> {
+  const index = await loadPuzzleIndex();
+  if (!index?.buckets.some(b => b.id === bucket)) return null;
+  const row = (await loadPuzzleBucket(bucket)).find(r => r[0] === id);
+  return row ? decodeTuple(row, index.themes) : null;
+}
+
+// Compound filters are local only. Never send a synthetic angle to Lichess.
+export function puzzleThemeParts(theme: string) {
+  return !theme || theme === 'mix' ? [] :
+    theme.startsWith('middlegame-') ? ['middlegame', theme.slice('middlegame-'.length)] : [theme];
+}
+
 export async function fetchNextPuzzle(
   theme: string,
   difficulty: PuzzleDifficulty,
@@ -317,6 +331,7 @@ export async function fetchNextPuzzle(
   adaptiveRating?: number
 ): Promise<PuzzleItem | null> {
   const index = await loadPuzzleIndex();
+  const parts = puzzleThemeParts(theme);
 
   if (index && index.buckets.length > 0) {
     const targetRating = adaptiveRating ?? Math.max(
@@ -331,11 +346,14 @@ export async function fetchNextPuzzle(
       )
     );
 
-    const themeIdx = theme && theme !== 'mix' ? index.themes.indexOf(theme) : -1;
+    const codes = parts.map(part => index.themes.indexOf(part));
+    const hasTheme = (bucket: PuzzleBucketMeta) => parts.length === 2 && bucket.middlegameCounts
+      ? (bucket.middlegameCounts[parts[1]] ?? 0) > 0
+      : parts.every(part => (bucket.themeCounts[part] ?? 0) > 0);
 
     const sortedBuckets = [...index.buckets].sort((a, b) => {
-      const aHas = theme === 'mix' || (a.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
-      const bHas = theme === 'mix' || (b.themeCounts[theme] ?? 0) > 0 ? 0 : 1;
+      const aHas = hasTheme(a) ? 0 : 1;
+      const bHas = hasTheme(b) ? 0 : 1;
       if (aHas !== bHas) return aHas - bHas;
       if (adaptiveRating !== undefined) return bucketDistance(a, targetRating) - bucketDistance(b, targetRating);
       const midA = (a.min + a.max) / 2;
@@ -349,8 +367,7 @@ export async function fetchNextPuzzle(
       const rows = await loadPuzzleBucket(bucket.id);
       if (rows.length === 0) continue;
 
-      let pool =
-        themeIdx >= 0 ? rows.filter((r) => r[4].includes(themeIdx)) : rows;
+      let pool = codes.length ? rows.filter(row => codes.every(code => row[4].includes(code))) : rows;
       if (pool.length === 0) continue;
 
       const fresh = pool.filter((r) => !excludeIds.has(r[0]));
@@ -370,11 +387,15 @@ export async function fetchNextPuzzle(
       const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
       if (chosen) {
         const decoded = decodeTuple(chosen, index.themes, false);
-        if (decoded) return decoded;
+        if (!decoded) continue;
+        if (fresh.length || parts.length < 2) return decoded;
+        repeat ??= decoded;
       }
     }
     if (repeat) return repeat;
   }
+
+  if (parts.length > 1) return null;
 
   // Yerel indeks yüklenemezse Lichess canlı API yedeği
   try {

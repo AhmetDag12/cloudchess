@@ -104,7 +104,7 @@ export default defineConfig({
         // and large installation artwork need not block service worker activation.
         globPatterns: [
           'index.html', 'assets/*.{js,css}', 'favicon.ico', 'favicon-16.png', 'favicon-32.png', 'icon-192.png',
-          'icon.svg', 'pieces/merida/*.svg', 'art/lobby/*.svg', 'registerSW.js',
+          'icon.svg', 'pieces/merida/*.svg', 'puzzles/*.json', 'art/lobby/*.svg', 'registerSW.js',
         ],
         globIgnores: [
           'assets/{AdminPanelModal,ClubsView,LeaderboardView,LichessPlayView,LichessTvView,RoomView,TournamentsView}-*.js',
@@ -200,15 +200,6 @@ export default defineConfig({
               cacheName: 'chess-openings-v2',
               cacheableResponse: { statuses: [0, 200] },
               expiration: { maxEntries: 2, maxAgeSeconds: 60 * 60 * 24 * 30 },
-            },
-          },
-          {
-            urlPattern: /\/puzzles\/.*\.json$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'chess-puzzles-v1',
-              cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
         ],

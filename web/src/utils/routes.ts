@@ -77,9 +77,9 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
     titleTr: 'Günlük Satranç Bulmacası & Taktik Antrenmanı — CloudChess',
     titleEn: 'Daily Chess Puzzle & Tactics Training — CloudChess',
     descTr:
-      '12.000+ Lichess bulmacası, günün bulmacası ve tema odaklı taktik antrenmanı.',
+      '18.000+ Lichess bulmacası, günün bulmacası ve tema odaklı taktik antrenmanı.',
     descEn:
-      '12,000+ Lichess tactical puzzles, a daily puzzle, and theme-filtered tactics training.',
+      '18,000+ Lichess tactical puzzles, a daily puzzle, and theme-filtered tactics training.',
   },
   {
     path: '/puzzles/storm',

@@ -38,8 +38,10 @@ import { isLegalPromotion } from '../utils/chessHelpers';
 import {
   fetchDailyPuzzle,
   fetchNextPuzzle,
+  fetchPuzzleExample,
   loadPuzzleIndex,
   PUZZLE_FILTER_THEMES,
+  puzzleThemeParts,
   themeLabelTr,
   type PuzzleDifficulty,
   type PuzzleItem,
@@ -50,12 +52,18 @@ import { KeyboardMoveInput } from './KeyboardMoveInput';
 import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
 import { explainPuzzleSolution } from '../utils/puzzleTeaching';
+import { explainMiddlegamePly, middlegameExamples, middlegamePrompts } from '../utils/middlegamePuzzles';
 
+const middleGroup = {
+  get label() { return uiText('Oyun ortası', 'Middlegame'); },
+  themes: ['middlegame', ...Object.keys(middlegamePrompts).map(id => 'middlegame-' + id)],
+};
 const themeGroups = [
   { get label() { return uiText("Karışık", "Mixed"); }, themes: ['mix'] },
+  middleGroup,
   { get label() { return uiText("Mat", "Mate"); }, themes: ['mate', 'mateIn1', 'mateIn2', 'mateIn3', 'backRankMate', 'smotheredMate'] },
   { get label() { return uiText("Taktik", "Tactics"); }, themes: ['fork', 'pin', 'skewer', 'hangingPiece', 'trappedPiece', 'sacrifice', 'discoveredAttack'] },
-  { get label() { return uiText('Plan ve savunma','Plans and defense'); }, themes: pathTopics.slice(4,10).map(t=>t[0]) },
+  { get label() { return uiText('Plan ve savunma','Plans and defense'); }, themes: pathTopics.slice(5,10).map(t=>t[0]) },
   { get label() { return uiText("Oyunsonu", "Endgame"); }, themes: ['endgame', 'promotion'] },
 ];
 
@@ -105,8 +113,12 @@ export function PuzzleView({
   });
   const [historyError, setHistoryError] = useState(false);
   const auto = adaptiveTarget(history, theme, stats.rating);
-  const [dbCount, setDbCount] = useState<number>(12000);
+  const [dbCount, setDbCount] = useState<number>(18000);
+  const [middleCounts, setMiddleCounts] = useState<Record<string, number>>({});
+  const middleTag = puzzleThemeParts(theme)[1] ?? 'middlegame';
 
+  const example = group === middleGroup ? middlegameExamples[middleTag] : undefined;
+  const trainingRef = useRef<HTMLElement>(null);
   const [puzzle, setPuzzle] = useState<PuzzleItem | null>(null);
   const [status, setStatus] = useState<SolveStatus>('loading');
   const [fen, setFen] = useState('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -187,7 +199,16 @@ export function PuzzleView({
 
   useEffect(() => {
     loadPuzzleIndex().then((idx) => {
-      if (idx?.totalCount) setDbCount(idx.totalCount);
+      if (idx?.totalCount) {
+        setDbCount(idx.totalCount);
+        const counts: Record<string, number> = {};
+        for (const bucket of idx.buckets) {
+          for (const [key,count] of Object.entries(bucket.middlegameCounts ?? {})) {
+            counts[key] = (counts[key] ?? 0) + count;
+          }
+        }
+        setMiddleCounts(counts);
+      }
     });
   }, []);
 
@@ -240,7 +261,7 @@ export function PuzzleView({
   }, [startPuzzle]);
 
   const loadCurrent = useCallback(
-    async (targetMode: 'daily' | 'training', targetTheme: string, targetDiff: TrainingDifficulty) => {
+    async (targetMode: 'daily' | 'training', targetTheme: string, targetDiff: TrainingDifficulty, guided?: {id: string, bucket: string}) => {
       abortRef.current?.abort();
       clearTimers();
       setReviewing(false);
@@ -258,6 +279,7 @@ export function PuzzleView({
           ...selection.history.map(a => a.id), ...selection.queue.map(p => p.id)
         ]) : seenIdsRef.current;
         const item =
+          guided ? await fetchPuzzleExample(guided) :
           targetMode === 'daily'
             ? await fetchDailyPuzzle(controller.signal)
             : await fetchNextPuzzle(
@@ -277,6 +299,7 @@ export function PuzzleView({
           return;
         }
         startPuzzle(item);
+        if (guided) trainingRef.current?.scrollIntoView({ block: 'start' });
       } catch {
         if (!controller.signal.aborted) {
           setLoadErr(uiText("Bulmaca yüklenirken hata oluştu.", "Error loading puzzle."));
@@ -320,7 +343,7 @@ export function PuzzleView({
       updateQueue(puzzle, cleanSolve);
       if (reviewing) return;
       if (mode === 'training' && difficulty === 'auto' && !puzzle.isDaily &&
-          (theme === 'mix' || puzzle.themes.includes(theme))) {
+          puzzleThemeParts(theme).every(part => puzzle.themes.includes(part))) {
         const next = recordAttempt(history, {theme, id:puzzle.id, clean:cleanSolve});
         setHistory(next);
         try {
@@ -553,10 +576,12 @@ export function PuzzleView({
     return { fens, sans, lastMoves };
   }, [puzzle]);
 
-  const teachingNote = useMemo(
-    () => (puzzle && (status === 'solved' || status === 'revealed') ? explainPuzzleSolution(puzzle, en ? 'en' : 'tr') : null),
-    [puzzle, status, en]
-  );
+  const teachingNote = useMemo(() => {
+    if (!puzzle || (status !== 'solved' && status !== 'revealed')) return null;
+    const note = explainPuzzleSolution(puzzle, en ? 'en' : 'tr', example ? middleTag : undefined);
+    if (example?.id !== puzzle.id) return note;
+    return { ...note, explanation: en ? example.en : example.tr };
+  }, [puzzle, status, en, example, middleTag]);
 
   const canScrubSolution =
     (status === 'solved' || status === 'revealed') &&
@@ -568,6 +593,10 @@ export function PuzzleView({
       ? Math.min(Math.max(0, reviewPly), maxReplayPly)
       : maxReplayPly
     : null;
+  const stepExplanation = useMemo(() => {
+    if (!solutionReplay || !activeReplayPly || !puzzle?.themes.includes('middlegame')) return null;
+    return explainMiddlegamePly(solutionReplay.fens[activeReplayPly-1], puzzle.solution[activeReplayPly-1], en);
+  }, [solutionReplay, activeReplayPly, puzzle, en]);
   const boardFen =
     activeReplayPly !== null && solutionReplay ? solutionReplay.fens[activeReplayPly] : fen;
   const boardLastMove =
@@ -742,7 +771,7 @@ export function PuzzleView({
           />
         </main>
       ) : (
-        <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+        <main ref={trainingRef} className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Tahta */}
         <BoardStage
           compact
@@ -988,6 +1017,7 @@ export function PuzzleView({
                   );
                 })}
               </div>
+              {stepExplanation && <p className="text-sm text-metin-soluk leading-relaxed" aria-live="polite">{stepExplanation}</p>}
             </div>
           )}
 
@@ -1202,9 +1232,34 @@ export function PuzzleView({
                   </button>
                 ))}
               </div>
-              {group && group.themes.length > 1 && (
+              {group === middleGroup && (
+                <div className="space-y-2 rounded-xl bg-zemin p-3">
+                  <label className="block font-bold" htmlFor="middlegame-motif">{en ? 'Middlegame technique' : 'Oyun ortası tekniği'}</label>
+                  <select id="middlegame-motif" value={theme} className="w-full min-w-0 min-h-11 bg-yuzey border border-cizgi rounded-lg px-2 text-sm"
+                    onChange={e => setTheme(e.target.value)}>
+                    {middleGroup.themes.map(id => {
+                      const tag = puzzleThemeParts(id)[1] ?? 'middlegame';
+                      const count = middleCounts[tag];
+                      return <option key={id} value={id}>
+                        {id === 'middlegame' ? (en ? 'All techniques' : 'Tüm teknikler') : themeLabelTr(tag)}
+                        {count ? ' · ' + count.toLocaleString(en ? 'en' : 'tr') : ''}
+                      </option>;
+                    })}
+                  </select>
+                  <p className="text-metin-soluk text-sm">{middlegamePrompts[middleTag]?.[en ? 1 : 0] ??
+                    (en ? 'Before calculating, look for checks, captures and threats on both sides.' : 'Hesaplamaya başlamadan iki tarafın şah çekişlerini, alışlarını ve tehditlerini incele.')}</p>
+                  {example && (
+                    <button type="button" className="btn-ikincil w-full min-h-11 text-sm"
+                      disabled={status === 'loading'}
+                      onClick={() => loadCurrent('training', theme, difficulty, example)}>
+                      {uiText('Açıklamalı örneği çöz', 'Try the annotated example')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {group && group !== middleGroup && group.themes.length > 1 && (
                 <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={group.label}>
-                  {[...PUZZLE_FILTER_THEMES,...pathTopics.slice(4,10).map(([id,tr,label])=>({id,label:en?label:tr}))].filter((item) => group.themes.includes(item.id)).map((item) => (
+                  {[...PUZZLE_FILTER_THEMES,...pathTopics.slice(5,10).map(([id,tr,label])=>({id,label:en?label:tr}))].filter((item) => group.themes.includes(item.id)).map((item) => (
                     <button
                       key={item.id}
                       aria-pressed={theme === item.id}

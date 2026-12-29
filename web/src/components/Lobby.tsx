@@ -311,7 +311,7 @@ export function Lobby({
 
   // Lichess Günün Bulmacası önizleme & veritabanı sayısı & yerel antrenman istatistikleri
   const [dailyRating, setDailyRating] = useState<number | null>(null);
-  const [puzzleDbCount, setPuzzleDbCount] = useState<number>(12000);
+  const [puzzleDbCount, setPuzzleDbCount] = useState<number>(18000);
   const puzzleStats = useMemo(() => loadPuzzleStats(), []);
   const stormStats = useMemo(() => loadStormStats(), []);
   const coordBest = useMemo(() => loadCoordBest(), []);
