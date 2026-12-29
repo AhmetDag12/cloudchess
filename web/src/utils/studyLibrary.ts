@@ -1,3 +1,7 @@
+import { flankLab } from '../data/flankLab.ts';
+import { kingLab } from '../data/kingLab.ts';
+import { blackLab } from '../data/blackLab.ts';
+import indianSlav from '../data/indianSlav.json' with { type: 'json' };
 import { Chess } from 'chess.js';
 import type { StudyCard } from '../data/studyCard.ts';
 import { spanishLab } from '../data/spanishLab.ts';
@@ -5,7 +9,15 @@ import { endingLab } from '../data/endingLab.ts';
 import openingCases from '../data/openingCases.json' with { type: 'json' };
 import { replay, type Lesson } from './guidedLessons.ts';
 
-export const studies: StudyCard[] = [...spanishLab, ...(openingCases as StudyCard[]), ...endingLab];
+export const studies: StudyCard[] = [
+  ...spanishLab,
+  ...(openingCases as StudyCard[]),
+  ...endingLab,
+  ...flankLab,
+  ...kingLab,
+  ...blackLab,
+  ...(indianSlav as StudyCard[]),
+];
 
 export function studyLibrary(en: boolean): Lesson[] {
   const i = en ? 1 : 0;
@@ -61,10 +73,17 @@ export function decisionLesson(
   ply: number,
   en: boolean,
 ): Lesson | undefined {
-  if (!/^(opening|study|tactics|example):/.test(parent.id) || ply <= 0 || ply % 2 !== 0) return;
+  if (!/^(opening|study|tactics|example):/.test(parent.id) || ply < 0 || ply % 2 !== 0) return;
   const path = parent.lines[branch];
   if (!path?.moves[ply] || path.verdict === 'mistake') return;
   const board = new Chess(parent.fen);
+  // Branches that have not diverged yet are the same memory.
+  const keyBranch = parent.lines.findIndex(
+    (s) =>
+      s.verdict !== 'mistake' &&
+      s.moves[ply] &&
+      path.moves.slice(0, ply).every((m, i) => s.moves[i] === m),
+  );
   for (const move of path.moves.slice(0, ply)) board.move(move);
   const lines = parent.lines
     .filter(
@@ -75,15 +94,19 @@ export function decisionLesson(
     )
     .map((s) => ({ moves: [s.moves[ply]], notes: [s.notes[ply]] }));
   return {
-    id: 'spot:' + parent.id.replace(':', '_') + '_' + branch + '_' + ply,
+    id: 'spot:' + parent.id.replace(':', '_') + '_' + keyBranch + '_' + ply,
     sourceId: parent.id,
     kind: parent.kind,
     group: parent.group,
     fen: board.fen(),
     title: parent.title + (en ? ' · Move ' : ' · Hamle ') + board.moveNumber(),
-    question: en
-      ? 'What changed after the last move? Find the continuation you studied.'
-      : 'Son hamle neyi değiştirdi? Çalıştığın devamı bul.',
+    setup: parent.setup ? [parent.setup, ...path.moves.slice(0, ply)].join(' ') : undefined,
+    question:
+      ply === 0
+        ? parent.question
+        : en
+          ? 'What changed after the last move? Find the continuation you studied.'
+          : 'Son hamle neyi değiştirdi? Çalıştığın devamı bul.',
     rule: parent.rule,
     lines,
     acceptsMate: parent.acceptsMate,
@@ -99,4 +122,27 @@ export function restoreDecisions(catalog: Lesson[], keys: string[], en: boolean)
     const spot = parent && decisionLesson(parent, Number(parts[3]), Number(parts[4]), en);
     return spot && spot.id === key ? [spot] : [];
   });
+}
+
+// Independent, single-decision recall. Keep both sides' moves in the path,
+// but never use a trap or a forced opponent reply as a solution.
+export function practicePositions(catalog: Lesson[], group: string, en: boolean) {
+  if (!group) return [];
+  const seen = new Set<string>();
+  const list: Lesson[] = [];
+  for (const parent of catalog) {
+    if (parent.group !== group || !parent.id.startsWith('study:')) continue;
+    for (const [i, line] of parent.lines.entries()) {
+      if (line.verdict === 'mistake') continue;
+      for (let ply = 0; ply < line.moves.length; ply += 2) {
+        const l = decisionLesson(parent, i, ply, en);
+        if (!l) continue;
+        const key = l.fen.split(' ', 4).join(' ');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push(l);
+      }
+    }
+  }
+  return list;
 }

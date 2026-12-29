@@ -1,3 +1,4 @@
+import { LessonExplore } from './LessonExplore';
 import { drillAnswers } from '../../utils/lessonSession';
 import { techniqueLine } from '../../utils/guidedLessons';
 import { matchBranch, decisionLesson } from '../../utils/studyLibrary';
@@ -17,11 +18,12 @@ interface Props {
   lesson: Lesson;
   test: boolean;
   ready: boolean;
+  openSource?: () => void;
   remaining: number;
   next: () => void;
   save: (lesson: Lesson, grade: Grade) => MistakeCardRecord | null;
 }
-export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: Props) {
+export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, openSource }: Props) {
   const en = useI18n().lang === 'en';
   const lines = useMemo(() => replay(l), [l]);
   const [mode, change] = useState<'learn' | 'play' | 'done'>(test ? 'play' : 'learn');
@@ -32,6 +34,8 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     [reset, bump] = useState(0);
   const [help, assist] = useState(false),
     [miss, fail] = useState(false);
+  const [exploring, explore] = useState<'setup' | 'free'>();
+  const [candidate, setCandidate] = useState<Move>();
   const recorded = useRef(new Set<string>());
   const [trap, setTrap] = useState<number>();
   const [focused, setFocused] = useState(false);
@@ -62,6 +66,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
   function restart(to: 'learn' | 'play', which = branch) {
     change(to);
     choose(to === 'play' && l.lines[which].verdict === 'mistake' ? 0 : which);
+    setCandidate(undefined);
     setTrap(undefined);
     setVariation(undefined);
     seek(0);
@@ -80,7 +85,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
   }
   function missedDecision() {
     fail(true);
-    if (variation) return;
+    if (variation || (!ply && !l.id.startsWith('study:'))) return;
     const spot = decisionLesson(l, branch, ply, en);
     if (!spot || recorded.current.has(spot.id)) return;
     if (save(spot, gradeLesson(true, false))) {
@@ -98,6 +103,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     } catch {
       return;
     }
+    setCandidate(undefined);
     setTrap(undefined);
     const chosen = variation ? branch : matchBranch(l, lines, branch, ply, move.lan);
     let seq = variation ?? lines[chosen] ?? line;
@@ -117,6 +123,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     }
     const other = (l.acceptsMate && board.isCheckmate()) || (!ply && l.alternatives?.includes(move.lan));
     if (!expected && !other) {
+      setCandidate(move);
       missedDecision();
       const refutation = matchBranch(l, lines, branch, ply, move.lan, true);
       if (refutation >= 0) {
@@ -164,11 +171,27 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
   const currentLine = l.lines[branch];
   const isMistake = currentLine.verdict === 'mistake';
   const notation = (i: number) => line[i].move.san + (currentLine.marks?.[i] ?? '');
+  if (exploring)
+    return (
+      <LessonExplore
+        fen={fen}
+        color={color}
+        setup={exploring === 'setup' ? l.setup : undefined}
+        initial={candidate}
+        close={() => explore(undefined)}
+      />
+    );
   const note = step?.note || (step && explain(step.move, en));
   return (
     <>
       <div className="mb-3 flex items-start justify-between flex-wrap gap-1">
-        <h2 className="baslik-bolum">{l.title}</h2>
+        <h2 className="baslik-bolum">
+          {!learn && !done && (l.sourceId || l.id.startsWith('study:'))
+            ? en
+              ? 'Find the continuation'
+              : 'Devam yolunu bul'
+            : l.title}
+        </h2>
         <span className="ust-etiket">
           {side === 'w' ? (en ? 'White' : 'Beyaz') : en ? 'Black' : 'Siyah'} · {label}
         </span>
@@ -221,17 +244,12 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
               <>
                 <p className="font-bold">{l.question}</p>
                 {l.setup && (
-                  <details>
-                    <summary className="font-bold cursor-pointer">
-                      {en ? 'How we got here' : 'Bu konuma nasıl geldik?'}
-                    </summary>
-                    <p className="font-mono leading-loose">
-                      {l.setup
-                        .split(' ')
-                        .map((san, i) => (i % 2 === 0 ? i / 2 + 1 + '. ' : '') + san)
-                        .join(' ')}
-                    </p>
-                  </details>
+                  <button
+                    className="inline-flex items-center gap-2 font-bold text-[var(--ink-green)] underline underline-offset-4"
+                    onClick={() => explore('setup')}
+                  >
+                    {en ? 'How we got here' : 'Bu konuma nasıl geldik?'}
+                  </button>
                 )}
                 {lines.length > 1 && (
                   <div className="choice-bar lesson-branches">
@@ -491,6 +509,20 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
               </button>
             )}
           </div>
+          {openSource && (
+            <button className="btn btn-ikincil" onClick={openSource}>
+              {en ? 'Open full lesson' : 'Tam dersi aç'}
+            </button>
+          )}
+          {(learn || !!candidate) && (
+            <button className="btn btn-ikincil" onClick={() => explore('free')}>
+              {candidate
+                ? (en ? 'Test my move' : 'Hamlemi incele') + ' · ' + candidate.san
+                : en
+                  ? 'Explore a variation'
+                  : 'Varyant dene'}
+            </button>
+          )}
           {learn && currentLine.label && (
             <details>
               <summary className="font-bold cursor-pointer">

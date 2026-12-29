@@ -1,5 +1,5 @@
 import { OPENING_COURSES } from '../../data/openingCourses';
-import { restoreDecisions, studyLibrary } from '../../utils/studyLibrary';
+import { practicePositions, restoreDecisions, studyLibrary } from '../../utils/studyLibrary';
 import { StudyDiagram } from '../StudyDiagram';
 import { syncProgress } from './lessonProgress';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -110,22 +110,27 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
       live = false;
     };
   }, [current, en]);
+  const topic = filter === 'methods' ? 'endgame' : courses.has(filter) ? filter : '';
+  const drills = useMemo(() => practicePositions(catalog, topic, en), [catalog, topic, en]);
+  const [focusGroup, setFocus] = useState('');
+  const focused = !!topic && focusGroup === topic;
   const all = useMemo(
     () => [...current, ...history, ...restoreDecisions(catalog, Object.keys(cards), en), ...catalog],
     [catalog, history, current, cards, en],
   );
-  const active = all.find((x) => x.id === queue[0]);
+  const active = all.find((x) => x.id === queue[0]) ?? drills.find((x) => x.id === queue[0]);
   const locale = en ? 'en' : 'tr';
-  const matches = all.filter(
+  const matches = (focused ? drills : all).filter(
     (l) =>
       (filter === 'all' ||
         filter === 'due' ||
         l.kind === filter ||
         l.group === filter ||
         (filter === 'new' && !cards[l.id]) ||
-        (filter === 'spots' && l.sourceId) ||
+        (filter === 'spots' && l.sourceId && cards[l.id]?.attempts > cards[l.id]?.cleanSolves) ||
         (filter === 'methods' && l.group === 'endgame')) &&
-      (l.title + ' ' + (courses.get(l.group ?? '') ?? ''))
+      [l.title, courses.get(l.group ?? ''), l.setup, ...l.lines.map((x) => x.label)]
+        .join(' ')
         .toLocaleLowerCase(locale)
         .includes(query.trim().toLocaleLowerCase(locale)),
   );
@@ -144,11 +149,12 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
     const list = [...due, ...rows.filter((l) => !cards[l.id])];
     start(
       (list.length ? list : rows.filter((l) => !cards[l.id]?.suspended)).map((l) => l.id),
-      !!due.length,
+      !!due.length || focused || !!list[0]?.sourceId,
       Date.now() + 300000,
     );
   }
   function selectTopic(value: string) {
+    setFocus('');
     change(value);
     more(18);
   }
@@ -210,6 +216,7 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
             key={active.id}
             lesson={active}
             test={review}
+            openSource={active.sourceId ? () => start([active.sourceId!], false) : undefined}
             save={save}
             ready={ready || active.kind !== 'game'}
             next={() => {
@@ -218,7 +225,9 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
               else
                 start(
                   next,
-                  isMistakeCardDue(cards[next[0]], Date.now()) || filter === 'spots',
+                  isMistakeCardDue(cards[next[0]], Date.now()) ||
+                    focused ||
+                    next[0]?.startsWith('spot:') === true,
                   next.length ? until : 0,
                 );
             }}
@@ -275,7 +284,7 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                 value={filter}
                 aria-label={en ? 'Lesson topic' : 'Ders konusu'}
                 onChange={(e) => {
-                  change(e.target.value as typeof filter);
+                  selectTopic(e.target.value);
                   more(18);
                 }}
               >
@@ -316,6 +325,37 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                 </button>
               ))}
             </div>
+            {drills.length > 0 && (
+              <div className="space-y-2">
+                <div className="choice-bar">
+                  <button
+                    aria-pressed={!focused}
+                    onClick={() => {
+                      setFocus('');
+                      more(18);
+                    }}
+                  >
+                    {en ? 'Full lessons' : 'Tam dersler'}
+                  </button>
+                  <button
+                    aria-pressed={focused}
+                    onClick={() => {
+                      setFocus(topic);
+                      more(18);
+                    }}
+                  >
+                    {en ? 'Single decisions' : 'Tek hamle çalış'} · {drills.length}
+                  </button>
+                </div>
+                {focused && (
+                  <p className="text-sm text-metin-soluk">
+                    {en
+                      ? 'You will see the exact position without arrows. Try a move, then open the lesson to compare the replies.'
+                      : 'Karar konumu oksuz açılır. Hamleni dene, ardından rakibin yanıtlarını karşılaştırmak için tam dersi aç.'}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {rows.slice(0, limit).map((l) => {
                 const c = cards[l.id];
@@ -337,6 +377,11 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                         {en ? (l.lines[0].moves.length <= 2 ? 'move' : 'moves') : 'hamle'}
                       </span>
                       <strong className="line-clamp-3">{l.title}</strong>
+                      {l.sourceId && l.setup && (
+                        <span className="font-mono text-xs">
+                          {l.setup.split(' ').slice(-3).join(' ')}
+                        </span>
+                      )}
                       {l.lines.length > 1 && !l.sourceId && (
                         <span className="text-xs font-bold text-[var(--ink-green)]">
                           {l.lines.length} {en ? 'lines to compare' : 'varyantı karşılaştır'}

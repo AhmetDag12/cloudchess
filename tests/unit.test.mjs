@@ -7025,3 +7025,48 @@ test('a decision keeps its selected reply, rejects the trap, and reopens at the 
   assert.equal(restored[0].fen,spot.fen);
   assert.notEqual(restored[0].title,spot.title);
 });
+
+test('focused practice restores every decision, with both colors, no trap answers and no duplicate positions per topic',async()=>{
+  const {studyLibrary,practicePositions,restoreDecisions}=await import('../web/src/utils/studyLibrary.ts');
+  const {replay}=await import('../web/src/utils/guidedLessons.ts');
+  const catalog=studyLibrary(true);
+  const all=[];
+  for(const group of new Set(catalog.map(l=>l.group))){
+    const drills=practicePositions(catalog,group,true);
+    assert.ok(drills.length>=20,group);
+    assert.equal(new Set(drills.map(l=>l.fen.split(' ',4).join(' '))).size,drills.length);
+    for(const l of drills){
+      const parent=catalog.find(p=>p.id===l.sourceId);
+      const paths=replay(parent).flatMap((line,i)=>parent.lines[i].verdict==='mistake'?[]:line);
+      for(const line of l.lines){
+        assert.equal(line.moves.length,1);
+        assert.ok(paths.some(({move})=>move.before===l.fen&&move.san===line.moves[0]),l.id);
+      }
+      if(l.setup){
+        const b=new Chess();
+        for(const san of l.setup.split(' '))b.move(san,{strict:true});
+        assert.equal(b.fen(),l.fen,l.id);
+      }
+    }
+    all.push(...drills);
+  }
+  assert.equal(all.length,new Set(all.map(l=>l.id)).size);
+  assert.ok(all.length>=500);
+  assert.deepEqual(restoreDecisions(studyLibrary(false),all.map(l=>l.id),false).map(l=>l.fen),all.map(l=>l.fen));
+});
+
+test('free exploration sees unprotected mate, explains a double attack and truncates broken variations',async()=>{
+  const {exploreLine,exploreNote}=await import('../web/src/utils/lessonExplore.ts');
+  const f=new Chess().fen();
+  const line=exploreLine(f,['f2f3','e7e5','g2g4','d8h4','e2e4']);
+  assert.equal(line.length,4);
+  assert.match(exploreNote(line[2],false),/Qh4#/);
+  assert.match(exploreNote(line[3],true),/Checkmate/);
+  const b=new Chess();
+  for(const san of 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5'.split(' '))b.move(san);
+  const fork=b.move('Nxf7');
+  for(const lang of [true,false]){
+    const note=exploreNote(fork,lang);
+    assert.ok(note.includes('d8')&&note.includes('h8'));
+  }
+});

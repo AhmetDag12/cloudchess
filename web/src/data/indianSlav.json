@@ -1,0 +1,2243 @@
+[
+  {
+    "group": "course_slav",
+    "id": "slav_exchange",
+    "title": [
+      "Değişim · Bir tempo fark",
+      "Exchange · One tempo apart"
+    ],
+    "setup": "d4 d5 c4 c6 cxd5",
+    "question": [
+      "c ve e piyonlarından hangisi d5’e ulaşabilir? Alıştan sonra kaleye hangi hat kalır?",
+      "Which of the c- and e-pawns can reach d5? Which file becomes available to your rook?"
+    ],
+    "principle": [
+      "c piyonları kaybolunca c hattı açılır. Rakibin önce geliştiğini unutma. Filini çıkarmadan ...e6 sürersen ona kendi piyonların engel olur.",
+      "With both c-pawns gone the c-file opens. White develops first. Playing ...e6 before your bishop is out shuts it in."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Açık hat",
+          "Open file"
+        ],
+        "moves": "cxd5 Nc3 Nf6 Bf4",
+        "notes": [
+          [
+            "d5’i bir piyonla tutarken c6’yı atına bırak.",
+            "Hold d5 with a pawn and leave c6 for the knight."
+          ],
+          [
+            "d5’e saldırı geldi. Vezir şimdilik arkadan koruyor.",
+            "The knight attacks d5. Your queen guards it from behind."
+          ],
+          [
+            "Atla d5’i tut. Vezir ileride başka göreve gidebilsin.",
+            "Defend d5 with the knight to free your queen for other duties."
+          ],
+          [
+            "Fil c7’ye bakıyor. Şimdi ...Nc6 ile c hattına bir taş getir.",
+            "The bishop watches c7. Bring a piece to the c-file with ...Nc6."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Vezirle almak",
+          "Queen capture"
+        ],
+        "moves": "Qxd5 Nc3 Qd8",
+        "notes": [
+          [
+            "Piyon geri geldi. Beyaz hangi taşı geliştirirken vezirine saldırır?",
+            "Material is level. Which piece can develop with an attack on your queen?"
+          ],
+          [
+            "At d5’i vuruyor. Vezir çekilince Beyaz e4 ile iki merkez piyonu kurabilir.",
+            "The knight hits d5. Once the queen retreats White can build a two-pawn centre with e4."
+          ],
+          [
+            "Başladığın yere geldin. Beyazın c3 atıyla d4 piyonunu say.",
+            "Back where you started. Count White’s knight on c3 and pawn on d4."
+          ]
+        ],
+        "marks": {
+          "0": "?!",
+          "1": "!"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_quiet",
+    "title": [
+      "Sessiz e3 · Şimdi fil çıkabilir mi?",
+      "Quiet e3 · Is the bishop free?"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 e3",
+    "question": [
+      "Beyazın atı hâlâ b1’de. Bu, d5’teki değişim hesabını nasıl etkiliyor?",
+      "White’s knight is still on b1. How does that affect an exchange on d5?"
+    ],
+    "principle": [
+      "Beyazın c3 atı olmadığında d5’e bir saldırgan eksik gelir. ...Bf5 için bu küçük farkı kullan.",
+      "Without a knight on c3 White has one fewer attacker on d5. Use this window for ...Bf5."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Fili çıkar",
+          "Free the bishop"
+        ],
+        "moves": "Bf5 cxd5 cxd5 Qb3 Qc8",
+        "notes": [
+          [
+            "Fil e4’ü tutuyor. b7 piyonunun savunmasını da aklında tut.",
+            "The bishop controls e4. Keep track of the defence of b7."
+          ],
+          [
+            "Beyaz b3–d5 yolunu açtı.",
+            "White clears the b3–d5 diagonal."
+          ],
+          [
+            "d5’i f6 atı da tutuyor.",
+            "The knight on f6 also guards d5."
+          ],
+          [
+            "b7 tehditte. Vezirin c8’e geçebilir mi?",
+            "b7 is attacked. Can your queen reach c8?"
+          ],
+          [
+            "Vezir b7’yi savunur. d5’e vezirle girilirse f6 atı alır.",
+            "Defend b7. Your knight can take a queen landing on d5."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Üçgen kur",
+          "Build the triangle"
+        ],
+        "moves": "e6 Bd3 Nbd7",
+        "notes": [
+          [
+            "d5’e ikinci piyon desteği verdin. c8 filini nereden geliştireceksin?",
+            "A second pawn now backs d5. Where will the c8 bishop develop?"
+          ],
+          [
+            "Fil c4’ü de koruyor. Hemen ...dxc4 yaparsan geri alır.",
+            "The bishop guards c4. On ...dxc4 it can recapture immediately."
+          ],
+          [
+            "Önce atı geliştir. ...dxc4 ve ...b5 sonrasında filin b7’ye çıkabilir.",
+            "Develop first. After ...dxc4 and ...b5 the bishop can emerge on b7."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_geller",
+    "title": [
+      "Geller · Piyonu tutmanın fiyatı",
+      "Geller · The price of holding on"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 e4",
+    "question": [
+      "Beyaz piyonunu kurtarmadı. e4–e5 gelirse f6 atına nereye yer bulacaksın?",
+      "White left a pawn behind. Where will the f6 knight go if e5 comes?"
+    ],
+    "principle": [
+      "Bir gambiti kabul ederken fazladan piyonu ve geri çekileceğin kareyi birlikte düşün. d5’teki at c3’e saldırır.",
+      "When accepting a gambit, plan a retreat as well as defending the pawn. From d5 the knight attacks c3."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Piyonu koru",
+          "Keep the pawn"
+        ],
+        "moves": "b5 e5 Nd5",
+        "notes": [
+          [
+            "b5 piyonu c4’e zincir kuruyor. Beyazın tempi e5’e yetecek.",
+            "The b-pawn supports c4 but gives White time for e5."
+          ],
+          [
+            "f6 atı saldırıda. Merkezde hangi kare boşaldı?",
+            "The knight is attacked. Which central square was vacated?"
+          ],
+          [
+            "d5’ten c3’e saldır. Atı geri sürmek için Beyazın bir hazırlığa daha ihtiyacı var.",
+            "Hit c3 from d5. White needs more preparation to evict the knight."
+          ]
+        ],
+        "marks": {
+          "2": "!"
+        }
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Merkezi sorgula",
+          "Challenge the centre"
+        ],
+        "moves": "e5 Bxc4 exd4 e5",
+        "notes": [
+          [
+            "d4’ü hedef alarak Beyazın e5 sürüşünü de engelle.",
+            "Attack d4 and stop White’s e5 advance."
+          ],
+          [
+            "Beyaz piyonunu aldı ve f7’ye bakıyor.",
+            "White recovers the pawn and eyes f7."
+          ],
+          [
+            "Siyah d4’ü aldı ama f6 atına gelecek saldırıyı hesapla.",
+            "Black takes on d4. Calculate the attack on f6."
+          ],
+          [
+            "Beyaz atı sürüp merkezden alan alıyor. d4 piyonu c3 atını tehdit etse bile ...dxc3 öncesi Bxf7+ ara şahını hesaplamalısın.",
+            "White gains space with tempo. Even though the d4 pawn attacks c3, calculate the Bxf7+ check before grabbing the knight."
+          ]
+        ],
+        "marks": {
+          "0": "?!"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_meran",
+    "title": [
+      "Meran · Fili neden bekledik?",
+      "Meran · Why wait for the bishop?"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3",
+    "question": [
+      "Fil az önce d3’e geldi. Onu aynı kanatta iki kez daha oynatabilir misin?",
+      "The bishop just reached d3. Can you make it move twice more on this wing?"
+    ],
+    "principle": [
+      "...dxc4 hamlesinin değeri zamanlamada. Beyaz fil d3’e çıkmışsa c4’te geri almak bir gelişim hamlesi kazandırmaz.",
+      "Timing gives ...dxc4 its point. Once the bishop is on d3, recapturing on c4 no longer develops it."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Alan kazan",
+          "Gain space"
+        ],
+        "moves": "dxc4 Bxc4 b5 Bd3 Bb7",
+        "notes": [
+          [
+            "Filin c4’e gelmesini istiyorsun.",
+            "Invite the bishop onto c4."
+          ],
+          [
+            "Piyon geri geldi ama fil b5’in hedefi oldu.",
+            "Material is level but the bishop is a target for ...b5."
+          ],
+          [
+            "Fil çekilmek zorunda kalırken b7 boşalır.",
+            "Gain time on the bishop and clear b7."
+          ],
+          [
+            "Fil başladığı d3 karesinde. Kazandığın zamanı c8 filine ver.",
+            "The bishop is back on d3. Spend the time you gained on your c8 bishop."
+          ],
+          [
+            "Şimdilik c6 önünü kapıyor. ...c5 ile hem d4’e saldır hem çaprazı aç.",
+            "Your pawn on c6 still blocks the bishop. ...c5 will open it and attack d4."
+          ]
+        ],
+        "marks": {
+          "2": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Gerilimi tut",
+          "Keep the tension"
+        ],
+        "moves": "Bd6 O-O O-O",
+        "notes": [
+          [
+            "Kısa roka hazırlanıp h2’ye bakıyorsun.",
+            "Prepare to castle and aim at h2."
+          ],
+          [
+            "Şah güvene gitti. f3 atı h2’yi tuttuğu için fil fedasına acele etme.",
+            "The king is safe. The f3 knight guards h2, so hold off on any bishop sacrifice."
+          ],
+          [
+            "Merkezdeki gerilimi çözmeden şahını güvene aldın.",
+            "Your king is safe with central tension intact."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_knight",
+    "title": [
+      "e5 atı neden c4’ü istiyor?",
+      "Why does the knight want c4?"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 Ne5",
+    "question": [
+      "Beyaz c4’ü atla alacak. O zaman d6’ya ikinci bir sıçrama var mı?",
+      "White wants to take on c4 with a knight. Can it jump again to d6?"
+    ],
+    "principle": [
+      "Atın yalnızca geldiği kareye bakma. c4’ten d6’ya şah çekerek iner ve f5 filine saldırır. e7 piyonunu sürmeden önce d6’nın savunmasını say.",
+      "Look two jumps ahead. From c4 a knight can check on d6 and attack f5. Count defenders of d6 before moving the e-pawn."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Atları karşılaştır",
+          "Challenge the knight"
+        ],
+        "moves": "Nbd7 Nxc4 Qc7",
+        "notes": [
+          [
+            "e5 atına doğrudan saldır. Karşılıklı değişim de mümkün.",
+            "Attack the e5 knight directly and offer an exchange."
+          ],
+          [
+            "Piyon gitti. Şimdi d6’ya kim bakacak?",
+            "The pawn is gone. Who will guard d6?"
+          ],
+          [
+            "Vezir d6’yı tutar ve ...e5 sürüşüne destek olabilir.",
+            "The queen watches d6 and can support ...e5."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Önce fil",
+          "Bishop first"
+        ],
+        "moves": "e6 f3 Bb4",
+        "notes": [
+          [
+            "f8 filinin çaprazı açıldı. d6’yı artık bu fil tutuyor.",
+            "The f8 bishop now covers d6 along the newly opened diagonal."
+          ],
+          [
+            "Beyaz e4 için bir piyon desteği kurdu.",
+            "White adds pawn support for e4."
+          ],
+          [
+            "c3 atını şaha bağladın. Beyaz e4 sürerse o atın gerçekten oynayıp oynayamadığını hesapla.",
+            "Pin c3 to the king. If White plays e4, check whether that knight can legally move."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_pin",
+    "title": [
+      "Fil c3’te almalı mı?",
+      "Should the bishop take on c3?"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4",
+    "question": [
+      "a4 sürüldüğü için b4’e piyonla saldırmak mümkün mü? Filin orada ne yapabilir?",
+      "Now that White has played a4 can that pawn attack b4? What can your bishop do there?"
+    ],
+    "principle": [
+      "a piyonu a3’ten b4’ü kovabilirdi. a4’e geçtiğinde o seçenek kayboldu. Filin c3’te değişim tehdidini sakla.",
+      "A pawn on a3 could drive a bishop from b4. On a4 that option is gone. Keep the threat of exchanging on c3."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Atı bağla",
+          "Pin the knight"
+        ],
+        "moves": "Bb4 O-O O-O",
+        "notes": [
+          [
+            "c3 atı şahın önünde. e4’e destek sayarken açmazı unutma.",
+            "The knight stands in front of the king. Remember the pin when counting support for e4."
+          ],
+          [
+            "Şah çaprazdan çıktı. At yeniden serbest.",
+            "The king leaves the diagonal. The knight is free again."
+          ],
+          [
+            "c3’te hemen almak zorunda değilsin. Önce kendi şahını koru.",
+            "You need not exchange on c3 at once. Secure your own king."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Atı hazırla",
+          "Develop a knight"
+        ],
+        "moves": "Nbd7 O-O Be7",
+        "notes": [
+          [
+            "e5’i bir kez daha kontrol ettin. Ancak filin hâlâ f8’de.",
+            "Add control of e5. Your bishop is still on f8."
+          ],
+          [
+            "Şah rok yaptı. Artık ...Bb4 oynasan dahi mutlak açmaz olmayacak.",
+            "White castles. ...Bb4 can no longer pin the knight to the king."
+          ],
+          [
+            "Rok için son engeli kaldır. Merkez açılırsa şah e8’de kalmasın.",
+            "Clear the last obstacle to castling before the centre opens."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_queen",
+    "title": [
+      "Capablanca · Vezir neden c2’de?",
+      "Capablanca · Why c2?"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 Qc2",
+    "question": [
+      "Şimdi c3’te alırsan beyaz piyonlar bozulur mu? Vezirin geleceği kareyi hedefle.",
+      "Would an exchange on c3 still spoil White’s pawns? Target the square the queen will land on."
+    ],
+    "principle": [
+      "Qc2 hem e4’ü destekler hem c3’te vezirle almaya hazırlanır. Bunun maliyeti gelişim süresidir. O süreyi merkeze yatır.",
+      "Qc2 supports e4 and prepares to recapture on c3. Its price is development time. Spend that time in the centre."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Şahı çıkar",
+          "Castle"
+        ],
+        "moves": "O-O a3 Bxc3+ Qxc3 d5",
+        "notes": [
+          [
+            "Önce şahını güvene al. a3 sürülürse değişime hazırsın.",
+            "Secure your king first. Be ready to exchange on a3."
+          ],
+          [
+            "Beyaz filine karar verdiriyor.",
+            "White asks your bishop to decide."
+          ],
+          [
+            "Bu kez hedef piyonları bozmak değil, veziri tekrar oynatmak.",
+            "Make the queen move again even if the pawn structure stays intact."
+          ],
+          [
+            "Vezir üçüncü yatayda. c4 piyonunun arkasında kaldı.",
+            "The queen now sits behind the c4 pawn on the third rank."
+          ],
+          [
+            "e4’ü tutarken c4’e baskı kur. Beyaz daha şah kanadından tek taş geliştirmedi.",
+            "Control e4 and pressure c4. White has yet to develop a kingside piece."
+          ]
+        ],
+        "marks": {
+          "4": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Hemen vur",
+          "Strike now"
+        ],
+        "moves": "d5 cxd5 Qxd5",
+        "notes": [
+          [
+            "c4’ü sorgula. Beyaz alırsa hangi taşla tempo kazanırsın?",
+            "Challenge c4. Which piece could recapture with tempo?"
+          ],
+          [
+            "c4 boşaldı, vezirin c hattı açıldı.",
+            "The c-file now opens for the queen."
+          ],
+          [
+            "Vezir g2’ye bakıyor. Beyaz atı şaha bağlı olduğu için d5’i hemen alamaz.",
+            "The queen eyes g2. White’s knight is pinned to the king and cannot take on d5."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_pin",
+    "title": [
+      "Açmazın süresi",
+      "How long does the pin last?"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 d5 cxd5 Qxd5",
+    "question": [
+      "Savunma sırası Beyazda. Atın açmazını bozacak hamleyi gör. Bu örnekte beyaz taşlarla oyna.",
+      "Defend as White. Find a move that breaks the pin. Play the white pieces for this exercise."
+    ],
+    "principle": [
+      "Şaha karşı açmazda taşını hareket ettiremezsin ama başka bir taşla araya girebilirsin. Araya girdiğinde rakibin veziri saldırı altında kalır.",
+      "You cannot move a piece pinned to the king, but you can interpose another piece. Then the enemy queen is under attack."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Araya gir",
+          "Interpose"
+        ],
+        "moves": "Bd2 Bxc3 Bxc3",
+        "notes": [
+          [
+            "Atı serbest bıraktın. Şimdi vezir d5’te kalamaz mı?",
+            "Free the knight. Can the queen stay on d5?"
+          ],
+          [
+            "Siyah atı alarak tehdidi kaldırdı. d2’deki fil artık şahı örtüyor.",
+            "Black removes the attacking knight. The d2 bishop shields the king."
+          ],
+          [
+            "Piyonlara dokunmadan taşı geri aldın. f6 atı çaprazında.",
+            "Recapture without moving a pawn. The knight on f6 lies on your diagonal."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Vezir çekilirse",
+          "Queen retreat"
+        ],
+        "moves": "Bd2 Qd8 Nf3",
+        "notes": [
+          [
+            "Fil araya girince c3 atı d5’e saldırdı.",
+            "Interposing unleashes the c3 knight against d5."
+          ],
+          [
+            "Vezir geri döndü. c3’te artık filinle alabilirsin.",
+            "The queen retreats. Your bishop can now recapture on c3."
+          ],
+          [
+            "d4’ü takviye et ve rok yolunu kısalt.",
+            "Reinforce d4 and move closer to castling."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_rubin",
+    "title": [
+      "Rubinstein · Filin yolu",
+      "Rubinstein · The bishop’s path"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 e3",
+    "question": [
+      "Beyaz d4’ü korudu. Hangi filin yolu açıldı, hangisi kendi zincirinin içinde kaldı?",
+      "White reinforced d4. Which bishop has a path and which is stuck behind its own pawns?"
+    ],
+    "principle": [
+      "e3 hamlesi f1 filini çıkarır ama c1 filinin f4’e ulaşmasını zorlaştırır. ...c5 için Beyazın d4 piyonunu nasıl desteklediğine bak.",
+      "e3 frees the f1 bishop but blocks the c1 bishop’s road to f4. Before ...c5 check how White defends d4."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Merkez çifti",
+          "Central pair"
+        ],
+        "moves": "O-O Bd3 d5 Nf3 c5",
+        "notes": [
+          [
+            "Rokla şahı merkezden çıkar.",
+            "Castle out of the centre."
+          ],
+          [
+            "Fil h7’ye bakar. f6 atın bu kareyi tutuyor.",
+            "The bishop eyes h7, guarded by your knight on f6."
+          ],
+          [
+            "Hem e4’ü kes hem c4’ü tehdit et.",
+            "Deny e4 and threaten c4."
+          ],
+          [
+            "d4’e bir savunucu daha geldi.",
+            "Another defender arrives on d4."
+          ],
+          [
+            "d4’te gerilim kur. dxc5 gelirse b4 filin c5’e dönebilir.",
+            "Pressure d4. After dxc5 your b4 bishop can recapture on c5."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Çifte piyon",
+          "Doubled pawns"
+        ],
+        "moves": "c5 Bd3 Nc6",
+        "notes": [
+          [
+            "d4’e hemen yüklen.",
+            "Pressure d4 right away."
+          ],
+          [
+            "Fil c4’ü tutuyor.",
+            "The bishop covers c4."
+          ],
+          [
+            "d4’ü bu kez atla sorgula. e4 sürülürse d4’ü kimin koruduğunu say.",
+            "Hit d4 with a knight. If e4 follows count the defenders left on d4."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_hub",
+    "title": [
+      "Hübner · Neden merkez kapanır?",
+      "Hübner · Why close the centre?"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6 e4",
+    "question": [
+      "Beyazın iki fili ve güçlü merkezi var. Hangi sürüş d3 filinin kendi piyonuna bakmasını sağlar?",
+      "White has both bishops and a large centre. Which push keeps the d3 bishop staring at its own pawn?"
+    ],
+    "principle": [
+      "Kapalı merkezde atlar piyonların üstünden geçer. d4 veya e4 değişilirse d3 filinin önündeki hatları yeniden say.",
+      "Knights can jump over a closed centre. Reassess the d3 bishop’s lines if d4 or e4 is traded."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Zinciri kilitle",
+          "Lock the chain"
+        ],
+        "moves": "e5 d5 Ne7",
+        "notes": [
+          [
+            "d4’ü bir piyonla daha hedef al. d5 gelirse c6 atının yolunu düşün.",
+            "Hit d4 with another pawn. Plan a route for the c6 knight in case of d5."
+          ],
+          [
+            "Merkez kapandı. c6 atı saldırıda.",
+            "The centre closes and c6 is attacked."
+          ],
+          [
+            "Atı g6 üzerinden f4’e yöneltebilirsin. d3 filinin e4’te kendi piyonu var.",
+            "The knight may head through g6 to f4. White’s d3 bishop runs into its own pawn on e4."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Önce rok",
+          "Castle first"
+        ],
+        "moves": "O-O O-O e5",
+        "notes": [
+          [
+            "Şahı güvene al ama d5 hamlesini bekle.",
+            "Secure the king but anticipate d5."
+          ],
+          [
+            "Beyaz da şahını çıkardı. e4–e5 tehdidine bak.",
+            "White castles too. Watch for e4–e5."
+          ],
+          [
+            "İleri sürüşü sen yap. c4 piyonu c3’teki eşiyle yan yana gelemiyor.",
+            "Advance first. The c4 pawn cannot stand alongside its partner on c3."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_f3",
+    "title": [
+      "f3 · Söz verilen merkez",
+      "f3 · The promised centre"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 f3",
+    "question": [
+      "Beyaz e4’ü hazırladı ama atının doğal karesini de aldı. Bu zaman farkını nerede kullanırsın?",
+      "White prepares e4 but takes away the knight’s natural square. Where can you use that time?"
+    ],
+    "principle": [
+      "f3’e piyon geldiğinde g1 atının yolu uzar. Beyaz gelişmeden d5 ve c5 üzerinden piyon merkezini sorgula.",
+      "A pawn on f3 delays the g1 knight. Challenge the centre with ...d5 and ...c5 before White develops."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "İki cephe",
+          "Two fronts"
+        ],
+        "moves": "d5 a3 Bxc3+ bxc3 c5",
+        "notes": [
+          [
+            "e4 sürülürse alma seçeneği yarat.",
+            "Create the option to capture if White plays e4."
+          ],
+          [
+            "Beyaz açmazı kaldırmak için bir tempo daha harcadı.",
+            "White spends another tempo to break the pin."
+          ],
+          [
+            "c3’teki atı kaldır ki e4 bir savunucu kaybetsin.",
+            "Remove a defender of e4."
+          ],
+          [
+            "Piyon d4’ü takviye etti ama artık c4 onu koruyamaz.",
+            "The pawn reinforces d4, but its partner on c4 cannot protect it."
+          ],
+          [
+            "İkinci darbeyi d4’e indir. Şah hâlâ e1’de.",
+            "Strike again at d4 while the king is on e1."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Önce c5",
+          "Start with c5"
+        ],
+        "moves": "c5 d5 O-O",
+        "notes": [
+          [
+            "d4 piyonuna doğrudan saldır.",
+            "Attack d4 directly."
+          ],
+          [
+            "Beyaz alan aldı ama e6 piyonun d5’e dokunuyor.",
+            "White gains space but your e6 pawn attacks d5."
+          ],
+          [
+            "Merkez açılmadan şahını çıkar. ...exd5 için acele etme.",
+            "Castle before the centre opens. There is no rush to exchange on d5."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_dark",
+    "title": [
+      "Koyu kareler · c4 kuşatması",
+      "Dark squares · Surrounding c4"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3",
+    "question": [
+      "c4 piyonuna b veya d piyonu destek verebilir mi? Atına saldırı rotası bul.",
+      "Can a b- or d-pawn protect c4 now? Find an attacking route for your knight."
+    ],
+    "principle": [
+      "c4’ü almak için önce ona bakan taşları biriktir. c3 piyonu öndeki eşini koruyamaz. Fakat Beyazın d5 sürüşü planını hızla bozabilir.",
+      "Build pressure on c4. Its doubled partner cannot defend it. But White’s d5 advance can disrupt the plan."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Atın yolu",
+          "Knight route"
+        ],
+        "moves": "Nc6 Bd3 b6",
+        "notes": [
+          [
+            "d4’e saldırırken a5’e geçiş hazırla.",
+            "Hit d4 and prepare to jump to a5."
+          ],
+          [
+            "Fil c4’ü tutuyor. İkinci saldırganın nereden gelir?",
+            "The bishop covers c4. Where can a second attacker come from?"
+          ],
+          [
+            "a6’yı c8 filine aç. ...Ba6 ve ...Na5 aynı piyona yönelebilir.",
+            "Clear a6 for the c8 bishop. ...Ba6 and ...Na5 can converge on c4."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Filin yolu",
+          "Bishop route"
+        ],
+        "moves": "b6 Bd3 Ba6",
+        "notes": [
+          [
+            "Fil için a6 ve b7 yollarını açık tut.",
+            "Keep both a6 and b7 available to the bishop."
+          ],
+          [
+            "Beyaz c4’ü korudu ve h7’ye baktı.",
+            "White guards c4 and eyes h7."
+          ],
+          [
+            "c4’e baskı kurdun. Filin c4’ü görmesi için b5’in boş kalması gerek.",
+            "Pressure c4. Keep b5 clear so the bishop can see its target."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_russian",
+    "title": [
+      "Rus sistemi · Vezir b3’te",
+      "Russian system · Queen on b3"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3",
+    "question": [
+      "d5’e üç saldırgan geldi. Her taşı savunmaya bağlamadan gerilimi çözebilir misin?",
+      "Three pieces attack d5. Can you resolve the tension without tying down your pieces?"
+    ],
+    "principle": [
+      "Beyaz vezir c4’teyse merkez piyonuna saldırmak için onu da hedef alabilirsin. Önce şahı koru.",
+      "When White’s queen reaches c4, attacks on the centre may gain time on the queen. Secure your king first."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Veziri çek",
+          "Draw the queen"
+        ],
+        "moves": "dxc4 Qxc4 O-O",
+        "notes": [
+          [
+            "d5’i boşalt. Uzun çaprazın önündeki piyon kalktı.",
+            "Clear d5 and remove the pawn blocking the long diagonal."
+          ],
+          [
+            "Vezir geri aldı. c4’te ...Be6 için bir hedef olabilir.",
+            "The queen recaptures. It could become a target for ...Be6."
+          ],
+          [
+            "Beyaz e4 sürerse şahın merkezde olmasın.",
+            "Keep your king out of the centre before White plays e4."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Önce rok",
+          "Castle first"
+        ],
+        "moves": "O-O cxd5 c6",
+        "notes": [
+          [
+            "Şahı çıkar. d5’teki değişimi Beyazın başlatmasına izin ver.",
+            "Castle and let White start the exchange on d5."
+          ],
+          [
+            "c4 boşaldı. Vezir şimdi b3’ten d5’e bakıyor.",
+            "Vacating c4 opens the queen’s view of d5."
+          ],
+          [
+            "Piyona piyonla saldır. d5’te kalırsa beyazın gelişimi, alırsa b hattı önem kazanır.",
+            "Attack d5 with a pawn. If White takes, check which files open. If White holds, count development."
+          ]
+        ],
+        "marks": {
+          "2": "!?"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_active",
+    "title": [
+      "Rus sistemi · Hangi savunucu?",
+      "Russian system · Which defender?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4 O-O e4",
+    "question": [
+      "d4’ü hem at hem vezir koruyor. Hangi savunucuyu file bağlayabilirsin?",
+      "Both knight and queen guard d4. Which defender can your bishop tie down?"
+    ],
+    "principle": [
+      "Savunucuya saldırmak da d4’e baskı kurar. Vezir d1’den ayrılmışsa ...Bg4 mutlak açmaz yaratmaz. Atın değişilme tehdidi önemlidir.",
+      "Pressure a defender to weaken d4. With the queen off d1, ...Bg4 creates no absolute pin. The threat to exchange matters."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Atı sorgula",
+          "Challenge the knight"
+        ],
+        "moves": "Bg4 Be3 Nfd7",
+        "notes": [
+          [
+            "f3 atına saldır. Alırsan d4’ün savunucularından biri gider.",
+            "Attack f3. Trading removes a defender of d4."
+          ],
+          [
+            "Beyaz d4’e yeni bir savunucu ekledi.",
+            "White adds another defender to d4."
+          ],
+          [
+            "f6’yı aç. Şimdi g7 filinin d4’e kadar olan çaprazını izle.",
+            "Clear f6. Trace the diagonal from g7 to d4."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Kanatta tempo",
+          "Gain a tempo"
+        ],
+        "moves": "a6 Be2 b5",
+        "notes": [
+          [
+            "...b5 sürerek vezire saldırmayı hazırla.",
+            "Prepare ...b5 with an attack on the queen."
+          ],
+          [
+            "Rok için son taşı çıkardı ama vezir hâlâ c4’te.",
+            "White is ready to castle but the queen is still on c4."
+          ],
+          [
+            "Vezir çekilirken c8 filine b7 açılır.",
+            "Drive the queen away and clear b7 for your bishop."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_bishop",
+    "title": [
+      "Fil g5’te · At gerçekten bağlı mı?",
+      "Bishop on g5 · Is the knight pinned?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 Bg5",
+    "question": [
+      "g5’ten d8’e bak. Atın arkasında vezirden önce hangi taş var?",
+      "Trace g5 to d8. What stands between your knight and queen?"
+    ],
+    "principle": [
+      "e7 piyonu hâlâ yerindeyse at vezire bağlı değildir. Bir taşı oynatmadan önce çaprazı tek tek say.",
+      "With the pawn still on e7 there is no pin to the queen. Count every square on the diagonal."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Merkeze sıçra",
+          "Jump in"
+        ],
+        "moves": "Ne4 Nxe4 dxe4",
+        "notes": [
+          [
+            "At fil ve c3 atına saldırır. Vezir e7 piyonunun arkasında güvende.",
+            "The knight attacks both bishop and c3 knight. The e7 pawn shields the queen."
+          ],
+          [
+            "Beyaz atları değişti. d5 piyonunu hangi kareye taşıyabilirsin?",
+            "White exchanges knights. Where can your d5 pawn go?"
+          ],
+          [
+            "d5 boşaldı. d4’e baskı için ...Bg7 ve ...c5 seçeneklerin var.",
+            "Vacate d5. ...Bg7 and ...c5 can pressure d4."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Geri dönerse",
+          "If the bishop retreats"
+        ],
+        "moves": "Ne4 Bf4 Nxc3",
+        "notes": [
+          [
+            "Filin yerini sorgula.",
+            "Ask the bishop to move."
+          ],
+          [
+            "Fil kaçtı ama c3 hedef kalıyor.",
+            "The bishop escapes but c3 is still a target."
+          ],
+          [
+            "Beyaz b piyonuyla alırsa d4’ü c3’ten destekler. ...Bg7 ile baskıya hazırlan.",
+            "A b-pawn recapture will support d4 from c3. Prepare pressure with ...Bg7."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_check",
+    "title": [
+      "Ara şah · b1’deki kale",
+      "An in-between check · Rook on b1"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2",
+    "question": [
+      "Kale neden a1’den ayrıldı? b2 ve c3 boşalırsa hangi çaprazdan şah çekilir?",
+      "Why did the rook leave a1? With b2 empty, what checking diagonal appears if c3 clears?"
+    ],
+    "principle": [
+      "...Qa5+ için önce c3’ü boşalt. Beyaz rok yaptıktan sonra aynı vezir hamlesi şah çekmez.",
+      "Clear c3 before ...Qa5+. The very same queen move gives no check after White castles."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Yolu aç",
+          "Open the way"
+        ],
+        "moves": "cxd4 cxd4 Qa5+ Bd2 Qxa2",
+        "notes": [
+          [
+            "c3 piyonunu çaprazdan çekmeyi teklif et.",
+            "Invite the pawn off c3."
+          ],
+          [
+            "c3 boşaldı. a5–b4–c3–d2–e1 hattını say.",
+            "c3 is clear. Trace a5–b4–c3–d2–e1."
+          ],
+          [
+            "Şah çekerek rakibin rok yapmasına engel oldun. Araya ne girecek?",
+            "Check before White can castle. What will block?"
+          ],
+          [
+            "Fil araya girerken vezire de saldırıyor. Vezirin kaçışını hesapla.",
+            "The bishop blocks with an attack on your queen. Plan a retreat."
+          ],
+          [
+            "a2’yi aldın ama vezirin oyundan uzak. Beyazın rok ve merkez oyununu hesaba kat.",
+            "You take a2 but your queen is far away. Allow for White castling and pushing in the centre."
+          ]
+        ],
+        "marks": {
+          "2": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Baskıyı artır",
+          "Increase pressure"
+        ],
+        "moves": "Nc6 d5 Bxc3+",
+        "notes": [
+          [
+            "c3’ü boşaltmadan önce d4’e bir taş daha yönelt.",
+            "Add pressure on d4 before clearing c3."
+          ],
+          [
+            "Piyon atına saldırdı. g7 filinin c3’e yolu şimdi açık.",
+            "White attacks the knight. The g7 bishop now sees c3."
+          ],
+          [
+            "Atını hemen kaçırmadan şah çekerek piyonu aldın. Rakibin yanıtı sana zaman verir.",
+            "Take the pawn with check before retreating the knight. White’s reply buys you time."
+          ]
+        ],
+        "marks": {
+          "2": "!"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_pawn",
+    "title": [
+      "Fazladan piyonu geri al",
+      "Win back the extra pawn"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7 e3 O-O Rc1 c5 dxc5",
+    "question": [
+      "Şah e1’deyken ...Qa5 gerçekten şah mı? c3’te hangi taş var?",
+      "Is ...Qa5 really check against the king on e1? Look at c3."
+    ],
+    "principle": [
+      "Şah çekmeden açmaz kurabilirsin. c3 atı şahı örttüğü sürece d5’te geri alamaz.",
+      "You can pin without checking. As long as the c3 knight shields the king it cannot recapture on d5."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Vezirle açmaz",
+          "Queen pin"
+        ],
+        "moves": "Qa5 cxd5 Nbd7 Bc4 Nxc5",
+        "notes": [
+          [
+            "Atı şaha bağla. Vezir yatayda c5 piyonuna da bakıyor.",
+            "Pin the knight to the king. The queen also attacks c5 along the rank."
+          ],
+          [
+            "Beyaz d5’i aldı. c3 atı d5’e yardım edebilir mi?",
+            "White captures on d5. Can the c3 knight help?"
+          ],
+          [
+            "Vezirin d5’e baktığını gördün mü? f6 atıyla almak için acele etme. Önce b8 atını c5’e yönelt.",
+            "Notice the white queen watching d5. Delay the capture by your f6 knight. Send the b8 knight towards c5."
+          ],
+          [
+            "Fil d5’i destekliyor ama c5 piyonunu korumuyor.",
+            "The bishop reinforces d5 but leaves c5 unprotected."
+          ],
+          [
+            "İlk piyonu geri aldın. Açmaz sayesinde c3 atı hâlâ d5’e yardıma gidemiyor.",
+            "You have recovered one pawn. The pin still keeps the c3 knight from helping on d5."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Fil ile baskı",
+          "Bishop pressure"
+        ],
+        "moves": "Be6 Nf3 dxc4",
+        "notes": [
+          [
+            "d5’i tutarken c4’e göz dik.",
+            "Guard d5 while targeting c4."
+          ],
+          [
+            "Beyaz rok hazırlıyor. c5 piyonu b4 ile desteklenebilir.",
+            "White prepares to castle. The c5 pawn might gain support from b4."
+          ],
+          [
+            "d hattını aç. Vezirler aynı hatta kaldı mı diye bak.",
+            "Open the d-file. Check whether the queens now face each other."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Unutulan vezir",
+          "The overlooked queen"
+        ],
+        "moves": "Qa5 cxd5 Nxd5 Qxd5",
+        "notes": [
+          [
+            "c3 atı şahın önünde. Peki d5’i yalnız bu at mı görüyor?",
+            "The c3 knight shields the king. Is it the only piece watching d5?"
+          ],
+          [
+            "c hattı boşalıyor. Beyazın d piyonu zaten c5’te.",
+            "The c-file clears. White’s original d-pawn is already on c5."
+          ],
+          [
+            "At açmazda diye rahatladın. d1 ile d5 arasındaki kareleri say.",
+            "The pin looks reassuring. Count the empty squares between d1 and d5."
+          ],
+          [
+            "Vezir atı aldı ve c5’i de korudu. ...Bxc3+ gelirse Rxc3 ile kaleyi devreye sokabilir.",
+            "The queen takes the knight and protects c5. On ...Bxc3+ White can activate the rook with Rxc3."
+          ]
+        ],
+        "marks": {
+          "2": "??",
+          "3": "!"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_shield",
+    "title": [
+      "e2 atının farkı",
+      "Why put the knight on e2?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2",
+    "question": [
+      "Beyaz atını f3 yerine e2’ye getirdi. ...Bg4 bu ata ulaşır mı?",
+      "White developed to e2 instead of f3. Can ...Bg4 reach that knight?"
+    ],
+    "principle": [
+      "At e2’den d4’ü savunur ve f piyonunu serbest bırakır. Aynı merkezi farklı savunucularla tekrar hesapla.",
+      "The e2 knight guards d4 while keeping the f-pawn free. Recalculate the same centre with different defenders."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Basıncı koru",
+          "Keep pressure"
+        ],
+        "moves": "Nc6 Be3 O-O",
+        "notes": [
+          [
+            "d4’e üçüncü kez saldır. c5 piyonu, fil ve at birlikte çalışır.",
+            "Make it three attackers on d4. Pawn, bishop and knight work together."
+          ],
+          [
+            "Beyaz c3 piyonu, e2 atı ve d1 vezirine bir savunucu daha ekledi.",
+            "The bishop joins the c3 pawn, e2 knight and d1 queen on guard."
+          ],
+          [
+            "Değişim için acele etme. Şahı güvene alıp d hattına kale planla.",
+            "No rush to exchange. Castle and plan a rook on the d-file."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Değiştir",
+          "Trade"
+        ],
+        "moves": "cxd4 cxd4 Nc6",
+        "notes": [
+          [
+            "Beyazı bir geri alış seçmeye zorla.",
+            "Make White choose a recapture."
+          ],
+          [
+            "c3 boşaldı. Beyazın iki piyonu yan yana kaldı.",
+            "c3 clears. White’s two central pawns stand side by side."
+          ],
+          [
+            "d4’e baskıyı sürdür. d5 sürülürse atına bir kaçış hazırla.",
+            "Keep pressure on d4. Prepare a retreat if the pawn advances."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_samisch",
+    "title": [
+      "Sämisch · f3 bedeli",
+      "Sämisch · The price of f3"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3",
+    "question": [
+      "Beyaz e4’ü tuttu. At g1’deyken d4’e hangi piyonlarla vurabilirsin?",
+      "White secured e4. Which pawns can hit d4 while the knight is still on g1?"
+    ],
+    "principle": [
+      "f3 e4’ü güçlendirir ama g1 atının yolunu keser. ...c5 ve ...e5 hamlelerinin g7 filine etkisini karşılaştır.",
+      "f3 reinforces e4 but obstructs the knight. Compare what ...c5 and ...e5 do to the g7 bishop."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "c hattından",
+          "From the c-file"
+        ],
+        "moves": "c5 d5 e6",
+        "notes": [
+          [
+            "Beyaz d5 sürerse e6’dan ikinci bir darbe hazırlarsın.",
+            "If White pushes d5, prepare a second strike from e6."
+          ],
+          [
+            "Beyaz alan aldı. d5’i hangi piyonla sorgulayabilirsin?",
+            "White gains space. Which pawn can attack d5?"
+          ],
+          [
+            "d5’i aldığında e hattı kalene açılabilir.",
+            "Exchanging on d5 can open the e-file for your rook."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "e hattından",
+          "From the e-file"
+        ],
+        "moves": "e5 d5 c6",
+        "notes": [
+          [
+            "d4’ü vur ama kendi filinin çaprazına bir piyon koyduğunu gör.",
+            "Attack d4 but notice the pawn now on your bishop’s diagonal."
+          ],
+          [
+            "Beyaz zinciri kilitledi.",
+            "White locks the chain."
+          ],
+          [
+            "d5 piyonuna yüklen. ...cxd5 sonrasında c hattını kullanabilirsin.",
+            "Challenge d5. After ...cxd5 your rook may use the c-file."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_four",
+    "title": [
+      "Dört piyon · Kaldıraç",
+      "Four pawns · Finding leverage"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3",
+    "question": [
+      "Dört piyondan hangisini sürmeye zorlarsan e4’ü korumak zorlaşır?",
+      "Which pawn advance will make it harder for White to keep the centre intact?"
+    ],
+    "principle": [
+      "Rakibin çok piyonu varsa her birine ayrı taşla saldırma. Önce birini ilerlemeye zorla, sonra komşu piyona yüklen.",
+      "Against a broad centre, provoke an advance and then hit the neighbouring pawn."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Merkezi aç",
+          "Open the centre"
+        ],
+        "moves": "c5 d5 e6",
+        "notes": [
+          [
+            "d4’ü zorla. Beyaz e5 sürüşünü de hesaplıyor.",
+            "Challenge d4. White is considering e5 as well."
+          ],
+          [
+            "Alan aldı ama d5 artık e6’dan hedef olabilir.",
+            "Space gained, but d5 can be attacked from e6."
+          ],
+          [
+            "d5’i değişip e hattını açmayı teklif ediyorsun.",
+            "Offer an exchange on d5 to open the e-file."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Önce kale",
+          "Rook first"
+        ],
+        "moves": "c5 d5 Re8",
+        "notes": [
+          [
+            "c piyonu d4’e baskı yapıyor.",
+            "Pressure d4 with the c-pawn."
+          ],
+          [
+            "Beyaz gerilimi ileri sürerek çözdü.",
+            "White closes the centre."
+          ],
+          [
+            "Kale e4 piyonuyla aynı hatta. Şimdilik kendi e7 piyonun arada. ...e6 hazırlığını gör.",
+            "The rook faces e4. Your e7 pawn is in the way for now. See how ...e6 fits."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_av",
+    "title": [
+      "Averbah · Atı bağlama girişimi",
+      "Averbakh · Pressure on f6"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Be2 O-O Bg5",
+    "question": [
+      "Beyaz f6 atını değişmek istiyor. Şimdi ...e5 sürersen e7 karesini kime açarsın?",
+      "White may trade on f6. If you push ...e5 what line opens through e7?"
+    ],
+    "principle": [
+      "Atın arkasında e7 piyonu dururken vezir güvende. Önce merkezde gerilim kurabilir veya fili karar vermeye zorlayabilirsin.",
+      "The e7 pawn shields the queen. You can build central tension or ask the bishop to decide."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Karşı darbe",
+          "Counterstrike"
+        ],
+        "moves": "c5 d5 e6",
+        "notes": [
+          [
+            "d4’e saldır. e7 piyonunu yerinde tut.",
+            "Attack d4 while keeping the e7 pawn in place."
+          ],
+          [
+            "d4 boşaldı, Beyaz alan kazandı.",
+            "White gains space and vacates d4."
+          ],
+          [
+            "d5 piyonunu hedefledin. Şimdi g5 filini de izle. f6 atı artık vezirin önünde.",
+            "Hit d5. Keep an eye on the bishop because the f6 knight now shields the queen."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Fili sorgula",
+          "Question the bishop"
+        ],
+        "moves": "h6 Bxf6 Bxf6",
+        "notes": [
+          [
+            "Fil çekilirse g5 boşa çıkar. Alırsa hangi taşla geri alırsın?",
+            "If the bishop retreats g5 clears. How would you recapture on f6?"
+          ],
+          [
+            "Beyaz filini atla değiştirdi.",
+            "White exchanges bishop for knight."
+          ],
+          [
+            "Fil c3’e giden çaprazda d4 piyonunu hedef alıyor. e7 piyonu hâlâ yerinde.",
+            "The bishop targets d4 along the diagonal to c3. Your e7 pawn remains at home."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_trade",
+    "title": [
+      "Vezirsiz merkez",
+      "A queenless centre"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 dxe5",
+    "question": [
+      "Beyaz d hattını açmak istiyor. Vezirler giderse hangi kalen d8’e gelir?",
+      "White wants to open the d-file. After a queen trade which rook reaches d8?"
+    ],
+    "principle": [
+      "Vezir değişimi tek başına kötü değildir. d8’e giren kalenin açık hat kazanmasına ve e5 piyonunun savunmasına birlikte bak.",
+      "Trading queens can activate a rook on d8. Balance that open file against the need to protect e5."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Değişime izin ver",
+          "Allow the trade"
+        ],
+        "moves": "dxe5 Qxd8 Rxd8 Nxe5 Nxe4 Nxe4 Bxe5",
+        "notes": [
+          [
+            "d hattını açıp e5’te bir piyon tut.",
+            "Open the d-file and keep a pawn on e5."
+          ],
+          [
+            "Vezirler değişiliyor. Beyaz şah e1’de, seninki g8’de.",
+            "Queens come off. White’s king is on e1, yours on g8."
+          ],
+          [
+            "Kaleyi açık hatta çıkardın. e5 piyonuna at saldırıyor.",
+            "Your rook occupies the open file. A knight attacks e5."
+          ],
+          [
+            "Beyaz piyonu aldı. Atın daha ileri sıçrayacağı kareyi kontrol et.",
+            "White grabs the pawn. Look for a forward jump of your own."
+          ],
+          [
+            "d hattındaki baskı sayesinde karşı piyonu aldın. c3 atı e4’te alırsa g7 filinin e5 atına yolunu incele.",
+            "Regain the pawn. If the c3 knight takes on e4, trace the bishop’s line from g7 to the e5 knight."
+          ],
+          [
+            "Beyaz ikinci atıyla aldı. f6 boşaldığı için g7 filinin önü açıldı.",
+            "White takes with the other knight. Your bishop now sees through f6."
+          ],
+          [
+            "Atı geri aldın. Her iki taraf da birer at ve ikişer merkez piyonu verdi.",
+            "You recover the knight. Each side has given up a knight and both central pawns."
+          ]
+        ],
+        "marks": {
+          "4": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Vezirler kalırsa",
+          "Queens stay"
+        ],
+        "moves": "dxe5 O-O Nc6",
+        "notes": [
+          [
+            "d hattı açıldı.",
+            "The d-file opens."
+          ],
+          [
+            "Beyaz vezir değişimini sana bıraktı.",
+            "White leaves the queen trade to you."
+          ],
+          [
+            "e5’i koru. At ayrıca d4’e bakıyor.",
+            "Guard e5. Your knight also eyes d4."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_centre",
+    "title": [
+      "Merkezi ne zaman açmalı?",
+      "When to open the centre?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2",
+    "question": [
+      "Beyaz henüz rok yapmadı. d4’e iki farklı yönden saldırmayı karşılaştır.",
+      "White has yet to castle. Compare attacking d4 from two directions."
+    ],
+    "principle": [
+      "...e5 sonrasında kapalı zincir ve şah kanadı oyunu, ...c5 sonrasında ise vezir kanadında alan arayışı görebilirsin. Beyazın d5 kararını bekle.",
+      "...e5 can lead to a locked chain and kingside play. ...c5 can point towards queenside space. Watch White’s decision on d5."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Klasik yol",
+          "Classical route"
+        ],
+        "moves": "e5 O-O Nc6",
+        "notes": [
+          [
+            "d6 piyonun e5’i tutuyor. d4’te alma tehdidin var.",
+            "Your d6 pawn supports e5. You threaten to capture on d4."
+          ],
+          [
+            "Şah merkezden çıktı ama d4 yerinde.",
+            "The king leaves the centre but d4 stays put."
+          ],
+          [
+            "Atla d4’e tekrar baskı kur. d5 gelirse e7’ye çekilebilirsin.",
+            "Add pressure on d4. The knight can retreat to e7 after d5."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Benoni yolu",
+          "Benoni route"
+        ],
+        "moves": "c5 d5 e6",
+        "notes": [
+          [
+            "d4’ü c piyonuyla hedefle. g7 çaprazına piyon koymadın.",
+            "Pressure d4 from c5 without blocking the long diagonal."
+          ],
+          [
+            "Beyaz d5’e yerleşti. Artık e6 sürüşü temas sağlar.",
+            "White takes space on d5. ...e6 can now make contact."
+          ],
+          [
+            "d5’te değişim ve e hattından karşı oyun hazırla.",
+            "Prepare to trade on d5 and seek play down the e-file."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_long",
+    "title": [
+      "Karşılıklı fianşetto",
+      "Opposing fianchettos"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 Nc3",
+    "question": [
+      "Beyazın fili g2’de. ...f5 saldırısına başlamadan vezir kanadında hangi hedefleri görüyorsun?",
+      "White’s bishop is on g2. What queenside targets can you find before committing to ...f5?"
+    ],
+    "principle": [
+      "g2 fili şah çevresinde ek savunma sağlar. ...c6 ile ...Qb6 veya ...Nc6 ile d4 baskısı farklı karşı oyun yollarıdır.",
+      "The g2 bishop adds king cover. Try ...c6 and ...Qb6 or use ...Nc6 to pressure d4."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Vezirle baskı",
+          "Queen pressure"
+        ],
+        "moves": "c6 e4 Qb6",
+        "notes": [
+          [
+            "b6’ya giden çaprazı aç ve d5’i tut.",
+            "Clear the diagonal to b6 and guard d5."
+          ],
+          [
+            "Beyaz piyon merkezini kurdu. b2’yi hangi taş tutuyor?",
+            "White builds the centre. Which piece guards b2?"
+          ],
+          [
+            "Vezir b2’ye saldırıyor. c1 fili uzaklaşırsa b2’yi kimin koruyacağını sor.",
+            "Attack b2. Ask who will protect it once the c1 bishop moves."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Atla baskı",
+          "Knight pressure"
+        ],
+        "moves": "Nc6 d5 Na5",
+        "notes": [
+          [
+            "d4’e bir taş daha yönelt.",
+            "Train another piece on d4."
+          ],
+          [
+            "At sürüldü ama merkezde alan açıldı.",
+            "The knight is chased but central squares open up."
+          ],
+          [
+            "Kenardan c4’e saldır. ...c5 ile atın için c6 yolunu da hesapla.",
+            "Attack c4 from the rim. Calculate a route back through c6 after ...c5."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_check",
+    "title": [
+      "f5’te hangi taşla almalısın?",
+      "Which piece should take on f5?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7 f3",
+    "question": [
+      "Beyaz f3 ile e4’ü tuttu. ...f5 exf5 gelirse atla almakla piyonla almak neyi değiştirir?",
+      "White guards e4 with f3. After ...f5 exf5 how do the two recaptures differ?"
+    ],
+    "principle": [
+      "...f5 sonrası d5’teki zincir hâlâ kapalı. g7 filinin açılması için e5 piyonunun da yerinden ayrılması gerekir.",
+      "The centre is still closed after ...f5. The g7 bishop needs the e5 pawn to move as well."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "At alırsa",
+          "Knight recapture"
+        ],
+        "moves": "f5 exf5 Nxf5",
+        "notes": [
+          [
+            "f hattını açmaya hazırlan. f6’da artık atın yok.",
+            "Prepare to open the f-file. Your knight has cleared f6."
+          ],
+          [
+            "Beyaz e4’ü boşaltıyor. Hangi taşın f5’i tutuyor?",
+            "White vacates e4. Which piece covers f5?"
+          ],
+          [
+            "At d4’ü ve e3’ü tehdit ediyor. d4 artık piyon tarafından korunmuyor.",
+            "The knight eyes d4 and e3. White’s pawn has left e4."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Piyon alırsa",
+          "Pawn recapture"
+        ],
+        "moves": "f5 exf5 gxf5",
+        "notes": [
+          [
+            "Zincirin tabanını vur.",
+            "Strike the base of the chain."
+          ],
+          [
+            "Beyaz bir değişimle e4’ü boşalttı.",
+            "The exchange clears e4."
+          ],
+          [
+            "g hattı açıldı. Şahın g8’de olduğu için açık hattı rakibin de kullanabileceğini unutma.",
+            "The g-file opens. With your king on g8 the open file can also help your opponent."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_kings_indian",
+    "id": "kings_indian_early",
+    "title": [
+      "Erken e5 · At kaçmalı mı?",
+      "Early e5 · Must the knight flee?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 e5",
+    "question": [
+      "At saldırı altında ama e5 piyonu korunuyor mu? Önce d6’yı kontrol et.",
+      "Your knight is attacked. Is the e5 pawn defended? Check d6 first."
+    ],
+    "principle": [
+      "Saldırıya uğrayan taşını hemen kaçırmadan önce saldıranı alabiliyor musun diye bak. d hattındaki vezirlerin karşı karşıya kalmasını da hesapla.",
+      "Before retreating an attacked piece, see whether you can capture the attacker. Include the queens facing each other on the d-file."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Saldıranı al",
+          "Take the attacker"
+        ],
+        "moves": "dxe5 dxe5 Qxd1+ Nxd1 Ng4",
+        "notes": [
+          [
+            "d6 piyonu saldıran piyonu aldı. Beyaz d4’le geri alabilir.",
+            "Your d6 pawn removes the attacker. White can take back with the d4 pawn."
+          ],
+          [
+            "İki d piyonu da hattan çıktı. Atına saldırı yeniden geldi.",
+            "Both d-pawns have left the file. Your knight is attacked again."
+          ],
+          [
+            "Önce şah çek. Vezirleri değiştirdikten sonra atını oynayabilirsin.",
+            "Check first. Move your knight after exchanging queens."
+          ],
+          [
+            "At merkezden uzaklaştı.",
+            "The knight retreats from the centre."
+          ],
+          [
+            "e5’e atla saldır. g7 filin de aynı piyonu görüyor.",
+            "Attack e5 with the knight. Your g7 bishop eyes the same pawn."
+          ]
+        ],
+        "marks": {
+          "0": "!",
+          "2": "!"
+        }
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Atı köşeye sür",
+          "Retreat to the rim"
+        ],
+        "moves": "Nh5 g4 dxe5 gxh5",
+        "notes": [
+          [
+            "Atın g7’ye dönemez, kendi filin orada. Beyaz onu hangi piyonla kovar?",
+            "Your own bishop occupies g7. Which pawn can chase your knight?"
+          ],
+          [
+            "g4 atı tehdit eder. f6’yı e5 piyonu, f4’ü c1 fili, g3’ü f2 piyonu tutar.",
+            "The pawn attacks the knight. The e5 pawn covers f6, the c1 bishop covers f4 and the f2 pawn covers g3."
+          ],
+          [
+            "Siyah e5 piyonunu aldı ama f6’yı geç açtı. Atını aynı hamlede kurtaramaz.",
+            "Black removes the pawn guarding f6 too late. There is no time to move the knight too."
+          ],
+          [
+            "Beyaz bir piyona karşı bir at aldı. Kenardaki atın dört olası dönüş karesini tekrar say.",
+            "White has won a knight for a pawn. Recount the four destinations of the rim knight."
+          ]
+        ],
+        "marks": {
+          "0": "?",
+          "1": "!"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_bishop",
+    "title": [
+      "Filin geri dönüş karesi",
+      "A retreat square for the bishop"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4",
+    "question": [
+      "At filini istiyor. Değişirsen hangi piyonla geri alabileceğini önce düşün.",
+      "White wants your bishop. Plan the pawn recapture before retreating."
+    ],
+    "principle": [
+      "Üst üste piyonlar karşılığında açık bir kale hattı kazanabilirsin. Şahının gideceği kanadı da hesaba kat.",
+      "Doubled pawns can buy an open rook file. Consider which wing your king will use."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "h hattı",
+          "The h-file"
+        ],
+        "moves": "Bg6 Nxg6 hxg6",
+        "notes": [
+          [
+            "Fil h7 piyonunun korumasına girer.",
+            "The bishop moves under the h7 pawn’s protection."
+          ],
+          [
+            "Beyaz atı vererek fil çiftini kazandı.",
+            "White trades a knight for the bishop pair."
+          ],
+          [
+            "Artık h8 kalesi h2’ye kadar bakıyor. Beyaz rok yaparsa h2’yi yeniden say.",
+            "The rook on h8 now sees all the way to h2. Count its defenders if White castles."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Geri çekil",
+          "Fall back"
+        ],
+        "moves": "Bg4 f3 Bh5",
+        "notes": [
+          [
+            "Vezire saldırarak tempoyu koruyorsun. Vezirin yoluna hangi piyon girebilir?",
+            "Gain time on the queen. Which pawn can interpose?"
+          ],
+          [
+            "Veziri örterken filini kovuyor.",
+            "White blocks the attack and pushes your bishop back."
+          ],
+          [
+            "Fil kurtuldu. Beyaz f3 ile e4’ü destekledi ama g1–a7 çaprazı zayıfladı.",
+            "The bishop escapes. White reinforces e4 but weakens the g1–a7 diagonal."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_slav",
+    "id": "slav_meran_b",
+    "title": [
+      "Meran · b5 zincirinin temeli",
+      "Meran · Supporting b5"
+    ],
+    "setup": "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3",
+    "question": [
+      "Beyaz a4 ile zinciri kırmadan b5’e nasıl bir destek getirirsin?",
+      "How can you support b5 before White challenges the chain with a4?"
+    ],
+    "principle": [
+      "...a6 b5’i tutar, ...Bb7 gelişimi hızlandırır. Beyaz e4 oynarsa c5 veya b4 ile merkeze karşı oyun ara.",
+      "...a6 guards b5. ...Bb7 speeds development. Meet e4 with counterplay based on ...c5 or ...b4."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Piyon desteği",
+          "Pawn support"
+        ],
+        "moves": "a6 e4 c5",
+        "notes": [
+          [
+            "b5’i destekle. c6 piyonu artık hareket edebilir.",
+            "Support b5 so the c6 pawn can move."
+          ],
+          [
+            "Beyaz merkezde iki piyonu yan yana getirdi.",
+            "White sets up a central pawn duo."
+          ],
+          [
+            "d4’e yüklenirken c8 filinin b7’den çıkış yolunu hazırla.",
+            "Pressure d4 while clearing the long diagonal for ...Bb7."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Hemen geliş",
+          "Develop now"
+        ],
+        "moves": "Bb7 O-O a6",
+        "notes": [
+          [
+            "Uzun çapraza çık. Şimdilik kendi c6 piyonun yolu kesiyor.",
+            "Occupy the long diagonal behind your c6 pawn."
+          ],
+          [
+            "Beyaz rok yaptı, merkezde hâlâ e3 piyonu var.",
+            "White castles with the pawn still on e3."
+          ],
+          [
+            "...c5 sürmeden b5 piyonunu arkadan tut.",
+            "Secure b5 before advancing ...c5."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_whiteq",
+    "title": [
+      "Vezir b3’te · İki hedef",
+      "Queen on b3 · Two targets"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 Qb3",
+    "question": [
+      "Vezir hem b4 filine hem b7’ye bakıyor gibi. b7’yi aslında hangi taş örtüyor?",
+      "The queen appears to attack b4 and b7. Which piece actually blocks its path to b7?"
+    ],
+    "principle": [
+      "Aynı hatta iki taş varsa öndekini korumak arkadaki hedefi de kurtarabilir. c5 piyonu b4’ü tutar.",
+      "Defending the front piece can shield the rear target on the same file. A pawn on c5 guards b4."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Fili piyonla koru",
+          "Guard with a pawn"
+        ],
+        "moves": "c5 dxc5 Nc6",
+        "notes": [
+          [
+            "Hem d4’e saldır hem b4’teki fili koru.",
+            "Attack d4 and protect b4 at once."
+          ],
+          [
+            "Fil yine tehdit altında görünüyor. c3 atı hâlâ açmazda.",
+            "The bishop looks loose again but c3 is still pinned."
+          ],
+          [
+            "At b4’ü savunuyor. d4 de boş olduğu için ata yeni bir giriş karesi açıldı.",
+            "The knight protects b4. The vacated d4 square is another possible entry."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Değişim",
+          "Exchange"
+        ],
+        "moves": "Bxc3+ Qxc3 d5",
+        "notes": [
+          [
+            "Şah çekerek tehditten çık.",
+            "Escape with check."
+          ],
+          [
+            "Vezir c3’te aldı. Beyazın piyonları bozulmadı.",
+            "The queen recaptures and keeps the pawn structure intact."
+          ],
+          [
+            "c4’e saldırıp e4’ü tut. Vezirin harcadığı ikinci tempoyu değerlendir.",
+            "Challenge c4 and control e4. Make use of White’s second queen move."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_nimzo_indian",
+    "id": "nimzo_indian_castle",
+    "title": [
+      "Çıkış karesi · At f3’te",
+      "A new defender on f3"
+    ],
+    "setup": "d4 Nf6 c4 e6 Nc3 Bb4 Nf3",
+    "question": [
+      "Beyaz d4’e atla sahip çıktı. c4 ile d4 arasındaki gerilimi nasıl artırırsın?",
+      "White reinforces d4 with a knight. How can you build tension around the pawn pair?"
+    ],
+    "principle": [
+      "f3 atı d4’ü tutar ama e4’ü korumaz. ...c5 ve ...d5 ile iki ayrı merkezi hedefi karşılaştır.",
+      "The f3 knight guards d4 but leaves e4 alone. Compare the central targets of ...c5 and ...d5."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "c piyonuyla",
+          "With the c-pawn"
+        ],
+        "moves": "c5 g3 cxd4",
+        "notes": [
+          [
+            "d4’ü zorla. Beyaz g3 sürerse değişimi düşün.",
+            "Pressure d4. Consider a trade if White plays g3."
+          ],
+          [
+            "Beyaz fili g2’ye koyarak d5’e bakmak istiyor.",
+            "White plans Bg2 and pressure toward d5."
+          ],
+          [
+            "Atı f3’ten çekersen g2 filinin yolu da açılacak. Bunu hesaplayarak al.",
+            "Calculate the opening of the g2 bishop’s diagonal if the f3 knight recaptures."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "d piyonuyla",
+          "With the d-pawn"
+        ],
+        "moves": "d5 Bg5 h6",
+        "notes": [
+          [
+            "c4’e saldır, e4’e geçişi kes.",
+            "Attack c4 and deny e4."
+          ],
+          [
+            "Beyaz atını vezire bağlıyor. e6 piyonun artık e7’yi örtmüyor.",
+            "White pins your knight to the queen. Your pawn has left e7."
+          ],
+          [
+            "Fil değişime mi girecek yoksa h4’e mi gidecek? Buna göre şahının güvenliğini tart.",
+            "Will the bishop exchange or retreat to h4? Weigh king safety against that choice."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_central",
+    "title": [
+      "d5’te hangi taş alır?",
+      "Who recaptures on d5?"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 cxd5",
+    "question": [
+      "Vezirle de atla da alabilirsin. c3 atı hangi kareyi kontrol ediyor?",
+      "Queen and knight can both take. Which square does the c3 knight guard?"
+    ],
+    "principle": [
+      "Geri alışı yapan taşın değerini rakibin bir sonraki alışıyla karşılaştır. Veziri atla değiştirmek zorunda kalma.",
+      "Compare the value of your recapturing piece with the opponent’s next capture. Avoid trading queen for knight."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Atla gir",
+          "Knight first"
+        ],
+        "moves": "Nxd5 Nxd5 Qxd5",
+        "notes": [
+          [
+            "Atlar aynı değerde. Beyaz atını değişirse vezirin güvenle alabilir.",
+            "The knights are equal in value. If White exchanges, your queen can recapture safely."
+          ],
+          [
+            "Beyazın c3 atı artık d5’te. Onu alırsan başka bir at d5’e erişemez.",
+            "The c3 knight is now on d5. No second knight can reach d5 after you take."
+          ],
+          [
+            "Şimdi veziri çıkarmak güvenli. e4 sürüşü vezirine saldırabilir ama veziri kaybetmedin.",
+            "Now the queen can come out safely. e4 may chase her but material is level."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Erken vezir",
+          "Queen too soon"
+        ],
+        "moves": "Qxd5 Nxd5 Nxd5",
+        "notes": [
+          [
+            "f6 atın veziri koruyor ama geri alışın maliyetini say.",
+            "The f6 knight guards your queen. Count what you give up on the exchange."
+          ],
+          [
+            "Beyaz atını vezirle değiştirdi.",
+            "White trades a knight for your queen."
+          ],
+          [
+            "Atı geri aldın ama verdiğin vezir geri gelmedi.",
+            "You get the knight back but the queen is gone."
+          ]
+        ],
+        "marks": {
+          "0": "??"
+        }
+      }
+    ]
+  },
+  {
+    "group": "course_grunfeld",
+    "id": "grunfeld_riddle",
+    "title": [
+      "d4 değişimi · Merkez piyonları",
+      "Trading on d4 · Central pawns"
+    ],
+    "setup": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1",
+    "question": [
+      "Beyaz kaleyi b1’e getirdi. Hemen piyon almak mı, önce rok yapmak mı? b7’ye bak.",
+      "White put the rook on b1. Should you capture immediately or castle first? Look at b7."
+    ],
+    "principle": [
+      "c3 piyonu d4’e gidince g7 filinin a1’e yolu açılır. Oradaki kale b1’e geçtiyse aynı değişimin getirisi de değişir.",
+      "When c3 goes to d4 the g7 bishop sees a1. With the rook now on b1 the same exchange has a different payoff."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Şahı koru",
+          "Protect the king"
+        ],
+        "moves": "O-O Be2 cxd4",
+        "notes": [
+          [
+            "Şahı merkezden çıkar. Beyazın f1 filini nereye koyduğunu bekle.",
+            "Castle and see where the f1 bishop goes."
+          ],
+          [
+            "Beyaz kısa rok için hazır.",
+            "White is ready to castle."
+          ],
+          [
+            "c3’ü boşaltıp ...Qa5+ için hazırlık yap.",
+            "Tempt the c3 pawn away and prepare ...Qa5+."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Atı geliştir",
+          "Develop a knight"
+        ],
+        "moves": "Nc6 d5 Bxc3+",
+        "notes": [
+          [
+            "d4’e bir saldırgan daha ekledin. d5 sürülürse c3’te şah çekişini hatırla.",
+            "Add an attacker to d4. Remember the check on c3 if d5 comes."
+          ],
+          [
+            "Beyaz atına saldırıyor ama b1 kalesi g7 filinden uzakta.",
+            "White attacks your knight. The b1 rook is out of the bishop’s reach."
+          ],
+          [
+            "Şah çekerek bir piyon alıp atı çekmek için süre kazan.",
+            "Take a pawn with check and gain time to move the knight."
+          ]
+        ],
+        "marks": {}
+      }
+    ]
+  }
+]
