@@ -26,6 +26,18 @@ Mağaza açıklamaları ürün sahiplerinin beyanlarıdır. Tekil yorumlar kulla
 
 ## Kütüphane ve tekrar
 
-[İspanyol](ispanyol-kaynaklar.md), [diğer açılışlar](../../web/src/data/openingCases.json), [oyun ortası](oyun-ortasi-kaynaklar.md) ve [oyunsonu](oyunsonu-kaynaklar.md) birlikte çalışılabilir. 291 temel derse 32 açılış ve 13 oyunsonu dersi eklendi. En geniş yeni bölüm İspanyol. Diğer 13 kursta birer, İtalyan’da toplam iki yeni karar var.
+291 temel dersin yanında 136 açılış ve 13 oyunsonu karşılaştırması bulunur. Bu 149 derste 309 dalın 1.220 yarım hamlesinin her birinde Türkçe ve İngilizce not vardır. Ayrı alıştırma için 449 açılış ve 52 oyunsonu konumu çıkarılır. Bu 501 konum ders toplamına ikinci kez eklenmez.
 
-Beş dakikalık oturum arama ve konu seçimine uyar. Süre dolduğunda açık ders kapanmaz. Tamamlanan dersin ilk kararı dahil performansı yerel FSRS kaydına işlenir. Yeni derslerde, açılış bölümlerinde, taktik derslerinde ve örneklerde sonraki bir kararda hata yapılırsa veya cevap açılırsa ilgili konum ayrıca “Takıldığım hamleler” listesine girer. Bu kartın amacı yalnızca o hamleyi hatırlamaktır. Yeni bir cihazda eski ilerlemeyi kullanmak için yerel yedeği taşı.
+1. **Konuyu seç.** [İspanyol](ispanyol-kaynaklar.md), [İtalyan, Viyana ve İskoç](acik-oyunlar.md), [Vezir Gambiti, Londra ve İngiliz–Katalan](kanat-dersleri.md), [Caro-Kann, Fransız ve Najdorf](siyah-savunmalari.md), [Slav ve Hint savunmaları](hint-slav.md) veya [oyunsonu teknikleri](oyunsonu-kaynaklar.md) ile başla. [Oyun ortası](oyun-ortasi-kaynaklar.md) tekniklerini bulmaca ekranında çalış.
+2. **Konumu kur.** “Bu konuma nasıl geldik?” ile ilk hamleden itibaren taşların nereye yerleştiğini izle. Tahtaya dön ve rakibin son tehdidini kendine söyle.
+3. **Karşılaştır.** Ana yolu ve rakibin başka bir cevap verdiği dalı oyna. “Varyant dene” ile iki tarafı da sen yönetebilirsin. Stockfish düğmesi ilk cevabı oynar. Devamı adım adım ilerlet veya geri dönüp kendi hamleni dene. Bu denemeler FSRS takvimini değiştirmez.
+4. **Hatırla.** Açılış veya oyunsonu tekniklerini seçip “Tek hamle çalış” ile doğrudan karar konumuna gir. Cevap görünmeden hamleni oyna. “Tam dersi aç” ile bağlamı tekrar incele.
+5. **Geri dön.** Beş dakikalık oturum aramaya ve seçilen konuya uyar. Süre dolduğunda açık ders kapanmaz. Karşılaştırmalı derslerde ilk kararda veya devamda hata yapılırsa ya da cevap açılırsa o konum ayrıca “Takıldığım hamleler” bölümüne girer. Tek hamle çalışmasında kart çözüldüğünde değerlendirme kaydedilir. İlerleme cihazda kalır. Taşımak için yerel yedeği kullan.
+
+## PGN ile çalışmak
+
+`node scripts/export-study-pgn.mjs /tmp/cloudchess-pgn` komutu her dilde 14 açılış ve bir oyunsonu dosyası üretir. Her dal tek başına açılabilsin diye ayrı bir kayıt olarak yazılır. Aynı dersin yollarını Round alanında 1.1, 1.2 gibi numaralarla bulabilirsin. Variation alanı ana yol, diğer yol veya tuzak ayrımını gösterir. Tuzak dalında ilk hamle oynanabilir, hata daha sonra gelebilir. Hangi kararın sorun oluşturduğunu anlamak için ilgili hamle yorumuna bak.
+
+Her kaydın başlangıcına dön. İlk soru göründüğünde ilerlemeyi durdur, bir aday hamle ve rakibin en kuvvetli cevabını not et. Ardından iki hamle ilerlet. Beklediğin cevap gelmediyse hangi taşı veya hangi boşalan kareyi gözden kaçırdığını söyle. Aynı kararın ikinci dalını açıp düşünceni tekrar sına.
+
+Dosyalar çalışmak için hazırlanmış örnek dizilerdir. Gerçek maç kaydı olarak yorumlanmamalıdır. Dersin sona erdiği fakat oyunun sürdüğü konumlarda PGN sonuç işareti * kullanılır.
