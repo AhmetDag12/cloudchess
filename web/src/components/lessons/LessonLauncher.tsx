@@ -5,22 +5,26 @@ import { useI18n } from '../../i18n';
 import type { AnalyzedMove } from '../../engine/analyzer';
 
 const Desk = lazy(() => import('./LessonDesk'));
-export type Launch = { initial?: string; game?: AnalyzedMove[] };
+export type Launch = { initial?: string; group?: string; game?: AnalyzedMove[] };
 export function LessonLauncher(props: Launch) {
   const [open, set] = useState(false);
   const en = useI18n().lang === 'en';
   return (
     <>
-      {props.initial || props.game ? (
+      {props.initial || props.group || props.game ? (
         <button type="button" className="btn btn-ikincil gap-2 text-sm" onClick={() => set(true)}>
           <BookOpenCheck size={17} />
-          {props.game
+          {props.group
             ? en
-              ? 'Study these decisions'
-              : 'Bu kararları çalış'
-            : en
-              ? 'Learn step by step'
-              : 'Adım adım öğren'}
+              ? 'Study variations'
+              : 'Varyantları çalış'
+            : props.game
+              ? en
+                ? 'Study these decisions'
+                : 'Bu kararları çalış'
+              : en
+                ? 'Learn step by step'
+                : 'Adım adım öğren'}
         </button>
       ) : (
         <button

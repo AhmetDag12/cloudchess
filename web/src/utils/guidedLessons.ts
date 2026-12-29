@@ -21,11 +21,20 @@ export interface Lesson {
   title: string;
   question: string;
   preview?: string;
+  group?: string;
+  setup?: string;
+  sourceId?: string;
   rule: string;
   warning?: string;
   fen: string;
   // Each step can be SAN (authored courses) or UCI (stored games and drills).
-  lines: { moves: string[]; notes: (string | undefined)[] }[];
+  lines: {
+    moves: string[];
+    notes: (string | undefined)[];
+    label?: string;
+    marks?: Record<number, string>;
+    verdict?: 'main' | 'alternative' | 'mistake';
+  }[];
   acceptsMate?: boolean;
   alternatives?: string[];
 }
@@ -133,6 +142,7 @@ export function library(en: boolean): Lesson[] {
       items.push({
         id: 'opening:' + ch.id,
         kind: 'opening',
+        group: c.id,
         preview: ch.steps
           .slice(0, 8)
           .map((s) => s.san)

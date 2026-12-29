@@ -911,6 +911,8 @@ export function OpeningCoursesPanel({
               </p>
             </div>
 
+            <LessonLauncher group={activeCourse.id} />
+
             {/* Strategic DNA Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-zemin border border-cizgi space-y-1">

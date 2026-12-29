@@ -1,6 +1,7 @@
 import { drillAnswers } from '../../utils/lessonSession';
 import { techniqueLine } from '../../utils/guidedLessons';
-import { useEffect, useMemo, useState } from 'react';
+import { matchBranch, decisionLesson } from '../../utils/studyLibrary';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { ArrowLeft, ArrowRight, Lightbulb, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -31,6 +32,9 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     [reset, bump] = useState(0);
   const [help, assist] = useState(false),
     [miss, fail] = useState(false);
+  const recorded = useRef(new Set<string>());
+  const [trap, setTrap] = useState<number>();
+  const [focused, setFocused] = useState(false);
   const [promo, promote] = useState<string | null>(null);
   const [card, graded] = useState<MistakeCardRecord | null>(null);
   const [alternative, accept] = useState<Move>();
@@ -57,7 +61,8 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
   }, [ply, reply, step]);
   function restart(to: 'learn' | 'play', which = branch) {
     change(to);
-    choose(which);
+    choose(to === 'play' && l.lines[which].verdict === 'mistake' ? 0 : which);
+    setTrap(undefined);
     setVariation(undefined);
     seek(0);
     show(0);
@@ -66,10 +71,22 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     promote(null);
     bump((v) => v + 1);
     if (done) {
+      recorded.current.clear();
+      setFocused(false);
       fail(false);
       assist(false);
     }
     if (mode === 'play' && to === 'learn') assist(true);
+  }
+  function missedDecision() {
+    fail(true);
+    if (variation) return;
+    const spot = decisionLesson(l, branch, ply, en);
+    if (!spot || recorded.current.has(spot.id)) return;
+    if (save(spot, gradeLesson(true, false))) {
+      recorded.current.add(spot.id);
+      setFocused(true);
+    }
   }
   function play(uci: string) {
     if (!canPlay) return;
@@ -81,7 +98,8 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     } catch {
       return;
     }
-    const chosen = ply === 0 ? lines.findIndex((seq) => seq[0].move.lan === move.lan) : branch;
+    setTrap(undefined);
+    const chosen = variation ? branch : matchBranch(l, lines, branch, ply, move.lan);
     let seq = variation ?? lines[chosen] ?? line;
     let expected = chosen >= 0 && seq[ply]?.move.lan === move.lan;
     if (!expected && l.id.startsWith('endgame:tech_')) {
@@ -99,7 +117,14 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
     }
     const other = (l.acceptsMate && board.isCheckmate()) || (!ply && l.alternatives?.includes(move.lan));
     if (!expected && !other) {
-      fail(true);
+      missedDecision();
+      const refutation = matchBranch(l, lines, branch, ply, move.lan, true);
+      if (refutation >= 0) {
+        const cause = lines[refutation][ply];
+        warn(move.san + (l.lines[refutation].marks?.[ply] ?? '') + ' · ' + cause.note);
+        setTrap(refutation);
+        return;
+      }
       const replies = board.moves({ verbose: true });
       const threat =
         replies.find((m) => m.san.endsWith('#')) ?? replies.find((m) => m.to === move.to && m.captured);
@@ -114,7 +139,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
       return;
     }
     if (!expected) accept(move);
-    else choose(chosen);
+    else if (chosen >= 0) choose(chosen);
     show(0);
     warn('');
 
@@ -136,6 +161,9 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
         ? 'Play from memory'
         : 'Hatırla ve oyna';
   const last = alternative ?? prev?.move;
+  const currentLine = l.lines[branch];
+  const isMistake = currentLine.verdict === 'mistake';
+  const notation = (i: number) => line[i].move.san + (currentLine.marks?.[i] ?? '');
   const note = step?.note || (step && explain(step.move, en));
   return (
     <>
@@ -192,11 +220,50 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
             {learn ? (
               <>
                 <p className="font-bold">{l.question}</p>
+                {l.setup && (
+                  <details>
+                    <summary className="font-bold cursor-pointer">
+                      {en ? 'How we got here' : 'Bu konuma nasıl geldik?'}
+                    </summary>
+                    <p className="font-mono leading-loose">
+                      {l.setup
+                        .split(' ')
+                        .map((san, i) => (i % 2 === 0 ? i / 2 + 1 + '. ' : '') + san)
+                        .join(' ')}
+                    </p>
+                  </details>
+                )}
                 {lines.length > 1 && (
-                  <div className="choice-bar">
+                  <div className="choice-bar lesson-branches">
                     {lines.map((a, i) => (
                       <button key={i} aria-pressed={i === branch} onClick={() => restart('learn', i)}>
-                        {a[0].move.san}
+                        {l.lines[i].label ? (
+                          <>
+                            <span
+                              className={
+                                'block text-xs font-bold ' +
+                                (branch !== i && l.lines[i].verdict === 'mistake'
+                                  ? 'text-[var(--ink-red)]'
+                                  : '')
+                              }
+                            >
+                              {l.lines[i].verdict === 'mistake'
+                                ? en
+                                  ? 'Pitfall'
+                                  : 'Tuzak'
+                                : l.lines[i].verdict === 'main'
+                                  ? en
+                                    ? 'Main line'
+                                    : 'Ana yol'
+                                  : en
+                                    ? 'Alternative'
+                                    : 'Diğer yol'}
+                            </span>
+                            {l.lines[i].label}
+                          </>
+                        ) : (
+                          a[0].move.san
+                        )}
                       </button>
                     ))}
                   </div>
@@ -214,12 +281,31 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
                       · {ply + 1}/{line.length}
                     </span>
                     <h3 className="baslik-alt">
-                      {step.move.san} · {step.move.from} → {step.move.to}
+                      {notation(ply)} · {step.move.from} → {step.move.to}
                     </h3>
                     <p>{note}</p>
                   </div>
                 ) : (
                   <p>{l.rule}</p>
+                )}
+                {currentLine.label && (
+                  <nav className="lesson-moves" aria-label={en ? 'Review the line' : 'Varyantı incele'}>
+                    {line.map((s, i) => (
+                      <button
+                        key={i}
+                        aria-current={ply === i ? 'step' : undefined}
+                        onClick={() => seek(i)}
+                      >
+                        {(i === 0 || s.move.color === 'w') && (
+                          <span>
+                            {s.move.before.split(' ')[5]}
+                            {s.move.color === 'w' ? '.' : '…'}
+                          </span>
+                        )}
+                        {notation(i)}
+                      </button>
+                    ))}
+                  </nav>
                 )}
               </>
             ) : done ? (
@@ -238,9 +324,17 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
                         : 'Seri tamamlandı'}
                 </h3>
                 <p className="font-mono text-sm">
-                  {alternative?.san ?? line.map((s) => s.move.san).join(' ')}
+                  {alternative?.san ?? line.map((_, i) => notation(i)).join(' ')}
                 </p>
+                {l.sourceId && !alternative && step === undefined && prev?.note && <p>{prev.note}</p>}
                 <p>{alternative ? explain(alternative, en) : l.rule}</p>
+                {focused && (
+                  <p className="text-[var(--ink-green)]">
+                    {en
+                      ? 'The exact decision is saved under Missed decisions.'
+                      : 'Zorlandığın konumu “Takıldığım hamleler” bölümüne kaydettik.'}
+                  </p>
+                )}
                 {l.warning && (
                   <p className="rounded-xl bg-yuzey-2 p-3">
                     <strong>
@@ -298,6 +392,17 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
                   <p>{en ? 'Play on the board without the arrows.' : 'Oklar olmadan tahtada oyna.'}</p>
                 )}
                 {error && <p className="text-[var(--ink-red)]">{error}</p>}
+                {trap !== undefined && (
+                  <button
+                    className="btn btn-ikincil"
+                    onClick={() => {
+                      restart('learn', trap);
+                      seek(ply);
+                    }}
+                  >
+                    {en ? 'Explore this line' : 'Bu varyantı incele'}
+                  </button>
+                )}
                 {hint > 0 && (
                   <p className="p-3 bg-yuzey-2 rounded-xl">
                     {hint === 1
@@ -329,7 +434,13 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
                   </button>
                 )}
                 <button className="btn btn-ana" onClick={() => restart('play')}>
-                  {en ? 'Try it myself' : 'Kendim deneyeyim'}
+                  {isMistake
+                    ? en
+                      ? 'Try the main line'
+                      : 'Ana yolu dene'
+                    : en
+                      ? 'Try it myself'
+                      : 'Kendim deneyeyim'}
                 </button>
               </>
             ) : done ? (
@@ -356,7 +467,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
                   onClick={() => {
                     assist(true);
                     show(hint + 1);
-                    if (hint === 2) fail(true);
+                    if (hint === 2) missedDecision();
                   }}
                 >
                   <Lightbulb size={16} />
@@ -380,6 +491,23 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save }: 
               </button>
             )}
           </div>
+          {learn && currentLine.label && (
+            <details>
+              <summary className="font-bold cursor-pointer">
+                {en ? 'How to read the moves' : 'Hamleler nasıl okunur?'}
+              </summary>
+              <p>
+                {en
+                  ? 'K king · Q queen · R rook · B bishop · N knight · no letter means pawn. x capture, + check, # mate, O-O castle short, O-O-O castle long.'
+                  : 'K şah · Q vezir · R kale · B fil · N at · harf yoksa piyon. x alış, + şah, # mat, O-O kısa rok, O-O-O uzun rok.'}
+              </p>
+              <p>
+                {en
+                  ? '! strong · !! exceptional · !? interesting · ?! dubious · ? mistake · ?? blunder. These teaching marks highlight decisions to compare.'
+                  : '! güçlü · !! olağanüstü · !? ilginç · ?! şüpheli · ? hata · ?? büyük hata. Bu işaretler karşılaştırmaya değer kararları gösterir.'}
+              </p>
+            </details>
+          )}
           {learn && l.warning && (
             <details>
               <summary className="font-bold cursor-pointer">

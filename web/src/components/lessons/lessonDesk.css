@@ -86,3 +86,42 @@
     }
   }
 }
+.lesson-desk .choice-bar {
+  flex-wrap: wrap;
+}
+.lesson-desk .choice-bar button {
+  flex: 1 1 6rem;
+  padding: 0.45rem 0.5rem;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.lesson-desk .lesson-branches button {
+  font-size: 0.8125rem;
+}
+.lesson-desk .lesson-branches span {
+  margin-bottom: 0.175rem;
+}
+.lesson-moves {
+  display: flex;
+  gap: 0.125rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.lesson-moves button {
+  min-height: 34px;
+  padding: 0.2rem 0.4rem;
+  font-weight: 750;
+  border-radius: 0.5rem;
+}
+.lesson-moves button span {
+  font-weight: 500;
+  padding-right: 0.125rem;
+}
+.lesson-moves button[aria-current='step'],
+.lesson-moves button:hover {
+  background: var(--yuzey-3);
+  color: var(--ink-green);
+}

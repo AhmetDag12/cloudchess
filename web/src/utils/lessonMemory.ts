@@ -8,7 +8,7 @@ export function loadMemory(): Memory {
   const cards: Memory = {};
   for (const [id, c] of Object.entries(raw)) {
     if (
-      !/^(example|position|endgame|tactics|opening|atlas):[\w-]+$/.test(id) ||
+      !/^(example|position|endgame|tactics|opening|atlas|study|spot):[\w-]+$/.test(id) ||
       !c?.memory ||
       id !== c.id
     )

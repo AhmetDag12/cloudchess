@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added 45 bilingual comparison lessons across all 14 openings and selected endings. The 98 branches include commentary on 448 plies. Added topic-specific five-minute sessions and local FSRS review at missed continuation positions.
+- Expanded the offline Lichess set to 18,000 puzzles, including 11,529 middlegames, with 16 targeted motifs and worked examples.
+
 - Unified 291 guided lessons, including 12 new worked examples, with step-by-step playback, board recall and local FSRS scheduling. Game reviews share the existing mistake cards.
 - Added move-by-move Lucena and Philidor walkthroughs and support for alternate tablebase continuations in all 80 technique drills.
 

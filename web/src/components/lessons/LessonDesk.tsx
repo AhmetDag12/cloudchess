@@ -1,3 +1,5 @@
+import { OPENING_COURSES } from '../../data/openingCourses';
+import { restoreDecisions, studyLibrary } from '../../utils/studyLibrary';
 import { StudyDiagram } from '../StudyDiagram';
 import { syncProgress } from './lessonProgress';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,10 +18,17 @@ import { LessonPlayer } from './LessonPlayer';
 import type { Launch } from './LessonLauncher';
 import './lessonDesk.css';
 
-export default function LessonDesk({ initial, game, close }: Launch & { close: () => void }) {
+export default function LessonDesk({ initial, game, group, close }: Launch & { close: () => void }) {
   const en = useI18n().lang === 'en';
   const dialog = useRef<HTMLDialogElement>(null);
-  const catalog = useMemo(() => library(en), [en]);
+  const catalog = useMemo(() => {
+    const base = library(en);
+    return [...base.slice(0, 12), ...studyLibrary(en), ...base.slice(12)];
+  }, [en]);
+  const courses = useMemo(
+    () => new Map(OPENING_COURSES.map((c) => [c.id, (en ? c.titleEn : c.titleTr).split(':')[0]])),
+    [en],
+  );
   const current = useMemo(
     () => (game ?? []).map((m) => gameLesson(m, en)).filter((v): v is Lesson => !!v),
     [game, en],
@@ -28,7 +37,14 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
   const [cards, setCards] = useState<Memory>(loadMemory);
   const [ready, setReady] = useState(false);
   const [now, tick] = useState(Date.now);
-  const [filter, change] = useState<Kind | 'all' | 'due' | 'new'>('all');
+  const [filter, change] = useState(group ?? 'all');
+  const [until, setUntil] = useState(0);
+  const finished = until > 0 && now >= until;
+  useEffect(() => {
+    if (!until || finished) return;
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [until, finished]);
   const [query, search] = useState('');
   const [queue, run] = useState<string[]>(() => (initial ? [initial] : current.map((l) => l.id)));
   const [review, testing] = useState(false);
@@ -94,23 +110,47 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
       live = false;
     };
   }, [current, en]);
-  const all = useMemo(() => [...current, ...history, ...catalog], [catalog, history, current]);
+  const all = useMemo(
+    () => [...current, ...history, ...restoreDecisions(catalog, Object.keys(cards), en), ...catalog],
+    [catalog, history, current, cards, en],
+  );
   const active = all.find((x) => x.id === queue[0]);
-  const due = all
+  const locale = en ? 'en' : 'tr';
+  const matches = all.filter(
+    (l) =>
+      (filter === 'all' ||
+        filter === 'due' ||
+        l.kind === filter ||
+        l.group === filter ||
+        (filter === 'new' && !cards[l.id]) ||
+        (filter === 'spots' && l.sourceId) ||
+        (filter === 'methods' && l.group === 'endgame')) &&
+      (l.title + ' ' + (courses.get(l.group ?? '') ?? ''))
+        .toLocaleLowerCase(locale)
+        .includes(query.trim().toLocaleLowerCase(locale)),
+  );
+  const due = matches
     .filter((l) => isMistakeCardDue(cards[l.id], now))
     .sort((a, b) => +cards[a.id].memory.due - +cards[b.id].memory.due);
-  const rows = (filter === 'due' ? due : all).filter(
-    (l) =>
-      (filter === 'all' || filter === 'due' || (filter === 'new' ? !cards[l.id] : l.kind === filter)) &&
-      l.title
-        .toLocaleLowerCase(en ? 'en' : 'tr')
-        .includes(query.trim().toLocaleLowerCase(en ? 'en' : 'tr')),
-  );
-  function start(ids: string[], test: boolean) {
+  const rows = filter === 'due' ? due : matches;
+  function start(ids: string[], test: boolean, deadline = 0) {
     run(ids);
     testing(test);
+    setUntil(deadline);
     tick(Date.now());
     dialog.current?.scrollTo(0, 0);
+  }
+  function shortSession() {
+    const list = [...due, ...rows.filter((l) => !cards[l.id])];
+    start(
+      (list.length ? list : rows.filter((l) => !cards[l.id]?.suspended)).map((l) => l.id),
+      !!due.length,
+      Date.now() + 300000,
+    );
+  }
+  function selectTopic(value: string) {
+    change(value);
+    more(18);
   }
   function save(l: Lesson, grade: Grade): MistakeCardRecord | null {
     let card;
@@ -145,7 +185,17 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
             {en ? 'Guided lessons' : 'Adım adım dersler'}
           </h2>
         )}
-        {active && <span className="ust-etiket">{titles[active.kind]}</span>}
+        {active && (
+          <span className="ust-etiket text-center">
+            {until
+              ? finished
+                ? en
+                  ? 'Finish this lesson'
+                  : 'Bu dersi tamamla'
+                : (en ? 'Minutes left · ' : 'Kalan dakika · ') + Math.ceil((until - now) / 60000)
+              : titles[active.kind]}
+          </span>
+        )}
         <button
           className="btn btn-ikincil"
           aria-label={en ? 'Close lessons' : 'Dersleri kapat'}
@@ -162,8 +212,17 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
             test={review}
             save={save}
             ready={ready || active.kind !== 'game'}
-            next={() => start(queue.slice(1), review)}
-            remaining={queue.length - 1}
+            next={() => {
+              const next = queue.slice(1);
+              if (until && Date.now() >= until) start([], false);
+              else
+                start(
+                  next,
+                  isMistakeCardDue(cards[next[0]], Date.now()) || filter === 'spots',
+                  next.length ? until : 0,
+                );
+            }}
+            remaining={finished ? 0 : queue.length - 1}
           />
         ) : (
           <div className="space-y-4">
@@ -175,27 +234,29 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
                 </h3>
                 <p className="aciklama">
                   {en
-                    ? 'FSRS brings difficult decisions back sooner. Hints and retries adjust your next review.'
-                    : 'FSRS zorlandığın kararları daha erken getirir. İpucu ve yeniden denemeler tekrar zamanını belirler.'}
+                    ? 'Start with due decisions in this selection, then try new material. Finish the current lesson at your own pace.'
+                    : 'Önce seçtiğin konuda zamanı gelenleri, sonra yeni dersleri çalış. Süre dolunca son dersi kendi hızında bitir.'}
                 </p>
               </div>
+              {due.length > 0 && (
+                <button
+                  className="btn btn-ikincil"
+                  onClick={() =>
+                    start(
+                      due.map((l) => l.id),
+                      true,
+                    )
+                  }
+                >
+                  {en ? 'Review now' : 'Şimdi tekrarla'}
+                </button>
+              )}
               <button
                 className="btn btn-ana"
-                onClick={() => {
-                  const fresh = catalog.filter((l) => !cards[l.id]);
-                  start(
-                    (due.length ? due : fresh.length ? fresh : catalog).slice(0, 5).map((l) => l.id),
-                    !!due.length,
-                  );
-                }}
+                disabled={!rows.some((l) => !cards[l.id]?.suspended)}
+                onClick={shortSession}
               >
-                {due.length
-                  ? en
-                    ? 'Review now'
-                    : 'Şimdi tekrarla'
-                  : en
-                    ? 'Study five lessons'
-                    : 'Beş ders çalış'}
+                {en ? 'Study for 5 minutes' : '5 dakika çalış'}
               </button>
             </section>
             <div className="flex flex-wrap gap-2 items-center">
@@ -221,38 +282,66 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
                 <option value="all">{en ? 'All lessons' : 'Tüm dersler'}</option>
                 <option value="new">{en ? 'New' : 'Yeni'}</option>
                 <option value="due">{en ? 'Due' : 'Tekrar zamanı'}</option>
+                <option value="spots">{en ? 'Missed decisions' : 'Takıldığım hamleler'}</option>
+                <option value="methods">{en ? 'Endgame techniques' : 'Oyunsonu teknikleri'}</option>
                 {Object.entries(titles).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
                 ))}
+                <optgroup label={titles.opening}>
+                  {Array.from(courses, ([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
+            <div className="choice-bar">
+              {[
+                ['course_ruy_lopez', en ? 'Ruy Lopez' : 'İspanyol'],
+                ['methods', en ? 'Endgame techniques' : 'Oyunsonu teknikleri'],
+                ['spots', en ? 'Missed decisions' : 'Takıldığım hamleler'],
+              ].map(([id, name]) => (
+                <button
+                  key={id}
+                  aria-pressed={filter === id}
+                  onClick={() => {
+                    search('');
+                    selectTopic(filter === id ? 'all' : id);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {rows.slice(0, limit).map((l, i) => {
+              {rows.slice(0, limit).map((l) => {
                 const c = cards[l.id];
                 return (
                   <button
                     key={l.id}
                     className="kart hover:border-ana p-3 text-left flex items-center gap-3"
-                    onClick={() =>
-                      start(
-                        rows.slice(i, i + 5).map((x) => x.id),
-                        filter === 'due',
-                      )
-                    }
+                    onClick={() => start([l.id], !!l.sourceId || isMistakeCardDue(c, now))}
                   >
                     <StudyDiagram
-                      fen={l.kind === 'opening' ? undefined : l.fen}
+                      fen={l.preview ? undefined : l.fen}
                       moves={l.preview}
                       flip={l.fen.includes(' b ')}
                     />
                     <span className="flex flex-col gap-1 min-w-0">
                       <span className="ust-etiket">
-                        {titles[l.kind]} · {Math.ceil(l.lines[0].moves.length / 2)}{' '}
+                        {courses.get(l.group ?? '') ?? titles[l.kind]} ·{' '}
+                        {Math.ceil(l.lines[0].moves.length / 2)}{' '}
                         {en ? (l.lines[0].moves.length <= 2 ? 'move' : 'moves') : 'hamle'}
                       </span>
                       <strong className="line-clamp-3">{l.title}</strong>
+                      {l.lines.length > 1 && !l.sourceId && (
+                        <span className="text-xs font-bold text-[var(--ink-green)]">
+                          {l.lines.length} {en ? 'lines to compare' : 'varyantı karşılaştır'}
+                        </span>
+                      )}
                       <span className="text-xs text-metin-soluk mt-auto">
                         {c?.suspended
                           ? en
@@ -278,7 +367,17 @@ export default function LessonDesk({ initial, game, close }: Launch & { close: (
                 );
               })}
             </div>
-            {!rows.length && <p>{en ? 'No matching lessons.' : 'Eşleşen ders bulunamadı.'}</p>}
+            {!rows.length && (
+              <p>
+                {filter === 'spots' && !query
+                  ? en
+                    ? 'When you miss a continuation, you can replay that exact position here.'
+                    : 'Bir devam hamlesinde takıldığında aynı konumu burada yeniden oynayabilirsin.'
+                  : en
+                    ? 'No matching lessons.'
+                    : 'Eşleşen ders bulunamadı.'}
+              </p>
+            )}
             {rows.length > limit && (
               <button className="btn btn-ikincil" onClick={() => more(limit + 18)}>
                 {en ? 'Show more' : 'Daha fazla göster'} · {limit}/{rows.length}

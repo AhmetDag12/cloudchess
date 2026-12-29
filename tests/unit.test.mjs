@@ -6979,3 +6979,49 @@ test('post-game lessons use existing mistake memory and ignore illegal engine ta
   assert.equal(gameLesson({...m,color:'b'},true),null);
   assert.equal(gameLesson({...m,bestMoveUci:'a3a4'},true),null);
 });
+
+test('all fourteen opening courses and endgame studies have annotated legal comparisons',async()=>{
+  const { studies,studyLibrary }=await import('../web/src/utils/studyLibrary.ts');
+  const { OPENING_COURSES }=await import('../web/src/data/openingCourses/index.ts');
+  const tr=studyLibrary(false),en=studyLibrary(true);
+  assert.deepEqual(new Set(studies.map(c=>c.group)),new Set(['endgame',...OPENING_COURSES.map(c=>c.id)]));
+  assert.equal(new Set(tr.map(l=>l.id)).size,studies.length);
+  for (const [i,c] of studies.entries()){
+    assert.ok(c.lines.length>=2 && c.lines[0].verdict==='main',c.id);
+    assert.match(c.id,/^[\w-]+$/);
+    for(const pair of [c.title,c.question,c.principle,...c.lines.flatMap(l=>[l.label,...l.notes])]){
+      assert.ok(pair[0]?.trim() && pair[1]?.trim() && (pair[0]!==pair[1] || c.lines.some(l=>l.label===pair)),c.id);
+    }
+    for(const [j,line] of tr[i].lines.entries()){
+      const board=new Chess(tr[i].fen);
+      assert.equal(line.notes.length,line.moves.length,c.id);
+      assert.deepEqual(en[i].lines[j].moves,line.moves);
+      for(const san of line.moves)assert.equal(board.move(san,{strict:true}).san,san,c.id);
+      for(const key of Object.keys(line.marks??{}))assert.ok(line.moves[key],c.id);
+    }
+  }
+});
+
+test('a decision keeps its selected reply, rejects the trap, and reopens at the missed ply',async t=>{
+  useTestStorage(t);
+  const {studyLibrary,matchBranch,decisionLesson,restoreDecisions}=await import('../web/src/utils/studyLibrary.ts');
+  const {replay}=await import('../web/src/utils/guidedLessons.ts');
+  const {loadMemory,recordLesson,gradeLesson}=await import('../web/src/utils/lessonMemory.ts');
+  const en=studyLibrary(true);
+  const l=en.find(l=>l.id==='study:breakthrough_center');
+  const lines=replay(l);
+  assert.equal(matchBranch(l,lines,1,0,'b5b6'),1);
+  assert.equal(matchBranch(l,lines,0,2,'a5a6'),-1);
+  assert.equal(matchBranch(l,lines,0,2,'a5a6',true),2);
+  const spot=decisionLesson(l,0,2,true);
+  assert.equal(spot.fen,lines[0][2].move.before);
+  assert.equal(spot.lines.length,1);
+  assert.deepEqual(spot.lines[0].moves,['c6']);
+  for(const id of [l.id,spot.id])recordLesson(id,gradeLesson(true,false));
+  const keys=Object.keys(loadMemory());
+  assert.ok(keys.includes(l.id));
+  const restored=restoreDecisions(studyLibrary(false),[...keys,'spot:study_removed_1_2','spot:study_breakthrough_center_1_90'],false);
+  assert.equal(restored.length,1);
+  assert.equal(restored[0].fen,spot.fen);
+  assert.notEqual(restored[0].title,spot.title);
+});
