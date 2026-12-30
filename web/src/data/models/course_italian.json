@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 8,
-        "tr": "d3 üzerinden merkezdeki e4 karesi kontrol ediliyor. Buradaki piyon sürüşlerini yeniden değerlendir.",
-        "en": "From d3 the piece controls e4 in the centre. Reassess the pawn breaks there."
+        "tr": "f6 atı e4’e saldırdı. d3 ile piyonu tutarken c1 filine de yol veriyorsun. Kramnik önce c3 ve Re1 oynayacak, ancak ondan sonra d4’e geçecek.",
+        "en": "The knight on f6 attacks e4. The d-pawn protects it and frees the c1 bishop. Kramnik prepared the next step, d4, with c3 and Re1."
       },
       {
         "before": 20,
-        "tr": "d4 sürüşü e5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on d4 attacks e5. Anticipate the lines that an exchange would open."
+        "tr": "Şimdi e4’ü hem d2 atı hem e1 kalesi tutuyor. Bu sayede d piyonu ileri çıkıp e5’e vurabiliyor. ...exd4 gelirse c3 piyonu geri almaya hazır.",
+        "en": "The d2 knight and e1 rook now guard e4. That frees the d-pawn to challenge e5. If Black plays ...exd4, the c3 pawn is ready to recapture."
       },
       {
         "before": 32,
-        "tr": "c5 sürüşü d6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c5 attacks d6. Anticipate the lines that an exchange would open."
+        "tr": "Siyahın atı f4’e girdi ama öbür kanatta d6 baskı altında. Piyon c4’ü boşaltınca d2 atına bir yol açıldı. Maçta Nc4 ile d6’ya ikinci kez saldırdı.",
+        "en": "Black’s knight has reached f4, but d6 is under fire on the other wing. Vacating c4 gives the d2 knight a route into play. In the game Nc4 added a second attack on d6."
       },
       {
         "before": 54,
-        "tr": "g4 üzerinden g7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From g4 the piece attacks g7. Look for a counterthreat before retreating."
+        "tr": "g7 veziriyle g8 şahı üst üste. Kale vezire saldırınca vezir hattı terk edemez. ...Rh5 sonrasında Rxg7+ ile Kramnik kalesini vezirle değiştirdi.",
+        "en": "The queen on g7 stands in front of its king on g8. The rook pins the queen to the g-file. After ...Rh5 Kramnik traded his rook for the queen with Rxg7+."
       },
       {
         "before": 64,
-        "tr": "g5 sürüşü h6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on g5 attacks h6. Anticipate the lines that an exchange would open."
+        "tr": "h6 piyonuna saldırırken vezirin d2’den g5’e uzanan çaprazına bak. Piyonu vezir koruyor. ...Rd6 sonrasında gxh6+ ile şah çekerek bir piyon daha aldın.",
+        "en": "Follow the diagonal from d2 to g5. The queen backs the pawn as it challenges h6. After ...Rd6 White took another pawn with check by playing gxh6+."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 8,
-        "tr": "Rokla şah merkezden ayrıldı ve kale merkeze yaklaştı.",
-        "en": "Castling moves the king out of the centre and brings the rook closer to it."
+        "tr": "d3 piyonu e4’ü zaten tutuyor. Giri rokla şahını güvene aldı ve kaleyi f1’e getirdi. Bir sonraki hamlesi Re1 olacak. Böylece d piyonu ilerlediğinde e4 korunacak.",
+        "en": "The d3 pawn already guards e4. Giri tucked his king away and brought a rook to f1. His next move, Re1, would keep e4 protected when the d-pawn advanced."
       },
       {
         "before": 24,
-        "tr": "d4 sürüşü e5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on d4 attacks e5. Anticipate the lines that an exchange would open."
+        "tr": "c3 piyonuyla desteklediğin d4 sürüşü e5’e saldırıyor. Beyazın sonraki iki hazırlığına dikkat et. Qd2 ile d1’i boşaltıp a1 kalesini oraya getiriyor.",
+        "en": "The c3 pawn supports the push to d4, challenging e5. Watch White’s next two moves. Qd2 clears d1 so the rook on a1 can take up the file."
       },
       {
         "before": 38,
-        "tr": "b5 üzerinden a5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b5 the piece attacks a5. Look for a counterthreat before retreating."
+        "tr": "Vezir b5’ten hem a5 atına hem b7 piyonuna saldırıyor. ...c6 veziri geri sürdü ama Siyah artık c7 piyonuyla b6’yı korumuyor. Vezirin d3’e dönüşünden sonra kanat piyonlarını izle.",
+        "en": "The queen attacks both the a5 knight and the b7 pawn. Black’s ...c6 drove it back but gave up the pawn’s control of b6. Watch the queenside pawns after the queen returns to d3."
       },
       {
         "before": 48,
-        "tr": "g4 sürüşü h5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on g4 attacks h5. Anticipate the lines that an exchange would open."
+        "tr": "...h5 piyonunu öne çıkardı. Giri g4 ile üzerine gitti. ...g6 gxh5 gxh5 sonrasında g hattında iki tarafın da piyonu kalmadı. Bu yüzden hemen Kh1 oynadı.",
+        "en": "Black’s ...h5 provided a target. After ...g6 gxh5 gxh5 neither side had a pawn left on the g-file. That explains Giri’s immediate retreat with Kh1."
       },
       {
         "before": 58,
-        "tr": "h5 üzerinden çifte saldırı var. g6 ve h7 aynı anda hedefte.",
-        "en": "Double attack from h5. Both g6 and h7 are under attack."
+        "tr": "Şah çekerek h5 piyonunu aldın. ...Rh6 vezirine saldırsa da h5’ten f7’ye giden çapraz açık. Qxf7+ ile bir piyon daha alırken saldırı sırası yine sende.",
+        "en": "You take h5 with check. Even though ...Rh6 attacks your queen, the diagonal from h5 to f7 is clear. Qxf7+ takes another pawn while keeping Black busy answering checks."
       }
     ]
   }

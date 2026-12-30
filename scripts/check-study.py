@@ -70,7 +70,28 @@ def check(page, lang):
             capture("cinema")
             move("e7", "e5", flip=True)
             page.get_by_text(re.compile("Same move!" if en else "Aynı hamle!")).first.wait_for()
+            answer = page.locator('main .studio-layout [aria-live="polite"]').filter(has_text="d5")
+            answer.wait_for()
+            if not en:
+                page.wait_for_function("""() => {
+                  const r = document.querySelector('main .studio-layout [aria-live="polite"]').getBoundingClientRect()
+                  const board = document.querySelector('main .studio-layout cg-board').getBoundingClientRect()
+                  const header = document.querySelector('.shell-page header').getBoundingClientRect()
+                  return board.top >= header.bottom - 1 && r.bottom <= innerHeight - 54
+                }""")
+            capture("cinema-answer")
             click("Devam", "Continue")
+            for step in range(2, 6):
+                click("Sonraki soru veya son", "Next question or end")
+                page.locator('main .studio-layout [aria-live="polite"]').filter(has_text=f"{step}/5").wait_for()
+                click("Yanıtı göster", "Show answer")
+                click("Devam", "Continue")
+            click("Sonraki soru veya son", "Next question or end")
+            page.get_by_text("Revisit the five decisions" if en else "Beş kararı yeniden incele").wait_for()
+            choices = page.locator('main .studio-layout section button')
+            assert choices.count() == 5
+            choices.nth(2).click()
+            page.locator('main .studio-layout [aria-live="polite"]').filter(has_text="3/5").wait_for()
             page.locator("main > button").filter(has_text="←").first.click()
         click("Tüm kurslar", "All courses")
     page.goto(base + "/lessons")

@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 11,
-        "tr": "e5 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From e5 the piece attacks d4. Look for a counterthreat before retreating."
+        "tr": "d4 atını kovarken rakibe kalıcı bir hedef veriyorsun. c piyonun gittiği ve e piyonun e5’e geçtiği için d5’e gelecek bir atı bu piyonlarla süremezsin. Kasparov o kareyi e6’dan filiyle denetledi.",
+        "en": "Driving the knight from d4 comes at a price. With your c-pawn gone and the e-pawn on e5, neither can chase a knight off d5. Kasparov used the bishop on e6 to cover that square."
       },
       {
         "before": 17,
-        "tr": "c7 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c7 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "Vezir c hattından c3 atına bakıyor. Peki 10.Nd5 hem vezire hem e7 filine saldırınca ne yapacaksın? e6 filini hatırla. 10...Bxd5 11.exd5 ile d5’te artık bir piyon var.",
+        "en": "The queen looks down the c-file at the knight on c3. What about 10.Nd5, forking queen and bishop? Remember the bishop on e6. After 10...Bxd5 11.exd5 a pawn occupies d5 instead."
       },
       {
         "before": 31,
-        "tr": "b6 üzerinden b3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b6 the piece attacks b3. Look for a counterthreat before retreating."
+        "tr": "Veziri b6’ya alınca c4 piyonuna çaprazdan baskı kuruyorsun. Bir de boşalttığın c hattına bak. a8 kalesi c8’e gelince aynı piyona bu kez karşıdan yüklenirsin.",
+        "en": "The queen bears down on c4 along the diagonal from b6. Look at the file you just cleared. Once the a8 rook reaches c8, it can attack the same pawn head-on."
       },
       {
         "before": 47,
-        "tr": "b5 sürüşü c4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on b5 attacks c4. Anticipate the lines that an exchange would open."
+        "tr": "c4’teki değişimle iki b piyonu da hattan ayrılıyor. 25.Qd2 bxc4 26.bxc4 sonrasında b8’den b2’ye kadar boş kareleri say. Kasparov kalesini bu yoldan soktu.",
+        "en": "Watch both b-pawns leave the file after 25.Qd2 bxc4 26.bxc4. Trace the empty squares from b8 to b2. That is the route Kasparov later used to invade with his rook."
       },
       {
         "before": 59,
-        "tr": "c4 üzerinden çifte saldırı var. f1 ve c2 aynı anda hedefte.",
-        "en": "Double attack from c4. Both f1 and c2 are under attack."
+        "tr": "Beyaz ...Qxc4’e 31.Rxc4 ile karşılık verince c2 kalesi b2 ile d2 arasından çekiliyor. 31...Rxd2 ile veziri geri alıp bir piyon kazandın. Sıradaki hedef d5 piyonu.",
+        "en": "To take your queen the rook must leave c2, clearing the path from b2 to d2. After 31.Rxc4 Rxd2 the queens are gone and you have won a pawn. The d5 pawn is next."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 11,
-        "tr": "g4 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From g4 the piece attacks e3. Look for a counterthreat before retreating."
+        "tr": "Beyaz e3 filini çıkardı ama henüz f3 sürmedi. g4’e sıçramak için bu fırsatı kullan. 7.Bg5 h6 8.Bh4 g5 ile fili kovalarken kendi g7 kareni de boşaltıyorsun.",
+        "en": "White developed the bishop to e3 but has yet to play f3. Jump to g4 while you can. The chase 7.Bg5 h6 8.Bh4 g5 also clears g7 for your own bishop."
       },
       {
         "before": 17,
-        "tr": "g7 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From g7 the piece attacks d4. Look for a counterthreat before retreating."
+        "tr": "Fil g7’den f6 ve e5 üzerinden d4 atına saldırıyor. Bu baskıya c6’dan bir at daha katabilirsin. Maçta Beyaz 10.Qd2 Nc6 sonrasında atını b3’e çekti.",
+        "en": "Trace the bishop’s attack from g7 through f6 and e5 to the knight on d4. A knight on c6 can add pressure. After 10.Qd2 Nc6 White retreated to b3."
       },
       {
         "before": 31,
-        "tr": "d5 sürüşü e4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on d5 attacks e4. Anticipate the lines that an exchange would open."
+        "tr": "Beyazın şahı e1’de, b4 ile kovduğun atı da d1’de. Merkeze şimdi vur. 17.exd5 Qxd5 ile vezirin d4 filine saldırıyor. O fil çekilirse d2’deki vezire bak.",
+        "en": "White’s king is on e1 and the knight chased away by ...b4 sits on d1. Strike now. After 17.exd5 Qxd5 your queen attacks the d4 bishop. Look at the queen on d2 behind it."
       },
       {
         "before": 41,
-        "tr": "c3 sürüşü b2 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c3 attacks b2. Anticipate the lines that an exchange would open."
+        "tr": "22.Bxc3 gelirse c hattında tek bir piyon bile kalmıyor. Önce b7 filini d5’e, sonra b8 kalesini c8’e taşı. c3’e geri alan filin nasıl hedefe dönüştüğünü izle.",
+        "en": "After 22.Bxc3 there are no pawns left on the c-file. Move the b7 bishop to d5 and the b8 rook to c8. Watch the bishop that recaptured on c3 become a target."
       },
       {
         "before": 53,
-        "tr": "e3 üzerinden çifte saldırı var. d1 ve f1 aynı anda hedefte.",
-        "en": "Double attack from e3. Both d1 and f1 are under attack."
+        "tr": "At e3’ten f1 şahıyla d1 kalesine çatal atıyor. Kasparov 28.Kg1 sonrasında kaleyi hemen almadı. Önce ...Rc8 ile boş hattı tuttu, sonra ...Nxd1 ile verdiği kalenin karşılığını aldı.",
+        "en": "From e3 the knight forks the king on f1 and rook on d1. Kasparov waited after 28.Kg1. He secured the open file with ...Rc8 and only then played ...Nxd1 to recover the sacrificed rook."
       }
     ]
   }

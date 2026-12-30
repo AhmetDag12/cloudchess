@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 13,
-        "tr": "Rokla şah merkezden ayrıldı ve kale merkeze yaklaştı.",
-        "en": "Castling moves the king out of the centre and brings the rook closer to it."
+        "tr": "Rokla e8 boşalınca e7’deki fil açmazdan kurtuldu. Şimdi f8 kalesi e8’e gelirse e hattında hangi veziri bulacak? Maçta fil c5’e çıktıktan sonra Beyaz vezir d1’e döndü.",
+        "en": "Castling unpins the bishop on e7. Look down the e-file from the rook’s next stop, e8. Once the bishop reached c5, ...Re8 sent White’s queen back to d1."
       },
       {
         "before": 15,
-        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "Beyaz d4’le merkezde yer tutuyor. ...c5 ile o piyonu yerinden çekiyorsun. 9.dxc5 Bxc5 sonrasında filin f2’ye bakıyor ve e hattı kalene açılıyor.",
+        "en": "White’s d4 pawn claims the centre. Draw it away with ...c5. After 9.dxc5 Bxc5 your bishop eyes f2 and the e-file is clear for your rook."
       },
       {
         "before": 29,
-        "tr": "d3 üzerinden çifte saldırı var. e1 ve f4 aynı anda hedefte.",
-        "en": "Double attack from d3. Both e1 and f4 are under attack."
+        "tr": "At d3’te fili alırken e1 kalesiyle f4 filine birden saldırıyor. Atı elde tutman gerekmiyor. 16.Qxd3’ten sonra aynı iki hedefe kaleyle nasıl ulaşacağını bul.",
+        "en": "Taking the bishop on d3 attacks the e1 rook and f4 bishop. You can afford to lose the knight. After 16.Qxd3, find a rook move that attacks those same two pieces."
       },
       {
         "before": 31,
-        "tr": "e4 üzerinden çifte saldırı var. e1 ve f4 aynı anda hedefte.",
-        "en": "Double attack from e4. Both e1 and f4 are under attack."
+        "tr": "Kaleyi e4’e sokarken iki koruman var, d5 piyonu ve f6 atı. Kale hem e1’e hem f4’e bakıyor. 17.Be3 ikisini birden kurtarmaya çalışınca b6’daki filin devreye giriyor.",
+        "en": "The d5 pawn and f6 knight both cover e4. From there the rook attacks e1 and f4. White tries to save both pieces with 17.Be3, bringing your b6 bishop into play."
       },
       {
         "before": 41,
-        "tr": "c8 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c8 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "e4 kalesini f6 atı koruyor. Bu yüzden öteki kaleyi c8’e ayırabilirsin. c3 veziri çekilince ...a4 gelir ve bu kez b3 atı yer arar.",
+        "en": "The knight on f6 protects the e4 rook, freeing the other rook to chase the queen along the c-file. After 22.Qd2 a4, it is the b3 knight that needs a new home."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 9,
-        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "e5’teki piyonu hem d4 hem f4 tutuyor. ...c5 ile d4’e yüklen. Beyaz c3’e piyon sürerek orayı sağlamlaştırmak istese bile c3’te kendi atı var.",
+        "en": "Both d4 and f4 support e5. Undermine one of those supports with ...c5. White’s own knight on c3 prevents a pawn from coming to that square to reinforce d4."
       },
       {
         "before": 27,
-        "tr": "d4 üzerinden çifte saldırı var. c3 ve e3 aynı anda hedefte.",
-        "en": "Double attack from d4. Both c3 and e3 are under attack."
+        "tr": "d4’teki değişimler boyunca sıradaki taşı hazırla. 15.Nxd4 Nxd4 16.Bxd4 ile Beyazın fili d4’e geliyor. e7’de bekleyen filin ...Bc5 ile ona da saldırır.",
+        "en": "Line up your next attacker as the exchanges unfold. After 15.Nxd4 Nxd4 16.Bxd4 White has a bishop on d4. Your bishop on e7 can now challenge it with ...Bc5."
       },
       {
         "before": 43,
-        "tr": "c5 üzerinden d3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c5 the piece attacks d3. Look for a counterthreat before retreating."
+        "tr": "At c5’te d3 filini hedef alırken e6 piyonunu da koruyor. 23.fxe6 Nxe6 sonrasında atı bir hamle daha ileri götür. f4’ten aynı file yeniden saldırabilir.",
+        "en": "The knight attacks the bishop on d3 while covering e6. After 23.fxe6 Nxe6, look one jump further. From f4 the knight can attack that same bishop again."
       },
       {
         "before": 59,
-        "tr": "e1 üzerinden çifte saldırı var. g1 ve g3 aynı anda hedefte.",
-        "en": "Double attack from e1. Both g1 and g3 are under attack."
+        "tr": "e8 kalesi vezirini e1’de koruyor. Şah çekerken e1–f2–g3 çaprazından rakip veziri de hedefledin. 31.Kh2 Qxg3+ ile vezirler kalkınca kalen Beyazın atına karşı kalır, iki tarafta da birer fil var.",
+        "en": "The e8 rook backs the queen on e1. Check also attacks White’s queen along e1–f2–g3. After 31.Kh2 Qxg3+ 32.Kxg3 both sides retain a bishop, but you have a rook against a knight."
       },
       {
         "before": 75,
-        "tr": "e5 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From e5 the piece attacks d4. Look for a counterthreat before retreating."
+        "tr": "Vezirler gidince şahını da oyuna kat. e5’ten d5 piyonunu koruyor ve d4 atına saldırıyorsun. Atı c3 piyonu tuttuğu için hemen alma. Maçta kale f8’den şah çekerek katıldı.",
+        "en": "With queens gone, bring the king in. From e5 it guards d5 and attacks the knight on d4. The c3 pawn still protects that knight. Carlsen brought in the rook with ...Rf8+ instead of grabbing it."
       }
     ]
   }

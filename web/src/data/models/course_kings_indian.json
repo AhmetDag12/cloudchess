@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 11,
-        "tr": "e5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on e5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "d4’e saldırırken vezir değişimini de göze alıyorsun. dxe5 dxe5 Qxd8 Rxd8 sonrası açılan d hattına ilk yerleşen Siyahın kalesi oldu.",
+        "en": "You challenge d4 and accept the possibility of a queen trade. After dxe5 dxe5 Qxd8 Rxd8 Black’s rook was first to occupy the newly opened d-file."
       },
       {
         "before": 19,
-        "tr": "c6 üzerinden d5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c6 the piece attacks d5. Look for a counterthreat before retreating."
+        "tr": "d5 atını piyonla sorgula. Ne7+ şahı rok konumundan çıkarıyor ama vezirler çoktan değişildi. ...Kf8 Nxc8 Rdxc8 sonrası c hattına hangi kale yerleşti?",
+        "en": "Challenge the knight on d5 with a pawn. Ne7+ dislodges the king, but the queens are gone. After ...Kf8 Nxc8 Rdxc8 which rook occupies the c-file?"
       },
       {
         "before": 37,
-        "tr": "a5 üzerinden e1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From a5 the piece attacks e1. Look for a counterthreat before retreating."
+        "tr": "Fili d8’den a5’e getirince e1 kalesine saldırırken d8’i kendi kalene ayırıyorsun. Re3 yanıtından sonra ...Rad8 ile bu hazırlığın karşılığını gör.",
+        "en": "Moving the bishop from d8 to a5 attacks the e1 rook and frees d8 for your own rook. See the payoff after Re3 with ...Rad8."
       },
       {
         "before": 39,
-        "tr": "d8 üzerinden d1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From d8 the piece attacks d1. Look for a counterthreat before retreating."
+        "tr": "a8 kalesini seçmenin nedeni şimdi belli. Beyaz d8’de değişirse e8 kalesi geri alır. Böylece iki kaleden biri değişilse de açık hattı elinde tutarsın.",
+        "en": "Why choose the a8 rook? If White exchanges on d8, the e8 rook can recapture. You retain the open file even after one pair of rooks comes off."
       },
       {
         "before": 53,
-        "tr": "g5 sürüşü h4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on g5 attacks h4. Anticipate the lines that an exchange would open."
+        "tr": "hxg5 fxg5 sonrası g5 piyonu boşta görünüyor. Nxg5 oynarsan ...Rd2+ ile kale ikinci yataya girer. Maçta Beyaz Re2 ile önce bu girişi tuttu.",
+        "en": "After hxg5 fxg5 the g5 pawn looks loose. But Nxg5 lets the rook in with ...Rd2+. White played Re2 to cover that entry square first."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 11,
-        "tr": "e5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on e5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "Şimdi Beyazın d piyonuna dikkat et. Maçta O-O Nc6 d5 ile merkezi kapattı. Kasparov ...Ne7 ile atını çekip şah kanadında ...f5 hazırlığına geçti.",
+        "en": "Watch White’s d-pawn. In the game O-O Nc6 d5 closed the centre. Kasparov withdrew the knight with ...Ne7 and prepared ...f5 on the kingside."
       },
       {
         "before": 21,
-        "tr": "f5 sürüşü e4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on f5 attacks e4. Anticipate the lines that an exchange would open."
+        "tr": "Beyaz b4’ü hazırlarken Siyah e4’e saldırıyor. Maçtaki ...f4 sürüşünden sonra g3 karesini kimin tuttuğuna bak. Beyaz şahın önünde piyon sürmek artık daha zor.",
+        "en": "While White prepares b4, Black attacks e4. Look at who controls g3 after the game’s ...f4. White now has less freedom to move the pawns in front of the king."
       },
       {
         "before": 27,
-        "tr": "b4 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b4 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "Beyaz a piyonuyla geri alırsa a hattı iki kaleye de açılır. Maçta o hatta kaleler değişildi. Beyaz vezir a1’e giderken Siyahın g piyonu çoktan g5’e ulaşmıştı.",
+        "en": "If White recaptures with the a-pawn, both rooks get an open a-file. The rooks later traded there. By the time White’s queen reached a1, Black’s g-pawn was already on g5."
       },
       {
         "before": 37,
-        "tr": "g4 sürüşü f3 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on g4 attacks f3. Anticipate the lines that an exchange would open."
+        "tr": "Beyaz vezir a7’de, kendi şahından çok uzakta. fxg4 Nxg4 ile f3 piyonu ortadan kalkıyor ve Siyahın atı h2’ye saldırıyor. Savunmaya hangi beyaz taş yetişecek?",
+        "en": "White’s queen is far away on a7. After fxg4 Nxg4 the f3 pawn is gone and the black knight attacks h2. Which white piece can get back to help?"
       },
       {
         "before": 47,
-        "tr": "h4 üzerinden e1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From h4 the piece attacks e1. Look for a counterthreat before retreating."
+        "tr": "Fil h4’ten e1 filini hedefliyor. Nf3 Bxe1 Nxe1 sonrası savunmadaki at f3’ten ayrıldı. Artık ...Nh4 ile g2’ye yeni bir saldırgan getirebilirsin.",
+        "en": "From h4 the bishop targets its counterpart on e1. After Nf3 Bxe1 Nxe1 the defending knight has left f3. Now ...Nh4 brings another attacker to bear on g2."
       }
     ]
   }

@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 9,
-        "tr": "d5 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From d5 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "Piyonu geri alırken c3 atına da saldırdın. 6.Nf3 Nxc3 7.bxc3 hattında b2 boşalır. Beyazın kalesi b hattını kullanabileceği için kendi b7 piyonunu gözden kaçırma.",
+        "en": "Recover the pawn and attack c3. After 6.Nf3 Nxc3 7.bxc3, the b2 square is empty. Watch your pawn on b7 once a white rook gets onto the b-file."
       },
       {
         "before": 21,
-        "tr": "f5 üzerinden b1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From f5 the piece attacks b1. Look for a counterthreat before retreating."
+        "tr": "f5’ten e4, d3 ve c2 boyunca bak. Yolun sonunda b1 kalesi var. Filini geliştirirken kaleyi yeniden oynamaya zorluyorsun. Maçta kale b5’ten f5’e karşı saldırdı.",
+        "en": "Trace the diagonal from f5 through e4, d3 and c2 to the rook on b1. You develop with an attack on the rook. In the game it fought back from b5, attacking your bishop."
       },
       {
         "before": 23,
-        "tr": "a6 üzerinden b5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From a6 the piece attacks b5. Look for a counterthreat before retreating."
+        "tr": "b5 kalesi f5 filini istiyor. Filini g6 piyonu koruduğu için kaçmana gerek yok. ...a6 ile kaleye saldır. 13.Rc5 gelirse bu kez c7 vezirini çekmeye hazır ol.",
+        "en": "The rook on b5 attacks your f5 bishop, but the g6 pawn protects it. Use the tempo to chase the rook with ...a6. Be ready to move your c7 queen after 13.Rc5."
       },
       {
         "before": 33,
-        "tr": "b5 üzerinden c4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b5 the piece attacks c4. Look for a counterthreat before retreating."
+        "tr": "c4 filine saldırı sadece ilk adım. 18.Bd5 Na5 ile b3 vezirini de kovunca at b7’ye dönebiliyor. b7’den hangi taş hedefte? c5’teki kale.",
+        "en": "Attacking the c4 bishop is the first step. After 18.Bd5 Na5 the queen must reckon with the knight on a5. From there the knight can reach the newly vacated b7 square and attack the rook on c5."
       },
       {
         "before": 45,
-        "tr": "a7 üzerinden d4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From a7 the piece attacks d4. Look for a counterthreat before retreating."
+        "tr": "Vezir a7’den b6 ve c5 üzerinden d4’teki rakibine bakıyor. 24.Bxe7 Qxd4 25.cxd4 ile vezirleri değişince d3 atı f4’e sıçrayıp e2 ve g2 karelerini kontrol edebiliyor.",
+        "en": "From a7 the queen looks through b6 and c5 at its counterpart on d4. The trade 24.Bxe7 Qxd4 25.cxd4 leaves the d3 knight free to jump to f4, covering e2 and g2."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 11,
-        "tr": "b4 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b4 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "b4–e1 çaprazında c3 atının arkasında şah var. 7.cxd5 Nxd5 sonrasında atın d5’te güvende olmasının bir nedeni bu. Beyaz c3 atıyla alamaz, önce açmazı bozmalı.",
+        "en": "Look past the c3 knight to the king on e1. After 7.cxd5 Nxd5 that pin helps your knight stay on d5. White cannot take it with the c3 knight until the pin is broken."
       },
       {
         "before": 35,
-        "tr": "f5 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From f5 the piece attacks e3. Look for a counterthreat before retreating."
+        "tr": "d4 piyonu komşu hatlardaki bir piyondan destek alamıyor. f5 atı d4’e ve onu koruyan e3 filine birden yükleniyor. Beyaz 19.Nc4 ile vezirine saldırarak zaman kazandı.",
+        "en": "No pawn on an adjacent file can help d4. From f5 your knight attacks both d4 and its defender on e3. White bought time with 19.Nc4, attacking your queen."
       },
       {
         "before": 39,
-        "tr": "c6 üzerinden e4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c6 the piece attacks e4. Look for a counterthreat before retreating."
+        "tr": "c6’daki filin e4 vezirine saldırıyor. Vezir f4’e gidince fil d5’e oturuyor. Beyazın d4 piyonunun tam önüne yerleştiğinde bu piyon artık ilerleyemez.",
+        "en": "The bishop attacks the e4 queen from c6. After 21.Qf4 it can settle on d5. See how that square lets the bishop physically block White’s isolated d-pawn."
       },
       {
         "before": 59,
-        "tr": "e4 üzerinden e3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From e4 the piece attacks e3. Look for a counterthreat before retreating."
+        "tr": "Kaleyi dördüncü yataya taşırken d5 filini ve f5 piyonunu say. İkisi de e4’ü tutuyor. Kalen buradan d4’e yandan baskı yaparken h4 piyonunu da görüyor.",
+        "en": "Count the defenders before lifting the rook. Both the d5 bishop and f5 pawn cover e4. From that square the rook attacks d4 from the side and also eyes the pawn on h4."
       },
       {
         "before": 79,
-        "tr": "e6 üzerinden c4 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From e6 the piece attacks c4. Look for a counterthreat before retreating."
+        "tr": "Vezir e6’dan c4 kalesini hedef alıyor. 41.d5 araya girince 41...Bxd5 ile piyonu kaldırıyorsun. Beyaz 42.Rxe4 oynadığında d5’teki fil e4’te geri alabiliyor.",
+        "en": "The queen targets the rook on c4. When 41.d5 blocks that diagonal, 41...Bxd5 removes the pawn and places the bishop exactly where it can recapture after 42.Rxe4."
       }
     ]
   }

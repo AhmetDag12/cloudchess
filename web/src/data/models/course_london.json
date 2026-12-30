@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 8,
-        "tr": "g3 üzerinden d6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From g3 the piece attacks d6. Look for a counterthreat before retreating."
+        "tr": "Neden d6’da hemen değişmedik? Siyah g3’te alırsa h2 piyonuyla geri alacağız. Böylece h1 kalesinin önündeki piyon da bir hamlede yoldan çekilecek.",
+        "en": "Why leave the exchange to Black? On g3 you can recapture with the h-pawn. That same move clears the file in front of the h1 rook."
       },
       {
         "before": 18,
-        "tr": "c6 üzerinden d7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c6 the piece attacks d7. Look for a counterthreat before retreating."
+        "tr": "d7 fili c6’da geri alınca d7’yi boşaltıyor. Carlsen hemen Ne5 ile o fili yeniden hedefliyor. Kendi d4 piyonu da e5’e çıkan atı tutuyor.",
+        "en": "After the bishop recaptures on c6, Carlsen plays Ne5 with a fresh attack on that bishop. Notice how the d4 pawn supports the knight’s outpost."
       },
       {
         "before": 34,
-        "tr": "c4 sürüşü d5 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c4 attacks d5. Anticipate the lines that an exchange would open."
+        "tr": "c1 kalesi hazır, siyah şah hâlâ e8’de. ...dxc4 gelince hemen geri alma. Önce dxc5 ile d4’ü boşalt. ...Qxc5 sonrası d2 atı c4’te alır. Hem c1 kalen hem e5 atın c4’ü tutuyor.",
+        "en": "With a rook on c1 and the black king still on e8, open the centre. After ...dxc4, insert dxc5. After ...Qxc5 the d2 knight can recapture on c4, protected by the rook on c1 and knight on e5."
       },
       {
         "before": 40,
-        "tr": "b4 üzerinden c5 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From b4 the piece attacks c5. Look for a counterthreat before retreating."
+        "tr": "b4 piyonunu bedava sanma. ...Qxb4 sonrasında e5 atı d3’e gelir. Veziri bir daha oynatmak istiyorsun. Siyah da ...Ne4 ile g3 vezirine saldırarak karşılık verdi.",
+        "en": "The pawn tempts the queen onto b4. After ...Qxb4 the e5 knight jumps to d3, attacking the queen again. Black found a counterattack on the g3 queen with ...Ne4."
       },
       {
         "before": 50,
-        "tr": "d6 üzerinden çifte saldırı var. b5 ve f7 aynı anda hedefte.",
-        "en": "Double attack from d6. Both b5 and f7 are under attack."
+        "tr": "Az önce f7’ye çektiğin şaha bak. c4 atı d6’dan hem ona hem c8 kalesine saldırıyor. ...Ke7 Nxc8+ ile kaleyi alırken bir kez daha şah çekiyorsun.",
+        "en": "Look where the rook sacrifice drew the king. From d6 the c4 knight forks the king on f7 and rook on c8. After ...Ke7, Nxc8+ even takes the rook with check."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 18,
-        "tr": "f4 üzerinden d6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From f4 the piece attacks d6. Look for a counterthreat before retreating."
+        "tr": "f4 atı d3 filini ve g2’yi aynı anda görüyor. Carlsen e3 filini bu atla değişiyor. ...Bxf4 sonrası d3 fili yerinde, beyaz şah da tek hamlede roka hazır.",
+        "en": "The f4 knight attacks both the bishop on d3 and g2. Carlsen trades his e3 bishop for it. After ...Bxf4 the other bishop stays on d3 and White can castle immediately."
       },
       {
         "before": 32,
-        "tr": "a5 sürüşü b6 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on a5 attacks b6. Anticipate the lines that an exchange would open."
+        "tr": "Hedef yalnızca b6 piyonu mu? axb6 axb6 ile iki a piyonu da hattan ayrılacak. Tahtadaki a1 kalesini unutma. Birkaç hamle sonra a6’ya kadar girecek.",
+        "en": "Look past the attack on b6. After axb6 axb6 both a-pawns leave the file. Follow the rook on a1 over the next few moves. It will reach a6."
       },
       {
         "before": 40,
-        "tr": "c4 üzerinden c6 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c4 the piece attacks c6. Look for a counterthreat before retreating."
+        "tr": "Vezir e2’den c4’e gelince d4’ü yataydan koruyor. Siyah vezir d6’ya çekildiğinde b6 piyonuna bu kez a6’dan kaleyle yüklenebilirsin.",
+        "en": "Taking with the queen brings it from e2 to c4, where it guards d4 along the rank. When Black’s queen moves to d6, the rook can attack b6 from a6."
       },
       {
         "before": 56,
-        "tr": "c6 üzerinden d8 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From c6 the piece attacks d8. Look for a counterthreat before retreating."
+        "tr": "b5 piyonunun ne işe yaradığını şimdi gör. c6’ya yerleşen atı koruyor. At d8 kalesini kovarken a7 kalesine c7’ye geçmek için zaman kazandırıyor.",
+        "en": "The b5 pawn gives the knight a secure landing on c6. Attacking the d8 rook gains time to swing the a7 rook across to c7."
       },
       {
         "before": 82,
-        "tr": "a7 üzerinden e7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From a7 the piece attacks e7. Look for a counterthreat before retreating."
+        "tr": "a7’den e7 filini hedef al. ...Rxc6 ile geçer piyonun düşse bile Rxe7+ geliyor. Şah çekerek fili aldığın için sonraki hamlede f7’ye de girebilirsin.",
+        "en": "Attack the e7 bishop from a7. Black can remove the passed pawn with ...Rxc6, but Rxe7+ takes the bishop with check. That tempo lets the rook reach f7 next."
       }
     ]
   }

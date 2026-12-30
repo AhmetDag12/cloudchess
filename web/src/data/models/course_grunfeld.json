@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 13,
-        "tr": "c3 sürüşü b2 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c3 attacks b2. Anticipate the lines that an exchange would open."
+        "tr": "a3 atı c4 piyonunu almak istiyordu. Kasparov piyonu c3’e sürüp b2’ye saldırdı. bxc3 sonrası ...c5 ile Beyazın merkezine hemen vurabilecek.",
+        "en": "The a3 knight wanted to take the c4 pawn. Kasparov pushes it to c3, attacking b2. After bxc3 he can immediately strike at White’s centre with ...c5."
       },
       {
         "before": 21,
-        "tr": "e4 üzerinden f3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From e4 the piece attacks f3. Look for a counterthreat before retreating."
+        "tr": "Fil f3 atına saldırırken g2 filini de arkasına alıyor. Maçta ...Nxe5 Nxe5 ile f3 boşalınca Kasparov ...Bxg2 ile uzun çaprazdaki rakibini kaldırdı.",
+        "en": "The bishop attacks the f3 knight with the g2 bishop behind it. In the game ...Nxe5 Nxe5 cleared f3, allowing Kasparov to remove his rival on the long diagonal with ...Bxg2."
       },
       {
         "before": 39,
-        "tr": "d4 sürüşü e3 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on d4 attacks e3. Anticipate the lines that an exchange would open."
+        "tr": "exd4 sonrası d4 piyonu e5 atını koruyor. ...Bxe5 dxe5 oynanınca Beyazın c4 ve e5 piyonları birbirinden koptu. Kasparov ...Nxc4 ile ilkini topladı.",
+        "en": "After exd4 the d4 pawn guards the e5 knight. Once ...Bxe5 dxe5 left White with separated pawns on c4 and e5, Kasparov picked off the first with ...Nxc4."
       },
       {
         "before": 51,
-        "tr": "d1 üzerinden çifte saldırı var. a1 ve h1 aynı anda hedefte.",
-        "en": "Double attack from d1. Both a1 and h1 are under attack."
+        "tr": "Beyazın veziri c4’te, fili a1’de. Şah çekerek birinci yataya girince fil de hedef oluyor. Kg2 yanıtından sonra ...Qxa1 geldi.",
+        "en": "White’s queen is on c4 and bishop on a1. Entering the first rank with check also attacks the loose bishop. After Kg2 came ...Qxa1."
       },
       {
         "before": 59,
-        "tr": "d5 üzerinden b7 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From d5 the piece attacks b7. Look for a counterthreat before retreating."
+        "tr": "Vezir merkezden b7 vezirine dokunuyor ve f3 piyonunu gözüne kestiriyor. Qxa7 ile vezir değişiminden kaçan Beyaz ...Qxf3 sonrası şahının yanındaki bir piyonu kaybetti.",
+        "en": "From the centre the queen challenges its counterpart on b7 and eyes f3. White avoided the exchange with Qxa7 but lost a pawn near the king to ...Qxf3."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 13,
-        "tr": "d5 üzerinden çifte saldırı var. c3 ve f4 aynı anda hedefte.",
-        "en": "Double attack from d5. Both c3 and f4 are under attack."
+        "tr": "At f6’yı boşaltırken g7 filinin d4’e bakmasını sağlıyor. Beyaz Nxd5 ile değişince bu kez e6 fili d5’ten a2’ye uzanan çapraza yerleşti.",
+        "en": "Leaving f6 uncovers the g7 bishop’s attack on d4. After White traded with Nxd5, the e6 bishop recaptured on d5 and looked down the diagonal to a2."
       },
       {
         "before": 23,
-        "tr": "c6 üzerinden g2 piyonuna baskı var. Savunucuları say.",
-        "en": "From c6 the piece bears on the pawn at g2. Count its defenders."
+        "tr": "c3 atının saldırısından çıkarken g2’yi hedef al. c6’daki fil d5 ve e4 üzerinden o piyonu görüyor. Kendi d hattını da kalen için boşalttın.",
+        "en": "Escape the c3 knight’s attack while targeting g2. The bishop looks through d5 and e4 at that pawn. You also clear the d-file for a rook."
       },
       {
         "before": 35,
-        "tr": "a5 üzerinden c3 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From a5 the piece attacks c3. Look for a counterthreat before retreating."
+        "tr": "a5’ten e1’e bir çizgi çek. c3 atı şahının önünde açmazda. Van Wely Kf1 ile atını serbest bıraktı ama artık rok yapamaz.",
+        "en": "Draw a line from a5 to e1. The c3 knight is pinned to its king. Van Wely freed the knight with Kf1 but gave up castling rights."
       },
       {
         "before": 53,
-        "tr": "g2 üzerinden e2 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From g2 the piece attacks e2. Look for a counterthreat before retreating."
+        "tr": "Kale ikinci yataya girip e2 atına saldırıyor. Beyaz hemen savunmaya geçmedi. Qh6+ ile karşılık verdi. f6 karesine kaçınca şahın vezirini de koruyor.",
+        "en": "The rook invades the second rank and attacks the e2 knight. White countered with Qh6+ instead of defending immediately. Stepping to f6 lets your king guard the queen on e5."
       },
       {
         "before": 73,
-        "tr": "f1 üzerinden çifte saldırı var. e1 ve f2 aynı anda hedefte.",
-        "en": "Double attack from f1. Both e1 and f2 are under attack."
+        "tr": "Kxf1 ile şahı f1’e çekince öteki kale d1’den şah çekebiliyor. Kg2 sonrası ...Bxe4 geldi. Fil şimdi f3 vezirine saldırırken d1 kalesi birinci yatayı tutuyor.",
+        "en": "Drawing the king to f1 with Kxf1 lets the other rook check from d1. After Kg2 came ...Bxe4. The bishop attacks the f3 queen while the rook controls the first rank."
       }
     ]
   }

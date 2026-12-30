@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Chess } from 'chess.js';
 import { Board } from '../Board';
 import { useI18n } from '../../i18n';
@@ -79,6 +79,13 @@ function Player({ game: g }: { game: Game }) {
   const move = line[index],
     question = g.questions.find((q) => q.before === index),
     waiting = !!question && !guess;
+  const stage = useRef<HTMLDivElement>(null);
+  const prompt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!question || !window.matchMedia('(max-width: 1023px) and (orientation: portrait)').matches) return;
+    if (waiting) stage.current?.scrollIntoView({ block: 'start' });
+    else prompt.current?.scrollIntoView({ block: 'nearest' });
+  }, [question, waiting]);
   function seek(n: number) {
     go(n);
     answer('');
@@ -95,7 +102,7 @@ function Player({ game: g }: { game: Game }) {
     return () => clearTimeout(t);
   }, [index, playing, speed, waiting]);
   return (
-    <div className="studio-layout">
+    <div ref={stage} className="studio-layout scroll-mt-20">
       <div className="studio-board space-y-3">
         <Board
           fen={move?.before ?? line[line.length - 1].after}
@@ -112,7 +119,7 @@ function Player({ game: g }: { game: Game }) {
             if (waiting) answer(new Chess(move.before).move({ from, to, promotion: 'q' }).san);
           }}
         />
-        <div className="flex gap-2 flex-wrap items-center">
+        <div className="studio-controls flex gap-2 flex-wrap items-center">
           <button
             className="btn btn-ikincil"
             onClick={() => {
@@ -124,6 +131,7 @@ function Player({ game: g }: { game: Game }) {
           </button>
           <button
             className="btn btn-ikincil"
+            aria-label={en ? 'Previous move' : 'Önceki hamle'}
             disabled={!index}
             onClick={() => {
               play(false);
@@ -137,6 +145,7 @@ function Player({ game: g }: { game: Game }) {
           </button>
           <button
             className="btn btn-ikincil"
+            aria-label={en ? 'Next move' : 'Sonraki hamle'}
             disabled={!move || waiting}
             onClick={() => {
               play(false);
@@ -159,7 +168,7 @@ function Player({ game: g }: { game: Game }) {
           </select>
         </div>
       </div>
-      <section className="kart p-4 space-y-3">
+      <section className="kart flex flex-col items-start gap-3 p-4">
         <h3 className="baslik-alt">
           {g.white} – {g.black}
         </h3>
@@ -177,12 +186,12 @@ function Player({ game: g }: { game: Game }) {
             .join(' ')}
         </p>
         {question ? (
-          <div className="bg-yuzey-2 p-3 rounded-xl space-y-2" aria-live="polite">
+          <div ref={prompt} className="w-full max-lg:order-first scroll-mb-5 bg-yuzey-2 p-3 rounded-xl space-y-2" aria-live="polite">
             <p className="ust-etiket">
               {g.questions.indexOf(question) + 1}/5 ·{' '}
               {move.color === 'w' ? (en ? 'White' : 'Beyaz') : en ? 'Black' : 'Siyah'}
             </p>
-            <b>{en ? 'What did the master play here?' : 'Usta burada ne oynadı?'}</b>
+            {waiting && <b>{en ? 'What did the master play here?' : 'Usta burada ne oynadı?'}</b>}
             {waiting ? (
               <div className="flex gap-2 flex-wrap">
                 <button className="btn btn-ikincil" onClick={() => show(!hint)}>
@@ -197,14 +206,14 @@ function Player({ game: g }: { game: Game }) {
                 <p>
                   {guess === move.san
                     ? en
-                      ? 'Same move!'
-                      : 'Aynı hamle!'
+                      ? 'Same move! · '
+                      : 'Aynı hamle! · '
                     : guess === '–'
                       ? ''
                       : (en ? 'Your move ' : 'Senin hamlen ') + guess + ' · '}
                   {en ? 'Game' : 'Maç'} <b>{move.san}</b>
                 </p>
-                <p>{en ? question.en : question.tr}</p>
+                <p className="text-sm">{en ? question.en : question.tr}</p>
                 {guess !== '–' && guess !== move.san && <p className="aciklama">
                   {en ? 'This compares the game move only. Other moves can also work.' : 'Yalnızca maçtaki hamleyle karşılaştırıyoruz. Başka hamleler de işe yarayabilir.'}
                 </p>}
@@ -226,9 +235,8 @@ function Player({ game: g }: { game: Game }) {
           </button>
         ) : (
           <>
-            <h3 className="baslik-alt">{en ? 'Three lessons' : 'Üç ders'}</h3>
-            {[0, 2, 4].map((i) => {
-              const q = g.questions[i];
+            <h3 className="baslik-alt">{en ? 'Revisit the five decisions' : 'Beş kararı yeniden incele'}</h3>
+            {g.questions.map((q, i) => {
               return (
                 <button
                   className="block text-left text-sm hover:underline"

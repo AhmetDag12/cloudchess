@@ -6827,6 +6827,7 @@ test('28 sourced model games replay legally with 140 decision points on the cour
   const {Chess}=await import('chess.js');
   const {OPENING_COURSES}=await import('../web/src/data/openingCourses/index.ts');
   const seen=new Set();
+  const explanations = { tr: new Set(), en: new Set() };
   for(const c of OPENING_COURSES){
     const {default:games}=await import('../web/src/data/models/'+c.id+'.json',{with:{type:'json'}});
     assert.equal(games.length,2);
@@ -6841,7 +6842,11 @@ test('28 sourced model games replay legally with 140 decision points on the cour
       assert.equal(new Set(g.questions.map(q=>q.before)).size,5);
       for(const q of g.questions){
         assert.equal(moves[q.before].color,c.side);
-        assert.ok(q.tr&&q.en);
+        for (const lang of ['tr', 'en']) {
+          const note = q[lang].trim();
+          assert.ok(note && !explanations[lang].has(note), c.id + ' ' + lang + ' ' + q.before);
+          explanations[lang].add(note);
+        }
       }
     }
   }

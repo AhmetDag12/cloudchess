@@ -12,28 +12,28 @@
     "questions": [
       {
         "before": 13,
-        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "Beyaz d4’ten alırsa b6 piyonu c5’e geçebilir. Maçtaki dxc5 bxc5 sonrasında b hattı açıldı. Karpov’un a8 kalesi ileride bu hattan b3’e girecek.",
+        "en": "If White captures from d4, the b6 pawn can move to c5. The game’s dxc5 bxc5 opened the b-file. Karpov’s a8 rook will later use it to reach b3."
       },
       {
         "before": 23,
-        "tr": "e4 üzerinden çifte saldırı var. c3 ve g3 aynı anda hedefte.",
-        "en": "Double attack from e4. Both c3 and g3 are under attack."
+        "tr": "At c3 veziriyle g3 filine aynı anda saldırdı. Qc2 sonrasında hemen fili almak yerine ...Qa5+ geldi. Beyaz Ke2 ile rok hakkını kaybetti.",
+        "en": "The knight forks the c3 queen and g3 bishop. After Qc2 Karpov inserted ...Qa5+ before taking the bishop. White lost castling rights with Ke2."
       },
       {
         "before": 39,
-        "tr": "c4 üzerinden çifte saldırı var. b3 ve d3 aynı anda hedefte.",
-        "en": "Double attack from c4. Both b3 and d3 are under attack."
+        "tr": "Az önce b3’te bir kale verdin. c4’e gelen piyon hem b3 vezirine hem d3 atına saldırıyor. Qa2 sonrası ...cxd3+ ile atı şah çekerek alırsın.",
+        "en": "You just gave up a rook on b3. The pawn arriving on c4 forks the b3 queen and d3 knight. After Qa2 you collect the knight with check by ...cxd3+."
       },
       {
         "before": 49,
-        "tr": "e5 sürüşü f4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on e5 attacks f4. Anticipate the lines that an exchange would open."
+        "tr": "e5 piyonu f4’e saldırıyor ve e6’yı kaleye bırakıyor. İleride d3 geçerini durdurmaya çalışan Beyazın karşısına bu kez e6’dan etkinleşen kale çıkacak.",
+        "en": "The pawn attacks f4 and vacates e6 for the rook. Watch the rook later take up its post on e6 while White struggles to contain the passed pawn on d3."
       },
       {
         "before": 67,
-        "tr": "f4 sürüşü e3 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on f4 attacks e3. Anticipate the lines that an exchange would open."
+        "tr": "f4 piyonu e3’e saldırıyor. Maç burada bitti. Örneğin e4 gelirse ...Bc6 oynanabilir. Rxc6 Rxc6 sonrası d3 geçerini durdurmanın bedelini hesapla.",
+        "en": "The pawn attacks e3 and the game ended here. One possible continuation is e4 Bc6. After Rxc6 Rxc6 calculate the cost of stopping the d3 passer."
       }
     ]
   },
@@ -50,28 +50,28 @@
     "questions": [
       {
         "before": 9,
-        "tr": "c5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on c5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "d4’e yandan vururken bir de ...d5 hazırlıyorsun. Maçta Nf3 d5 sonrası c4 piyonu da saldırı altında kaldı. Beyazın c3 atı açmazdayken merkezin yükünü kim taşıyor?",
+        "en": "Challenge d4 from the flank and prepare ...d5. After Nf3 d5 the c4 pawn also came under attack. With the c3 knight pinned, who is holding White’s centre together?"
       },
       {
         "before": 21,
-        "tr": "e5 sürüşü d4 piyonuna saldırıyor. Değişimden sonra açılacak hatları düşün.",
-        "en": "The pawn on e5 attacks d4. Anticipate the lines that an exchange would open."
+        "tr": "Fil d3’ten c4’e geçti. d1 vezirinin önünde yalnızca d4 piyonu var. ...e5 ile bu piyonu zorla ve ...Rd8 hazırla. Piyon e5’te alırsa d hattı açılacak.",
+        "en": "The bishop left d3 for c4. Only the d4 pawn stands in front of the d1 queen. Challenge it with ...e5 and prepare ...Rd8. A pawn capture on e5 will open the file."
       },
       {
         "before": 31,
-        "tr": "h3 üzerinden f1 hedefte. Taşı kaçırmadan önce karşı tehdidi hesapla.",
-        "en": "From h3 the piece attacks f1. Look for a counterthreat before retreating."
+        "tr": "Beyazın g piyonu f3’e gitti. Fil h3’ten f1 kalesine saldırıyor. Rfd1 sonrası ...Qc6 ile bu kez f3 piyonunu uzun çaprazdan hedefle.",
+        "en": "White’s g-pawn has moved to f3. The bishop attacks the f1 rook from h3. After Rfd1 switch targets with ...Qc6, attacking f3 on the long diagonal."
       },
       {
         "before": 47,
-        "tr": "g6 üzerinden e4 piyonuna baskı var. Savunucuları say.",
-        "en": "From g6 the piece bears on the pawn at e4. Count its defenders."
+        "tr": "e4 sürüşü fili kovdu. g6’dan hem şahının önünü kapatıyor hem h5’e gitme seçeneğini koruyorsun. Beyazın g hattındaki iki kalesini say.",
+        "en": "The e4 push chased the bishop away. On g6 it shields the king and keeps the option of moving to h5. Count White’s rooks on the g-file."
       },
       {
         "before": 63,
-        "tr": "d1 üzerinden çifte saldırı var. c1 ve f1 aynı anda hedefte.",
-        "en": "Double attack from d1. Both c1 and f1 are under attack."
+        "tr": "Vezir a4’ten b3 ve c2 üzerinden d1’e girdi. c1 ve f1 fillerini birlikte hedef alıyor. Bg2 sonrası ...Qc2 ile c1 filine baskı sürdü.",
+        "en": "The queen travels down the a4–d1 diagonal and attacks both bishops on c1 and f1. After Bg2 the move ...Qc2 kept the c1 bishop under pressure."
       }
     ]
   }
