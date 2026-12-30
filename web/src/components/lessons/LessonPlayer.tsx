@@ -1,3 +1,4 @@
+import { MistakeDialog } from './MistakeAnalysis';
 import { LessonExplore } from './LessonExplore';
 import { drillAnswers } from '../../utils/lessonSession';
 import { techniqueLine } from '../../utils/guidedLessons';
@@ -60,6 +61,7 @@ export function LessonPlayer({
   const [help, assist] = useState(false),
     [miss, fail] = useState(false);
   const [exploring, explore] = useState<'setup' | 'free'>();
+  const [comparing, compare] = useState(false);
   const [candidate, setCandidate] = useState<Move>();
   const recorded = useRef(new Set<string>());
   const [trap, setTrap] = useState<number>();
@@ -454,6 +456,23 @@ export function LessonPlayer({
                   <p>{en ? 'Play on the board without the arrows.' : 'Oklar olmadan tahtada oyna.'}</p>
                 )}
                 {error && <p className="text-[var(--ink-red)]">{error}</p>}
+                {candidate && step && (
+                  <button className="btn btn-ana" onClick={() => compare(true)}>
+                    {en ? 'Compare moves' : 'Hamleleri karşılaştır'} · {candidate.san}
+                  </button>
+                )}
+                {candidate && step && comparing && (
+                  <MistakeDialog
+                    attempted={candidate}
+                    expected={step.move}
+                    example={trap === undefined ? undefined :
+                      (parent ? replay(parent) : lines)[trap].slice(l.origin?.ply ?? ply)}
+                    correction={parent && l.origin
+                      ? replay(parent)[l.origin.branch].slice(l.origin.ply)
+                      : line.slice(ply)}
+                    close={() => compare(false)}
+                  />
+                )}
                 {trap !== undefined && (
                   <button
                     className="btn btn-ikincil"

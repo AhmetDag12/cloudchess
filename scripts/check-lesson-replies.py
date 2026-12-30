@@ -18,7 +18,7 @@ def check(p, en):
     p.add_init_script(f"""localStorage.setItem('cloudchess_lang_v1','{lang}');
         localStorage.setItem('cloudchess_tema_v1','{"koyu" if en else "acik"}')""")
     p.goto(base + '/lessons', wait_until='domcontentloaded')
-    panel = p.locator('dialog.lesson-desk')
+    panel = p.locator('dialog.lesson-desk').first
     def click(tr, eng):
         panel.get_by_text(eng if en else tr, exact=True).first.click()
 
@@ -46,6 +46,31 @@ def check(p, en):
     def attempts(key):
         return p.evaluate("""id=>JSON.parse(localStorage.getItem('cloudchess_lesson_fsrs_v1')||'{}')[id]?.attempts||0""",key)
 
+    click_workshop = p.get_by_role("button", name='Study variations' if en else 'Varyantları çalış', exact=True)
+    click_workshop.first.click()
+    expect(panel.locator('select')).to_have_value('methods')
+    panel.locator("button.kart").filter(has_text="Knight promotion" if en else "At terfisi").first.click()
+    click('Kendim deneyeyim', 'Try it myself')
+    play('e7', 'e8')
+    panel.get_by_role('button',name='Queen' if en else 'Vezir',exact=True).click()
+    panel.get_by_role('button',name=re.compile('Compare moves' if en else 'Hamleleri karşılaştır')).click()
+    dlg = p.get_by_role('dialog',name='Compare moves' if en else 'Hamleleri karşılaştır')
+    dlg.get_by_text('Play the reply' if en else 'Yanıtı oynat',exact=True).click()
+    expect(dlg.locator('nav [aria-current]')).to_contain_text('Qg5#')
+    expect(dlg.get_by_role('status')).to_contain_text('e8=N+',timeout=18000)
+    capture('mate')
+    dlg.get_by_role('button',name=re.compile('Example' if en else 'Örnek')).click()
+    dlg.locator('nav button').last.click()
+    expect(dlg.locator('nav [aria-current]')).to_contain_text('Nxg7')
+    capture('fork')
+    dlg.get_by_text('Return to practice' if en else 'Alıştırmaya dön',exact=True).click()
+    play('e7','e8')
+    panel.get_by_role('button',name='Knight' if en else 'At',exact=True).click()
+    p.wait_for_timeout(850)
+    play('e8','g7')
+    expect(panel).to_contain_text('Next FSRS review' if en else 'Sonraki FSRS tekrarı')
+    assert attempts('spot:study_knight_fork_escape_0_0')==1
+    p.keyboard.press('Escape')
     open_desk()
     panel.locator('select').select_option('position')
     capture('strategy')
@@ -82,6 +107,17 @@ def check(p, en):
     play('a5','a6')
     expect(panel).to_contain_text('a6??')
     capture('wrong-reply')
+    assert attempts(spot) == 1
+    panel.get_by_role('button', name=re.compile('Compare moves' if en else 'Hamleleri karşılaştır')).click()
+    review = p.get_by_role('dialog', name='Compare moves' if en else 'Hamleleri karşılaştır')
+    review.get_by_text('Play the reply' if en else 'Yanıtı oynat', exact=True).click()
+    expect(review.locator('nav [aria-current]')).to_have_text('bxa6')
+    review.get_by_role('button', name=re.compile('Example' if en else 'Örnek')).click()
+    expect(review.locator('nav [aria-current]')).to_contain_text('c6')
+    expect(review.get_by_role('status')).to_contain_text('c6')
+    capture('compare')
+    p.keyboard.press('Escape')
+    expect(review).to_have_count(0)
     assert attempts(spot) == 1
     click('Bu varyantı incele','Explore this line')
     expect(panel.locator('nav [aria-current]')).to_contain_text('a6??')
@@ -138,6 +174,19 @@ def check(p, en):
     p.keyboard.press('Escape')
     expect(panel).to_have_count(0)
     action('Devam','Continue')
+    # The defence was already played. Reconstruct the user's last decision,
+    # not the opponent's capture, and return to the original exercise.
+    p.goto(base + '/lessons', wait_until='domcontentloaded')
+    entry = p.get_by_role('textbox', name='SAN')
+    entry.fill('d2d5')
+    entry.press('Enter')
+    p.get_by_role('button',name='Compare moves' if en else 'Hamleleri karşılaştır',exact=True).click()
+    expect(dlg.locator('nav [aria-current]')).to_contain_text('Qd5+')
+    dlg.get_by_text('Play the reply' if en else 'Yanıtı oynat',exact=True).click()
+    expect(dlg.locator('nav [aria-current]')).to_contain_text('Kxd5')
+    p.screenshot(path=out / f'{lang}-endgame-reply.png')
+    p.keyboard.press('Escape')
+    expect(dlg).to_have_count(0)
     assert not errors, errors
     print(lang, 'opponent replies, traps, strategy, FSRS and exact source jump OK',flush=True)
 

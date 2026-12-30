@@ -10,7 +10,8 @@ import { cloudAnalysisEnabled } from '../utils/cloudEval';
 import { lessonGuide } from '../utils/positionGuide';
 import { uiText } from '../i18n/language.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
+import { Chess, type Move } from 'chess.js';
+import { MistakeDialog } from './lessons/MistakeAnalysis';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
@@ -162,6 +163,7 @@ export function EndgameTrainerView({
     ? [lastUci.slice(0,2) as Key, lastUci.slice(2,4) as Key] : undefined;
   const userMovesMade = Math.ceil(moves.length / 2);
   const [status, setStatus] = useState<'playing' | 'thinking' | 'completed'>('playing');
+  const [analysis, setAnalysis] = useState<{ attempted: Move; expected?: Move }>();
   const [blunderWarning, setBlunderWarning] = useState<'lessons.blunderWinLost' | 'lessons.blunderDrawLost' | 'offline' | null>(null);
   const [blunderRefutation, setBlunderRefutation] = useState<{ uci?: string; san?: string; detail?: string } | null>(null);
   const [tbDetail, setTbDetail] = useState<{
@@ -204,6 +206,7 @@ export function EndgameTrainerView({
     setSans([]);
     setStatus('playing');
     setBlunderWarning(null);
+    setAnalysis(undefined);
     setBlunderRefutation(null);
     setTbDetail(null);
     setHintMoveUci(null);
@@ -533,6 +536,18 @@ export function EndgameTrainerView({
     void commitMove(from, to);
   };
 
+  function compareLastTurn() {
+    // The automatic defence may already be on the board.
+    const index = moves.length - (moves.length % 2 ? 1 : 2);
+    if (index < 0) return;
+    const before = fenHistory[index];
+    const attempted = new Chess(before).move(moves[index]);
+    const best = lesson.line
+      ? Object.keys(drillAnswers(lesson.id, moves.slice(0, index)) ?? {})[0]
+      : endgameRoots[before]?.best;
+    setAnalysis({ attempted, expected: best ? new Chess(before).move(best) : undefined });
+  }
+
   const handleUndoLastUserTurn = () => {
     if (fenHistory.length <= 1) return;
     abortRef.current?.abort();
@@ -544,6 +559,7 @@ export function EndgameTrainerView({
     setViewPly(null);
     setShowTextHint(false);
     setBlunderWarning(null);
+    setAnalysis(undefined);
     setBlunderRefutation(null);
     setHintMoveUci(null);
     setHintLoading(false);
@@ -833,6 +849,17 @@ export function EndgameTrainerView({
 
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
         <LessonLauncher />
+        {studyTab === 'endgame' && (
+          <div className="kart flex flex-wrap items-center justify-between gap-2 p-3 mb-3">
+            <div className="flex-1 min-w-44">
+              <h2 className="baslik-bolum">{en ? 'Endgame workshop' : 'Oyun sonu atölyesi'}</h2>
+              <p className="aciklama">{en
+                ? 'Compare two plans on the same board. Try the technique, then practise the replies.'
+                : 'Aynı konumda iki planı karşılaştır. Tekniği uygula, sonra rakibin yanıtlarını çalış.'}</p>
+            </div>
+            <LessonLauncher group="methods" />
+          </div>
+        )}
         <div className="choice-bar lesson-switch" role="group" aria-label={en ? 'Study mode' : 'Çalışma türü'}>
           <button
             type="button"
@@ -1144,6 +1171,12 @@ export function EndgameTrainerView({
                     )}
                   </div>
                 )}
+                {blunderWarning !== 'offline' && moves.length > 0 && status === 'playing' && (
+                  <button className="btn btn-ikincil" onClick={compareLastTurn}>
+                    {en ? 'Compare moves' : 'Hamleleri karşılaştır'}
+                  </button>
+                )}
+                {analysis && <MistakeDialog {...analysis} close={() => setAnalysis(undefined)} />}
                 {userMovesMade === 1 && blunderWarning !== 'offline' && (
                   <p className="text-metin text-sm leading-relaxed">{en ? lesson.hintEn : lesson.hintTr}</p>
                 )}

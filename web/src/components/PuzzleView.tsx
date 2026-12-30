@@ -7,8 +7,8 @@ import {
 } from '../utils/puzzleReview';
 import { pathTopics } from '../data/learningPath';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Chess } from 'chess.js';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Chess, type Move } from 'chess.js';
 import type { Key } from '@lichess-org/chessground/types';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import {
@@ -56,6 +56,10 @@ import { PromotionModal } from './PromotionModal';
 import { PuzzleStormView } from './PuzzleStormView';
 import { explainPuzzleSolution } from '../utils/puzzleTeaching';
 import { explainMiddlegamePly, middlegameExamples, middlegamePrompts } from '../utils/middlegamePuzzles';
+
+const MistakeDialog = lazy(() =>
+  import('./lessons/MistakeAnalysis').then(({ MistakeDialog }) => ({ default: MistakeDialog }))
+);
 
 const middleGroup = {
   get label() { return uiText('Oyun ortası', 'Middlegame'); },
@@ -221,13 +225,7 @@ export function PuzzleView({
   const [resetSig, setResetSig] = useState(0);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
-  const [wrongAttempt, setWrongAttempt] = useState<{
-    san: string;
-    fenAfter: string;
-    refutationSan?: string;
-    refutationUci?: string;
-    loading?: boolean;
-  } | null>(null);
+  const [wrongAttempt, setWrongAttempt] = useState<{ move: Move; compare: boolean } | null>(null);
   const [showQueueDrawer, setShowQueueDrawer] = useState(false);
 
   const queueKey = 'cc_retry_v1.' + owner + '.puzzles';
@@ -469,42 +467,6 @@ export function PuzzleView({
     [puzzle, scored, updateQueue, reviewing, history, historyKey, difficulty, onPuzzleSolved, activePlanDate, mode, topic, completed, theme]
   );
 
-  const checkWrongRefutation = useCallback(async () => {
-    if (!wrongAttempt || wrongAttempt.loading || wrongAttempt.refutationSan) return;
-    const targetFen = wrongAttempt.fenAfter;
-    setWrongAttempt((prev) => (prev ? { ...prev, loading: true } : prev));
-    try {
-      const { StockfishClient } = await import('../engine/stockfish');
-      const client = new StockfishClient();
-      try {
-        const ev = await client.evaluateFen(targetFen, 11);
-        let refSan = ev.bestMove;
-        if (ev.bestMove && ev.bestMove.length >= 4) {
-          try {
-            const b = new Chess(targetFen);
-            const m = b.move({
-              from: ev.bestMove.slice(0, 2),
-              to: ev.bestMove.slice(2, 4),
-              ...(ev.bestMove[4] ? { promotion: ev.bestMove[4] as PromotionPiece } : {}),
-            });
-            refSan = m.san;
-          } catch {
-            // keep UCI fallback
-          }
-        }
-        setWrongAttempt((prev) =>
-          prev && prev.fenAfter === targetFen
-            ? { ...prev, loading: false, refutationSan: refSan, refutationUci: ev.bestMove }
-            : prev
-        );
-      } finally {
-        client.terminate();
-      }
-    } catch {
-      setWrongAttempt((prev) => (prev ? { ...prev, loading: false } : prev));
-    }
-  }, [wrongAttempt]);
-
   const commitMove = useCallback(
     (from: string, to: string, promotion?: PromotionPiece) => {
       if (!puzzle || (status !== 'playing' && status !== 'wrong')) return;
@@ -566,7 +528,7 @@ export function PuzzleView({
         // Yanlış hamle
         soundEngine.play('wrong');
         setHadMistake(true);
-        setWrongAttempt({ san: played.san, fenAfter: chess.fen() });
+        setWrongAttempt({ move: played, compare: false });
         setStatus('wrong');
         setResetSig((n) => n + 1);
         if (!scored) {
@@ -645,7 +607,7 @@ export function PuzzleView({
   const solutionReplay = useMemo(() => {
     if (!puzzle) return null;
     const fens = [puzzle.fen];
-    const sans: string[] = [];
+    const moves: Move[] = [];
     const lastMoves: Array<[Key, Key] | undefined> = [
       puzzle.lastMove.length >= 4
         ? [puzzle.lastMove.slice(0, 2) as Key, puzzle.lastMove.slice(2, 4) as Key]
@@ -659,13 +621,13 @@ export function PuzzleView({
         const promo = uci[4] as PromotionPiece | undefined;
         const m = c.move({ from, to, ...(promo ? { promotion: promo } : {}) });
         fens.push(m.after);
-        sans.push(m.san);
+        moves.push(m);
         lastMoves.push([from as Key, to as Key]);
       }
     } catch {
       // keep partial replay if any
     }
-    return { fens, sans, lastMoves };
+    return { fens, moves, sans: moves.map(m => m.san), lastMoves };
   }, [puzzle]);
 
   const teachingNote = useMemo(() => {
@@ -735,13 +697,6 @@ export function PuzzleView({
   const hintArrows = useMemo<DrawShape[]>(() => {
     if (isInteractive) {
       const shapes: DrawShape[] = [];
-      if (wrongAttempt?.refutationUci && wrongAttempt.refutationUci.length >= 4) {
-        shapes.push({
-          orig: wrongAttempt.refutationUci.slice(0, 2) as Key,
-          dest: wrongAttempt.refutationUci.slice(2, 4) as Key,
-          brush: 'red',
-        });
-      }
       if (puzzle && hintLevel > 0) {
         const expected = puzzle.solution[stepIdx];
         if (expected && expected.length >= 4) {
@@ -760,7 +715,7 @@ export function PuzzleView({
       }));
     }
     return [];
-  }, [isInteractive, puzzle, stepIdx, hintLevel, wrongAttempt, teachingNote, activeReplayPly]);
+  }, [isInteractive, puzzle, stepIdx, hintLevel, teachingNote, activeReplayPly]);
 
   const totalPlayerMoves = puzzle ? Math.ceil(puzzle.solution.length / 2) : 1;
   const currentPlayerMoveNum = Math.min(totalPlayerMoves, Math.floor(stepIdx / 2) + 1);
@@ -1026,35 +981,30 @@ export function PuzzleView({
           ) : status === 'wrong' ? (
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-tehlike font-medium">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-[var(--ink-red)] font-medium">
                   <XCircle className="w-4 h-4 text-tehlike shrink-0" />
                   {wrongAttempt
                     ? en
-                      ? `${wrongAttempt.san} is not best — try another move or ask for a hint.`
-                      : `${wrongAttempt.san} en iyi hamle değil — başka bir hamle dene veya ipucu al.`
+                      ? `${wrongAttempt.move.san} differs from the puzzle line. Try again or compare the replies.`
+                      : `${wrongAttempt.move.san} bulmacanın çözümünden farklı. Yeniden dene veya yanıtları karşılaştır.`
                     : uiText("Doğru hamle bu değil — tekrar dene veya ipucu al.", "Try a different move or ask for a hint.")}
                 </span>
-                {wrongAttempt && !wrongAttempt.refutationSan && (
-                  <button
-                    type="button"
-                    disabled={wrongAttempt.loading}
-                    onClick={() => void checkWrongRefutation()}
-                    className="px-2 py-1 rounded-lg bg-yuzey border border-tehlike/40 text-tehlike font-semibold text-[11px] hover:bg-yuzey-2 disabled:opacity-50 shrink-0"
-                  >
-                    {wrongAttempt.loading
-                      ? en ? 'Checking…' : 'Hesaplanıyor…'
-                      : en ? `Why not ${wrongAttempt.san}?` : `Neden ${wrongAttempt.san} değil?`}
-                  </button>
+                {/* The miss was graded when played. Viewing a comparison never grades it again. */}
+                {wrongAttempt && solutionReplay?.moves[stepIdx]?.before === wrongAttempt.move.before && (
+                  <>
+                    <button type="button" className="btn btn-ikincil" aria-haspopup="dialog"
+                      onClick={() => setWrongAttempt({ ...wrongAttempt, compare: true })}>
+                      {uiText('Hamleleri karşılaştır', 'Compare moves')} · {wrongAttempt.move.san}
+                    </button>
+                    {wrongAttempt.compare && (
+                      <Suspense fallback={<p role="status">{uiText('Analiz yükleniyor…', 'Loading analysis…')}</p>}>
+                        <MistakeDialog attempted={wrongAttempt.move} expected={solutionReplay.moves[stepIdx]}
+                          close={() => setWrongAttempt({ ...wrongAttempt, compare: false })} />
+                      </Suspense>
+                    )}
+                  </>
                 )}
               </div>
-              {wrongAttempt?.refutationSan && (
-                <div className="text-[11px] text-metin bg-zemin/80 border border-cizgi rounded-lg px-2.5 py-1.5">
-                  {en
-                    ? `After ${wrongAttempt.san}, opponent refutes with `
-                    : `${wrongAttempt.san} hamlesinden sonra rakip şu hamleyle çürütür: `}
-                  <strong className="font-mono text-tehlike">{wrongAttempt.refutationSan}</strong>
-                </div>
-              )}
             </div>
           ) : status === 'revealed' ? (
             <div className="p-3.5 rounded-xl bg-yuzey border border-cizgi space-y-2.5">
