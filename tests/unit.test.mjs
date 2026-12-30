@@ -7070,3 +7070,34 @@ test('free exploration sees unprotected mate, explains a double attack and trunc
     assert.ok(note.includes('d8')&&note.includes('h8'));
   }
 });
+
+test('puzzle FSRS retains clean reviews, imports older replays and survives backup', async () => {
+  const { schedulePuzzle, duePuzzles, readPuzzleQueue, updatePuzzleQueue, validPuzzleQueue } =
+    await import('../web/src/utils/puzzleReview.ts');
+  const now = Date.UTC(2026, 5, 1);
+  const p = reviewPuzzle('position');
+  const legacy = updatePuzzleQueue([],reviewPuzzle('old'),false);
+  assert.deepEqual(duePuzzles(legacy,now),legacy);
+  assert.equal(schedulePuzzle(legacy,p,true,now),legacy);
+  const queue = schedulePuzzle(legacy,p,false,now);
+  const first = queue[1].fsrs;
+  assert.ok(first.due > now);
+  assert.deepEqual(duePuzzles(queue,first.due-1),legacy);
+  assert.deepEqual(duePuzzles(queue,first.due),queue);
+  assert.deepEqual(schedulePuzzle(queue,p,true,now+1)[1].fsrs,first);
+  const later=schedulePuzzle(queue,p,true,first.due);
+  assert.ok(later[1].fsrs.due>first.due);
+  assert.equal(later[1].fsrs.reps,2);
+  assert.equal(later[1].missCount,1);
+  assert.ok(validPuzzleQueue(later));
+  const key='cc_retry_v1.current.puzzles';
+  const result=sanitizeBackupPayload({format:BACKUP_FORMAT,schemaVersion:BACKUP_SCHEMA_VERSION,
+    localStorage:{[key]:JSON.stringify(later)},games:[],repertoire:[]});
+  assert.equal(result.ok,true);
+  const merged=mergeBackupLocalStorage({},result.data.localStorage,'merge');
+  assert.deepEqual(readPuzzleQueue(merged[key]),later);
+  for(const patch of [{due:NaN},{state:99},{stability:-1},{extra:0},{last_review:0,due:-5}]) {
+    assert.equal(validPuzzleQueue([{...queue[1],fsrs:{...first,...patch}}]),false);
+  }
+  assert.deepEqual(updatePuzzleQueue(later,p,true),legacy);
+});

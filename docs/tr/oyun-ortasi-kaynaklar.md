@@ -53,3 +53,9 @@ node scripts/check-middlegame.mjs
 ```
 
 Bu sürümün başlık dahil ilk 240.000 satırının SHA-256 değeri `634ac145a6fd245f384e07ed0835ba765a6022d76dbb38df61f1521ff34d70b2`. Lichess aynı bağlantıdaki veriyi yeniler. Yeni bir arşiv kullanıldığında örnekler ve sayılar yeniden kontrol edilmelidir. `scripts/build-puzzles.mjs --force` yalnızca temel paketi yeniden üretir.
+
+## Bulmacayı tekrar çalışmak
+
+Yanlış hamle, ipucu veya çözümü açma bulmacayı bu cihazdaki kişisel tekrar listene ekler. Aynı denemede birden fazla ipucu açsan bile tek kayıt oluşur. FSRS sonraki çalışmayı zamanlar. Doğru çözüm listeyi silmez. Zamanı gelmeden yeniden çözmek aralığı uzatmaz. **Listeyi gör** ile bekleyen bir konumu erken oynayabilir veya listeden kaldırabilirsin. Tekrarlar puansızdır.
+
+Mevcut 50 bulmacalık yerel liste sınırı korunur. Yeni hatalar eklendiğinde sınırı aşan en eski kayıt listeden çıkar. Eski yedeklerde tarihi olmayan konumlar hemen çalışılabilir. Tarihli kayıtlar kendi tekrar takvimleriyle aynı yedeğe dahil edilir.
