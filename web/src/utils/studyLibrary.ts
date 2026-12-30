@@ -1,3 +1,5 @@
+import { ENDGAME_ACADEMY } from '../data/endgameAcademy.ts';
+import { PIECE_ENDGAMES } from '../data/pieceEndgames.ts';
 import { spanishReplies } from '../data/spanishReplies.ts';
 import { strategyLab } from '../data/strategyLab.ts';
 import endingFinish from '../data/endingFinish.json' with { type: 'json' };
@@ -19,6 +21,8 @@ import { replay, type Lesson } from './guidedLessons.ts';
 export const studies: StudyCard[] = [
   ...spanishLab,
   ...(openingCases as StudyCard[]),
+  ...ENDGAME_ACADEMY,
+  ...PIECE_ENDGAMES,
   ...endingLab,
   ...flankLab,
   ...kingLab,

@@ -24,3 +24,11 @@
 1. [Lucena ve Philidor yürüyüşlerindeki](../../web/src/data/endgameWalkthroughs.ts) iki ara konumu yeniden kur. Lucena’da e4’e koyduğun kaleyi şahın koruyor mu? Philidor’da piyon e6’ya geldikten sonra kaleyi hangi yataya indirmen gerekir?
 2. “Sıra Beyazda” ve “Sıra değişince” derslerini birlikte çöz. İlkinde iki şah e hattında başlıyor. İkincisinde Siyah e8’den d8’e çekilmiş durumda. İlkinde Kd6 Kd8, ikincisinde yalnız Kd6 oyna. Aynı konumda ilkinde sıra Beyazda, ikincisinde Siyahta. e7+ ile e7 arasındaki farkı göster. [Şah ve piyon oyunsonu](https://en.wikipedia.org/wiki/King_and_pawn_versus_king_endgame) örneklerindeki karşı karşıya gelme kuralıyla karşılaştır.
 3. h6 piyonunu h7’ye ilerletmeden önce h8 şahının g8, g7 ve h7 çıkışlarını say. h7 bir şah çekişi olmadığı için rakibin hiç yasal hamlesi kalmazsa oyun pat olur.
+
+## 6.0 atölyesi
+
+[Vančura savunması ve kale şişi](https://en.wikipedia.org/wiki/Rook_and_pawn_versus_rook_endgame#Vančura_position) örneklerini [taş finallerinde](../../web/src/data/pieceEndgames.ts) yan yana çalış. Savunan şah g7’den uzaklaşınca beyaz kalenin tempoyla çıkabileceği kareyi ara.
+
+[Terfi ve tempo derslerinde](../../web/src/data/endgameAcademy.ts) önce rakibin sıradaki şah çekişini bul. At terfisinin çatal kurduğu örneği şah çekerek vezir çıkmanın kazandığı piyon yarışıyla karşılaştır. İki ders aynı soruya farklı yanıtlar veriyor.
+
+Hamleler ve bitiş konumları chess.js ve python-chess ile kontrol edildi. Stockfish değerlendirmeleri sınırlı derinlikte tahmindir. Ders varyantları tüm yasal savunmaları kapsamaz.
