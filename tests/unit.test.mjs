@@ -4926,8 +4926,8 @@ test('puzzle reviews deduplicate, rotate and clear only clean solves without ret
   assert.deepEqual(readPuzzleQueue(JSON.stringify(queue)),queue);
   assert.deepEqual(updatePuzzleQueue(queue,reviewPuzzle('one'),true),[queue[0]]);
   for (let i=0;i<51;i++) queue=updatePuzzleQueue(queue,reviewPuzzle(String(i)),false);
-  assert.equal(queue.length,50);
-  assert.equal(queue[0].id,'1');
+  assert.equal(queue.length,53);
+  assert.equal(queue[0].id,'two');
 });
 
 test('puzzle reviews reject corrupt setup and illegal continuations, merge backups by puzzle ID', async () => {
@@ -7130,4 +7130,71 @@ test('every opening and the ending lab have at least 18 distinct decision boards
   assert.ok(end('rim_draw',1).isStalemate());
   assert.ok(end('tempo_win',1).isInsufficientMaterial());
   assert.equal(end('lucena_last').get('e8').type,'q');
+});
+
+test('500 local puzzle slots protect due and repeatedly missed cards and keep the incoming mistake', async () => {
+  const { PUZZLE_REVIEW_LIMIT, schedulePuzzle, readPuzzleQueue, validPuzzleQueue, updatePuzzleQueue } =
+    await import('../web/src/utils/puzzleReview.ts');
+  const { State } = await import('../web/src/utils/mistakeFsrs.ts');
+  const now = Date.UTC(2026, 5, 5);
+  assert.equal(PUZZLE_REVIEW_LIMIT, 500);
+  const [template] = schedulePuzzle([], reviewPuzzle('seed'), false, now);
+  const learned = (id, days, misses = 1) => ({
+    ...template, id, missCount: misses, fsrs: {
+      ...template.fsrs, state: State.Review, due: now + days * 86400000, scheduled_days: days,
+    },
+  });
+  const cards = [
+    learned('due', 0), learned('many-misses', 90, 4),
+    learned('later', 21), learned('sooner', 2),
+    ...Array.from({length: 496}, (_, i) => ({ ...template, id: 'learning-' + i })),
+  ];
+  const next = schedulePuzzle(cards, reviewPuzzle('new'), false, now);
+  assert.equal(cards.length, 500);
+  assert.equal(cards[2].id, 'later');
+  assert.equal(next.length, 500);
+  assert.equal(next.some(q => q.id === 'later'), false);
+  assert.equal(next.at(-1).id, 'new');
+  assert.deepEqual(next.slice(0, 3).map(q => q.id), ['due', 'many-misses', 'sooner']);
+  const repeated = schedulePuzzle(next, reviewPuzzle('new'), false, now + 1000);
+  assert.equal(repeated.at(-1).missCount, 2);
+  assert.deepEqual(repeated.slice(0, -1), next.slice(0, -1));
+  assert.equal(schedulePuzzle(next, reviewPuzzle('unseen'), true, now), next);
+  assert.equal(updatePuzzleQueue(next, {...reviewPuzzle('bad'), solution: ['a1a8']}, false), next);
+  assert.equal(validPuzzleQueue([...next, template]), false);
+  assert.deepEqual(readPuzzleQueue(JSON.stringify(next)), next);
+  const key = 'cc_retry_v1.current.puzzles';
+  const result = sanitizeBackupPayload({ format: BACKUP_FORMAT, schemaVersion: BACKUP_SCHEMA_VERSION,
+    localStorage: { [key]: JSON.stringify(next) }, games: [], repertoire: [] });
+  assert.equal(result.ok, true);
+});
+
+test('puzzle backup merges protect local items and select the most important incoming cards when full', async () => {
+  const { updatePuzzleQueue, mergePuzzleQueues, schedulePuzzle } = await import('../web/src/utils/puzzleReview.ts');
+  const { State } = await import('../web/src/utils/mistakeFsrs.ts');
+  const now = Date.UTC(2026, 5, 5);
+  const [legacy] = updatePuzzleQueue([], reviewPuzzle('legacy'), false, now);
+  const current = Array.from({length: 498}, (_, i) => ({...legacy, id: 'prior-' + i}));
+  const [future] = schedulePuzzle([], reviewPuzzle('future'), false, now);
+  future.fsrs.state = State.Review;
+  const merged = mergePuzzleQueues(current, [
+    { ...current[0], missCount: 4 }, future, legacy, {...legacy, id: 'hard', missCount: 3},
+  ], now);
+  assert.deepEqual(merged.slice(0, 498), current);
+  assert.deepEqual(merged.slice(-2).map(c => c.id), ['hard', 'legacy']);
+  assert.deepEqual(mergePuzzleQueues(merged, [future], now), merged);
+  const full = updatePuzzleQueue(merged, reviewPuzzle('extra'), false, now);
+  assert.equal(full[0].id, 'prior-1');
+  assert.deepEqual(full.slice(-3).map(c => c.id), ['hard', 'legacy', 'extra']);
+});
+
+test('two missed storm puzzles survive insertion together in a full review queue', async () => {
+  const { updatePuzzleQueue, schedulePuzzleBatch } = await import('../web/src/utils/puzzleReview.ts');
+  const [sample] = updatePuzzleQueue([], reviewPuzzle('seed'), false);
+  const full = Array.from({ length: 500 }, (_, i) => ({ ...sample, id: 'old-' + i, missCount: 5 }));
+  const saved = schedulePuzzleBatch(full, [reviewPuzzle('a'), reviewPuzzle('b')]);
+  assert.equal(saved.length, 500);
+  assert.equal(new Set(saved.map(q => q.id)).size, 500);
+  for (const id of ['a', 'b']) assert.equal(saved.find(q => q.id === id)?.fsrs.reps, 1);
+  assert.equal(schedulePuzzleBatch(full, []), full);
 });

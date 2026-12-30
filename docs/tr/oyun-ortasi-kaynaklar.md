@@ -58,4 +58,8 @@ Bu sürümün başlık dahil ilk 240.000 satırının SHA-256 değeri `634ac145a
 
 Yanlış hamle, ipucu veya çözümü açma bulmacayı bu cihazdaki kişisel tekrar listene ekler. Aynı denemede birden fazla ipucu açsan bile tek kayıt oluşur. FSRS sonraki çalışmayı zamanlar. Doğru çözüm listeyi silmez. Zamanı gelmeden yeniden çözmek aralığı uzatmaz. **Listeyi gör** ile bekleyen bir konumu erken oynayabilir veya listeden kaldırabilirsin. Tekrarlar puansızdır.
 
-Mevcut 50 bulmacalık yerel liste sınırı korunur. Yeni hatalar eklendiğinde sınırı aşan en eski kayıt listeden çıkar. Eski yedeklerde tarihi olmayan konumlar hemen çalışılabilir. Tarihli kayıtlar kendi tekrar takvimleriyle aynı yedeğe dahil edilir.
+Liste bu cihazda, oyuncu başına 500 bulmaca tutar. **Listeyi gör** düğmesiyle kayıtları tekrar tarihine göre sekizerli sayfalarda inceleyebilirsin. Bir tema, puan veya bulmaca kodu ara. Örneğin “çatal” yazıp **Birden fazla hata** seçeneğini açarsan en az iki kez takıldığın çatalları görürsün. **Zamanı gelenler** yalnızca şu anda tekrarlanacak konumları gösterir.
+
+Liste dolduğunda yeni bir hata için önce öğrendiğin ve tekrar tarihi henüz gelmemiş bir bulmaca çıkarılır. Bu grupta daha az hata yaptıkların, eşitlikte tekrar tarihi daha uzakta olanlar önce çıkar. Öğrenilmiş, ileri tarihli bulmaca yoksa daha az hata yaptığın konumlar arasından son hatası en eski olan çıkar. Uygulama çıkarılan kodları gösterir. Sonraki liste değişikliğine kadar **Son liste değişikliğini geri al** ile önceki listeyi ve tarihlerini geri getirebilirsin. Bu işlem son eklenenleri de geri alır.
+
+Tarihsiz eski kayıtlar hemen çalışılabilir. Tarihli kayıtlar yedeğe kendi FSRS takvimleriyle girer. Yedek birleştirirken cihazdaki kayıtlar korunur. Kalan yerlere öncelikle öğrenme aşamasındaki veya tekrarı gelmiş, daha çok hata yaptığın bulmacalar alınır.

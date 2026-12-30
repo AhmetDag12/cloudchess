@@ -1,4 +1,4 @@
-import { scheduleMistakeCard, Rating, type Card } from './mistakeFsrs.ts';
+import { scheduleMistakeCard, Rating, State, type Card } from './mistakeFsrs.ts';
 import { Chess } from 'chess.js';
 import type { PuzzleItem } from './lichessApi.ts';
 
@@ -8,7 +8,7 @@ export type ReviewPuzzleItem = PuzzleItem & {
   fsrs?: Omit<Card, 'due' | 'last_review'> & { due: number; last_review: number };
 };
 
-const limit = 50;
+export const PUZZLE_REVIEW_LIMIT = 500;
 const move = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const fields = [
   'id',
@@ -84,8 +84,11 @@ function playable(item: ReviewPuzzleItem) {
   }
   try {
     const board = new Chess(item.prevFen);
-    if (board.move(item.lastMove).lan !== item.lastMove || board.fen() !== item.fen) return false;
-    return item.solution.every((m) => board.move(m).lan === m);
+    // These are already UCI coordinates. Avoid generating SAN for every
+    // candidate move when restoring a large review list on mobile.
+    const play = (uci: string) =>
+      board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).lan === uci;
+    return play(item.lastMove) && board.fen() === item.fen && item.solution.every(play);
   } catch {
     return false;
   }
@@ -94,7 +97,7 @@ function playable(item: ReviewPuzzleItem) {
 export function validPuzzleQueue(data: unknown): data is ReviewPuzzleItem[] {
   return (
     Array.isArray(data) &&
-    data.length <= limit &&
+    data.length <= PUZZLE_REVIEW_LIMIT &&
     data.every(playable) &&
     new Set(data.map((item) => item.id)).size === data.length
   );
@@ -110,15 +113,39 @@ export function readPuzzleQueue(raw: string | null): ReviewPuzzleItem[] {
   return [];
 }
 
-export function mergePuzzleQueues(current: ReviewPuzzleItem[], incoming: ReviewPuzzleItem[]) {
+// Positive means a deserves to stay. Keep due cards and freshly missed
+// learning steps ahead of successful reviews scheduled for later. Within
+// each group prefer repeated misses. Evict the oldest miss on a full tie.
+function retention(a: ReviewPuzzleItem, b: ReviewPuzzleItem, now: number) {
+  const learned = (q: ReviewPuzzleItem) =>
+    q.fsrs?.state === State.Review && q.fsrs.due > now;
+  return (
+    Number(learned(b)) - Number(learned(a)) ||
+    (a.missCount ?? 1) - (b.missCount ?? 1) ||
+    (learned(a) ? b.fsrs!.due - a.fsrs!.due : 0) ||
+    (a.missedAt ?? 0) - (b.missedAt ?? 0)
+  );
+}
+
+export function mergePuzzleQueues(
+  current: ReviewPuzzleItem[],
+  incoming: ReviewPuzzleItem[],
+  now = Date.now(),
+) {
+  // A merge never displaces a local review. Prioritise incoming cards
+  // only if the backup cannot fit in the remaining space.
   const ids = new Set(current.map((item) => item.id));
-  return [...current, ...incoming.filter((item) => !ids.has(item.id))].slice(0, limit);
+  const extra = incoming.filter((item) => !ids.has(item.id));
+  const free = PUZZLE_REVIEW_LIMIT - current.length;
+  if (extra.length > free) extra.sort((a, b) => retention(b, a, now));
+  return [...current, ...extra.slice(0, free)];
 }
 
 export function updatePuzzleQueue(
   queue: ReviewPuzzleItem[],
   item: PuzzleItem,
   clean: boolean,
+  now = Date.now(),
 ): ReviewPuzzleItem[] {
   const prev = queue.find((p) => p.id === item.id);
   const rest = queue.filter((p) => p.id !== item.id);
@@ -134,10 +161,19 @@ export function updatePuzzleQueue(
     lastMove,
     solution,
     source,
-    missedAt: Date.now(),
+    missedAt: now,
     missCount: Math.min(999, (prev?.missCount ?? 0) + 1),
   };
-  return playable(entry) ? [...rest, entry].slice(-limit) : queue;
+  if (!playable(entry)) return queue;
+  if (rest.length >= PUZZLE_REVIEW_LIMIT) {
+    let victim = 0;
+    for (let i = 1; i < rest.length; i++) {
+      if (retention(rest[i], rest[victim], now) < 0) victim = i;
+    }
+    rest.splice(victim, 1);
+  }
+  rest.push(entry);
+  return rest;
 }
 
 // Unseen clean solves need no card. Keep the original per-owner, local
@@ -150,7 +186,7 @@ export function schedulePuzzle(
 ) {
   const prior = queue.find((q) => q.id === item.id);
   if (clean && !prior) return queue;
-  const updated = clean ? queue : updatePuzzleQueue(queue, item, false);
+  const updated = clean ? queue : updatePuzzleQueue(queue, item, false, now);
   if (!clean && updated === queue) return queue;
   const old = prior?.fsrs;
   const previous = old
@@ -165,6 +201,21 @@ export function schedulePuzzle(
   const { memory } = scheduleMistakeCard(previous, item.id, clean ? Rating.Good : Rating.Again, now);
   const fsrs = { ...memory, due: +memory.due, last_review: memory.last_review?.getTime() ?? now };
   return updated.map((q) => (q.id === item.id ? { ...q, fsrs } : q));
+}
+
+// A storm saves several mistakes at once. Schedule them together so a
+// second new puzzle cannot immediately evict the first in a full list.
+export function schedulePuzzleBatch(
+  queue: ReviewPuzzleItem[],
+  items: PuzzleItem[],
+  now = Date.now(),
+) {
+  const ids = new Set(items.map(item => item.id));
+  const previous = queue.filter(card => ids.has(card.id));
+  let batch = previous;
+  for (const item of items) batch = schedulePuzzle(batch, item, false, now);
+  if (batch === previous) return queue;
+  return mergePuzzleQueues(batch, queue, now);
 }
 
 export function duePuzzles(queue: ReviewPuzzleItem[], now = Date.now()) {

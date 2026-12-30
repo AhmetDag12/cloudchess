@@ -1,7 +1,10 @@
 import { PageHeader } from './ui/PageHeader';
 import { StudyArt } from './StudyArt';
 import { adaptiveTarget, readAttempts, recordAttempt } from '../utils/adaptivePuzzles';
-import { readPuzzleQueue, updatePuzzleQueue, schedulePuzzle, duePuzzles } from '../utils/puzzleReview';
+import {
+  readPuzzleQueue, updatePuzzleQueue, schedulePuzzle, schedulePuzzleBatch, duePuzzles, PUZZLE_REVIEW_LIMIT,
+  type ReviewPuzzleItem,
+} from '../utils/puzzleReview';
 import { pathTopics } from '../data/learningPath';
 import { uiText, isEnglish, percent } from '../i18n/language.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -83,6 +86,92 @@ interface PuzzleViewProps {
 
 type SolveStatus = 'loading' | 'intro' | 'playing' | 'wrong' | 'solved' | 'revealed';
 
+const PAGE_SIZE = 8;
+
+function shortReviewDate(date: number, en: boolean) {
+  return new Date(date).toLocaleString(en ? 'en' : 'tr', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function ReviewDrawer({ queue, now, onReplay, onRemove }: {
+  queue: ReviewPuzzleItem[];
+  now: number;
+  onReplay: (card: ReviewPuzzleItem) => void;
+  onRemove: (card: ReviewPuzzleItem) => void;
+}) {
+  const en = isEnglish();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const rows = useMemo(() => {
+    const locale = en ? 'en' : 'tr';
+    const query = search.trim().toLocaleLowerCase(locale);
+    return queue.filter(card => {
+      if (filter === 'due' && (card.fsrs?.due ?? 0) > now) return false;
+      if (filter === 'repeated' && (card.missCount ?? 1) < 2) return false;
+      return !query || card.id.toLowerCase().includes(search.trim().toLowerCase()) ||
+        String(card.rating).includes(query) ||
+        card.themes.some(theme => String(themeLabelTr(theme)).toLocaleLowerCase(locale).includes(query));
+    }).sort((a, b) => (a.fsrs?.due ?? 0) - (b.fsrs?.due ?? 0));
+  }, [queue, now, en, search, filter]);
+  // The last page can shrink when an item is removed or rescheduled.
+  const pages = Math.ceil(rows.length / PAGE_SIZE);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  const start = current * PAGE_SIZE;
+  const placeholder = uiText('Tema, puan veya bulmaca kodu ara', 'Search by theme, rating or puzzle ID');
+  return (
+    <div className="space-y-2 pt-2 border-t border-cizgi text-xs">
+      <input type="search" value={search} placeholder={placeholder} aria-label={placeholder}
+        className="w-full min-w-0 min-h-10 px-2 rounded-lg bg-zemin border border-cizgi"
+        onChange={e => { setSearch(e.target.value); setPage(0); }} />
+      <div className="flex flex-wrap gap-2 items-center justify-between">
+        <select className="bg-zemin min-h-10 rounded-lg border border-cizgi px-2 max-w-full"
+          aria-label={uiText('Tekrar listesini süz', 'Filter review list')}
+          value={filter} onChange={e => { setFilter(e.target.value); setPage(0); }}>
+          <option value="all">{uiText('Tümü', 'All')}</option>
+          <option value="due">{uiText('Zamanı gelenler', 'Due now')}</option>
+          <option value="repeated">{uiText('Birden fazla hata', 'Missed more than once')}</option>
+        </select>
+        <span className="text-metin-soluk tabular-nums" role="status">
+          {rows.length ? `${start + 1}–${Math.min(start + PAGE_SIZE, rows.length)} / ${rows.length}`
+            : uiText('Eşleşen bulmaca yok.', 'No matching puzzles.')}
+        </span>
+      </div>
+      {pages > 1 && (
+        <div className="flex justify-between items-center gap-1">
+          <button type="button" className="btn btn-ikincil" disabled={!current}
+            onClick={() => setPage(current - 1)}>{uiText('Önceki sayfa', 'Previous page')}</button>
+          <button type="button" className="btn btn-ikincil" disabled={current === pages - 1}
+            onClick={() => setPage(current + 1)}>{uiText('Sonraki sayfa', 'Next page')}</button>
+        </div>
+      )}
+      {rows.slice(start, start + PAGE_SIZE).map(card => (
+        <div key={card.id} className="flex items-center gap-2 pl-2 rounded-lg bg-zemin border border-cizgi">
+          <button type="button" onClick={() => onReplay(card)}
+            className="flex-1 min-w-0 text-left py-2 space-y-1 hover:underline">
+            <span className="flex items-center gap-2">
+              <span className="font-mono font-bold shrink-0">Elo {card.rating}</span>
+              <span className="truncate">{card.themes.slice(0, 2).map(themeLabelTr).join(' · ')}</span>
+              {(card.missCount ?? 1) > 1 && <span className="font-bold text-[var(--ink-red)]">×{card.missCount}</span>}
+            </span>
+            <span className="flex gap-2 items-center text-metin-soluk">
+              <span className="truncate font-mono">#{card.id}</span>
+              <span className="shrink-0">{!card.fsrs || card.fsrs.due <= now
+                ? uiText('Şimdi', 'Due now') : shortReviewDate(card.fsrs.due, en)}</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => onRemove(card)}
+            className="text-metin-soluk hover:text-[var(--ink-red)] shrink-0 w-10 h-10"
+            aria-label={uiText('Listeden kaldır', 'Remove from queue') + ' · ' + card.id}>
+            ✕
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PuzzleView({
   owner,
   mode,
@@ -147,43 +236,40 @@ export function PuzzleView({
   });
   const [reviewing, setReviewing] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [reviewTime,setReviewTime]=useState(Date.now);
-  useEffect(()=>{
-    if(!queue.length)return;
-    const refresh=()=>setReviewTime(Date.now());
+  const [replacement, setReplacement] = useState<{ previous: ReviewPuzzleItem[]; removed: string[] }>();
+  const [reviewTime, setReviewTime] = useState(Date.now);
+  useEffect(() => {
+    if (!queue.length) return;
+    const refresh = () => setReviewTime(Date.now());
     refresh();
-    const timer=window.setInterval(refresh,15000);
-    return ()=>window.clearInterval(timer);
-  },[queue]);
-  const due=useMemo(()=>duePuzzles(queue,reviewTime),[queue,reviewTime]);
-  const updateQueue = useCallback((item: PuzzleItem, clean: boolean, remove = false) => {
-    const next = remove ? updatePuzzleQueue(queue, item, true) : schedulePuzzle(queue, item, clean);
+    const timer = window.setInterval(refresh, 15000);
+    return () => window.clearInterval(timer);
+  }, [queue]);
+  const due = useMemo(() => duePuzzles(queue, reviewTime), [queue, reviewTime]);
+  const saveQueue = useCallback((next: ReviewPuzzleItem[], automatic = false) => {
     if (next === queue) return;
+    let notice;
+    if (automatic && next.length === PUZZLE_REVIEW_LIMIT) {
+      const retained = new Set(next.map(q => q.id));
+      const removed = queue.filter(q => !retained.has(q.id)).map(q => q.id);
+      if (removed.length) notice = { previous: queue, removed };
+    }
+    setReplacement(notice);
     setQueue(next);
     try {
       localStorage.setItem(queueKey, JSON.stringify(next));
       setSaveFailed(false);
     } catch { setSaveFailed(true); }
   }, [queue, queueKey]);
+  const updateQueue = useCallback((item: PuzzleItem, clean: boolean) => {
+    saveQueue(schedulePuzzle(queue, item, clean), true);
+  }, [queue, saveQueue]);
   const addMissedToQueue = useCallback((items: PuzzleItem[]): number => {
-    let next = queue;
-    let added = 0;
-    for (const item of items) {
-      const updated = schedulePuzzle(next, item, false);
-      if (updated !== next) {
-        if (!next.some((q) => q.id === item.id)) added += 1;
-        next = updated;
-      }
-    }
-    if (next !== queue) {
-      setQueue(next);
-      try {
-        localStorage.setItem(queueKey, JSON.stringify(next));
-        setSaveFailed(false);
-      } catch { setSaveFailed(true); }
-    }
-    return added;
-  }, [queue, queueKey]);
+    const next = schedulePuzzleBatch(queue, items);
+    saveQueue(next, true);
+    const priorIds = new Set(queue.map(q => q.id));
+    return next.filter(q => !priorIds.has(q.id)).length;
+  }, [queue, saveQueue]);
   const usedHint = useRef(false);
   const usedArrowHint = useRef(false);
   const [assistedSolve, setAssistedSolve] = useState(false);
@@ -710,6 +796,29 @@ export function PuzzleView({
       }));
   }, [stats.themeStats]);
 
+  const queueNotice = (
+    <>
+      {saveFailed && <p role="alert" className="text-xs text-[var(--ink-red)]">
+        {uiText('Tekrar değişiklikleri bu cihaza kaydedilemedi.', 'Review changes could not be saved on this device.')}
+      </p>}
+      {replacement ? (
+        <div role="status" className="bg-yuzey-2 rounded-lg p-2 text-sm break-words">
+          <p>{uiText('Liste doldu. Yeni hatalara yer açmak için çıkarılanlar', 'List full. Removed to make room for new mistakes')}
+            {' · '}{replacement.removed.map(id => '#' + id).join(', ')}</p>
+          <button type="button" className="font-semibold underline min-h-10"
+            onClick={() => saveQueue(replacement.previous)}>
+            {uiText('Son liste değişikliğini geri al', 'Undo last list change')}
+          </button>
+        </div>
+      ) : queue.length >= PUZZLE_REVIEW_LIMIT && (
+        <p className="text-xs text-metin-soluk">
+          {uiText(`Liste ${PUZZLE_REVIEW_LIMIT} bulmacayla doldu. Yeni bir hataya yer açarken önce öğrendiğin, tekrarı henüz gelmeyen bulmacalar çıkarılır.`,
+            `All ${PUZZLE_REVIEW_LIMIT} slots are full. A new mistake replaces a learned puzzle whose next review is still ahead, if available.`)}
+        </p>
+      )}
+    </>
+  );
+
   const modeTabs = (
     <div className="choice-bar puzzle-modes max-w-xl mx-auto" role="group" aria-label={uiText('Bulmaca türü', 'Puzzle mode')}>
       {([
@@ -770,6 +879,7 @@ export function PuzzleView({
       {mode === 'storm' ? (
         <main className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 space-y-3">
           {modeTabs}
+          {queueNotice}
           <PuzzleStormView
             onAnalyzePosition={onAnalyzePosition}
             onAddMissedToQueue={addMissedToQueue}
@@ -1081,6 +1191,7 @@ export function PuzzleView({
                 {queue.length > 0 && (
                   <button
                     type="button"
+                    aria-expanded={showQueueDrawer}
                     onClick={() => setShowQueueDrawer((v) => !v)}
                     className="text-xs font-semibold text-metin-soluk hover:text-metin"
                   >
@@ -1091,12 +1202,10 @@ export function PuzzleView({
               <p role="status" className="text-xs text-metin-soluk">
                 {en ? 'FSRS brings missed and assisted puzzles back. Reviews are unrated. You can practise early from the list.' : 'FSRS yanlış çözdüğün veya ipucu aldığın bulmacaları tekrar getirir. Tekrarlar puansızdır. Listeden erken de çalışabilirsin.'}
                 {!due.length && queue.length>0 && <span className="block mt-1 font-semibold">
-                  {en?'Next review':'Sonraki tekrar'} · {new Date(Math.min(...queue.map(q=>q.fsrs?.due??0))).toLocaleString(en?'en':'tr',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+                  {en?'Next review':'Sonraki tekrar'} · {shortReviewDate(Math.min(...queue.map(q => q.fsrs?.due ?? 0)), en)}
                 </span>}
               </p>
-              {saveFailed && <p role="alert" className="text-xs text-tehlike">
-                {en ? 'Review changes could not be saved on this device.' : 'Tekrar değişiklikleri bu cihaza kaydedilemedi.'}
-              </p>}
+              {queueNotice}
               <div className="flex flex-wrap gap-2">
                 {reviewing ? (
                   <button className="min-h-10 font-semibold text-ana"
@@ -1109,39 +1218,12 @@ export function PuzzleView({
                 )}
               </div>
               {showQueueDrawer && queue.length > 0 && (
-                <div className="space-y-1 max-h-44 overflow-y-auto pt-1 border-t border-cizgi text-xs">
-                  {queue.map((qItem) => (
-                    <div
-                      key={qItem.id}
-                      className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-zemin border border-cizgi"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => replay(qItem)}
-                        className="flex flex-wrap items-center gap-2 min-w-0 text-left hover:text-ana"
-                      >
-                        <span className="font-mono font-bold text-ana">ELO {qItem.rating}</span>
-                        <span className="truncate text-metin-soluk">
-                          {qItem.themes[0] ? themeLabelTr(qItem.themes[0]) : qItem.id}
-                        </span>
-                        <span className="text-metin-soluk">{!qItem.fsrs||qItem.fsrs.due<=reviewTime?(en?'Due now':'Şimdi') : new Date(qItem.fsrs.due).toLocaleString(en?'en':'tr',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span>
-                        {(qItem.missCount ?? 0) > 1 && (
-                          <span className="font-mono text-[10px] px-1 rounded bg-tehlike/15 text-tehlike">
-                            ×{qItem.missCount}
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateQueue(qItem, true, true)}
-                        className="text-[11px] text-metin-soluk hover:text-tehlike shrink-0"
-                        aria-label={en ? 'Remove from queue' : 'Listeden kaldır'}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                <ReviewDrawer queue={queue} now={reviewTime}
+                  onReplay={item => {
+                    replay(item);
+                    trainingRef.current?.scrollIntoView({ block: 'start' });
+                  }}
+                  onRemove={item => saveQueue(updatePuzzleQueue(queue, item, true))} />
               )}
             </section>
           )}

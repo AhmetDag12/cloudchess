@@ -53,8 +53,53 @@ def verify(page, lang):
     page.screenshot(path=out / f'{lang}-puzzle-review.png')
     drawer.click()
     assert queue() == []
+
+    # Seed only this isolated context with a full local list. Two similar
+    # cards have future reviews but only one has been missed repeatedly.
+    page.evaluate('''card => {
+        const rows = Array.from({length: 500}, (_, i) => ({
+            ...card, id: 'history-' + String(i).padStart(3, '0'),
+            missCount: i === 14 ? 4 : 1,
+            fsrs: { ...card.fsrs, state: 2, due: card.fsrs.last_review +
+              (i === 2 || i === 14 ? 30 * 86400000 : 0) }
+        }));
+        localStorage.setItem('cc_retry_v1.guest.puzzles', JSON.stringify(rows));
+    }''', cards[0])
+    full = queue()
+    page.reload(wait_until='domcontentloaded')
+    click('Listeyi gör', 'View list')
+    expect(drawer).to_have_count(8)
+    click('Sonraki sayfa', 'Next page')
+    expect(page.get_by_text('9–16 / 500', exact=True)).to_be_visible()
+    search = page.get_by_role('searchbox', name='Search by theme' if en else 'Tema, puan')
+    search.fill('history-499')
+    expect(drawer).to_have_count(1)
+    expect(page.get_by_text('#history-499', exact=True)).to_be_visible()
+    search.fill('fork' if en else 'çatal')
+    expect(page.get_by_text('1–8 / 500', exact=True)).to_be_visible()
+    filters = page.get_by_role('combobox', name='Filter review list' if en else 'Tekrar listesini süz')
+    filters.select_option('due')
+    expect(page.get_by_text('1–8 / 498', exact=True)).to_be_visible()
+    filters.select_option('repeated')
+    expect(drawer).to_have_count(1)
+    expect(page.get_by_text('#history-014', exact=True)).to_be_visible()
+    search.scroll_into_view_if_needed()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    page.screenshot(path=out / f'{lang}-puzzle-filter.png')
+    click('Gizle', 'Hide list')
+    click('Oyun ortası','Middlegame')
+    motif.select_option('middlegame-fork')
+    click('Açıklamalı örneği çöz','Try the annotated example')
+    click('İpucu','Hint')
+    undo = page.get_by_role('button', name='Undo last list change' if en else 'Son liste değişikliğini geri al')
+    expect(undo).to_be_visible()
+    assert len(queue()) == 500
+    assert {q['id'] for q in full} - {q['id'] for q in queue()} == {'history-002'}
+    assert queue()[-1]['id'] == '0IEiO'
+    undo.click()
+    assert queue() == full
     assert not errors, errors
-    print(lang, 'offline hints, reveal, reload and removal OK', flush=True)
+    print(lang, 'offline hints, reload, removal, filters, pagination, capacity and undo OK', flush=True)
 
 
 with sync_playwright() as pw:
