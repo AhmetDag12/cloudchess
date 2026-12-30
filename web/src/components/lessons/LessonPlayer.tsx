@@ -16,19 +16,44 @@ import type { Grade } from '../../utils/mistakeFsrs';
 
 interface Props {
   lesson: Lesson;
+  entry?: Lesson['origin'];
+  animateReply: boolean;
+  practiceReplies: () => void;
+  replyCount: number;
   test: boolean;
   ready: boolean;
-  openSource?: () => void;
+  parent?: Lesson;
+  openSource?: (branch?: number) => void;
   remaining: number;
   next: () => void;
   save: (lesson: Lesson, grade: Grade) => MistakeCardRecord | null;
 }
-export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, openSource }: Props) {
+export function LessonPlayer({
+  lesson: l,
+  test,
+  ready,
+  remaining,
+  next,
+  save,
+  openSource,
+  parent,
+  entry,
+  animateReply,
+  practiceReplies,
+  replyCount,
+}: Props) {
   const en = useI18n().lang === 'en';
   const lines = useMemo(() => replay(l), [l]);
   const [mode, change] = useState<'learn' | 'play' | 'done'>(test ? 'play' : 'learn');
-  const [branch, choose] = useState(0),
-    [ply, seek] = useState(0);
+  const [branch, choose] = useState(entry?.branch ?? 0),
+    [ply, seek] = useState(entry?.ply ?? 0);
+  const opponent = l.origin?.last;
+  const [replaying, playReply] = useState(animateReply && test && !!opponent);
+  useEffect(() => {
+    if (!replaying) return;
+    const timer = setTimeout(() => playReply(false), 700);
+    return () => clearTimeout(timer);
+  }, [replaying]);
   const [hint, show] = useState(0),
     [error, warn] = useState(''),
     [reset, bump] = useState(0);
@@ -51,10 +76,11 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
   const learn = mode === 'learn',
     done = mode === 'done';
   const reply = mode === 'play' && step?.move.color !== side;
-  const canPlay = ready && mode === 'play' && !reply;
-  const fen = alternative?.after ?? step?.move.before ?? prev.move.after;
+  const canPlay = ready && mode === 'play' && !reply && !replaying;
+  const fen =
+    replaying && opponent ? opponent.before : (alternative?.after ?? step?.move.before ?? prev.move.after);
   const arrow =
-    step && (learn || hint >= 2)
+    step && !replaying && (learn || hint >= 2)
       ? [{ orig: step.move.from, dest: learn || hint === 3 ? step.move.to : undefined, brush: 'green' }]
       : [];
   // Only automatic replies advance on a timer. Cancel when switching mode or lesson.
@@ -65,6 +91,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
   }, [ply, reply, step]);
   function restart(to: 'learn' | 'play', which = branch) {
     change(to);
+    playReply(false);
     choose(to === 'play' && l.lines[which].verdict === 'mistake' ? 0 : which);
     setCandidate(undefined);
     setTrap(undefined);
@@ -85,10 +112,14 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
   }
   function missedDecision() {
     fail(true);
-    if (variation || (!ply && !l.id.startsWith('study:'))) return;
-    const spot = decisionLesson(l, branch, ply, en);
+    if (variation || (!ply && !l.id.startsWith('study:') && !l.sourceId)) return;
+    const spot = l.sourceId ? l : decisionLesson(l, branch, ply, en);
     if (!spot || recorded.current.has(spot.id)) return;
-    if (save(spot, gradeLesson(true, false))) {
+    const result = save(spot, gradeLesson(true, false));
+    if (result) {
+      // The student may leave after a mistake. Save it now and avoid
+      // scheduling the same attempt again when they find the move.
+      if (spot === l) graded(result);
       recorded.current.add(spot.id);
       setFocused(true);
     }
@@ -125,10 +156,13 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
     if (!expected && !other) {
       setCandidate(move);
       missedDecision();
-      const refutation = matchBranch(l, lines, branch, ply, move.lan, true);
+      const source = parent ?? l;
+      const paths = parent ? replay(parent) : lines;
+      const index = l.origin?.ply ?? ply;
+      const refutation = matchBranch(source, paths, l.origin?.branch ?? branch, index, move.lan, true);
       if (refutation >= 0) {
-        const cause = lines[refutation][ply];
-        warn(move.san + (l.lines[refutation].marks?.[ply] ?? '') + ' · ' + cause.note);
+        const cause = paths[refutation][index];
+        warn(move.san + (source.lines[refutation].marks?.[index] ?? '') + ' · ' + cause.note);
         setTrap(refutation);
         return;
       }
@@ -153,7 +187,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
     if (!expected || ply + 2 >= seq.length) {
       seek(expected ? seq.length : ply + 1);
       change('done');
-      graded(save(l, gradeLesson(miss, help)));
+      if (!recorded.current.has(l.id)) graded(save(l, gradeLesson(miss, help)));
     } else seek(ply + 1);
   }
   const label = learn
@@ -167,7 +201,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
       : en
         ? 'Play from memory'
         : 'Hatırla ve oyna';
-  const last = alternative ?? prev?.move;
+  const last = replaying ? undefined : (alternative ?? prev?.move ?? opponent);
   const currentLine = l.lines[branch];
   const isMistake = currentLine.verdict === 'mistake';
   const notation = (i: number) => line[i].move.san + (currentLine.marks?.[i] ?? '');
@@ -203,7 +237,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
             fen={fen}
             orientation={color}
             blindfold="off"
-            viewOnly={learn || done}
+            viewOnly={learn || done || replaying}
             movableColor={canPlay ? color : undefined}
             arrows={arrow}
             lastMove={last ? [last.from, last.to] : undefined}
@@ -233,8 +267,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
               <span
                 key={v}
                 className={
-                  'flex-1 h-1 rounded-full ' +
-                  (i <= (learn ? 0 : done ? 2 : 1) ? 'bg-ana' : 'bg-yuzey-3')
+                  'flex-1 h-1 rounded-full ' + (i <= (learn ? 0 : done ? 2 : 1) ? 'bg-ana' : 'bg-yuzey-3')
                 }
               />
             ))}
@@ -309,11 +342,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
                 {currentLine.label && (
                   <nav className="lesson-moves" aria-label={en ? 'Review the line' : 'Varyantı incele'}>
                     {line.map((s, i) => (
-                      <button
-                        key={i}
-                        aria-current={ply === i ? 'step' : undefined}
-                        onClick={() => seek(i)}
-                      >
+                      <button key={i} aria-current={ply === i ? 'step' : undefined} onClick={() => seek(i)}>
                         {(i === 0 || s.move.color === 'w') && (
                           <span>
                             {s.move.before.split(' ')[5]}
@@ -344,6 +373,14 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
                 <p className="font-mono text-sm">
                   {alternative?.san ?? line.map((_, i) => notation(i)).join(' ')}
                 </p>
+                {opponent && l.origin?.note && (
+                  <div className="rounded-xl bg-yuzey-2 p-3">
+                    <strong>
+                      {en ? 'Opponent' : 'Rakip'} · {opponent.san}
+                    </strong>
+                    <p>{l.origin.note}</p>
+                  </div>
+                )}
                 {l.sourceId && !alternative && step === undefined && prev?.note && <p>{prev.note}</p>}
                 <p>{alternative ? explain(alternative, en) : l.rule}</p>
                 {focused && (
@@ -356,13 +393,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
                 {l.warning && (
                   <p className="rounded-xl bg-yuzey-2 p-3">
                     <strong>
-                      {l.kind === 'game'
-                        ? en
-                          ? 'Compare'
-                          : 'Karşılaştır'
-                        : en
-                          ? 'Watch out'
-                          : 'Dikkat'}
+                      {l.kind === 'game' ? (en ? 'Compare' : 'Karşılaştır') : en ? 'Watch out' : 'Dikkat'}
                     </strong>{' '}
                     · {l.warning}
                   </p>
@@ -392,7 +423,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
             ) : (
               <>
                 <h3 className="baslik-alt">
-                  {reply
+                  {reply || replaying
                     ? en
                       ? 'Opponent replies…'
                       : 'Rakip yanıtlıyor…'
@@ -406,7 +437,20 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
                     {en ? 'Last move' : 'Son hamle'} · <b>{prev.move.san}</b>
                   </p>
                 )}
-                {!reply && (
+                {opponent && !replaying && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <strong>
+                      {en ? 'Opponent' : 'Rakip'} · {opponent.san} · {opponent.from} → {opponent.to}
+                    </strong>
+                    <button
+                      className="font-bold text-[var(--ink-green)] underline underline-offset-4 py-2"
+                      onClick={() => playReply(true)}
+                    >
+                      {en ? 'Replay the reply' : 'Yanıtı tekrar izle'}
+                    </button>
+                  </div>
+                )}
+                {!opponent && !reply && (
                   <p>{en ? 'Play on the board without the arrows.' : 'Oklar olmadan tahtada oyna.'}</p>
                 )}
                 {error && <p className="text-[var(--ink-red)]">{error}</p>}
@@ -414,6 +458,7 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
                   <button
                     className="btn btn-ikincil"
                     onClick={() => {
+                      if (openSource) return openSource(trap);
                       restart('learn', trap);
                       seek(ply);
                     }}
@@ -504,17 +549,29 @@ export function LessonPlayer({ lesson: l, test, ready, remaining, next, save, op
               </>
             )}
             {!learn && (
-              <button className="btn btn-ikincil" onClick={() => restart('learn')}>
-                {en ? 'Watch again' : 'Yeniden izle'}
+              <button
+                className="btn btn-ikincil"
+                disabled={replaying}
+                onClick={() => {
+                  if (l.sourceId && !done) missedDecision();
+                  restart('learn');
+                }}
+              >
+                {l.sourceId ? (en ? 'See solution' : 'Çözümü incele') : en ? 'Watch again' : 'Yeniden izle'}
               </button>
             )}
           </div>
+          {(learn || done) && replyCount > 0 && (
+            <button className="btn btn-ikincil" onClick={practiceReplies}>
+              {en ? 'Practise opponent replies' : 'Rakip yanıtlarını çalış'} · {replyCount}
+            </button>
+          )}
           {openSource && (
-            <button className="btn btn-ikincil" onClick={openSource}>
+            <button className="btn btn-ikincil" onClick={() => openSource()}>
               {en ? 'Open full lesson' : 'Tam dersi aç'}
             </button>
           )}
-          {(learn || !!candidate) && (
+          {!replaying && (learn || !!candidate) && (
             <button className="btn btn-ikincil" onClick={() => explore('free')}>
               {candidate
                 ? (en ? 'Test my move' : 'Hamlemi incele') + ' · ' + candidate.san

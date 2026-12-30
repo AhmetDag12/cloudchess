@@ -63,3 +63,11 @@ Liste bu cihazda, oyuncu başına 500 bulmaca tutar. **Listeyi gör** düğmesiy
 Liste dolduğunda yeni bir hata için önce öğrendiğin ve tekrar tarihi henüz gelmemiş bir bulmaca çıkarılır. Bu grupta daha az hata yaptıkların, eşitlikte tekrar tarihi daha uzakta olanlar önce çıkar. Öğrenilmiş, ileri tarihli bulmaca yoksa daha az hata yaptığın konumlar arasından son hatası en eski olan çıkar. Uygulama çıkarılan kodları gösterir. Sonraki liste değişikliğine kadar **Son liste değişikliğini geri al** ile önceki listeyi ve tarihlerini geri getirebilirsin. Bu işlem son eklenenleri de geri alır.
 
 Tarihsiz eski kayıtlar hemen çalışılabilir. Tarihli kayıtlar yedeğe kendi FSRS takvimleriyle girer. Yedek birleştirirken cihazdaki kayıtlar korunur. Kalan yerlere öncelikle öğrenme aşamasındaki veya tekrarı gelmiş, daha çok hata yaptığın bulmacalar alınır.
+
+## Bir usta maçında iki planı karşılaştır
+
+[Strateji dersleri](../../web/src/data/strategyLab.ts) model maçlardaki 10 gerçek konumu kullanır. **Adım adım dersler → Strateji** bölümünde oyuncu adına göre arayabilir veya ilgili model maçın soru ekranında yanıtı gördükten sonra **Planları karşılaştır** düğmesini kullanabilirsin. İlk hamleler maçtan alınmıştır. İki devam, rakibin farklı yanıtlarını incelemek için hazırlanmıştır. Maçta oynanan hamlelerin tamamını model maç kaydında bulabilirsin.
+
+Örneğin Fischer–Gligoric 1970 maçında 16.a4 sonrası ...c5 gelirse önce d4’e bak. 17.d5 ile merkez kapandıktan sonra kanada dönebilirsin. Siyah ...bxa4 oynasaydı 17.bxa4 ile geri alınca b hattı b6 atına kadar açılacaktı. a1 kalesinin b1’e geçmesi için c1 filinin de oynaması gerekir mi? Hayır. b1 zaten boş. İki kaleyi birleştirmek istiyorsan bu defa c1’deki filin ve d1’deki vezirin yerini düşün.
+
+`strategy.pgn` içinde ayrıca izole piyon, açık hat için kale seçimi, atın yolunu açma, savunmada karşı tehdit, ikinci hedef, geçerken alma, merkezdeki şah ve vezirler yokken rok çalışmaları var. Bu 10 konumun her biri için başlangıç tahtası ve ilk karar model maç kaydına karşı sınanır.

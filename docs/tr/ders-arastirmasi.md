@@ -28,21 +28,27 @@ Mağaza açıklamaları ürün sahiplerinin beyanlarıdır. Tekil yorumlar kulla
 
 ## Kütüphane ve tekrar
 
-Kitaplıkta 561 ders var. 291 temel derse 14 açılıştan 18’er karar ve 18 oyunsonu karşılaştırması eklendi. Bu 270 karşılaştırmalı derste 555 dalın 2.077 yarım hamlesi Türkçe ve İngilizce açıklandı. Tek hamle çalışması için 799 açılış ve 71 oyunsonu konumu çıkarıldı. Bu 870 konum ders toplamına ikinci kez eklenmez.
+Kitaplıkta 581 ders var. 291 temel derse 262 açılış, 18 oyunsonu ve 10 oyun ortası karşılaştırması eklendi. Bu 290 karşılaştırmalı derste 599 dalın 2.259 yarım hamlesi Türkçe ve İngilizce açıklandı. Tek hamle çalışması için 832 açılış, 71 oyunsonu ve 40 strateji konumu çıkarıldı. Bu 943 konum ders sayısına ikinci kez eklenmez.
 
 1. **Konuyu seç.** [İspanyol](ispanyol-kaynaklar.md), [İtalyan, Viyana ve İskoç](acik-oyunlar.md), [Vezir Gambiti, Londra ve İngiliz–Katalan](kanat-dersleri.md), [Caro-Kann, Fransız ve Najdorf](siyah-savunmalari.md), [Slav ve Hint savunmaları](hint-slav.md) veya [oyunsonu teknikleri](oyunsonu-kaynaklar.md) ile başla. [Oyun ortası](oyun-ortasi-kaynaklar.md) tekniklerini bulmaca ekranında çalış.
 2. **Konumu kur.** “Bu konuma nasıl geldik?” ile ilk hamleden itibaren taşların nereye yerleştiğini izle. Tahtaya dön ve rakibin son tehdidini kendine söyle.
 3. **Karşılaştır.** Ana yolu ve rakibin başka bir cevap verdiği dalı oyna. “Varyant dene” ile iki tarafı da sen yönetebilirsin. Stockfish düğmesi ilk cevabı oynar. Devamı adım adım ilerlet veya geri dönüp kendi hamleni dene. Bu denemeler FSRS takvimini değiştirmez.
-4. **Hatırla.** Açılış veya oyunsonu tekniklerini seçip “Tek hamle çalış” ile doğrudan karar konumuna gir. Cevap görünmeden hamleni oyna. “Tam dersi aç” ile bağlamı tekrar incele.
-5. **Geri dön.** Beş dakikalık oturum aramaya ve seçilen konuya uyar. Süre dolduğunda açık ders kapanmaz. Karşılaştırmalı derslerde ilk kararda veya devamda hata yapılırsa ya da cevap açılırsa o konum ayrıca “Takıldığım hamleler” bölümüne girer. Tek hamle çalışmasında kart çözüldüğünde değerlendirme kaydedilir. İlerleme cihazda kalır. Taşımak için yerel yedeği kullan.
+4. **Hatırla.** Bir açılış, strateji ya da oyunsonu konusu seçip “Tek hamle çalış” ile doğrudan karar konumuna gir. Cevap görünmeden hamleni oyna. “Tam dersi aç” ile bağlamı tekrar incele.
+5. **Geri dön.** Beş dakikalık oturum aramaya ve seçilen konuya uyar. Süre dolduğunda açık ders kapanmaz. Karşılaştırmalı derslerde ilk kararda veya devamda hata yapılırsa ya da cevap açılırsa o konum ayrıca “Takıldığım hamleler” bölümüne girer. Tek hamlede ilk yanlışını o anda kaydediyoruz. Aynı denemede doğru hamleyi bulman ikinci bir kayıt oluşturmaz. İlerleme cihazda kalır. Taşımak için yerel yedeği kullan.
+
+## Rakibin cevaplarına göre çalışmak
+
+Bir konu seçip **Rakip yanıtları → Yanıtları karıştır** ile başla. Aynı tahta konumundan en az iki farklı rakip hamlesi bulunan 125 karar kartı var. Önce zamanı gelenler, sonra yeni kartlar, en son erken tekrarlar gelir. Her grup kendi içinde karıştırılır. **Yanıtı tekrar izle** yalnız son hamleyi gösterir. **Tam dersi aç** çalıştığın kararın hemen öncesini açar. Ders içindeki **Rakip yanıtlarını çalış** düğmesi sadece o dersteki yanıtları karıştırır.
+
+Örneğin üçe üç piyon dersinde b6 sürdün. Siyah ...axb6 oynadıysa a hattı boşalır, ama b7 piyonu a6’yı korur. Önce c6 ile o savunucuyu çek. ...cxb6 geldiyse bir önceki çözümü otomatik oynama. Bu kez c hattı boşaldı. Önce a6 gerekir. İki kararın tekrar tarihleri birbirinden bağımsızdır.
 
 ## PGN ile çalışmak
 
-`node scripts/export-study-pgn.mjs /tmp/cloudchess-pgn` komutu her dilde 14 açılış ve bir oyunsonu dosyası üretir. Her dal tek başına açılabilsin diye ayrı bir kayıt olarak yazılır. Aynı dersin yollarını Round alanında 1.1, 1.2 gibi numaralarla bulabilirsin. Variation alanı ana yol, diğer yol veya tuzak ayrımını gösterir. Tuzak dalında ilk hamle oynanabilir, hata daha sonra gelebilir. Hangi kararın sorun oluşturduğunu anlamak için ilgili hamle yorumuna bak.
+`node scripts/export-study-pgn.mjs /tmp/cloudchess-pgn` komutu her dilde 14 açılış, bir strateji ve bir oyunsonu dosyası üretir. Her dal tek başına açılabilsin diye ayrı bir kayıt olarak yazılır. Aynı dersin yollarını Round alanında 1.1, 1.2 gibi numaralarla bulabilirsin. Variation alanı ana yol, diğer yol veya tuzak ayrımını gösterir. Tuzak dalında ilk hamle oynanabilir, hata daha sonra gelebilir. Hangi kararın sorun oluşturduğunu anlamak için ilgili hamle yorumuna bak.
 
 Her kaydın başlangıcına dön. İlk soru göründüğünde ilerlemeyi durdur, bir aday hamle ve rakibin en kuvvetli cevabını not et. Ardından iki hamle ilerlet. Beklediğin cevap gelmediyse hangi taşı veya hangi boşalan kareyi gözden kaçırdığını söyle. Aynı kararın ikinci dalını açıp düşünceni tekrar sına.
 
-Her dilde 15 dosyaya dağıtılmış 555 devam yolu var. Dosyalar çalışmak için hazırlanmış örnek dizilerdir. Gerçek maç kaydı olarak yorumlanmamalıdır. Dersin sona erdiği fakat oyunun sürdüğü konumlarda PGN sonuç işareti * kullanılır.
+Her dilde 16 dosyaya dağıtılmış 599 devam yolu var. Dosyalar çalışmak için hazırlanmış örnek dizilerdir. Gerçek maç kaydı olarak yorumlanmamalıdır. Dersin sona erdiği fakat oyunun sürdüğü konumlarda PGN sonuç işareti * kullanılır.
 
 ## Model maçta karar vermek
 

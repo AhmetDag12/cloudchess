@@ -6989,7 +6989,7 @@ test('all fourteen opening courses and endgame studies have annotated legal comp
   const { studies,studyLibrary }=await import('../web/src/utils/studyLibrary.ts');
   const { OPENING_COURSES }=await import('../web/src/data/openingCourses/index.ts');
   const tr=studyLibrary(false),en=studyLibrary(true);
-  assert.deepEqual(new Set(studies.map(c=>c.group)),new Set(['endgame',...OPENING_COURSES.map(c=>c.id)]));
+  assert.deepEqual(new Set(studies.map(c=>c.group)),new Set(['endgame','strategy',...OPENING_COURSES.map(c=>c.id)]));
   assert.equal(new Set(tr.map(l=>l.id)).size,studies.length);
   for (const [i,c] of studies.entries()){
     assert.ok(c.lines.length>=2 && c.lines[0].verdict==='main',c.id);
@@ -7122,8 +7122,8 @@ test('every opening and the ending lab have at least 18 distinct decision boards
     }
   }
   const grouped=Object.groupBy(cards,c=>c.group);
-  assert.equal(Object.keys(grouped).length,15);
-  for(const [name,lessons] of Object.entries(grouped))assert.ok(lessons.length>=18,name);
+  assert.equal(Object.keys(grouped).length,16);
+  for(const [name,lessons] of Object.entries(grouped))assert.ok(lessons.length>=(name==='strategy'?10:18),name);
   const {replay}=await import('../web/src/utils/guidedLessons.ts');
   const end=(id,i=0)=>new Chess(replay(cards.find(c=>c.id==='study:'+id))[i].at(-1).move.after);
   assert.ok(end('tempo_draw').isStalemate());
@@ -7188,6 +7188,59 @@ test('puzzle backup merges protect local items and select the most important inc
   assert.deepEqual(full.slice(-3).map(c => c.id), ['hard', 'legacy', 'extra']);
 });
 
+test('reply practice presents real alternatives from the same board and restores the played line', async () => {
+  const { studyLibrary, practicePositions, restoreDecisions } =
+    await import('../web/src/utils/studyLibrary.ts');
+  const catalog = studyLibrary(true);
+  const tr = studyLibrary(false);
+  for (const group of new Set(catalog.map(l => l.group))) {
+    const cards = practicePositions(catalog, group, true, true);
+    assert.ok(cards.length >= 2, group);
+    assert.equal(new Set(cards.map(l => l.fen.split(' ', 4).join(' '))).size, cards.length);
+    if (group === 'course_ruy_lopez') {
+      const castling = cards.filter(l => l.sourceId === 'study:ruy_castle');
+      assert.deepEqual(castling.map(l => l.origin.last.san), ['Be7','Nxe4','b5']);
+    }
+    const restored = restoreDecisions(tr, cards.map(c => c.id), false);
+    assert.equal(restored.length, cards.length);
+    for (const [i, card] of cards.entries()) {
+      const { last, branch, ply } = card.origin;
+      assert.ok(last);
+      assert.equal(last.after, card.fen);
+      assert.equal(new Chess(last.before).move(last.san, { strict: true }).after, card.fen);
+      assert.ok(cards.some(x =>
+        x.origin.last.before.split(' ',4).join(' ') === last.before.split(' ',4).join(' ') &&
+        x.origin.last.lan !== last.lan), card.id);
+      const path = catalog.find(l => l.id === card.sourceId).lines[branch];
+      assert.notEqual(path.verdict, 'mistake');
+      assert.equal(path.moves[ply-1], last.san);
+      assert.equal(restored[i].origin.branch, branch);
+      assert.equal(restored[i].origin.ply, ply);
+      assert.equal(restored[i].origin.last.lan, last.lan);
+      assert.equal(restored[i].fen, card.fen);
+      assert.notEqual(restored[i].origin.note, card.origin.note);
+    }
+  }
+  const pair = practicePositions(catalog, 'endgame', true, true)
+    .filter(l => l.sourceId === 'study:breakthrough_center');
+  assert.deepEqual(pair.map(l => [l.origin.last.san, l.lines[0].moves[0]]), [['axb6','c6'], ['cxb6','a6']]);
+});
+
+test('mixed replies put due cards before new and early practice without changing saved data', async () => {
+  const { mixReplies } = await import('../web/src/utils/lessonMemory.ts');
+  const now = Date.UTC(2026, 6, 1);
+  const cards = {
+    later: { memory: {due: new Date(now+1)} },
+    paused: { suspended: true },
+    due: { memory: {due: new Date(now)} },
+  };
+  const ids = ['new','later','paused','new','other','due'];
+  const snapshot = JSON.stringify(cards);
+  assert.deepEqual(mixReplies(ids, cards, now, () => 0), ['due','other','new','later']);
+  assert.deepEqual(mixReplies(ids, cards, now, () => 0.9), ['due','new','other','later']);
+  assert.equal(JSON.stringify(cards), snapshot);
+});
+
 test('two missed storm puzzles survive insertion together in a full review queue', async () => {
   const { updatePuzzleQueue, schedulePuzzleBatch } = await import('../web/src/utils/puzzleReview.ts');
   const [sample] = updatePuzzleQueue([], reviewPuzzle('seed'), false);
@@ -7197,4 +7250,31 @@ test('two missed storm puzzles survive insertion together in a full review queue
   assert.equal(new Set(saved.map(q => q.id)).size, 500);
   for (const id of ['a', 'b']) assert.equal(saved.find(q => q.id === id)?.fsrs.reps, 1);
   assert.equal(schedulePuzzleBatch(full, []), full);
+});
+
+test('each strategy decision starts in a sourced game and changes plan after the reply', async () => {
+  const { strategyLab } = await import('../web/src/data/strategyLab.ts');
+  const { OPENING_COURSES } = await import('../web/src/data/openingCourses/index.ts');
+  const sources = new Map();
+  for (const c of OPENING_COURSES) {
+    const { default: games } = await import('../web/src/data/models/' + c.id + '.json', { with: { type: 'json' } });
+    for (const g of games) {
+      const name = g.white.split(',')[0] + '–' + g.black.split(',')[0] + ' ' + g.date.slice(0, 4);
+      const b = new Chess();
+      for (const [i, move] of g.moves.split(' ').entries()) {
+        if (g.questions.some(q => q.before === i)) sources.set(b.fen(), { name, move });
+        b.move(move, {strict:true});
+      }
+    }
+  }
+  for (const lesson of strategyLab) {
+    assert.ok(sources.has(lesson.fen), lesson.id);
+    const { name, move } = sources.get(lesson.fen);
+    assert.ok(lesson.title.every(t => t.includes(name)), lesson.id);
+    assert.equal(lesson.lines[0].moves.split(' ')[0], move);
+    const [a,b] = lesson.lines.map(line => line.moves.split(' '));
+    assert.equal(a[0], b[0]);
+    assert.notEqual(a[1], b[1]);
+    assert.notEqual(a[2], b[2]);
+  }
 });

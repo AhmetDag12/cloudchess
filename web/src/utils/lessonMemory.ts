@@ -54,3 +54,23 @@ export function recordLesson(id: string, grade: Grade, now = Date.now()) {
 export function completedPractice(id: string, assisted: boolean) {
   recordLesson(id, gradeLesson(false, assisted));
 }
+
+// Shuffle inside each priority tier. Explicit early practice is available
+// when all the selected replies are already scheduled for a later date.
+export function mixReplies(ids: string[], cards: Memory, now: number, random = Math.random) {
+  const due: string[] = [],
+    unseen: string[] = [],
+    later: string[] = [];
+  for (const id of new Set(ids)) {
+    const card = cards[id];
+    if (!card) unseen.push(id);
+    else if (!card.suspended) (+card.memory.due <= now ? due : later).push(id);
+  }
+  for (const list of [due, unseen, later]) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  }
+  return [...due, ...unseen, ...later];
+}

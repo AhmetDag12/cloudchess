@@ -24,6 +24,8 @@ export interface Lesson {
   group?: string;
   setup?: string;
   sourceId?: string;
+  // Rebuilt from the original line when loading a single decision.
+  origin?: { branch: number; ply: number; last?: Move; note?: string };
   rule: string;
   warning?: string;
   fen: string;

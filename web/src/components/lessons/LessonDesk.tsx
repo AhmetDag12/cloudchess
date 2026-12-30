@@ -12,7 +12,7 @@ import {
   type MistakeCardRecord,
 } from '../../storage/idb';
 import { library, gameLesson, type Kind, type Lesson } from '../../utils/guidedLessons';
-import { loadMemory, recordLesson, type Memory } from '../../utils/lessonMemory';
+import { mixReplies, loadMemory, recordLesson, type Memory } from '../../utils/lessonMemory';
 import { isMistakeCardDue, scheduleMistakeCard, type Grade } from '../../utils/mistakeFsrs';
 import { LessonPlayer } from './LessonPlayer';
 import type { Launch } from './LessonLauncher';
@@ -110,17 +110,29 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
       live = false;
     };
   }, [current, en]);
-  const topic = filter === 'methods' ? 'endgame' : courses.has(filter) ? filter : '';
+  const topic =
+    filter === 'methods' ? 'endgame' : filter === 'position' ? 'strategy' : courses.has(filter) ? filter : '';
   const drills = useMemo(() => practicePositions(catalog, topic, en), [catalog, topic, en]);
-  const [focusGroup, setFocus] = useState('');
-  const focused = !!topic && focusGroup === topic;
+  const replies = useMemo(() => practicePositions(catalog, topic, en, true), [catalog, topic, en]);
+  const [practice, setPractice] = useState<'full' | 'single' | 'replies'>('full');
+  const focused = practice !== 'full';
+  const mixed = practice === 'replies';
+  const [session, setSession] = useState<Lesson[]>([]);
+  const [entry, setEntry] = useState<Lesson['origin']>();
   const all = useMemo(
     () => [...current, ...history, ...restoreDecisions(catalog, Object.keys(cards), en), ...catalog],
     [catalog, history, current, cards, en],
   );
-  const active = all.find((x) => x.id === queue[0]) ?? drills.find((x) => x.id === queue[0]);
+  const active =
+    session.find((x) => x.id === queue[0]) ??
+    all.find((x) => x.id === queue[0]) ??
+    (mixed ? replies : drills).find((x) => x.id === queue[0]);
+  const activeReplies = useMemo(() => {
+    if (!active?.id.startsWith('study:') || !active.group) return [];
+    return practicePositions([active], active.group, en, true);
+  }, [active, en]);
   const locale = en ? 'en' : 'tr';
-  const matches = (focused ? drills : all).filter(
+  const matches = (mixed ? replies : focused ? drills : all).filter(
     (l) =>
       (filter === 'all' ||
         filter === 'due' ||
@@ -140,12 +152,27 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
   const rows = filter === 'due' ? due : matches;
   function start(ids: string[], test: boolean, deadline = 0) {
     run(ids);
+    setEntry(undefined);
+    if (!ids.length) setSession([]);
     testing(test);
     setUntil(deadline);
     tick(Date.now());
     dialog.current?.scrollTo(0, 0);
   }
+  function mix(list: Lesson[], deadline = 0) {
+    setSession(list);
+    start(
+      mixReplies(
+        list.map((l) => l.id),
+        cards,
+        Date.now(),
+      ),
+      true,
+      deadline,
+    );
+  }
   function shortSession() {
+    if (mixed) return mix(rows, Date.now() + 300000);
     const list = [...due, ...rows.filter((l) => !cards[l.id])];
     start(
       (list.length ? list : rows.filter((l) => !cards[l.id]?.suspended)).map((l) => l.id),
@@ -154,7 +181,7 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
     );
   }
   function selectTopic(value: string) {
-    setFocus('');
+    setPractice('full');
     change(value);
     more(18);
   }
@@ -216,7 +243,22 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
             key={active.id}
             lesson={active}
             test={review}
-            openSource={active.sourceId ? () => start([active.sourceId!], false) : undefined}
+            entry={entry}
+            animateReply={mixed || !!session.length}
+            replyCount={activeReplies.length}
+            practiceReplies={() => mix(activeReplies, until)}
+            parent={active.sourceId ? catalog.find((l) => l.id === active.sourceId) : undefined}
+            openSource={
+              active.sourceId
+                ? (branch) => {
+                    start([active.sourceId!], false);
+                    setEntry(
+                      branch !== undefined && active.origin ? { ...active.origin, branch } : active.origin,
+                    );
+                    setSession([]);
+                  }
+                : undefined
+            }
             save={save}
             ready={ready || active.kind !== 'game'}
             next={() => {
@@ -277,10 +319,10 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                   search(e.target.value);
                   more(18);
                 }}
-                className="border border-cizgi bg-yuzey rounded-xl p-3 min-w-0 flex-1"
+                className="border border-cizgi bg-yuzey rounded-xl p-3 min-w-0 flex-1 max-sm:basis-full"
               />
               <select
-                className="bg-yuzey border border-cizgi rounded-xl p-3 max-w-full"
+                className="bg-yuzey border border-cizgi rounded-xl p-3 max-w-full max-sm:w-full"
                 value={filter}
                 aria-label={en ? 'Lesson topic' : 'Ders konusu'}
                 onChange={(e) => {
@@ -307,9 +349,10 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                 </optgroup>
               </select>
             </div>
-            <div className="choice-bar">
+            <div className="choice-bar lesson-topics">
               {[
                 ['course_ruy_lopez', en ? 'Ruy Lopez' : 'İspanyol'],
+                ['position', titles.position],
                 ['methods', en ? 'Endgame techniques' : 'Oyunsonu teknikleri'],
                 ['spots', en ? 'Missed decisions' : 'Takıldığım hamleler'],
               ].map(([id, name]) => (
@@ -331,28 +374,52 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                   <button
                     aria-pressed={!focused}
                     onClick={() => {
-                      setFocus('');
+                      setPractice('full');
                       more(18);
                     }}
                   >
                     {en ? 'Full lessons' : 'Tam dersler'}
                   </button>
                   <button
-                    aria-pressed={focused}
+                    aria-pressed={practice === 'single'}
                     onClick={() => {
-                      setFocus(topic);
+                      setPractice('single');
                       more(18);
                     }}
                   >
                     {en ? 'Single decisions' : 'Tek hamle çalış'} · {drills.length}
                   </button>
+                  {replies.length > 0 && (
+                    <button
+                      aria-pressed={mixed}
+                      onClick={() => {
+                        setPractice('replies');
+                        more(18);
+                      }}
+                    >
+                      {en ? 'Opponent replies' : 'Rakip yanıtları'} · {replies.length}
+                    </button>
+                  )}
                 </div>
-                {focused && (
-                  <p className="text-sm text-metin-soluk">
-                    {en
-                      ? 'You will see the exact position without arrows. Try a move, then open the lesson to compare the replies.'
-                      : 'Karar konumu oksuz açılır. Hamleni dene, ardından rakibin yanıtlarını karşılaştırmak için tam dersi aç.'}
-                  </p>
+                {mixed ? (
+                  <div className="kart p-3 flex items-center gap-3 flex-wrap">
+                    <p className="text-sm text-metin-soluk flex-1 min-w-44">
+                      {en
+                        ? 'Watch the reply, then find your move. The same position can lead to different plans. Due replies come first.'
+                        : 'Rakibin hamlesini izle, sonra devamı bul. Aynı konumda farklı yanıtlara karşı planın değişebilir. Önce zamanı gelenleri çalışırsın.'}
+                    </p>
+                    <button className="btn btn-ana" disabled={!rows.length} onClick={() => mix(rows)}>
+                      {en ? 'Mix replies' : 'Yanıtları karıştır'}
+                    </button>
+                  </div>
+                ) : (
+                  focused && (
+                    <p className="text-sm text-metin-soluk">
+                      {en
+                        ? 'You will see the exact position without arrows. Try a move, then open the lesson to compare the replies.'
+                        : 'Karar konumu oksuz açılır. Hamleni dene, ardından rakibin yanıtlarını karşılaştırmak için tam dersi aç.'}
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -377,10 +444,14 @@ export default function LessonDesk({ initial, game, group, close }: Launch & { c
                         {en ? (l.lines[0].moves.length <= 2 ? 'move' : 'moves') : 'hamle'}
                       </span>
                       <strong className="line-clamp-3">{l.title}</strong>
-                      {l.sourceId && l.setup && (
-                        <span className="font-mono text-xs">
-                          {l.setup.split(' ').slice(-3).join(' ')}
+                      {l.origin?.last && (
+                        <span className="font-bold text-[var(--ink-green)]">
+                          {en ? 'After ' + l.origin.last.san : l.origin.last.san + ' sonrası'} ·{' '}
+                          {l.origin.last.from} → {l.origin.last.to}
                         </span>
+                      )}
+                      {l.sourceId && l.setup && !l.origin?.last && (
+                        <span className="font-mono text-xs">{l.setup.split(' ').slice(-3).join(' ')}</span>
                       )}
                       {l.lines.length > 1 && !l.sourceId && (
                         <span className="text-xs font-bold text-[var(--ink-green)]">

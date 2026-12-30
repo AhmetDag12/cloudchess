@@ -14,17 +14,21 @@ export function LessonLauncher(props: Launch) {
       {props.initial || props.group || props.game ? (
         <button type="button" className="btn btn-ikincil gap-2 text-sm" onClick={() => set(true)}>
           <BookOpenCheck size={17} />
-          {props.group
+          {props.group === 'position'
             ? en
-              ? 'Study variations'
-              : 'Varyantları çalış'
-            : props.game
+              ? 'Compare plans'
+              : 'Planları karşılaştır'
+            : props.group
               ? en
-                ? 'Study these decisions'
-                : 'Bu kararları çalış'
-              : en
-                ? 'Learn step by step'
-                : 'Adım adım öğren'}
+                ? 'Study variations'
+                : 'Varyantları çalış'
+              : props.game
+                ? en
+                  ? 'Study these decisions'
+                  : 'Bu kararları çalış'
+                : en
+                  ? 'Learn step by step'
+                  : 'Adım adım öğren'}
         </button>
       ) : (
         <button

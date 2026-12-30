@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Chess } from 'chess.js';
+import { strategyLab } from '../../data/strategyLab';
+import { LessonLauncher } from '../lessons/LessonLauncher';
 import { Board } from '../Board';
 import { useI18n } from '../../i18n';
 import { readStudy, saveStudy } from '../../utils/studyLocal';
@@ -79,6 +81,7 @@ function Player({ game: g }: { game: Game }) {
   const move = line[index],
     question = g.questions.find((q) => q.before === index),
     waiting = !!question && !guess;
+  const plan = question && strategyLab.find((l) => l.fen === move.before);
   const stage = useRef<HTMLDivElement>(null);
   const prompt = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -217,9 +220,12 @@ function Player({ game: g }: { game: Game }) {
                 {guess !== '–' && guess !== move.san && <p className="aciklama">
                   {en ? 'This compares the game move only. Other moves can also work.' : 'Yalnızca maçtaki hamleyle karşılaştırıyoruz. Başka hamleler de işe yarayabilir.'}
                 </p>}
-                <button className="btn btn-ana" onClick={() => seek(index + 1)}>
-                  {en ? 'Continue' : 'Devam'}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button className="btn btn-ana" onClick={() => seek(index + 1)}>
+                    {en ? 'Continue' : 'Devam'}
+                  </button>
+                  {plan && <LessonLauncher initial={'study:' + plan.id} group="position" />}
+                </div>
               </>
             )}
           </div>

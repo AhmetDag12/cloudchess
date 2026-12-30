@@ -418,7 +418,10 @@ export function PositionalStudyPanel({
           </span>
         </div>
 
-        <LessonLauncher initial={'position:' + study.id} />
+        <div className="flex flex-wrap gap-2">
+          <LessonLauncher initial={'position:' + study.id} />
+          <LessonLauncher group="position" />
+        </div>
         <BoardStage
           compact
           board={
