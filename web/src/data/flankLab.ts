@@ -345,8 +345,8 @@ export const flankLab: StudyCard[] = [
             'Give your f1 bishop access to c4 without forcing e4.',
           ],
           [
-            'd5 karesini c6 ve e6 piyonları birlikte tutuyor. Filin c4’ten ilerlemesi zor olacak.',
-            'The c6 and e6 pawns control d5 together. The bishop on c4 will have trouble advancing.',
+            'd5 karesini c6 ve e6 piyonları birlikte tutuyor. c4 piyonunu filinle geri aldığında d5’e hemen yerleşemezsin.',
+            'The c6 and e6 pawns control d5 together. After your bishop wins back the pawn on c4, it cannot safely land on d5.',
           ],
           [
             'Piyon geri geldi. Şimdi rokla şahı güvene alıp e4’ü hazırlayabilirsin.',
@@ -979,8 +979,8 @@ export const flankLab: StudyCard[] = [
     setup: 'c4 e5 Nc3 Nf6 g3 d5',
     title: ['Ters Sicilya · Merkez değişimi', 'Reversed Sicilian · Central exchange'],
     question: [
-      'Siyah ...d5 ile iki merkez piyonunu yan yana getirdi. g2 filini rakibe tempo kaybettirerek nasıl geliştirirsin?',
-      'Black has two pawns side by side after ...d5. How can you develop the g2 bishop with a gain of time?',
+      'Siyah ...d5 ile iki merkez piyonunu yan yana getirdi. Filini g2’ye çıkarırken d5’teki hangi taşı hedef almak istersin?',
+      'Black has two pawns side by side after ...d5. Which piece would you like to target on d5 as you develop your bishop to g2?',
     ],
     principle: [
       'Önce d5’te hangi taşın kalacağını hesapla. Taşın arkasındaki b7 piyonunu da izle. c3’te değişim olursa b hattı beyaz kaleye açılabilir.',
@@ -1010,7 +1010,7 @@ export const flankLab: StudyCard[] = [
           ],
           [
             'At e5’e saldırarak gelişti. f3’te filinin yolunu şimdilik kapatman karşılığında rok hazır.',
-            'Develop with an attack on e5. You temporarily block your bishop on f3 in exchange for being ready to castle.',
+            'Develop with an attack on e5. Your knight on f3 temporarily blocks the g2 bishop, but now you can castle.',
           ],
         ],
       },

@@ -2077,8 +2077,8 @@
             "White plans Bg2 and pressure toward d5."
           ],
           [
-            "Atı f3’ten çekersen g2 filinin yolu da açılacak. Bunu hesaplayarak al.",
-            "Calculate the opening of the g2 bishop’s diagonal if the f3 knight recaptures."
+            "Beyaz atıyla geri alırsa f3 boşalır. Ardından Bg2 gelirse fil hangi merkez karelerini görecek?",
+            "If White recaptures with the knight, f3 opens up. Which central squares will the bishop see after Bg2?"
           ]
         ],
         "marks": {}

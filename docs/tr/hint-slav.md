@@ -15,3 +15,12 @@
 [Lichess açılış adları ve dizileri](https://github.com/lichess-org/chess-openings) için CC0 arşivinin [D](https://github.com/lichess-org/chess-openings/blob/master/d.tsv) ve [E](https://github.com/lichess-org/chess-openings/blob/master/e.tsv) gruplarını içeren yerel openings.json verisi ile mevcut kurs bölümleri karşılaştırıldı. [İki dildeki açıklamalar ve karşılaştırma dalları](../../web/src/data/indianSlav.json) bu dersler için yazıldı.
 
 32 yeni kararın 65 örnek devamı chess.js ile oynatıldı. Taslak hamleler yerel Stockfish 19 Lite ile 10–14 derinlik aralığında kontrol edildi. Bir örnekte d5’te kaybedilen at, bir diğerinde h5’te sıkışan at bu kontrolde fark edildi. Kısa tarama tüm varyantları çözmez. İşaretler eğitsel yorumdur.
+
+## İkinci çalışma turu
+
+[36 yeni karar](../../web/src/data/indianFinish.json) dört kursu 18’er karşılaştırmalı derse tamamlar. Bu turda 73 devamda 229 yarım hamle var. Başlangıç dizilerini [Lichess açılış arşivinin](https://github.com/lichess-org/chess-openings) D ve E gruplarıyla karşılaştırdık. Örneklerin taslaklarını Stockfish 19 Lite ile inceledik. Her pozisyonda tek doğru devam olduğu varsayılmıyor.
+
+- **Slav**. Değişim varyantında Qb3’ten sonra ...Bb4’ü oyna. Vezirin b7’ye giden yolunu hangi taş kesiyor? Qxb4 ile o taşı almayı deneyip c6 atının yeni görevini bul. Moskova ve Botvinnik’te ise f6’da geri alırken önce e5’te beyaz piyon olup olmadığına bak.
+- **Nimzo-Hint**. Qb3, Qc2 ve Ne2 ile beyazın üç ayrı hazırlığını karşılaştır. ...Bxc3 sonrasında hangi taşın geri alacağını hamleyi yapmadan söyle. b7’ye yerleşen filin e4’teki atı nasıl desteklediğini bu derslerden sonra incele.
+- **Grünfeld**. Bc4 ve Nf3 düzenlerinde c3’ü say. Beyaz kale hâlâ a1’deyse ...Bxc3+ ne kazanır? Aynı hamleyi kaleyi b1’e aldıktan sonra tekrar hesapla. Sonra f7’deki ara şah dersinde kaleyle ve şahla geri alışı karşılaştır.
+- **Şah Hint**. Beyazın d5 sürdüğü anı değiştir. At b8’deyken yapılan sürüşle at c6’ya çıktıktan sonraki sürüş arasındaki tempo farkını bul. Ardından b4’e karşı ...a5 ve ...Nh5 planlarını dene. Birinde Beyazın oyununu yavaşlatır, diğerinde kendi hücumunu hızlandırırsın.

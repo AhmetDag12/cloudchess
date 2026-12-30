@@ -1,3 +1,8 @@
+import endingFinish from '../data/endingFinish.json' with { type: 'json' };
+import { blackFinish } from '../data/blackFinish.ts';
+import { openFinish } from '../data/openFinish.ts';
+import { flankFinish } from '../data/flankFinish.ts';
+import indianFinish from '../data/indianFinish.json' with { type: 'json' };
 import { flankLab } from '../data/flankLab.ts';
 import { kingLab } from '../data/kingLab.ts';
 import { blackLab } from '../data/blackLab.ts';
@@ -17,13 +22,30 @@ export const studies: StudyCard[] = [
   ...kingLab,
   ...blackLab,
   ...(indianSlav as StudyCard[]),
+  ...blackFinish,
+  ...openFinish,
+  ...flankFinish,
+  ...(indianFinish as StudyCard[]),
+  ...(endingFinish as StudyCard[]),
 ];
+
+// Most lessons begin with the same few moves. Cache only the authored
+// prefixes, so opening the library does not replay every game from move one.
+const prefixFen = new Map<string, string>();
+function setupFen(setup: string): string {
+  const cached = prefixFen.get(setup);
+  if (cached) return cached;
+  const split = setup.lastIndexOf(' ');
+  const board = new Chess(split < 0 ? undefined : setupFen(setup.slice(0, split)));
+  const fen = board.move(setup.slice(split + 1), { strict: true }).after;
+  prefixFen.set(setup, fen);
+  return fen;
+}
 
 export function studyLibrary(en: boolean): Lesson[] {
   const i = en ? 1 : 0;
   return studies.map((c) => {
-    const board = new Chess(c.fen);
-    if (c.setup) for (const san of c.setup.split(/\s+/)) board.move(san, { strict: true });
+    const fen = c.setup ? setupFen(c.setup) : new Chess(c.fen).fen();
     return {
       id: 'study:' + c.id,
       group: c.group,
@@ -32,7 +54,7 @@ export function studyLibrary(en: boolean): Lesson[] {
       question: c.question[i],
       rule: c.principle[i],
       setup: c.setup,
-      fen: board.fen(),
+      fen,
       lines: c.lines.map((s) => ({
         label: s.label[i],
         verdict: s.verdict,

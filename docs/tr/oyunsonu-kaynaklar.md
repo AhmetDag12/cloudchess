@@ -16,3 +16,11 @@
 ## Doğrulama sınırı
 
 13 başlangıç konumu ve 31 dalda 158 yarım hamle için python-chess ve chess.js ile hamle yasallığı ve SAN yazımı kontrol edildi. Mat ve pat sonuçları python-chess ile sınandı. Seçili karar noktalarında Stockfish 19 Lite ile karşılaştırma yapıldı. Bu kontroller bütün olası devam yollarını kapsayan bir oyun sonu veritabanı kanıtı sağlamaz.
+
+## Beş ek karar
+
+[İkinci bölümde](../../web/src/data/endingFinish.json) 10 dal ve 40 açıklamalı yarım hamle bulunur. Böylece oyunsonu bölümü 18 karşılaştırmalı derse ulaşır.
+
+1. [Lucena ve Philidor yürüyüşlerindeki](../../web/src/data/endgameWalkthroughs.ts) iki ara konumu yeniden kur. Lucena’da e4’e koyduğun kaleyi şahın koruyor mu? Philidor’da piyon e6’ya geldikten sonra kaleyi hangi yataya indirmen gerekir?
+2. “Sıra Beyazda” ve “Sıra değişince” derslerini birlikte çöz. İlkinde iki şah e hattında başlıyor. İkincisinde Siyah e8’den d8’e çekilmiş durumda. İlkinde Kd6 Kd8, ikincisinde yalnız Kd6 oyna. Aynı konumda ilkinde sıra Beyazda, ikincisinde Siyahta. e7+ ile e7 arasındaki farkı göster. [Şah ve piyon oyunsonu](https://en.wikipedia.org/wiki/King_and_pawn_versus_king_endgame) örneklerindeki karşı karşıya gelme kuralıyla karşılaştır.
+3. h6 piyonunu h7’ye ilerletmeden önce h8 şahının g8, g7 ve h7 çıkışlarını say. h7 bir şah çekişi olmadığı için rakibin hiç yasal hamlesi kalmazsa oyun pat olur.

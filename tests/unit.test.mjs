@@ -7101,3 +7101,28 @@ test('puzzle FSRS retains clean reviews, imports older replays and survives back
   }
   assert.deepEqual(updatePuzzleQueue(later,p,true),legacy);
 });
+
+test('every opening and the ending lab have at least 18 distinct decision boards',async()=>{
+  const {studyLibrary}=await import('../web/src/utils/studyLibrary.ts');
+  const cards=studyLibrary(false);
+  const positions=new Set();
+  for(const c of cards){
+    const key=c.fen.split(' ',4).join(' ');
+    assert.ok(!positions.has(key),c.id);
+    positions.add(key);
+    if(c.setup){
+      const b=new Chess();
+      for(const m of c.setup.split(' ')) assert.equal(b.move(m,{strict:true}).san,m,c.id);
+      assert.equal(c.fen,b.fen(),c.id);
+    }
+  }
+  const grouped=Object.groupBy(cards,c=>c.group);
+  assert.equal(Object.keys(grouped).length,15);
+  for(const [name,lessons] of Object.entries(grouped))assert.ok(lessons.length>=18,name);
+  const {replay}=await import('../web/src/utils/guidedLessons.ts');
+  const end=(id,i=0)=>new Chess(replay(cards.find(c=>c.id==='study:'+id))[i].at(-1).move.after);
+  assert.ok(end('tempo_draw').isStalemate());
+  assert.ok(end('rim_draw',1).isStalemate());
+  assert.ok(end('tempo_win',1).isInsufficientMaterial());
+  assert.equal(end('lucena_last').get('e8').type,'q');
+});

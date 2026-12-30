@@ -1,0 +1,387 @@
+[
+  {
+    "group": "endgame",
+    "id": "lucena_last",
+    "title": [
+      "Lucena · Köprünün son taşı",
+      "Lucena · The last piece of the bridge"
+    ],
+    "question": [
+      "Kalen g4’te bekliyor. Şah çekişini keserken kalenin alınmasına neden izin verebilirsin?",
+      "Your rook waits on g4. Why can you offer it while blocking the check?"
+    ],
+    "principle": [
+      "Araya koyduğun kaleyi şahın korumalı. Kale değişiminden sonra rakip şahın piyona yetişip yetişemediğini de kontrol et.",
+      "The king must protect the blocking rook. Check whether the enemy king can catch the pawn after the exchange."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Kaleler değişirse",
+          "If rooks come off"
+        ],
+        "moves": "Re4 Rxe4+ Kxe4 Kg7 e8=Q",
+        "notes": [
+          [
+            "Şahın önüne bir duvar koydun. Kalen e5 şahının korumasında.",
+            "Build a wall in front of your king. The king on e5 protects your rook."
+          ],
+          [
+            "Siyah son bir şah çekişi buldu. Piyonunu sürmeden önce şahı kurtar.",
+            "Black finds one last check. Deal with it before pushing."
+          ],
+          [
+            "Şahın kaleyi aldı. Siyah şah h7’den e8’e tek adımda yetişemez.",
+            "Recapture. The king on h7 cannot reach e8 in one step."
+          ],
+          [
+            "Şah yaklaştı ama hâlâ iki sütun uzakta.",
+            "The king comes closer but is still two files away."
+          ],
+          [
+            "Son yatay serbest. Şimdi vezirle mat tekniğine geç.",
+            "The last rank is clear. Switch to queen mate technique."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Kale çekilirse",
+          "If the rook retreats"
+        ],
+        "moves": "Re4 Ra2 e8=Q",
+        "notes": [
+          [
+            "Şah çekişini kes. e7 piyonu kalenin önünde korunuyor.",
+            "Interpose and protect the pawn along the e-file."
+          ],
+          [
+            "Siyah yataydan uzaklaştı. Bir sonraki şah çekişini beklemek zorunda değilsin.",
+            "Black pulls away. You need not wait for another check."
+          ],
+          [
+            "Vezir çıktı. Siyahın artık yalnızca kalesi var.",
+            "You have a queen and rook against a rook."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      }
+    ],
+    "fen": "8/4P2k/8/4K3/6R1/8/4r3/8 w - - 0 7"
+  },
+  {
+    "group": "endgame",
+    "id": "philidor_switch",
+    "title": [
+      "Philidor · Beklemeyi ne zaman bırakmalı?",
+      "Philidor · When to stop waiting"
+    ],
+    "question": [
+      "Piyon altıncı yataya ulaştı. Beyaz şahın kendi piyonunun arkasına saklanabileceği bir kare kaldı mı?",
+      "The pawn reached the sixth rank. Can the white king still hide from rear checks behind its own pawn?"
+    ],
+    "principle": [
+      "Piyon beşinci yataydayken kaleyle altıncı yatayı kes. Piyon altıncıya gelince uzaklaş ve arkadan şah çek. Kaleni saldıran şaha yaklaştırma.",
+      "Cut off the sixth rank while the pawn is on the fifth. Once it advances, retreat and check from behind. Keep your rook away from the attacking king."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Şah ilerlerse",
+          "King advances"
+        ],
+        "moves": "Rc1 Kf6 Rf1+ Ke5 Re1+",
+        "notes": [
+          [
+            "Birinci yataya in. Rakip şah yaklaşınca kalenin kaçacak mesafesi olsun.",
+            "Drop to the first rank for checking distance."
+          ],
+          [
+            "Şah f6’ya girdi ama f hattında onu koruyan bir taş yok.",
+            "The king enters f6 without cover on the f-file."
+          ],
+          [
+            "Arkadan şah çek. Şah e hattına kaçarsa peşinden git.",
+            "Check from behind. Follow the king if it moves to the e-file."
+          ],
+          [
+            "Şah e5’te, piyon e6’da. Hangisi kalene daha yakın?",
+            "King on e5, pawn on e6. Which is closer to your rook?"
+          ],
+          [
+            "Piyon şahın önünde kaldığı için şahı örtemez. Şah uzaklaşırsa e6’yı almayı hesapla.",
+            "The pawn is ahead of its king and cannot shield it. If the king leaves, consider taking e6."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Şah diğer yana giderse",
+          "King goes the other way"
+        ],
+        "moves": "Rc1 Ke5 Re1+ Kd6 Rd1+",
+        "notes": [
+          [
+            "c6’dan ayrılma vakti geldi. Şahı uzaktan izle.",
+            "Leave c6 and keep your distance."
+          ],
+          [
+            "Şah piyonu koruyor ama e hattından şah çekişine açık.",
+            "The king guards the pawn but is exposed on the e-file."
+          ],
+          [
+            "Şahı piyonun önüne geçirmeden yana sür.",
+            "Force the king sideways before it can get in front of the pawn."
+          ],
+          [
+            "Şah bu kez d hattına geçti. Tek bir kareye bağlı kalma.",
+            "The king switches files. Move your rook across too."
+          ],
+          [
+            "Yine arkadan şah. Bu savunmanın amacı şahı sürekli siper aramaya zorlamak.",
+            "Check from behind again. Keep forcing the king to look for shelter."
+          ]
+        ],
+        "marks": {
+          "0": "!"
+        }
+      }
+    ],
+    "fen": "4k3/R7/2r1P3/5K2/8/8/8/8 b - - 0 3"
+  },
+  {
+    "group": "endgame",
+    "id": "tempo_draw",
+    "title": [
+      "Sıra Beyazda · Pat savunması",
+      "White to move · Stalemate defence"
+    ],
+    "question": [
+      "Şahın piyonun arkasında. Siyah karşısında durursa piyonu şah çekmeden sürebilir misin?",
+      "Your king trails the pawn. If Black mirrors your king, can you push without checking?"
+    ],
+    "principle": [
+      "Savunma tekniğini iki taraftan izle. Yedinci yataya şah çekerek çıkan bu piyon, şah doğru karşılık verirse kazanamaz. Aynı dizilimi sıra Siyahtayken de dene.",
+      "Study both sides of the defence. Here a checking push to the seventh only draws against correct defence. Repeat with Black to move."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Savunma doğruysa",
+          "Correct defence"
+        ],
+        "moves": "Kd6 Kd8 e7+ Ke8 Ke6",
+        "notes": [
+          [
+            "Piyonun yanına gel. Şimdi Siyahın şahı nereye gitmeli?",
+            "Step beside the pawn. Where must the black king go?"
+          ],
+          [
+            "Tam karşıya geldi. Arada yalnız d7 var. Sıra sende.",
+            "Black takes opposition with only d7 in between. Your move."
+          ],
+          [
+            "Piyon şah çekiyor. Siyah şimdi önüne geçebilir.",
+            "The pawn checks. Black can step in front of it."
+          ],
+          [
+            "Terfi karesi kapandı. Piyonu korumak için e6’ya gelirsen ne olur?",
+            "Promotion is blocked. What happens if you guard the pawn from e6?"
+          ],
+          [
+            "Pat. Piyon d8 ve f8’i, şah d7 ve f7’yi tutar. Siyah şah tehdit altında değil.",
+            "Stalemate. The pawn covers d8 and f8, the king d7 and f7. Black is not in check."
+          ]
+        ],
+        "marks": {
+          "1": "!",
+          "3": "!"
+        }
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Savunmacı yanılırsa",
+          "If the defender slips"
+        ],
+        "moves": "Kd6 Kf8 Kd7 Kg7 e7",
+        "notes": [
+          [
+            "Piyonu koruyup d7’yi tuttun.",
+            "Protect the pawn and d7."
+          ],
+          [
+            "Siyah karşıda kalmadı. e7 artık şah çekmez mi? f8’e bak.",
+            "Black leaves the opposition. Check whether e7 would attack f8."
+          ],
+          [
+            "Şahı piyonun önüne geçir. e8 terfi karesini artık şahın koruyor.",
+            "Lead with the king. It now protects e8."
+          ],
+          [
+            "Şah yetişemez. Önce piyonunun önündeki iki boş kareyi kontrol et.",
+            "The king is too far away. Check both squares in front of your pawn."
+          ],
+          [
+            "Terfiye bir adım kaldı. Şahın hem e7’yi hem e8’i tutuyor.",
+            "One step from promotion. Your king covers e7 and e8."
+          ]
+        ],
+        "marks": {
+          "1": "??",
+          "2": "!"
+        }
+      }
+    ],
+    "fen": "4k3/8/4P3/4K3/8/8/8/8 w - - 0 1"
+  },
+  {
+    "group": "endgame",
+    "id": "tempo_win",
+    "title": [
+      "Sıra değişince · Şahsız sürüş",
+      "A tempo changes everything · A quiet push"
+    ],
+    "question": [
+      "Siyah e8’den d8’e çekildi. Hemen piyon sürmek mi yoksa karşısına geçmek mi kazanır?",
+      "Black has just stepped from e8 to d8. Push immediately or take the opposition?"
+    ],
+    "principle": [
+      "Şahların yeri kadar sıranın kimde olduğu da önemlidir. Aynı Kd6 hamlesiyle bu kez rakibi geri çekilmeye zorlarsın.",
+      "Whose turn it is matters as much as king placement. This time Kd6 forces the defender to give ground."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Önce şah",
+          "King first"
+        ],
+        "moves": "Kd6 Ke8 e7 Kf7 Kd7",
+        "notes": [
+          [
+            "Arada d7 kaldı. Bu kez hamle sırası Siyahta.",
+            "Only d7 separates the kings. This time Black must move."
+          ],
+          [
+            "Piyonun önünde ama birazdan oradan çıkmak zorunda.",
+            "The king blocks the pawn but will have to move."
+          ],
+          [
+            "Şah çekmeden sür. Siyah bekleyemez.",
+            "Push without check. Black cannot pass."
+          ],
+          [
+            "Şah yana kaçtı. Terfi karesini önce tut.",
+            "The king steps aside. Secure the promotion square first."
+          ],
+          [
+            "Şah e8’i tutuyor. Şimdi rakip şah terfiyi durduramaz.",
+            "Cover e8 with the king. Black cannot stop promotion now."
+          ]
+        ],
+        "marks": {
+          "0": "!",
+          "2": "!",
+          "4": "!"
+        }
+      },
+      {
+        "verdict": "mistake",
+        "label": [
+          "Acele piyon",
+          "Pawn too early"
+        ],
+        "moves": "e7+ Kxe7",
+        "notes": [
+          [
+            "Piyonunu şahın korumuyor. Arada iki yatay var.",
+            "Your king is two ranks away and cannot guard the pawn."
+          ],
+          [
+            "Siyah piyonu aldı. İki çıplak şah beraberliktir.",
+            "Black captures. Bare kings draw."
+          ]
+        ],
+        "marks": {
+          "0": "??"
+        }
+      }
+    ],
+    "fen": "3k4/8/4P3/4K3/8/8/8/8 w - - 1 2"
+  },
+  {
+    "group": "endgame",
+    "id": "rim_draw",
+    "title": [
+      "Kenar piyonu · Köşe savunması",
+      "Rook pawn · Corner defence"
+    ],
+    "question": [
+      "Piyonun h hattında. Şahın onu iki yandan da destekleyebilir mi? Tahtanın sağında bir sütun daha olduğunu hayal et.",
+      "Your pawn is on the h-file. Can your king support it from both sides? Imagine a file beyond the edge."
+    ],
+    "principle": [
+      "Savunan şah terfi köşesine ulaştıysa yalnız bir kenar piyonu zorla kazanamaz. Kaçacak kare kalmayınca şahın tehdit altında olup olmadığına bak.",
+      "A lone rook pawn cannot force a win against a king in the promotion corner. When no squares remain, check whether the king is attacked."
+    ],
+    "lines": [
+      {
+        "verdict": "main",
+        "label": [
+          "Şahla kapat",
+          "Seal with the king"
+        ],
+        "moves": "Kf7 Kh7 Kf6 Kxh6",
+        "notes": [
+          [
+            "g8 ve g7’yi kapadın ama h7 boş kaldı.",
+            "You cover g8 and g7 but h7 remains open."
+          ],
+          [
+            "Siyah kalan tek kareye gitti. Piyonu şimdi süremezsin.",
+            "Black takes the only remaining square. The pawn cannot advance now."
+          ],
+          [
+            "Şahın g7’yi tutuyor ama h6 piyonunu bıraktı.",
+            "Your king covers g7 but has abandoned h6."
+          ],
+          [
+            "Şah piyonu aldı. Piyonun öbür yanına geçecek bir sütun yoktu.",
+            "The king takes the pawn. There was no file on the other side to support it."
+          ]
+        ],
+        "marks": {}
+      },
+      {
+        "verdict": "alternative",
+        "label": [
+          "Piyonla kapat",
+          "Seal with the pawn"
+        ],
+        "moves": "h7",
+        "notes": [
+          [
+            "Şah çekmiyorsun. Piyon g8’i, şahın g7 ve h7’yi tutuyor. Pat.",
+            "This is not check. The pawn covers g8 while your king guards g7 and h7. It is stalemate."
+          ]
+        ],
+        "marks": {}
+      }
+    ],
+    "fen": "7k/8/6KP/8/8/8/8/8 w - - 0 1"
+  }
+]
