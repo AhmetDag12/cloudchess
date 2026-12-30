@@ -4,9 +4,15 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 **Canlı Site:** https://cloudchess.online
 
+## CloudChess 6.0
+
+**Dersler → Oyun sonu atölyesi → Varyantları çalış** altında 29 karşılaştırmalı ders var. At terfisi dersinde önce vezir çık. **Hamleleri karşılaştır** ile rakibin matını tahtada oynat. Örnek sekmesinde atın çatalla veziri nasıl aldığını izle. Alıştırmaya dönüp aynı konumu tekrar dene.
+
+592 dersin 301’inde aynı konumdan farklı devam yollarını inceleyebilirsin. Ders ve bulmacalarda Stockfish tahminleri senin açından gösterilir. Ders varyantları ayrıca işaretlenir. Karşılaştırma açmak ikinci bir tekrar kaydı oluşturmaz.
+
 ## Adım adım çalışma
 
-**Dersler → Adım adım dersler ve FSRS tekrarı** altında 118 oyunsonu, 32 taktik, 34 konumsal çalışma, 36 piyon görevi ve 71 açılış bölümü bulunur. Tek ders seçebilir veya beşli bir çalışma başlatabilirsin. Stockfish koçundaki **Bu kararları çalış** düğmesiyle maçının en kritik üç kararına kadar aynı akışta çalışabilirsin.
+**Dersler → Adım adım dersler ve FSRS tekrarı** altındaki 291 temel derste 118 oyunsonu, 32 taktik, 34 konumsal çalışma, 36 piyon görevi ve 71 açılış bölümü bulunur. Tek ders seçebilir veya beşli bir çalışma başlatabilirsin. Stockfish koçundaki **Bu kararları çalış** düğmesiyle maçının en kritik üç kararına kadar aynı akışta çalışabilirsin.
 
 Önce oklarla örneği incele. Sonra **Kendim deneyeyim** ile hamleleri tahtada oyna. Tekrar zamanı geldiğinde oklar gizlenir. Yanlış hamle veya çözümü açmak daha erken tekrara yol açar. İpucu kullanımı ile yardımsız çözüm ayrı değerlendirilir. Erken yapılan başarılı tekrar bir sonraki tarihi ileri atmaz. Ders hafızası cihazda kalır ve yerel yedeğe girer. Maç konumları hata antrenörüyle aynı kayıtları kullanır.
 

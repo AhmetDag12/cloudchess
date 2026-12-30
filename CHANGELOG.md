@@ -1,15 +1,18 @@
 # CloudChess release notes
 
-## Unreleased
+## 6.0.0
 
-- Practise 125 opponent replies across 14 opening courses, strategy and endgames. Each decision keeps its own local schedule. A missed move is saved immediately, and opening the lesson returns to the exact branch and position.
+- The endgame workshop adds 11 bilingual lessons on reserve tempi, en passant, promotion, rook endings, stalemate and bishop-and-knight mate. Open Lessons → Endgame workshop → Study variations.
+- Compare an attempted move with the example from the same position in guided lessons, puzzles and endgames. Replay annotated replies and local Stockfish lines, then return to the exercise without an extra grade.
+
+- Practise 135 opponent replies across 14 opening courses, strategy and endgames. Each decision keeps its own local schedule. A missed move is saved immediately, and opening the lesson returns to the exact branch and position.
 - Added ten Ruy Lopez lessons and ten middlegame strategy lessons. The matching positions in Model game cinema now offer direct access to the two plans.
 - Expanded the local puzzle review list from 50 to 500 entries. Search by theme, rating or ID, filter due or repeated mistakes and undo automatic replacements when the list is full.
 
 - Rewrote all 140 model game explanations around the actual positions and continuations. Export the 28 annotated master games with `node scripts/export-model-pgn.mjs OUTPUT_DIRECTORY`. Added a six-week study guide in Turkish and English.
 
-- The 290 comparative lessons cover 262 opening decisions, 18 endings and ten middlegames, with 599 branches and 2,259 annotated plies. Students can practise 943 individual positions, replay the opening from move one, and test their own alternatives with local Stockfish.
-- Added five-minute study sessions, focused FSRS review, and bilingual PGN export with comments and teaching marks. The full library contains 581 lessons.
+- The 301 comparative lessons cover 262 opening decisions, 29 endings and ten middlegames, with 626 branches and 2,388 annotated plies. Students can practise 991 individual positions, replay the opening from move one, and test their own alternatives with local Stockfish.
+- Added five-minute study sessions, focused FSRS review, and bilingual PGN export with comments and teaching marks. The full library contains 592 lessons.
 - Missed and assisted puzzles now stay on the local FSRS schedule after a clean review. Earlier review lists still work. Hints and solution reveals in one attempt count only once.
 - Expanded the offline Lichess set to 18,000 puzzles, including 11,529 middlegames, with 16 targeted motifs and worked examples.
 - Unified the original 291 guided lessons, including 12 new worked examples, with step-by-step playback, board recall and local FSRS scheduling. Game reviews share the existing mistake cards.

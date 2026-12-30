@@ -23,9 +23,15 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
+## CloudChess 6.0
+
+Open **Lessons → Endgame workshop → Study variations** for 29 comparative lessons. Try the knight promotion lesson, promote to a queen and select **Compare moves**. Play the mating reply, then switch to the knight line and collect the queen. Return to practice to solve the position.
+
+The 592 guided lessons include 301 comparative studies. In puzzles and lessons, the comparison shows local Stockfish estimates from your side. Authored lines are labelled separately. Analysis does not grade another attempt.
+
 ## Guided practice
 
-Open **Lessons → Guided lessons & FSRS review** to study five examples at a time or open a single lesson from its original board. The library combines 118 endgame entries, 32 tactics, 34 positional lessons, 36 pawn tasks and 71 opening chapters. Your own analyzed games appear separately. Use **Study these decisions** in the Stockfish coach to replay up to three critical moments.
+Open **Lessons → Guided lessons & FSRS review** to study five examples at a time or open a single lesson from its original board. The 291 base lessons combine 118 endgame entries, 32 tactics, 34 positional lessons, 36 pawn tasks and 71 opening chapters. Your own analyzed games appear separately. Use **Study these decisions** in the Stockfish coach to replay up to three critical moments.
 
 Review sessions start without arrows. A missed move or a revealed answer receives **Again**, a hint receives **Hard**, and an independent solve receives **Good**. Early successful practice preserves the next review time. The local backup includes lesson memory. Game decisions reuse the mistake trainer's existing memory. A first-move rehearsal does not complete a full open-ended endgame.
 

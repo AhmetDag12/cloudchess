@@ -5445,7 +5445,7 @@ test('Package 4: backup allowlists sound and cloud-analysis preferences and vali
     mergeBackupLocalStorage,
   } = await import('../web/src/utils/backup.ts');
 
-  assert.equal(BACKUP_APP_VERSION, '5.12.0');
+  assert.equal(BACKUP_APP_VERSION, '6.0.0');
   const validPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -7276,5 +7276,46 @@ test('each strategy decision starts in a sourced game and changes plan after the
     assert.equal(a[0], b[0]);
     assert.notEqual(a[1], b[1]);
     assert.notEqual(a[2], b[2]);
+  }
+});
+
+test('6.0 compares plans from the same board, in the player’s perspective', async () => {
+  const { playerScore, compareMoves, continuation, stepNote } = await import('../web/src/utils/mistakeAnalysis.ts');
+  const a = { cp: 240 }, b = { cp: -40 };
+  assert.equal(playerScore(a, 'b', true), '-2.40');
+  assert.equal(playerScore(b, 'b', false), '+0,40');
+  assert.equal(playerScore({mate:-3}, 'b', true), 'Mate in 3');
+  assert.equal(playerScore({mated:'b'}, 'w', false), 'Mat');
+  assert.match(compareMoves(a, b, 'w', true), /prefers your move/);
+  assert.match(compareMoves(a, b, 'b', true), /prefers the other/);
+  assert.match(compareMoves(a, {cp:256}, 'b', false), /oynanabilir/);
+  const attempt = new Chess().move('e4');
+  const example = [{move:attempt}, {move:new Chess(attempt.after).move('c5'),note:'Sicilian'}];
+  const score = {pvUci:['e7e5','g1f3','g1f3']};
+  assert.equal(continuation(attempt,example,score)[1].note,'Sicilian');
+  assert.deepEqual(continuation(attempt,undefined,score).map(s=>s.move.san), ['e4','e5','Nf3']);
+  const stale = new Chess('5B2/5K1k/8/8/8/5N2/8/8 w - - 0 1').move('Bg7');
+  assert.equal(continuation(stale).length,1);
+  assert.match(stepNote({move:stale},true),/Stalemate/);
+  assert.match(stepNote({move:stale},false),/Pat/);
+});
+
+test('6.0 endgame examples show a concrete consequence and allow a retry', async () => {
+  const {studyLibrary,matchBranch}=await import('../web/src/utils/studyLibrary.ts');
+  const {replay}=await import('../web/src/utils/guidedLessons.ts');
+  const {continuation}=await import('../web/src/utils/mistakeAnalysis.ts');
+  for (const en of [true,false]) {
+    const lessons=studyLibrary(en);
+    const card=id=>lessons.find(c=>c.id==='study:'+id);
+    const fork=card('knight_fork_escape');
+    const paths=replay(fork);
+    assert.equal(matchBranch(fork,paths,0,0,'e7e8q',true),1);
+    assert.equal(continuation(paths[1][0].move)[1].move.san,'Qg5#');
+    assert.ok(new Chess(paths[0].at(-1).move.after).isInsufficientMaterial());
+    const [mate,pat]=replay(card('minor_mate_gate'));
+    assert.ok(new Chess(mate.at(-1).move.after).isCheckmate());
+    assert.ok(new Chess(pat.at(-1).move.after).isStalemate());
+    assert.ok(replay(card('passing_capture'))[1][1].move.isEnPassant());
+    assert.equal(replay(card('vancura_side'))[0][0].move.color,'b');
   }
 });
