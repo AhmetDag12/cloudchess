@@ -1,5 +1,7 @@
 # CloudChess ders tasarımı ve araştırma notları
 
+[Altı haftalık örnek plan](alti-hafta.md) · [Six-week practice guide](../en/six-weeks.md)
+
 ## Öğrenci neyi öğrenmiş olmalı?
 
 Öğrenci bir varyantın adını hatırlamasa da rakibin son hamlesindeki tehdidi gösterebilmeli, iki aday hamleyi karşılaştırabilmeli ve tercihini tahtada sınayabilmeli. Başarı ölçütü, aynı karar konumuna başka bir gün döndüğünde ipucusuz doğru bir devam bulabilmesi.
@@ -26,7 +28,7 @@ Mağaza açıklamaları ürün sahiplerinin beyanlarıdır. Tekil yorumlar kulla
 
 ## Kütüphane ve tekrar
 
-291 temel dersin yanında 136 açılış ve 13 oyunsonu karşılaştırması bulunur. Bu 149 derste 309 dalın 1.220 yarım hamlesinin her birinde Türkçe ve İngilizce not vardır. Ayrı alıştırma için 449 açılış ve 52 oyunsonu konumu çıkarılır. Bu 501 konum ders toplamına ikinci kez eklenmez.
+Kitaplıkta 561 ders var. 291 temel derse 14 açılıştan 18’er karar ve 18 oyunsonu karşılaştırması eklendi. Bu 270 karşılaştırmalı derste 555 dalın 2.077 yarım hamlesi Türkçe ve İngilizce açıklandı. Tek hamle çalışması için 799 açılış ve 71 oyunsonu konumu çıkarıldı. Bu 870 konum ders toplamına ikinci kez eklenmez.
 
 1. **Konuyu seç.** [İspanyol](ispanyol-kaynaklar.md), [İtalyan, Viyana ve İskoç](acik-oyunlar.md), [Vezir Gambiti, Londra ve İngiliz–Katalan](kanat-dersleri.md), [Caro-Kann, Fransız ve Najdorf](siyah-savunmalari.md), [Slav ve Hint savunmaları](hint-slav.md) veya [oyunsonu teknikleri](oyunsonu-kaynaklar.md) ile başla. [Oyun ortası](oyun-ortasi-kaynaklar.md) tekniklerini bulmaca ekranında çalış.
 2. **Konumu kur.** “Bu konuma nasıl geldik?” ile ilk hamleden itibaren taşların nereye yerleştiğini izle. Tahtaya dön ve rakibin son tehdidini kendine söyle.
@@ -40,4 +42,8 @@ Mağaza açıklamaları ürün sahiplerinin beyanlarıdır. Tekil yorumlar kulla
 
 Her kaydın başlangıcına dön. İlk soru göründüğünde ilerlemeyi durdur, bir aday hamle ve rakibin en kuvvetli cevabını not et. Ardından iki hamle ilerlet. Beklediğin cevap gelmediyse hangi taşı veya hangi boşalan kareyi gözden kaçırdığını söyle. Aynı kararın ikinci dalını açıp düşünceni tekrar sına.
 
-Dosyalar çalışmak için hazırlanmış örnek dizilerdir. Gerçek maç kaydı olarak yorumlanmamalıdır. Dersin sona erdiği fakat oyunun sürdüğü konumlarda PGN sonuç işareti * kullanılır.
+Her dilde 15 dosyaya dağıtılmış 555 devam yolu var. Dosyalar çalışmak için hazırlanmış örnek dizilerdir. Gerçek maç kaydı olarak yorumlanmamalıdır. Dersin sona erdiği fakat oyunun sürdüğü konumlarda PGN sonuç işareti * kullanılır.
+
+## Model maçta karar vermek
+
+`node scripts/export-model-pgn.mjs /tmp/cloudchess-model` komutuyla Türkçe ve İngilizce birer `models.pgn` oluşturabilirsin. Her dosya 28 tam maçı içerir. Her maçın beş durak noktasında soruyu gördüğünde kaydı durdur. Tahminini yap, tek hamle ilerlet ve hamleyle ilgili notu oku. Yorumlarda geçen örnek alternatifler maç kaydına dahil değildir. Kaynak arşiv bağlantısı her kaydın Source alanındadır.

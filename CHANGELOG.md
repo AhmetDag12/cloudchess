@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- Expanded the comparison library to 149 lessons, including eight additional decisions in each of 13 opening courses. Added 501 individual positions for focused recall, replay from move one and a local Stockfish practice board.
+- Rewrote all 140 model game explanations around the actual positions and continuations. Export the 28 annotated master games with `node scripts/export-model-pgn.mjs OUTPUT_DIRECTORY`. Added a six-week study guide in Turkish and English.
 
-- Added 45 bilingual comparison lessons across all 14 openings and selected endings. The 98 branches include commentary on 448 plies. Added topic-specific five-minute sessions and local FSRS review at missed continuation positions.
+- Each of 14 openings now has 18 distinct decision lessons. With 18 comparison endings, the 270 lessons cover 555 branches and 2,077 annotated plies. Students can practise 870 individual positions, replay the opening from move one, and test their own alternatives with local Stockfish.
+- Added five-minute study sessions, focused FSRS review, and bilingual PGN export with comments and teaching marks. The full library contains 561 lessons.
+- Missed and assisted puzzles now stay on the local FSRS schedule after a clean review. Earlier review lists still work. Hints and solution reveals in one attempt count only once.
 - Expanded the offline Lichess set to 18,000 puzzles, including 11,529 middlegames, with 16 targeted motifs and worked examples.
-
-- Unified 291 guided lessons, including 12 new worked examples, with step-by-step playback, board recall and local FSRS scheduling. Game reviews share the existing mistake cards.
+- Unified the original 291 guided lessons, including 12 new worked examples, with step-by-step playback, board recall and local FSRS scheduling. Game reviews share the existing mistake cards.
 - Added move-by-move Lucena and Philidor walkthroughs and support for alternate tablebase continuations in all 80 technique drills.
 
 ## 5.12.0
