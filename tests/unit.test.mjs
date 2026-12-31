@@ -2978,23 +2978,30 @@ test('80 technique drills have distinct positions with legal defense and follow-
   assert.equal(cards.filter(l=>l.playerColor==='b').length,40);
   assert.equal(new Set(cards.map(l=>l.hintTr)).size,80);
   assert.equal(new Set(cards.map(l=>l.hintEn)).size,80);
+  assert.equal(new Set(cards.map(l=>l.titleTr)).size,80);
+  assert.equal(new Set(cards.map(l=>l.titleEn)).size,80);
   for (const item of cards) {
     assert.ok(item.hintTr && item.hintEn && item.hintTr !== item.hintEn);
+    assert.ok(item.titleTr && item.titleEn && item.titleTr !== item.titleEn);
+    assert.doesNotMatch(item.titleTr, / · \d+$/);
+    assert.doesNotMatch(item.titleEn, / · \d+$/);
     assert.deepEqual(endgameRoots[item.fen].hold,[item.line[0]]);
     const board = new Chess(item.fen);
     for (const uci of item.line) assert.equal(board.move(uci).lan,uci);
   }
 });
 
-test('core endgame walkthroughs stay legal and include the six new teaching lines', async () => {
+test('core endgame walkthroughs stay legal and cover every core lesson', async () => {
   const { walkthroughs } = await import('../web/src/data/endgameWalkthroughs.ts');
   const { endgameRoots } = await import('../web/src/data/endgameRoots.ts');
-  const expected = ['rook_lucena','rook_philidor','pawn_opposition','pawn_rule_of_square','mate_kq','mate_kr','pawn_key_squares','rook_cutoff','prac_wrong_bishop','prac_underpromotion'];
+  const expected = ENDGAME_LESSONS.filter((l) => !l.id.startsWith('tech_')).map((l) => l.id);
+  assert.equal(expected.length, 30);
   assert.deepEqual(Object.keys(walkthroughs).sort(), expected.slice().sort());
   for (const id of expected) {
     const lesson = ENDGAME_LESSONS.find((l) => l.id === id);
     const tour = walkthroughs[id];
-    assert.ok(lesson && tour.length >= 3, id);
+    const minPlies = id === 'mate_backrank' || id === 'mate_net' ? 1 : 3;
+    assert.ok(lesson && tour.length >= minPlies, id);
     const board = new Chess(lesson.fen);
     for (const [san, tr, en] of tour) {
       assert.ok(tr && en && tr !== en, `${id} ${san}`);
@@ -6664,7 +6671,7 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
       const replayed = replayCourseChapter(ch);
       totalSteps += replayed.length;
       for (const s of replayed) {
-        assert.ok(s.whyTr.trim().length > 0 && s.whyEn.trim().length > 0);
+        assert.ok(s.whyTr.trim().length >= 20 && s.whyEn.trim().length > 0);
         for (const a of s.arrows) {
           assert.match(a.orig, sqRe);
           if (a.dest) assert.match(a.dest, sqRe);

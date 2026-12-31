@@ -1182,8 +1182,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r3kbnr/pp1qpppp/2np4/2p5/2P1P3/5N2/PP1P1PPP/RNBQK2R w KQkq - b1c3": [
     "e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 c4 Nc6 Nc3",
-    "Beyaz da gelişip d4 kırışını hazırlar.",
-    "White develops and prepares d4."
+    "Beyaz da gelişip d4 kırışını hazırlar. At c3 karesinden merkez piyonlarını denetler.",
+    "White develops and prepares d4. The knight on c3 watches the central pawns."
   ],
   "r3kbnr/pp1qpppp/2np4/2p5/2P1P3/2N2N2/PP1P1PPP/R1BQK2R b KQkq - g8f6": [
     "e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 c4 Nc6 Nc3 Nf6",
@@ -1287,8 +1287,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqk1nr/pppp1ppp/2n5/b3p3/2BPP3/2P2N2/P4PPP/RNBQK2R b KQkq - e5d4": [
     "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4",
-    "Siyah merkezi açmak zorunda kalır.",
-    "Black captures, opening even more lines for White."
+    "Siyah merkezi açmak zorunda kalır. d4 karesindeki piyon sonraki gelişime yer açar.",
+    "Black captures, opening even more lines for White. The pawn on d4 frees a path for the next developing move."
   ],
   "r1bqk1nr/pppp1ppp/2n5/b7/2BpP3/2P2N2/P4PPP/RNBQK2R w KQkq - e1g1": [
     "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O",
@@ -1297,8 +1297,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkbnr/1ppp1ppp/p1n5/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R b KQkq - g8f6": [
     "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6",
-    "Siyah gelişirken e4 piyonuna saldırır.",
-    "Black develops while attacking e4."
+    "Siyah gelişirken e4 piyonuna saldırır. At f6 karesinden merkez piyonlarını denetler.",
+    "Black develops while attacking e4. The knight on f6 watches the central pawns."
   ],
   "r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQR1K1 b kq - b7b5": [
     "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5",
@@ -1387,8 +1387,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/pp3ppp/2p2n2/3p2B1/3P4/2N1P3/PP3PPP/R2QKBNR b KQkq - f8e7": [
     "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3 Be7",
-    "Siyah açmazı kırıp kısa rok hazırlanır.",
-    "Black breaks the pin and prepares O-O."
+    "Siyah açmazı kırıp kısa rok hazırlanır. Fil e7 çaprazından merkez planına yardım eder.",
+    "Black breaks the pin and prepares O-O. The bishop on e7 supports the centre plan along its diagonal."
   ],
   "rnbqk2r/pp2bppp/2p2n2/3p2B1/3P4/2N1P3/PP3PPP/R2QKBNR w KQkq - f1d3": [
     "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3 Be7 Bd3",
@@ -1427,8 +1427,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/ppp2ppp/4pn2/8/2BP4/4PN2/PP3PPP/RNBQK2R b KQkq - c7c5": [
     "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5",
-    "Siyah d4 merkezine karşı vurur.",
-    "Black challenges White’s d4 center."
+    "Siyah d4 merkezine karşı vurur. c5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black challenges White’s d4 center. The pawn on c5 frees a path for the next developing move."
   ],
   "rnbqkb1r/pp3ppp/4pn2/2p5/2BP4/4PN2/PP3PPP/RNBQK2R w KQkq - e1g1": [
     "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O",
@@ -1467,8 +1467,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkbnr/pp3ppp/4p3/2pP4/3P4/2N5/PP2PPPP/R1BQKBNR b KQkq - e6d5": [
     "d4 d5 c4 e6 Nc3 c5 cxd5 exd5",
-    "Siyah e dikeyini ve c8 filini açar.",
-    "Black opens the c8 bishop’s diagonal."
+    "Siyah e dikeyini ve c8 filini açar. d5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black opens the c8 bishop’s diagonal. The pawn on d5 frees a path for the next developing move."
   ],
   "rnbqkbnr/pp3ppp/8/2pp4/3P4/2N5/PP2PPPP/R1BQKBNR w KQkq - g1f3": [
     "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3",
@@ -1497,8 +1497,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/ppp2ppp/4pn2/3p4/3P1B2/4P3/PPPN1PPP/R2QKBNR b KQkq - f8d6": [
     "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6",
-    "Siyah Londra filini değişmek istiyor.",
-    "Black challenges the strong f4 bishop."
+    "Siyah Londra filini değişmek istiyor. Fil d6 çaprazından merkez planına yardım eder.",
+    "Black challenges the strong f4 bishop. The bishop on d6 supports the centre plan along its diagonal."
   ],
   "rnbqk2r/ppp2ppp/3bpn2/3p4/3P1B2/4P3/PPPN1PPP/R2QKBNR w KQkq - f4g3": [
     "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3",
@@ -1507,8 +1507,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbq1rk1/ppp2ppp/3bpn2/3p4/3P4/4P1B1/PPPN1PPP/R2QKBNR w KQ - g1f3": [
     "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3 O-O Ngf3",
-    "At artık e5 karakoluna zıplamaya hazır!",
-    "The knight prepares to leap straight into the e5 outpost!"
+    "At artık e5 karakoluna zıplamaya hazır. At f3 karesinden merkez piyonlarını denetler.",
+    "The knight prepares to leap straight into the e5 outpost. The knight on f3 watches the central pawns."
   ],
   "rnbq1rk1/pp3ppp/3bpn2/2pp4/3P4/4PNB1/PPPN1PPP/R2QKB1R w KQ - c2c3": [
     "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3 O-O Ngf3 c5 c3",
@@ -1552,8 +1552,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/ppp1pp1p/5np1/3p4/3P1B2/2N1P3/PPP2PPP/R2QKBNR b KQkq - f8g7": [
     "d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7",
-    "Siyah ejderha filini yerleştirir.",
-    "Black completes the fianchetto."
+    "Siyah ejderha filini yerleştirir. Fil g7 çaprazından merkez planına yardım eder.",
+    "Black completes the fianchetto. The bishop on g7 supports the centre plan along its diagonal."
   ],
   "rnbqk2r/ppp1ppbp/5np1/3p4/3P1B2/2N1P3/PPP2PPP/R2QKBNR w KQkq - h2h4": [
     "d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7 h4",
@@ -1617,8 +1617,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/1pp2ppp/p3pn2/3p4/3P1BP1/2N1P3/PPP2P1P/R2QKBNR b KQkq - c7c5": [
     "d4 d5 Nc3 Nf6 Bf4 a6 e3 e6 g4 c5",
-    "Siyah merkezden karşı vuruş arar.",
-    "Black counterattacks in the center."
+    "Siyah merkezden karşı vuruş arar. c5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black counterattacks in the center. The pawn on c5 frees a path for the next developing move."
   ],
   "rnbqkb1r/1p3ppp/p3pn2/2pp4/3P1BP1/2N1P3/PPP2P1P/R2QKBNR w KQkq - g4g5": [
     "d4 d5 Nc3 Nf6 Bf4 a6 e3 e6 g4 c5 g5",
@@ -1667,8 +1667,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkb1r/pp1ppppp/2n2n2/8/2PN4/2N5/PP2PPPP/R1BQKB1R b KQkq - e7e6": [
     "c4 c5 Nc3 Nc6 Nf3 Nf6 d4 cxd4 Nxd4 e6",
-    "Siyah ...Bb4 ile aktif karşı oyun arar.",
-    "Black prepares ...Bb4 or ...d5."
+    "Siyah ...Bb4 ile aktif karşı oyun arar. e6 karesindeki piyon sonraki gelişime yer açar.",
+    "Black prepares ...Bb4 or ...d5. The pawn on e6 frees a path for the next developing move."
   ],
   "r1bqkb1r/pp1p1ppp/2n1pn2/8/2PN4/2N5/PP2PPPP/R1BQKB1R w KQkq - g2g3": [
     "c4 c5 Nc3 Nc6 Nf3 Nf6 d4 cxd4 Nxd4 e6 g3",
@@ -1757,8 +1757,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkbnr/pp2pppp/8/3p4/2PP4/8/PP3PPP/RNBQKBNR b KQkq - g8f6": [
     "e4 c6 d4 d5 exd5 cxd5 c4 Nf6",
-    "d5’i destekler ve aktif gelişir.",
-    "Backs up d5 and develops cleanly."
+    "d5’i destekler ve aktif gelişir. At f6 karesinden merkez piyonlarını denetler.",
+    "Backs up d5 and develops cleanly. The knight on f6 watches the central pawns."
   ],
   "rnbqkb1r/pp2pppp/5n2/3p4/2PP4/2N5/PP3PPP/R1BQKBNR b KQkq - b8c6": [
     "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 Nc6",
@@ -1842,8 +1842,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk2r/pppnbppp/4p3/3pP1B1/3P4/2N5/PPP2PPP/R2QKBNR w KQkq - g5e7": [
     "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7",
-    "Beyaz koyu renkli filleri değişir.",
-    "White trades dark-squared bishops."
+    "Beyaz koyu renkli filleri değişir. Fil e7 çaprazından merkez planına yardım eder.",
+    "White trades dark-squared bishops. The bishop on e7 supports the centre plan along its diagonal."
   ],
   "rnbqk2r/pppnBppp/4p3/3pP3/3P4/2N5/PPP2PPP/R2QKBNR b KQkq - d8e7": [
     "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7",
@@ -1867,8 +1867,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk1nr/ppp2ppp/4p3/3p4/1b1PP3/2N5/PPP2PPP/R1BQKBNR w KQkq - e4e5": [
     "e4 e6 d4 d5 Nc3 Bb4 e5",
-    "Beyaz e4’ü kurtarıp alan kazanır.",
-    "White saves the pawn and claims space."
+    "Beyaz e4’ü kurtarıp alan kazanır. e5 karesindeki piyon sonraki gelişime yer açar.",
+    "White saves the pawn and claims space. The pawn on e5 frees a path for the next developing move."
   ],
   "rnbqk1nr/ppp2ppp/4p3/3pP3/1b1P4/2N5/PPP2PPP/R1BQKBNR b KQkq - c7c5": [
     "e4 e6 d4 d5 Nc3 Bb4 e5 c5",
@@ -1877,8 +1877,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk1nr/pp3ppp/4p3/2ppP3/1b1P4/P1N5/1PP2PPP/R1BQKBNR b KQkq - b4c3": [
     "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+",
-    "Beyazın c dikeyinde duble piyon yarat!",
-    "Doubles White’s c-pawns permanently!"
+    "Beyazın c dikeyinde duble piyon yarat. Fil c3 çaprazından merkez planına yardım eder.",
+    "Doubles White’s c-pawns permanently. The bishop on c3 supports the centre plan along its diagonal."
   ],
   "rnbqk1nr/pp3ppp/4p3/2ppP3/3P4/P1b5/1PP2PPP/R1BQKBNR w KQkq - b2c3": [
     "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3",
@@ -1962,8 +1962,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bq1rk1/ppp1npbp/3p1np1/3Pp3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - f3e1": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1",
-    "Beyaz Nd3 + c5 hazırlığına başlar.",
-    "White prepares Nd3 and c5 on the queenside."
+    "Beyaz Nd3 + c5 hazırlığına başlar. At e1 karesinden merkez piyonlarını denetler.",
+    "White prepares Nd3 and c5 on the queenside. The knight on e1 watches the central pawns."
   ],
   "r1bq1rk1/ppp1npbp/3p1np1/3Pp3/2P1P3/2N5/PP2BPPP/R1BQNRK1 b - - f6d7": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7",
@@ -1977,8 +1977,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N2P2/PP4PP/R1BQKBNR w KQ - c1e3": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3",
-    "Beyaz uzun rok şemasını kuruyor.",
-    "White builds the queenside castling shell."
+    "Beyaz uzun rok şemasını kuruyor. Fil e3 çaprazından merkez planına yardım eder.",
+    "White builds the queenside castling shell. The bishop on e3 supports the centre plan along its diagonal."
   ],
   "rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N1BP2/PP4PP/R2QKBNR b KQ - c7c5": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 c5",
@@ -2007,8 +2007,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbq1rk1/pp2ppbp/3p1np1/2p5/2PPPP2/2N2N2/PP4PP/R1BQKB1R w KQ - d4d5": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3 c5 d5",
-    "Beyaz merkezi kapalı tutmaya çalışır.",
-    "White tries to keep the center closed."
+    "Beyaz merkezi kapalı tutmaya çalışır. d5 karesindeki piyon sonraki gelişime yer açar.",
+    "White tries to keep the center closed. The pawn on d5 frees a path for the next developing move."
   ],
   "rnbq1rk1/pp2ppbp/3p1np1/2pP4/2P1PP2/2N2N2/PP4PP/R1BQKB1R b KQ - e7e6": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3 c5 d5 e6",
@@ -2092,8 +2092,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rn1qkb1r/pp3ppp/2p1pn2/3p1b2/2PP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - f3h4": [
     "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4",
-    "Beyaz f5 filini avlamaya çalışabilir.",
-    "White tries to hunt the f5 bishop."
+    "Beyaz f5 filini avlamaya çalışabilir. At h4 karesinden merkez piyonlarını denetler.",
+    "White tries to hunt the f5 bishop. The knight on h4 watches the central pawns."
   ],
   "rn1qkb1r/pp3ppp/2p1pn2/3p1b2/2PP3N/2N1P3/PP3PPP/R1BQKB1R b KQkq - f5g6": [
     "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4 Bg6",
@@ -2117,13 +2117,13 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2NP4/PPP2PPP/R1BQK1NR b KQkq - f8c5": [
     "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5",
-    "Siyah filini aktif kareye çıkarır.",
-    "Black brings the bishop out actively."
+    "Siyah filini aktif kareye çıkarır. Fil c5 çaprazından merkez planına yardım eder.",
+    "Black brings the bishop out actively. The bishop on c5 supports the centre plan along its diagonal."
   ],
   "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1PP2/2NP4/PPP3PP/R1BQK1NR b KQkq - d7d6": [
     "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 f4 d6",
-    "Siyah e5’i tutar ve f8 kanadını açar.",
-    "Black shores up e5 and opens the c8 bishop."
+    "Siyah e5’i tutar ve f8 kanadını açar. d6 karesindeki piyon sonraki gelişime yer açar.",
+    "Black shores up e5 and opens the c8 bishop. The pawn on d6 frees a path for the next developing move."
   ],
   "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - g2g3": [
     "e4 e5 Nc3 Nc6 g3",
@@ -2177,8 +2177,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1b1k1nr/pppp1ppp/2n2q2/2b5/3NP3/2P1B3/PP3PPP/RN1QKB1R b KQkq - g8e7": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7",
-    "Siyah ...d5 kırışına hazırlanıyor.",
-    "Black prepares ...d5 and ...O-O."
+    "Siyah ...d5 kırışına hazırlanıyor. At e7 karesinden merkez piyonlarını denetler.",
+    "Black prepares ...d5 and ...O-O. The knight on e7 watches the central pawns."
   ],
   "r1b1k2r/ppppnppp/2n2q2/2b5/3NP3/2P1B3/PP3PPP/RN1QKB1R w KQkq - f1c4": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4",
@@ -2227,8 +2227,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - d8h4": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4",
-    "Siyah erken vezirle e4’e yükleniyor.",
-    "Black attacks e4 immediately with the queen."
+    "Siyah erken vezirle e4’e yükleniyor. Vezir h4 karesinden merkez ile şah kanadını izler.",
+    "Black attacks e4 immediately with the queen. The queen on h4 watches the centre and the kingside."
   ],
   "r1b1kbnr/pppp1ppp/2n5/8/3NP2q/8/PPP2PPP/RNBQKB1R w KQkq - b1c3": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3",
@@ -2252,8 +2252,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/2N1P3/PP3PPP/R1BQKBNR w KQ - f1d3": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3",
-    "Beyaz f1 filini h7’ye doğru çıkarır.",
-    "White develops the bishop eyeing h7."
+    "Beyaz f1 filini h7’ye doğru çıkarır. Fil d3 çaprazından merkez planına yardım eder.",
+    "White develops the bishop eyeing h7. The bishop on d3 supports the centre plan along its diagonal."
   ],
   "rnbq1rk1/pp3ppp/4pn2/2pp4/1bPP4/2NBPN2/PP3PPP/R1BQ1RK1 b - - b8c6": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6",
@@ -2317,8 +2317,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqk2r/pp1p1ppp/2n1pn2/2p5/2PP4/P1P1P3/5PPP/R1BQKBNR w KQkq - f1d3": [
     "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3",
-    "Beyaz şah kanadı saldırısı kuruyor.",
-    "White gears up for kingside play."
+    "Beyaz şah kanadı saldırısı kuruyor. Fil d3 çaprazından merkez planına yardım eder.",
+    "White gears up for kingside play. The bishop on d3 supports the centre plan along its diagonal."
   ],
   "r1bq1rk1/pp1p1ppp/2n1pn2/2p5/2PP4/P1PBP3/4NPPP/R1BQK2R b KQ - b7b6": [
     "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3 O-O Ne2 b6",
@@ -2327,8 +2327,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N1P3/PP3PPP/R1BQKBNR b KQkq - c7c5": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5",
-    "Hübner kapısı: d4’e hemen saldır.",
-    "Hübner move order challenging d4 early."
+    "Hübner kapısı: d4’e hemen saldır. c5 karesindeki piyon sonraki gelişime yer açar.",
+    "Hübner move order challenging d4 early. The pawn on c5 frees a path for the next developing move."
   ],
   "r1bqk2r/pp1p1ppp/2n1pn2/2p5/1bPP4/2NBPN2/PP3PPP/R1BQK2R b KQkq - b4c3": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+",
@@ -2342,8 +2342,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqk2r/pp3ppp/2nppn2/2p5/2PP4/2PBPN2/P4PPP/R1BQK2R w KQkq - e3e4": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6 e4",
-    "Beyaz merkezde alan almaya çalışır.",
-    "White grabs space in the center."
+    "Beyaz merkezde alan almaya çalışır. e4 karesindeki piyon sonraki gelişime yer açar.",
+    "White grabs space in the center. The pawn on e4 frees a path for the next developing move."
   ],
   "r1bqk2r/pp3ppp/2nppn2/2p5/2PPP3/2PB1N2/P4PPP/R1BQK2R b KQkq - e6e5": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6 Nf3 Bxc3+ bxc3 d6 e4 e5",
@@ -2362,8 +2362,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk2r/pp2ppbp/6p1/2p5/2BPP3/2P5/P4PPP/R1BQK1NR w KQkq - g1e2": [
     "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2",
-    "Beyaz d4’ü e2’deki atla destekler.",
-    "Reinforces d4 while keeping the f-pawn free."
+    "Beyaz d4’ü e2’deki atla destekler. At e2 karesinden merkez piyonlarını denetler.",
+    "Reinforces d4 while keeping the f-pawn free. The knight on e2 watches the central pawns."
   ],
   "rnbqk2r/pp2ppbp/6p1/2p5/2BPP3/2P5/P3NPPP/R1BQK2R b KQkq - b8c6": [
     "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2 Nc6",
@@ -2407,8 +2407,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk2r/ppp1ppbp/5np1/8/2pP4/1QN2N2/PP2PPPP/R1B1KB1R w KQkq - b3c4": [
     "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4",
-    "Beyaz geri aldı ve 7.e4 kurmaya hazır.",
-    "White recaptures aiming for e4."
+    "Beyaz geri aldı ve 7.e4 kurmaya hazır. Vezir c4 karesinden merkez ile şah kanadını izler.",
+    "White recaptures aiming for e4. The queen on c4 watches the centre and the kingside."
   ],
   "rnbq1rk1/ppp1ppbp/5np1/8/2QPP3/2N2N2/PP3PPP/R1B1KB1R b KQ - c8g4": [
     "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4 O-O e4 Bg4",
@@ -2467,8 +2467,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkb1r/2pp1ppp/p1n5/1p2p3/3Pn3/1B3N2/PPP2PPP/RNBQ1RK1 b kq - d7d5": [
     "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4 d4 b5 Bb3 d5",
-    "Siyah merkezdeki atını destekler.",
-    "Black shores up the e4 knight."
+    "Siyah merkezdeki atını destekler. d5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black shores up the e4 knight. The pawn on d5 frees a path for the next developing move."
   ],
   "r1bq1rk1/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w - - c2c3": [
     "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3",
@@ -2477,18 +2477,18 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/ppp2ppp/5n2/3p2B1/3P4/2N5/PP2PPPP/R2QKBNR b KQkq - c7c6": [
     "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6",
-    "Siyah d5’i beton gibi güçlendirir.",
-    "Black fortifies d5 with ...c6."
+    "Siyah d5’i beton gibi güçlendirir. c6 karesindeki piyon sonraki gelişime yer açar.",
+    "Black fortifies d5 with ...c6. The pawn on c6 frees a path for the next developing move."
   ],
   "r1bqkb1r/pp3ppp/2n2n2/2pp4/3P4/2N2NP1/PP2PP1P/R1BQKB1R w KQkq - f1g2": [
     "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2",
-    "d5 üzerindeki baskı büyüyor.",
-    "Pressure on d5 intensifies."
+    "d5 üzerindeki baskı büyüyor. Fil g2 çaprazından merkez planına yardım eder.",
+    "Pressure on d5 intensifies. The bishop on g2 supports the centre plan along its diagonal."
   ],
   "rnbq1rk1/ppp2ppp/3bpn2/3p4/3P4/4PNB1/PPPN1PPP/R2QKB1R b KQ - c7c5": [
     "d4 d5 Bf4 Nf6 e3 e6 Nd2 Bd6 Bg3 O-O Ngf3 c5",
-    "Siyah vezir kanadında alan açar.",
-    "Black strikes at the center."
+    "Siyah vezir kanadında alan açar. c5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black strikes at the center. The pawn on c5 frees a path for the next developing move."
   ],
   "r1b1kb1r/pp2pppp/1qn2n2/2pp4/3P1B2/2P1P3/PP1N1PPP/R2QKBNR w KQkq - a1b1": [
     "d4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nd2 Qb6 Rb1",
@@ -2497,33 +2497,33 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - c1f4": [
     "d4 Nf6 Bf4",
-    "Londra fili hemen dışarıda.",
-    "London bishop out immediately."
+    "Londra fili hemen dışarıda. Fil f4 çaprazından merkez planına yardım eder.",
+    "London bishop out immediately. The bishop on f4 supports the centre plan along its diagonal."
   ],
   "rnbqkb1r/pppppp1p/5np1/8/3P1B2/2N5/PPP1PPPP/R2QKBNR b KQkq - d7d5": [
     "d4 Nf6 Bf4 g6 Nc3 d5",
-    "Siyah 4.e4’ü durdurmak için d5 sürer.",
-    "Black stops e4 with ...d5."
+    "Siyah 4.e4’ü durdurmak için d5 sürer. d5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black stops e4 with ...d5. The pawn on d5 frees a path for the next developing move."
   ],
   "rnbq1rk1/ppp1ppbp/5np1/3p4/3P1B1P/2N1P3/PPPQ1PP1/R3KBNR b KQ - c7c5": [
     "d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7 h4 O-O Qd2 c5",
-    "Siyah merkezden karşı vurmaya çalışır.",
-    "Black strikes in the center."
+    "Siyah merkezden karşı vurmaya çalışır. c5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black strikes in the center. The pawn on c5 frees a path for the next developing move."
   ],
   "r1bqkbnr/pppp1ppp/2n5/4p3/2P5/2N3P1/PP1PPP1P/R1BQKBNR b KQkq - g7g6": [
     "c4 e5 Nc3 Nc6 g3 g6",
-    "Siyah da fianchetto kuruyor.",
-    "Black mirrors with ...g6."
+    "Siyah da fianchetto kuruyor. g6 karesindeki piyon sonraki gelişime yer açar.",
+    "Black mirrors with ...g6. The pawn on g6 frees a path for the next developing move."
   ],
   "r1bqkbnr/pp1ppppp/2n5/2p5/2P5/2N5/PP1PPPPP/R1BQKBNR w KQkq - g1f3": [
     "c4 c5 Nc3 Nc6 Nf3",
-    "Hızlı d4 kırışını hazırlıyor!",
-    "Prepares an early d4 break!"
+    "Hızlı d4 kırışını hazırlıyor. At f3 karesinden merkez piyonlarını denetler.",
+    "Prepares an early d4 break. The knight on f3 watches the central pawns."
   ],
   "rnbqk2r/ppp1bppp/4pn2/3p4/2PP4/6P1/PP2PPBP/RNBQK1NR w KQkq - g1f3": [
     "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3",
-    "Kısa rok hazırlığı ve e5 kontrolü.",
-    "Prepares O-O and controls e5."
+    "Kısa rok hazırlığı ve e5 kontrolü. At f3 karesinden merkez piyonlarını denetler.",
+    "Prepares O-O and controls e5. The knight on f3 watches the central pawns."
   ],
   "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR w KQkq - f2f4": [
     "e4 e5 Nc3 Nc6 Bc4 Nf6 f4",
@@ -2532,13 +2532,13 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqk2r/pppp1ppp/2n2n2/2b1p3/4P3/2N3P1/PPPP1PBP/R1BQK1NR w KQkq - d2d3": [
     "e4 e5 Nc3 Nc6 g3 Bc5 Bg2 Nf6 d3",
-    "e4 kilitlendi, c1 fili özgür.",
-    "Secures e4 and opens the c1 bishop."
+    "e4 kilitlendi, c1 fili özgür. d3 karesindeki piyon sonraki gelişime yer açar.",
+    "Secures e4 and opens the c1 bishop. The pawn on d3 frees a path for the next developing move."
   ],
   "rnbqk1nr/pppp1ppp/8/2b1p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - d7d6": [
     "e4 e5 Nc3 Bc5 Nf3 d6",
-    "Siyah e5’i piyonla savunur.",
-    "Black defends e5 solidly."
+    "Siyah e5’i piyonla savunur. d6 karesindeki piyon sonraki gelişime yer açar.",
+    "Black defends e5 solidly. The pawn on d6 frees a path for the next developing move."
   ],
   "r1bqk1nr/pppp1ppp/2n5/2b5/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - d4c6": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6",
@@ -2547,8 +2547,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkb1r/pppp1ppp/2n5/8/2Bpn3/5N2/PPP2PPP/RNBQR1K1 b kq - d7d5": [
     "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4 Re1 d5",
-    "Siyahın tek çaresi: d5 ile atı korur.",
-    "Black’s only try to defend e4."
+    "Siyahın tek çaresi: d5 ile atı korur. d5 karesindeki piyon sonraki gelişime yer açar.",
+    "Black’s only try to defend e4. The pawn on d5 frees a path for the next developing move."
   ],
   "r1b1kbnr/pppp1ppp/2n5/8/3NP2q/2N5/PPP2PPP/R1BQKB1R b KQkq - f8b4": [
     "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4",
@@ -2557,8 +2557,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rn1qkbnr/pp3ppp/4p3/2ppPb2/3P4/5N2/PPP1BPPP/RNBQK2R w KQkq - c1e3": [
     "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3",
-    "Beyaz d4’ü korur ve c5’e baskı yapar.",
-    "White defends d4 and eyes c5."
+    "Beyaz d4’ü korur ve c5’e baskı yapar. Fil e3 çaprazından merkez planına yardım eder.",
+    "White defends d4 and eyes c5. The bishop on e3 supports the centre plan along its diagonal."
   ],
   "rn1qkbnr/pp3ppp/4p3/2ppPb2/3P4/4BN2/PPP1BPPP/RN1QK2R b KQkq - d8b6": [
     "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 Qb6",
@@ -2577,8 +2577,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rn1qkbnr/pp2ppp1/2p3bp/8/3P3P/6N1/PPP2PP1/R1BQKBNR w KQkq - g1f3": [
     "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3",
-    "Beyaz gelişir ve Ne5’i tehdit eder.",
-    "White develops and eyes Ne5."
+    "Beyaz gelişir ve Ne5’i tehdit eder. At f3 karesinden merkez piyonlarını denetler.",
+    "White develops and eyes Ne5. The knight on f3 watches the central pawns."
   ],
   "rnbqkbnr/pp2pppp/2p5/3P4/3P4/8/PPP2PPP/RNBQKBNR b KQkq - c6d5": [
     "e4 c6 d4 d5 exd5 cxd5",
@@ -2597,43 +2597,43 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk1nr/pp3ppp/4p3/2ppP3/1b1P4/2N5/PPP2PPP/R1BQKBNR w KQkq - a2a3": [
     "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3",
-    "Beyaz fil çiftini istiyor.",
-    "White demands the bishop pair."
+    "Beyaz fil çiftini istiyor. a3 karesindeki piyon sonraki gelişime yer açar.",
+    "White demands the bishop pair. The pawn on a3 frees a path for the next developing move."
   ],
   "rnbqk2r/pp2nppp/4p3/2ppP3/3P4/P1P5/2P2PPP/R1BQKBNR w KQkq - g1f3": [
     "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Nf3",
-    "Beyaz sağlam gelişimi seçer.",
-    "White chooses solid development."
+    "Beyaz sağlam gelişimi seçer. At f3 karesinden merkez piyonlarını denetler.",
+    "White chooses solid development. The knight on f3 watches the central pawns."
   ],
   "rnb1kbnr/pp3ppp/4p3/2pq4/3P4/8/PPPN1PPP/R1BQKBNR w KQkq - g1f3": [
     "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3",
-    "Beyaz gelişip Bc4 hazırlıyor.",
-    "White develops and prepares Bc4."
+    "Beyaz gelişip Bc4 hazırlıyor. At f3 karesinden merkez piyonlarını denetler.",
+    "White develops and prepares Bc4. The knight on f3 watches the central pawns."
   ],
   "rnb1kbnr/pp3ppp/4p3/2pq4/3P4/5N2/PPPN1PPP/R1BQKB1R b KQkq - c5d4": [
     "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3 cxd4",
-    "Önce d4 piyonunu temizle!",
-    "Snap off the d4 pawn first!"
+    "Önce d4 piyonunu temizle. d4 karesindeki piyon sonraki gelişime yer açar.",
+    "Snap off the d4 pawn first. The pawn on d4 frees a path for the next developing move."
   ],
   "rnb1kbnr/pp3ppp/4p3/3q4/3p4/5N2/PPPN1PPP/R1BQKB1R w KQkq - f1c4": [
     "e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3 cxd4 Bc4",
-    "Beyaz veziri kovup gelişir.",
-    "White develops with tempo on the queen."
+    "Beyaz veziri kovup gelişir. Fil c4 çaprazından merkez planına yardım eder.",
+    "White develops with tempo on the queen. The bishop on c4 supports the centre plan along its diagonal."
   ],
   "r1bqkbnr/ppp2ppp/2n5/3p4/3P4/5N2/PPP2PPP/RNBQKB1R w KQkq - f1d3": [
     "e4 e6 d4 d5 exd5 exd5 Nf3 Nc6 Bd3",
-    "Beyaz doğal kareye çıkar.",
-    "Natural bishop development."
+    "Beyaz doğal kareye çıkar. Fil d3 çaprazından merkez planına yardım eder.",
+    "Natural bishop development. The bishop on d3 supports the centre plan along its diagonal."
   ],
   "rnbq1rk1/ppp1ppbp/3p1np1/8/2PPPP2/2N5/PP4PP/R1BQKBNR w KQ - g1f3": [
     "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f4 O-O Nf3",
-    "Beyaz gelişmeye çalışıyor.",
-    "White tries to catch up in development."
+    "Beyaz gelişmeye çalışıyor. At f3 karesinden merkez piyonlarını denetler.",
+    "White tries to catch up in development. The knight on f3 watches the central pawns."
   ],
   "rnbq1rk1/ppppppbp/5np1/8/2PP4/5NP1/PP2PP1P/RNBQKB1R w KQ - f1g2": [
     "d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2",
-    "Beyaz uzun çapraza yerleşti.",
-    "White completes the fianchetto."
+    "Beyaz uzun çapraza yerleşti. Fil g2 çaprazından merkez planına yardım eder.",
+    "White completes the fianchetto. The bishop on g2 supports the centre plan along its diagonal."
   ],
   "rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - c8f5": [
     "d4 d5 c4 c6 Nf3 Nf6 Nc3 Bf5",
@@ -2642,23 +2642,23 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "r1bqkb1r/pp2pppp/2n2n2/3p4/3P4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - c1f4": [
     "d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Nf3 Nc6 Bf4",
-    "Beyaz da filini dışarı çıkarır.",
-    "White brings out the bishop."
+    "Beyaz da filini dışarı çıkarır. Fil f4 çaprazından merkez planına yardım eder.",
+    "White brings out the bishop. The bishop on f4 supports the centre plan along its diagonal."
   ],
   "rnbqkbnr/pp2pppp/8/2pp4/3P1B2/4P3/PPP2PPP/RN1QKBNR b KQkq - b8c6": [
     "d4 d5 Bf4 c5 e3 Nc6",
-    "d4’e baskı ve ...cxd4 tehdidi.",
-    "Develops with pressure on d4."
+    "d4’e baskı ve ...cxd4 tehdidi. At c6 karesinden merkez piyonlarını denetler.",
+    "Develops with pressure on d4. The knight on c6 watches the central pawns."
   ],
   "rnbq1rk1/pppp1ppp/4pn2/8/1bPP4/2N5/PPQ1PPPP/R1B1KBNR w KQ - a2a3": [
     "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3",
-    "Beyaz fil çiftini istiyor.",
-    "White asks for the bishop pair."
+    "Beyaz fil çiftini istiyor. a3 karesindeki piyon sonraki gelişime yer açar.",
+    "White asks for the bishop pair. The pawn on a3 frees a path for the next developing move."
   ],
   "rnbqk2r/pp1p1ppp/4pn2/2p5/2PP4/P1P5/4PPPP/R1BQKBNR w KQkq - e2e3": [
     "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3",
-    "Beyaz gelişir ve f1 filini açar.",
-    "White prepares Bd3 and Ne2."
+    "Beyaz gelişir ve f1 filini açar. e3 karesindeki piyon sonraki gelişime yer açar.",
+    "White prepares Bd3 and Ne2. The pawn on e3 frees a path for the next developing move."
   ],
   "r1bq1rk1/pp1p1ppp/2n1pn2/2p5/2PP4/P1PBP3/4NPPP/R1BQK2R b KQ - c5d4": [
     "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 Nc6 Bd3 O-O Ne2 cxd4",
@@ -2667,13 +2667,13 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqk2r/pp1p1ppp/4pn2/2p5/1bPP4/2NBP3/PP3PPP/R1BQK1NR b KQkq - b8c6": [
     "d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 Nc6",
-    "d4’e baskı ve ...e5 hazırlığı.",
-    "Adds d4 pressure and readies ...e5."
+    "d4’e baskı ve ...e5 hazırlığı. At c6 karesinden merkez piyonlarını denetler.",
+    "Adds d4 pressure and readies ...e5. The knight on c6 watches the central pawns."
   ],
   "rnbq1rk1/pp2ppbp/6p1/8/3pP3/2P2N2/P3BPPP/1RBQK2R w K - c3d4": [
     "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4",
-    "Beyaz dev d4+e4 merkezini tutar.",
-    "White keeps twin center pawns."
+    "Beyaz dev d4+e4 merkezini tutar. d4 karesindeki piyon sonraki gelişime yer açar.",
+    "White keeps twin center pawns. The pawn on d4 frees a path for the next developing move."
   ],
   "rnbqk2r/ppp1ppbp/5np1/3p4/2PP4/1QN2N2/PP2PPPP/R1B1KB1R b KQkq - e7e6": [
     "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 e6",
@@ -2682,8 +2682,8 @@ export const openingNotes: Record<string, [line:string, tr:string, en:string]> =
   ],
   "rnbqkb1r/ppp1pp1p/5np1/3p4/2PP1B2/2N5/PP2PPPP/R2QKBNR b KQkq - f8g7": [
     "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7",
-    "Ejderha fili uzun çaprazda!",
-    "Dragon bishop claims the diagonal!"
+    "Ejderha fili uzun çaprazda. Fil g7 çaprazından merkez planına yardım eder.",
+    "Dragon bishop claims the diagonal. The bishop on g7 supports the centre plan along its diagonal."
   ],
   "rn1q1rk1/1p2bppp/p2pbn2/4p3/4P3/1NN1BP2/PPPQ2PP/R3KB1R w KQ - e1c1": [
     "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O",

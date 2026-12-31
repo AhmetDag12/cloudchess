@@ -83,7 +83,7 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
             },
           ],
         },
-        { san: 'Nf6', whyTr: 'Siyah gelişir.', whyEn: 'Black develops naturally.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
+        { san: 'Nf6', whyTr: 'Siyah gelişir: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Black develops naturally: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
         {
           san: 'e3',
           whyTr: 'd4 piyonunu destekler ve f1 filini d3 karesine açar.',
@@ -153,14 +153,14 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
       summaryEn: 'Neutralizing early ...c5 and ...Qb6 pressure on b2 with the clean Qb3! counter.',
       tabiyaPly: 13,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'Bf4', whyTr: 'Londra fili.', whyEn: 'London bishop.', arrows: [{ orig: 'f4', dest: 'e5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'Bf4', whyTr: 'Londra fili: f4 çaprazından merkez veya şah kanadı planına yardım eder.', whyEn: 'London bishop: from f4 its diagonal supports the centre or kingside plan.', arrows: [{ orig: 'f4', dest: 'e5', brush: 'green' }] },
         { san: 'c5', whyTr: 'Siyah d4’e hemen saldırır.', whyEn: 'Black challenges d4 immediately.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'red' }] },
         { san: 'e3', whyTr: 'd4’ü tutar ve fil yolunu açar.', whyEn: 'Reinforces d4.', arrows: [{ orig: 'e3', dest: 'd4', brush: 'green' }] },
         { san: 'Nc6', whyTr: 'Siyah baskıyı artırır.', whyEn: 'Black develops with pressure.', arrows: [{ orig: 'c6', dest: 'd4', brush: 'red' }] },
-        { san: 'c3', whyTr: 'Piramit kurulur.', whyEn: 'Completes the pyramid.', arrows: [{ orig: 'c3', dest: 'd4', brush: 'green' }] },
-        { san: 'Nf6', whyTr: 'Siyah gelişir.', whyEn: 'Black develops.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
+        { san: 'c3', whyTr: 'Piramit kurulur: c3 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Completes the pyramid: occupies c3 and frees a path for the next developing move.', arrows: [{ orig: 'c3', dest: 'd4', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'Siyah gelişir: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Black develops: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
         { san: 'Nd2', whyTr: 'Normal Londra gelişimi.', whyEn: 'Standard London development.', arrows: [{ orig: 'd2', dest: 'f3', brush: 'blue' }] },
         {
           san: 'Qb6',
@@ -216,8 +216,8 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
       summaryEn: 'Meeting Black’s ...g6–Bg7 fianchetto with Nc3, Qd2, and Bh6 to trade off the dragon bishop.',
       tabiyaPly: 13,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'Nf6', whyTr: 'Hint düzeni.', whyEn: 'Indian move order.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'Hint düzeni: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Indian move order: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
         { san: 'Bf4', whyTr: 'Londra fili hemen dışarıda.', whyEn: 'London bishop out immediately.', arrows: [{ orig: 'f4', dest: 'e5', brush: 'green' }] },
         { san: 'g6', whyTr: 'Siyah Şah Hint fianchettosuna hazırlanıyor.', whyEn: 'Black prepares a King’s Indian fianchetto.', arrows: [{ orig: 'f8', dest: 'g7', brush: 'red' }] },
         {
@@ -284,11 +284,11 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
       summaryEn: 'Punishing copycat ...Bf5 play by striking early with c4! and Qb3!.',
       tabiyaPly: 11,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'Bf4', whyTr: 'Londra fili.', whyEn: 'London bishop.', arrows: [{ orig: 'f4', dest: 'e5', brush: 'green' }] },
-        { san: 'Nf6', whyTr: 'Gelişim.', whyEn: 'Development.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
-        { san: 'e3', whyTr: 'Piramit başlangıcı.', whyEn: 'Solidifying d4.', arrows: [{ orig: 'f1', dest: 'd3', brush: 'blue' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'Bf4', whyTr: 'Londra fili: f4 çaprazından merkez veya şah kanadı planına yardım eder.', whyEn: 'London bishop: from f4 its diagonal supports the centre or kingside plan.', arrows: [{ orig: 'f4', dest: 'e5', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'Gelişim: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
+        { san: 'e3', whyTr: 'Piramit başlangıcı: e3 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Solidifying d4: occupies e3 and frees a path for the next developing move.', arrows: [{ orig: 'f1', dest: 'd3', brush: 'blue' }] },
         {
           san: 'Bf5',
           whyTr: 'Siyah seni taklit ediyor — ama bir tempo geride ve b7 piyonu savunmasız kaldı!',
@@ -305,7 +305,7 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
             { orig: 'b7', brush: 'yellow' },
           ],
         },
-        { san: 'e6', whyTr: 'Siyah d5’i tutar.', whyEn: 'Black backs up d5.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
+        { san: 'e6', whyTr: 'Siyah d5’i tutar: d5 karesini destekler ve f8 filinin yolunu açar.', whyEn: 'Black backs up d5: supports d5 and frees a path for the f8 bishop.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
         {
           san: 'Nc3',
           whyTr: 'c3 yerine Nc3 — artık aktif Vezir Gambiti ruhuyla d5’e yükleniyoruz.',
@@ -338,8 +338,8 @@ export const LONDON_SYSTEM_COURSE: OpeningCourse = {
       summaryEn: 'Surprising opponents with Nb5–c7 fork threats and dynamic piece play in the Jobava London.',
       tabiyaPly: 11,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
         {
           san: 'Nc3',
           whyTr: 'JOBAVA LONDRA! c3 piyonu yerine atı hemen geliştirir: hem e4 sürüşünü hem Nb5–c7 çatalını tehdit eder!',

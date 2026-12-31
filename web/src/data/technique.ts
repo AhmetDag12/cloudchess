@@ -1,19 +1,6 @@
 import { positions } from './techniquePositions.ts';
 import type { EndgameLesson } from './endgameLessons.ts';
 
-const topics = [
-  ['Anahtar kareler','Key squares','Piyonu sürmeden önce şahının girebileceği üç kareyi say.','Count the three entry squares for your king before pushing.'],
-  ['Piyonu durdur','Stop the pawn','Şahını piyonun önüne getirmenin en kısa yolunu ara.','Look for the shortest route in front of the pawn.'],
-  ['Piyon yarışı','Pawn race','İki tarafın terfiye kaç tempo uzaklıkta olduğunu karşılaştır.','Count the tempi to promotion for both sides.'],
-  ['Karşı geçer','Counterplay with a passer','Rakip şahı geri dönmeye zorlayan piyon hamlesini de hesapla.','Calculate whether a pawn push can force their king back.'],
-  ['Kale ve geçer','Rook against a passer','Şah çekişlerini, arkadan saldırıyı ve terfi karesini karşılaştır.','Compare checks, attacks from behind and control of promotion.'],
-  ['Kaleye karşı piyon','Pawn against a rook','Şahını piyondan uzaklaştırmadan kale şahlarına bir yanıt bul.','Find a response to rook checks that keeps your king close.'],
-  ['Filin savunma çaprazı','Defensive diagonal','Piyonun yolunu kesen çaprazda filin güvende kalacağı kareleri ara.','Look for safe squares on a diagonal across the pawn’s path.'],
-  ['Atın savunma rotası','Knight blockade','Atın iki sıçramada ulaşacağı kareleri ve şah çekişlerini say.','Map the squares the knight can reach in two jumps, including checks.'],
-  ['Vezir ve geçer','Queen against a passer','Şah çekerek tempoyla yaklaşmayı ve terfiyi engellemeyi hesapla.','Compare checking approaches with direct control of promotion.'],
-  ['Kaleyle fili sıkıştır','Rook against a bishop','Filin kaçış karelerini ve rakip şahın onu koruyup korumadığını incele.','Check the bishop’s escape squares and whether its king can defend it.'],
-];
-
 // One short positional hint per drill. Group takeaways stay shared.
 const drillHints: [string, string][] = [
   ['Şahın e6’da; d4 ile piyonu ilerlet ve d6–e6–f6 karelerini hedefle.','Your king is on e6: push d4 and aim for the d6–e6–f6 squares.'],
@@ -98,17 +85,49 @@ const drillHints: [string, string][] = [
   ['Ra8 ile c8 filine saldır; g8 şahı fili koruyamaz.','Attack the bishop on c8 with Ra8; the king on g8 cannot defend it.'],
 ];
 
+const pieceSquares = (fen: string) => {
+  const rows = fen.split(' ')[0].split('/');
+  const found: string[] = [];
+  rows.forEach((row, rank) => {
+    let file = 0;
+    for (const ch of row) {
+      if (ch >= '1' && ch <= '8') file += Number(ch);
+      else {
+        found.push(ch + 'abcdefgh'[file] + (8 - rank));
+        file += 1;
+      }
+    }
+  });
+  return found;
+};
+
+const drillTitle = (fen: string, lang: 'tr' | 'en') => {
+  const pieces = pieceSquares(fen);
+  const names: Record<string, [string, string]> = {
+    K: ['şah', 'king'], Q: ['vezir', 'queen'], R: ['kale', 'rook'], B: ['fil', 'bishop'], N: ['at', 'knight'], P: ['piyon', 'pawn'],
+    k: ['şah', 'king'], q: ['vezir', 'queen'], r: ['kale', 'rook'], b: ['fil', 'bishop'], n: ['at', 'knight'], p: ['piyon', 'pawn'],
+  };
+  const bits = pieces
+    .filter((p) => p[0].toLowerCase() !== 'k')
+    .map((p) => {
+      const [tr, en] = names[p[0]];
+      const sq = p.slice(1);
+      return lang === 'tr' ? `${sq} ${tr}` : `${en} on ${sq}`;
+    });
+  const kings = pieces.filter((p) => p[0].toLowerCase() === 'k').map((p) => p.slice(1));
+  if (lang === 'tr') return `${bits.join(', ')}; şahlar ${kings.join(' ve ')}`;
+  return `${bits.join(', ')}; kings on ${kings.join(' and ')}`;
+};
+
 export const drills: EndgameLesson[] = positions.map(([fen, move, reply, follow], i) => {
   const group = Math.floor(i / 8);
-  const [tr,en] = topics[group];
   const [hintTr, hintEn] = drillHints[i];
   const draw = [1,3,5,6,7].includes(group);
   const playerColor = fen.split(' ')[1] as 'w'|'b';
-  const tag = ' · ' + (i % 8 + 1);
   return {
     id: 'tech_' + i, fen, playerColor, goal: draw ? 'draw' : 'win',
     category: group < 4 ? 'pawn_endgames' : [4,5,9].includes(group) ? 'rook_endgames' : 'practical',
-    titleTr: tr + tag, titleEn: en + tag, hintTr, hintEn, line: [move, reply, follow],
+    titleTr: drillTitle(fen, 'tr'), titleEn: drillTitle(fen, 'en'), hintTr, hintEn, line: [move, reply, follow],
     objectiveTr: draw ? 'Rakibin cevaplarına karşı üç hamle boyunca beraberliği koru. Oyun biterse çalışma da biter.' : 'Üç hamle boyunca kazancı koru. Daha erken mat edebilirsen dersi tamamlarsın.',
     objectiveEn: draw ? 'Hold the draw for three turns or until the game ends.' : 'Keep the win for three turns or deliver checkmate sooner.',
   };

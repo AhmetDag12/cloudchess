@@ -308,8 +308,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       steps: [
         {
           san: 'e4',
-          whyTr: 'Standart başlangıç.',
-          whyEn: 'Standard opening move.',
+          whyTr: 'Standart başlangıç: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'Standard opening move: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.',
           arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }],
         },
         {
@@ -332,8 +331,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'd4',
-          whyTr: 'Merkez kırışı.',
-          whyEn: 'Central break.',
+          whyTr: 'Merkez kırışı: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Central break: controls e5 and opens a diagonal for the c1 bishop.',
           arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }],
         },
         {
@@ -344,8 +342,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'Nxd4',
-          whyTr: 'Merkez atı.',
-          whyEn: 'Centralized knight.',
+          whyTr: 'Merkez atı: d4 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Centralized knight: from d4 it watches the central pawns and clears a path for the other pieces.',
           arrows: [{ orig: 'd4', brush: 'yellow' }],
         },
         {
@@ -356,8 +353,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'Nc3',
-          whyTr: 'e4 savunması.',
-          whyEn: 'Defending e4.',
+          whyTr: 'e4 savunması: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Defending e4: from c3 it watches the central pawns and clears a path for the other pieces.',
           arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }],
         },
         {
@@ -503,16 +499,16 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       summaryEn: 'Neutralizing the sharpest 6.Bg5 pin with the rock-solid 6...e6! and 7...Be7, followed by ...Qc7 and ...Nbd7–b5.',
       tabiyaPly: 18,
       steps: [
-        { san: 'e4', whyTr: 'Merkez hakimiyeti.', whyEn: 'Central claim.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
+        { san: 'e4', whyTr: 'Merkez hakimiyeti: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'Central claim: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
         { san: 'c5', whyTr: 'Sicilya karşı oyunu.', whyEn: 'Sicilian counterplay.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
         { san: 'Nf3', whyTr: 'Gelişim + d4 hazırlığı.', whyEn: 'Development + preparing d4.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
-        { san: 'd6', whyTr: 'Najdorf düzeni.', whyEn: 'Najdorf move order.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
-        { san: 'd4', whyTr: 'Merkezi açar.', whyEn: 'Opens the center.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
-        { san: 'cxd4', whyTr: 'c dikeyi açılır.', whyEn: 'Opens the c-file.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
-        { san: 'Nxd4', whyTr: 'Aktif merkez atı.', whyEn: 'Active central knight.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
-        { san: 'Nf6', whyTr: 'e4’e baskı.', whyEn: 'Pressuring e4.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
-        { san: 'Nc3', whyTr: 'e4 savunması.', whyEn: 'Defending e4.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
-        { san: 'a6', whyTr: 'Najdorf tabiyası.', whyEn: 'Najdorf tabiya.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
+        { san: 'd6', whyTr: 'Najdorf düzeni: e5 karesini destekler ve c8 filine çapraz bırakır.', whyEn: 'Najdorf move order: supports e5 and leaves a diagonal for the c8 bishop.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkezi açar: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Opens the center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
+        { san: 'cxd4', whyTr: 'c dikeyi açılır: d4 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Opens the c-file: occupies d4 and frees a path for the next developing move.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
+        { san: 'Nxd4', whyTr: 'Aktif merkez atı: d4 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Active central knight: from d4 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
+        { san: 'Nf6', whyTr: 'e4’e baskı: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Pressuring e4: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
+        { san: 'Nc3', whyTr: 'e4 savunması: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Defending e4: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
+        { san: 'a6', whyTr: 'Najdorf tabiyası: a6 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Najdorf tabiya: occupies a6 and frees a path for the next developing move.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
         {
           san: 'Bg5',
           whyTr: 'En keskin silah! Beyaz f6 atını vezire açmaza alır; 6...e5? oynarsan d5 karesi kalıcı olarak düşer.',
@@ -653,16 +649,16 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       summaryEn: 'Meeting Karpov’s quiet 6.Be2 with 6...e5!, harmonious piece play (...Be6, ...Be7, ...Nbd7), and c4/d5 counterplay.',
       tabiyaPly: 18,
       steps: [
-        { san: 'e4', whyTr: 'Merkez kontrolü.', whyEn: 'Center control.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
-        { san: 'c5', whyTr: 'Sicilya asimetrisi.', whyEn: 'Sicilian asymmetry.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
-        { san: 'Nf3', whyTr: 'Gelişim.', whyEn: 'Development.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
-        { san: 'd6', whyTr: 'Najdorf düzeni.', whyEn: 'Najdorf order.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
-        { san: 'd4', whyTr: 'Merkez açılışı.', whyEn: 'Central break.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
-        { san: 'cxd4', whyTr: 'c dikeyi açılır.', whyEn: 'c-file opens.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
-        { san: 'Nxd4', whyTr: 'Merkez atı.', whyEn: 'Central knight.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
-        { san: 'Nf6', whyTr: 'e4 baskısı.', whyEn: 'Pressuring e4.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
-        { san: 'Nc3', whyTr: 'e4 savunması.', whyEn: 'Defending e4.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
-        { san: 'a6', whyTr: 'b5 kilitli.', whyEn: 'b5 locked.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
+        { san: 'e4', whyTr: 'Merkez kontrolü: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'Center control: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
+        { san: 'c5', whyTr: 'Sicilya asimetrisi: d4 piyonuna kanattan saldırır ve vezir kanadında alan arar.', whyEn: 'Sicilian asymmetry: strikes at d4 from the flank and seeks queenside space.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
+        { san: 'Nf3', whyTr: 'Gelişim: f3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from f3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
+        { san: 'd6', whyTr: 'Najdorf düzeni: e5 karesini destekler ve c8 filine çapraz bırakır.', whyEn: 'Najdorf order: supports e5 and leaves a diagonal for the c8 bishop.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkez açılışı: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Central break: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
+        { san: 'cxd4', whyTr: 'c dikeyi açılır: d4 karesini tutarak sonraki gelişime yer açar.', whyEn: 'c-file opens: occupies d4 and frees a path for the next developing move.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
+        { san: 'Nxd4', whyTr: 'Merkez atı: d4 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Central knight: from d4 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
+        { san: 'Nf6', whyTr: 'e4 baskısı: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Pressuring e4: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
+        { san: 'Nc3', whyTr: 'e4 savunması: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Defending e4: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
+        { san: 'a6', whyTr: 'b5 kilitli: a6 karesini tutarak sonraki gelişime yer açar.', whyEn: 'b5 locked: occupies a6 and frees a path for the next developing move.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
         {
           san: 'Be2',
           whyTr: 'Klasik 6.Be2: Beyaz keskin taktiklerden kaçıp kısa rok, f4 ve d5 karesine konumsal baskı kurmak ister.',
@@ -777,16 +773,16 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       summaryEn: 'Blunting the dangerous a2–g8 bishop with 6...e6! and seizing queenside initiative with 7...b5!.',
       tabiyaPly: 16,
       steps: [
-        { san: 'e4', whyTr: 'Merkez başlangıcı.', whyEn: 'Central start.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
-        { san: 'c5', whyTr: 'Sicilya.', whyEn: 'Sicilian.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
-        { san: 'Nf3', whyTr: 'Gelişim.', whyEn: 'Development.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
-        { san: 'd6', whyTr: 'Najdorf düzeni.', whyEn: 'Najdorf order.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
-        { san: 'd4', whyTr: 'Merkezi açar.', whyEn: 'Opens center.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
-        { san: 'cxd4', whyTr: 'c dikeyi açılır.', whyEn: 'Opens c-file.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
-        { san: 'Nxd4', whyTr: 'Merkez atı.', whyEn: 'Central knight.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
-        { san: 'Nf6', whyTr: 'e4 baskısı.', whyEn: 'Attacks e4.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
-        { san: 'Nc3', whyTr: 'e4 savunması.', whyEn: 'Defends e4.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
-        { san: 'a6', whyTr: 'Najdorf tabiyası.', whyEn: 'Najdorf tabiya.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
+        { san: 'e4', whyTr: 'Merkez başlangıcı: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'Central start: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
+        { san: 'c5', whyTr: 'Sicilya: d4 piyonuna kanattan saldırır ve vezir kanadında alan arar.', whyEn: 'Sicilian: strikes at d4 from the flank and seeks queenside space.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
+        { san: 'Nf3', whyTr: 'Gelişim: f3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from f3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
+        { san: 'd6', whyTr: 'Najdorf düzeni: e5 karesini destekler ve c8 filine çapraz bırakır.', whyEn: 'Najdorf order: supports e5 and leaves a diagonal for the c8 bishop.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkezi açar: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Opens center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
+        { san: 'cxd4', whyTr: 'c dikeyi açılır: d4 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Opens c-file: occupies d4 and frees a path for the next developing move.', arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }] },
+        { san: 'Nxd4', whyTr: 'Merkez atı: d4 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Central knight: from d4 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'd4', brush: 'yellow' }] },
+        { san: 'Nf6', whyTr: 'e4 baskısı: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Attacks e4: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }] },
+        { san: 'Nc3', whyTr: 'e4 savunması: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Defends e4: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'e4', brush: 'blue' }] },
+        { san: 'a6', whyTr: 'Najdorf tabiyası: a6 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Najdorf tabiya: occupies a6 and frees a path for the next developing move.', arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }] },
         {
           san: 'Bc4',
           whyTr: 'Fischer–Sozin Saldırısı! Fil c4’ten f7 ve e6’ya keskin biçimde bakar; Bb3, f4–f5 ve Bxe6 fedaları planlanır.',
@@ -892,9 +888,9 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       summaryEn: 'When White ducks the Najdorf with 3.Bb5+, trade cleanly with 3...Bd7! and launch a harmonious kingside fianchetto.',
       tabiyaPly: 16,
       steps: [
-        { san: 'e4', whyTr: 'Beyaz merkezde.', whyEn: 'White takes the center.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
-        { san: 'c5', whyTr: 'Sicilya Savunması.', whyEn: 'Sicilian Defense.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
-        { san: 'Nf3', whyTr: 'Gelişim.', whyEn: 'Development.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'yellow' }] },
+        { san: 'e4', whyTr: 'Beyaz merkezde: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'White takes the center: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
+        { san: 'c5', whyTr: 'Sicilya Savunması: d4 piyonuna kanattan saldırır ve vezir kanadında alan arar.', whyEn: 'Sicilian Defense: strikes at d4 from the flank and seeks queenside space.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
+        { san: 'Nf3', whyTr: 'Gelişim: f3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from f3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'yellow' }] },
         { san: 'd6', whyTr: 'Najdorf hamle sırası.', whyEn: 'Najdorf move order.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
         {
           san: 'Bb5+',
@@ -961,8 +957,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'O-O',
-          whyTr: 'Beyaz rok atar.',
-          whyEn: 'White castles kingside.',
+          whyTr: 'Beyaz rok atar: şah güvenliğe geçer ve kale merkeze yaklaşır.', whyEn: 'White castles kingside: the king reaches safety and the rook steps toward the centre.',
           arrows: [{ orig: 'd2', dest: 'd4', brush: 'red' }],
         },
         {
@@ -976,8 +971,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'd4',
-          whyTr: 'Beyaz merkezi açar.',
-          whyEn: 'White opens the center.',
+          whyTr: 'Beyaz merkezi açar: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'White opens the center: controls e5 and opens a diagonal for the c1 bishop.',
           arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }],
         },
         {
