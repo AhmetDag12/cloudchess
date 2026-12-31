@@ -12,6 +12,7 @@ import type {
 import { soundEngine } from './audio/sounds';
 import type { ReviewContext } from './components/AnalysisSandboxView';
 import { AppShell, type AppNavSection } from './components/AppShell';
+import { HubNav, HubScreen } from './components/HubNav';
 import type { BotConfig } from './components/BotGameView';
 import { InviteToast } from './components/InviteToast';
 import { Lobby, type LobbySection } from './components/Lobby';
@@ -789,18 +790,13 @@ export default function App() {
             onEnterRoom={enterRoom}
             onStartBot={(cfg) => setScreen({ kind: 'bot', config: cfg })}
             onOpenPuzzles={(mode = 'daily') => setScreen({ kind: 'puzzles', mode })}
-            onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
             onOpenTournaments={() => setScreen({ kind: 'tournaments' })}
-            onOpenClubs={() => setScreen({ kind: 'clubs' })}
             onOpenProfile={
               social.profile ? () => setInspectUserId(social.profile!.userId) : undefined
             }
             activeTournamentsCount={activeTournamentsCount}
-            onOpenCoordinates={() => setScreen({ kind: 'coordinates' })}
-            onOpenTv={() => setScreen({ kind: 'tv' })}
             onOpenLichess={() => setScreen({ kind: 'lichess' })}
             onOpenAnalysis={() => handleShellNavigate('analysis')}
-            onOpenInsights={() => handleShellNavigate('insights')}
             onOpenOpenings={() => setScreen({ kind: 'openings' })}
             onOpenLessons={() => setScreen({ kind: 'lessons' })}
             libraryVersion={libraryVersion}
@@ -880,6 +876,19 @@ export default function App() {
           )}
 
           {screen.kind === 'analysis' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Review sections' : 'İnceleme bölümleri'}
+                  active="analysis"
+                  onSelect={(id) => handleShellNavigate(id as 'analysis' | 'insights')}
+                  items={[
+                    { id: 'analysis', label: lang === 'en' ? 'Board' : 'Tahta' },
+                    { id: 'insights', label: lang === 'en' ? 'Report' : 'Rapor' },
+                  ]}
+                />
+              }
+            >
             <AnalysisSandboxView
               onAtlas={(atlasId) => setScreen({ kind: 'lessons', initialTab: 'atlas', atlasId })}
               onOpenOpeningCourse={(courseId, target) => setScreen({ kind: 'openings', initialTab: 'courses', courseId, target })}
@@ -910,9 +919,23 @@ export default function App() {
               onCreateRoomFromFen={handleCreateRoomFromFen}
               onPlayBotFromFen={(fen) => setPracticeTarget({ fen })}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'puzzles' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Puzzle sections' : 'Bulmaca bölümleri'}
+                  active="puzzles"
+                  onSelect={(id) => handleShellNavigate(id as 'puzzles' | 'coordinates')}
+                  items={[
+                    { id: 'puzzles', label: lang === 'en' ? 'Puzzles' : 'Bulmaca' },
+                    { id: 'coordinates', label: lang === 'en' ? 'Vision' : 'Görüş' },
+                  ]}
+                />
+              }
+            >
             <PuzzleView
               key={`${social.profile?.userId ?? 'guest'}-${libraryVersion}`}
               owner={social.profile?.userId ?? 'guest'}
@@ -929,17 +952,45 @@ export default function App() {
                 );
               }}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'coordinates' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Puzzle sections' : 'Bulmaca bölümleri'}
+                  active="coordinates"
+                  onSelect={(id) => handleShellNavigate(id as 'puzzles' | 'coordinates')}
+                  items={[
+                    { id: 'puzzles', label: lang === 'en' ? 'Puzzles' : 'Bulmaca' },
+                    { id: 'coordinates', label: lang === 'en' ? 'Vision' : 'Görüş' },
+                  ]}
+                />
+              }
+            >
             <CoordinateTrainer
               key={libraryVersion}
-              onBack={() => setScreen({ kind: 'lobby' })}
+              onBack={() => setScreen({ kind: 'puzzles', mode: 'daily' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'insights' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Review sections' : 'İnceleme bölümleri'}
+                  active="insights"
+                  onSelect={(id) => handleShellNavigate(id as 'analysis' | 'insights')}
+                  items={[
+                    { id: 'analysis', label: lang === 'en' ? 'Board' : 'Tahta' },
+                    { id: 'insights', label: lang === 'en' ? 'Report' : 'Rapor' },
+                  ]}
+                />
+              }
+            >
             <InsightsView
               profile={social.profile}
               libraryVersion={libraryVersion}
@@ -958,9 +1009,23 @@ export default function App() {
               onOpenLessons={(tab) => setScreen({ kind: 'lessons', initialTab: tab })}
               onPlayFromFen={(fen) => setPracticeTarget({ fen })}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'openings' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Study sections' : 'Çalışma bölümleri'}
+                  active="openings"
+                  onSelect={(id) => handleShellNavigate(id as 'openings' | 'lessons')}
+                  items={[
+                    { id: 'openings', label: lang === 'en' ? 'Openings' : 'Açılış' },
+                    { id: 'lessons', label: lang === 'en' ? 'Lessons' : 'Dersler' },
+                  ]}
+                />
+              }
+            >
             <OpeningsRepertoireView
               key={`${screen.initialTab ?? 'explorer'}-${screen.courseId ?? ''}`}
               initialTab={screen.initialTab}
@@ -977,9 +1042,23 @@ export default function App() {
                 setScreen({ kind: 'puzzles', mode: 'training', theme: 'opening' })
               }
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'lessons' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Study sections' : 'Çalışma bölümleri'}
+                  active="lessons"
+                  onSelect={(id) => handleShellNavigate(id as 'openings' | 'lessons')}
+                  items={[
+                    { id: 'openings', label: lang === 'en' ? 'Openings' : 'Açılış' },
+                    { id: 'lessons', label: lang === 'en' ? 'Lessons' : 'Dersler' },
+                  ]}
+                />
+              }
+            >
             <EndgameTrainerView
               key={libraryVersion}
               initialTab={screen.initialTab}
@@ -998,14 +1077,31 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'tv' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Community sections' : 'Topluluk bölümleri'}
+                  active="tv"
+                  onSelect={(id) => handleShellNavigate(id as 'tournaments' | 'clubs' | 'leaderboard' | 'tv')}
+                  items={[
+                    { id: 'tournaments', label: lang === 'en' ? 'Tournaments' : 'Turnuvalar' },
+                    { id: 'clubs', label: lang === 'en' ? 'Clubs' : 'Kulüpler' },
+                    { id: 'leaderboard', label: lang === 'en' ? 'Leaderboard' : 'Liderlik' },
+                    { id: 'tv', label: lang === 'en' ? 'Live TV' : 'Canlı TV' },
+                  ]}
+                />
+              }
+            >
             <LichessTvView
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
               onAnalyzePosition={handleAnalyzeFen}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'lichess' && (
@@ -1028,6 +1124,21 @@ export default function App() {
           )}
 
           {screen.kind === 'leaderboard' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Community sections' : 'Topluluk bölümleri'}
+                  active="leaderboard"
+                  onSelect={(id) => handleShellNavigate(id as 'tournaments' | 'clubs' | 'leaderboard' | 'tv')}
+                  items={[
+                    { id: 'tournaments', label: lang === 'en' ? 'Tournaments' : 'Turnuvalar' },
+                    { id: 'clubs', label: lang === 'en' ? 'Clubs' : 'Kulüpler' },
+                    { id: 'leaderboard', label: lang === 'en' ? 'Leaderboard' : 'Liderlik' },
+                    { id: 'tv', label: lang === 'en' ? 'Live TV' : 'Canlı TV' },
+                  ]}
+                />
+              }
+            >
             <LeaderboardView
               myHandle={social.profile?.handle}
               fetchLeaderboard={social.fetchLeaderboard}
@@ -1036,9 +1147,25 @@ export default function App() {
               onBack={() => setScreen({ kind: 'lobby' })}
               onOpenSettings={() => setSettingsOpen(true)}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'tournaments' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Community sections' : 'Topluluk bölümleri'}
+                  active="tournaments"
+                  onSelect={(id) => handleShellNavigate(id as 'tournaments' | 'clubs' | 'leaderboard' | 'tv')}
+                  items={[
+                    { id: 'tournaments', label: lang === 'en' ? 'Tournaments' : 'Turnuvalar' },
+                    { id: 'clubs', label: lang === 'en' ? 'Clubs' : 'Kulüpler' },
+                    { id: 'leaderboard', label: lang === 'en' ? 'Leaderboard' : 'Liderlik' },
+                    { id: 'tv', label: lang === 'en' ? 'Live TV' : 'Canlı TV' },
+                  ]}
+                />
+              }
+            >
             <TournamentsView
               profile={social.profile}
               tournaments={social.tournaments}
@@ -1079,9 +1206,25 @@ export default function App() {
               }}
               onOpenSettings={() => setSettingsOpen(true)}
             />
+            </HubScreen>
           )}
 
           {screen.kind === 'clubs' && (
+            <HubScreen
+              nav={
+                <HubNav
+                  ariaLabel={lang === 'en' ? 'Community sections' : 'Topluluk bölümleri'}
+                  active="clubs"
+                  onSelect={(id) => handleShellNavigate(id as 'tournaments' | 'clubs' | 'leaderboard' | 'tv')}
+                  items={[
+                    { id: 'tournaments', label: lang === 'en' ? 'Tournaments' : 'Turnuvalar' },
+                    { id: 'clubs', label: lang === 'en' ? 'Clubs' : 'Kulüpler' },
+                    { id: 'leaderboard', label: lang === 'en' ? 'Leaderboard' : 'Liderlik' },
+                    { id: 'tv', label: lang === 'en' ? 'Live TV' : 'Canlı TV' },
+                  ]}
+                />
+              }
+            >
             <ClubsView
               profile={social.profile}
               initialInviteCode={screen.inviteCode}
@@ -1120,6 +1263,7 @@ export default function App() {
               }}
               onOpenSettings={() => setSettingsOpen(true)}
             />
+            </HubScreen>
           )}
         </Suspense>
       </AppShell>

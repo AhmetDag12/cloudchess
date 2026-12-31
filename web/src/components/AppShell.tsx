@@ -129,64 +129,68 @@ export function AppShell({
     badge?: number;
   };
 
+  const isPlayActive =
+    activeNav === 'play' || activeNav === 'open' || activeNav === 'bot' || activeNav === 'lichess';
+  const isPuzzlesActive = activeNav === 'puzzles' || activeNav === 'coordinates';
+  const isStudyActive = activeNav === 'openings' || activeNav === 'lessons';
+  const isReviewActive = activeNav === 'analysis' || activeNav === 'insights';
+  const isCommunityActive =
+    activeNav === 'tournaments' ||
+    activeNav === 'clubs' ||
+    activeNav === 'leaderboard' ||
+    activeNav === 'tv';
+
   const navGroups: Array<{ key: string; title: string; items: NavItem[] }> = [
     {
       key: 'play',
       title: t('nav.groupPlay'),
       items: [
-        { id: 'play', label: t('nav.play'), icon: 'play' },
-        { id: 'open', label: t('nav.open'), icon: 'open', badge: openRoomsCount },
-        { id: 'bot', label: t('nav.bot'), icon: 'bot' },
+        { id: 'play', label: t('nav.play'), icon: 'play', badge: openRoomsCount },
         { id: 'lichess', label: t('nav.lichess'), icon: 'lichess' },
       ],
     },
     {
-      key: 'learn',
-      title: t('nav.groupLearn'),
-      items: [
-        { id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' },
-        { id: 'openings', label: t('nav.openings'), icon: 'openings' },
-        { id: 'lessons', label: t('nav.lessons'), icon: 'lessons' },
-        { id: 'coordinates', label: t('nav.coordinates'), icon: 'coordinates' },
-      ],
+      key: 'puzzles',
+      title: t('nav.puzzles'),
+      items: [{ id: 'puzzles', label: t('nav.puzzles'), icon: 'puzzles' }],
+    },
+    {
+      key: 'study',
+      title: t('nav.study'),
+      items: [{ id: 'openings', label: t('nav.study'), icon: 'openings' }],
     },
     {
       key: 'review',
-      title: t('nav.groupReview'),
-      items: [
-        { id: 'analysis', label: t('nav.analysis'), icon: 'analysis' },
-        { id: 'insights', label: t('nav.insights'), icon: 'insights' },
-      ],
+      title: t('nav.review'),
+      items: [{ id: 'analysis', label: t('nav.review'), icon: 'analysis' }],
     },
     {
       key: 'community',
-      title: t('nav.groupCommunity'),
+      title: t('nav.community'),
       items: [
         {
           id: 'tournaments',
-          label: t('nav.tournaments'),
+          label: t('nav.community'),
           icon: 'tournaments',
           badge: activeTournamentsCount,
         },
-        { id: 'clubs', label: t('nav.clubs'), icon: 'clubs' },
-        { id: 'leaderboard', label: t('nav.leaderboard'), icon: 'leaderboard' },
-        { id: 'tv', label: t('nav.tv'), icon: 'tv' },
       ],
     },
   ];
 
+  const itemActive = (id: NavItem['id']) => {
+    if (id === 'play') return activeNav === 'play' || activeNav === 'open' || activeNav === 'bot';
+    if (id === 'lichess') return activeNav === 'lichess';
+    if (id === 'puzzles') return isPuzzlesActive;
+    if (id === 'openings') return isStudyActive;
+    if (id === 'analysis') return isReviewActive;
+    if (id === 'tournaments') return isCommunityActive;
+    return activeNav === id;
+  };
+
   const showMobileBar = !hideMobileNav;
-  const isPlayGroupMobileActive =
-    activeNav === 'play' || activeNav === 'open' || activeNav === 'bot';
-  const isDrawerNavActive =
-    activeNav === 'tournaments' ||
-    activeNav === 'clubs' ||
-    activeNav === 'leaderboard' ||
-    activeNav === 'openings' ||
-    activeNav === 'lessons' ||
-    activeNav === 'insights' ||
-    activeNav === 'coordinates' ||
-    activeNav === 'tv';
+  const isPlayGroupMobileActive = isPlayActive;
+  const isDrawerNavActive = activeNav === 'lichess' || isCommunityActive;
 
   return (
     <div className="min-h-dvh bg-zemin text-metin flex flex-col md:flex-row">
@@ -223,11 +227,13 @@ export function AppShell({
               data-group={group.key}
               className={gIdx > 0 ? 'pt-2 border-t border-cizgi/70 space-y-1' : 'space-y-1'}
             >
-              <div className="ust-etiket hidden xl:block px-3 pb-0.5">
-                {group.title}
-              </div>
+              {group.items.length > 1 && (
+                <div className="ust-etiket hidden xl:block px-3 pb-0.5">
+                  {group.title}
+                </div>
+              )}
               {group.items.map((item) => {
-                const active = activeNav === item.id;
+                const active = itemActive(item.id);
                 return (
                   <button
                     key={item.id}
@@ -403,7 +409,7 @@ export function AppShell({
                 <h2 className="ust-etiket px-1">{group.title}</h2>
                 <div className="grid grid-cols-2 gap-1.5">
               {group.items.map((item) => {
-                const active = activeNav === item.id;
+                const active = itemActive(item.id);
                 return (
                   <button
                     key={item.id}
@@ -554,21 +560,10 @@ export function AppShell({
             </button>
             <button
               type="button"
-              aria-current={activeNav === 'lichess' ? 'page' : undefined}
-              onClick={() => onNavigate('lichess')}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
-                activeNav === 'lichess' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
-              }`}
-            >
-              <NavGlyph name="lichess" className="w-[19px] h-[19px]" />
-              <span>Lichess</span>
-            </button>
-            <button
-              type="button"
-              aria-current={activeNav === 'puzzles' ? 'page' : undefined}
+              aria-current={isPuzzlesActive ? 'page' : undefined}
               onClick={() => onNavigate('puzzles')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
-                activeNav === 'puzzles' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+                isPuzzlesActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
               <NavGlyph name="puzzles" className="w-[19px] h-[19px]" />
@@ -576,14 +571,25 @@ export function AppShell({
             </button>
             <button
               type="button"
-              aria-current={activeNav === 'analysis' ? 'page' : undefined}
+              aria-current={isStudyActive ? 'page' : undefined}
+              onClick={() => onNavigate('openings')}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+                isStudyActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+              }`}
+            >
+              <NavGlyph name="openings" className="w-[19px] h-[19px]" />
+              <span>{t('nav.study')}</span>
+            </button>
+            <button
+              type="button"
+              aria-current={isReviewActive ? 'page' : undefined}
               onClick={() => onNavigate('analysis')}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
-                activeNav === 'analysis' ? 'text-ana' : 'text-metin-soluk hover:text-metin'
+                isReviewActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
               <NavGlyph name="analysis" className="w-[19px] h-[19px]" />
-              <span>{t('nav.analysis')}</span>
+              <span>{t('nav.review')}</span>
             </button>
             <button
               type="button"

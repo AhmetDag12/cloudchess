@@ -19,6 +19,7 @@
   display:flex; align-items:stretch; gap:4px; padding:4px; border-radius:15px;
   background:var(--yuzey); border:1px solid var(--cizgi); color:var(--metin-soluk);
 }
+.hub-nav { flex-wrap: wrap; }
 .shell-page .choice-bar button {
   flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:6px;
   border:0; border-radius:11px; min-width:0; min-height:44px; font-size:14px; font-weight:650; line-height:1.25;

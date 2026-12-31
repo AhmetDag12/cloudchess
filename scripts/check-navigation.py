@@ -45,7 +45,7 @@ def check(page):
     menu = page.locator("#btn-mobile-menu")
     menu.click()
     drawer = page.get_by_role("dialog")
-    expect(drawer.locator("section h2")).to_have_count(4)
+    expect(drawer.locator("section h2")).to_have_count(5)
     expect(drawer.locator("section button[aria-current=page]")).to_have_count(1)
     assert drawer.locator("section button").evaluate_all("""buttons => buttons.every(button => {
         const rect = button.getBoundingClientRect()
@@ -59,7 +59,9 @@ def check(page):
     page.locator(".study-link").first.scroll_into_view_if_needed()
     capture(page, "study")
     menu.click()
-    drawer.get_by_role("button", name="Endgame Lessons").click()
+    drawer.get_by_role("button", name="Study").click()
+    expect(page).to_have_url(re.compile("/openings/?$"))
+    page.get_by_role("group", name="Study sections").get_by_role("button", name="Lessons").click()
     expect(page).to_have_url(re.compile("/lessons/?$"))
     expect(drawer).to_have_count(0)
     assert page.evaluate("document.body.style.overflow") != "hidden"
@@ -120,7 +122,9 @@ def check(page):
     capture(page, "puzzles")
     print("Puzzle history and refresh OK")
 
-    page.goto(base + "/coordinates", wait_until="domcontentloaded")
+    page.goto(base + "/puzzles", wait_until="domcontentloaded")
+    page.get_by_role("group", name="Puzzle sections").get_by_role("button", name="Vision").click()
+    expect(page).to_have_url(re.compile("/coordinates/?$"))
     squares = page.locator(".board-shell button[aria-label]")
     expect(squares).to_have_count(64)
     expect(squares.first).to_be_disabled()
