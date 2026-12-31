@@ -12,9 +12,9 @@ export function HubNav({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="px-3 pt-3">
+    <div className="hub-nav-wrap px-2 pt-2 sm:px-3 sm:pt-3">
       <div
-        className="choice-bar hub-nav max-w-3xl mx-auto"
+        className={`choice-bar hub-nav hub-nav-${items.length} max-w-3xl mx-auto`}
         role="group"
         aria-label={ariaLabel}
       >
@@ -41,7 +41,7 @@ export function HubScreen({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col min-h-full">
+    <div className="hub-screen flex flex-col min-h-full">
       {nav}
       {children}
     </div>

@@ -1178,7 +1178,7 @@ export function OpeningsRepertoireView({
           />
         </Suspense>
       ) : (
-      <main className="studio-layout">
+      <main className={`studio-layout${tab === 'explorer' ? '' : ' studio-list-first'}`}>
         <div className="studio-board space-y-2.5">
           {activeTrap && tab === 'explorer' && (
             <div className="kart p-3 space-y-1.5 text-xs border border-safran/50 bg-safran/10">

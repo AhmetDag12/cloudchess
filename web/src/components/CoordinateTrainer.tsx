@@ -395,7 +395,7 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </button>
       </header>
 
-      <div className="choice-bar flex-wrap mx-auto p-2">
+      <div className="choice-bar vision-modes mx-auto p-2">
         {[uiText('Koordinatlar','Coordinates'), uiText('Kare rengi','Square color'), uiText('En kısa at yolu','Shortest knight path'), uiText('Kör hesap','Blind calculation')].map((v,i) =>
           <button key={v} disabled={running} aria-pressed={exercise===i} onClick={()=>setExercise(i)}>{v}</button>)}
       </div>

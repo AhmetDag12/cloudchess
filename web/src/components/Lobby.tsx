@@ -622,7 +622,7 @@ export function Lobby({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
+      <main className="md:flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
         {err && (
           <div role="alert" className="fixed top-16 inset-x-3 mx-auto z-50 max-w-md p-3 flex items-center justify-between gap-3 rounded-xl bg-yuzey shadow-xl border border-tehlike text-sm text-metin">
             <span>{err}</span>
@@ -1422,7 +1422,7 @@ export function Lobby({
       </main>
 
       <footer
-        className={`border-t border-cizgi py-3 px-4 ${isStandalone ? 'hidden md:block' : ''}`}
+        className={`border-t border-cizgi py-3 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-3 ${isStandalone ? 'hidden md:block' : ''}`}
       >
         <div className="max-w-[1024px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>

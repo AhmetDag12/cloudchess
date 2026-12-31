@@ -848,18 +848,6 @@ export function EndgameTrainerView({
       </header>
 
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
-        <LessonLauncher />
-        {studyTab === 'endgame' && (
-          <div className="kart flex flex-wrap items-center justify-between gap-2 p-3 mb-3">
-            <div className="flex-1 min-w-44">
-              <h2 className="baslik-bolum">{en ? 'Endgame workshop' : 'Oyun sonu atölyesi'}</h2>
-              <p className="aciklama">{en
-                ? 'Compare two plans on the same board. Try the technique, then practise the replies.'
-                : 'Aynı konumda iki planı karşılaştır. Tekniği uygula, sonra rakibin yanıtlarını çalış.'}</p>
-            </div>
-            <LessonLauncher group="methods" />
-          </div>
-        )}
         <div className="choice-bar lesson-switch" role="group" aria-label={en ? 'Study mode' : 'Çalışma türü'}>
           <button
             type="button"
@@ -899,6 +887,18 @@ export function EndgameTrainerView({
           </button>
           <button aria-pressed={studyTab === 'atlas'} onClick={() => setStudyTab('atlas')}>{en ? 'Pawn atlas' : 'Piyon atlası'}</button>
         </div>
+        <LessonLauncher />
+        {studyTab === 'endgame' && (
+          <div className="kart flex flex-wrap items-center justify-between gap-2 p-3 mb-3">
+            <div className="flex-1 min-w-44">
+              <h2 className="baslik-bolum">{en ? 'Endgame workshop' : 'Oyun sonu atölyesi'}</h2>
+              <p className="aciklama">{en
+                ? 'Compare two plans on the same board. Try the technique, then practise the replies.'
+                : 'Aynı konumda iki planı karşılaştır. Tekniği uygula, sonra rakibin yanıtlarını çalış.'}</p>
+            </div>
+            <LessonLauncher group="methods" />
+          </div>
+        )}
       </div>
 
       {studyTab === 'atlas' ? <PawnAtlas initial={atlasId} open={openCourse} /> : studyTab === 'tactics' ? (

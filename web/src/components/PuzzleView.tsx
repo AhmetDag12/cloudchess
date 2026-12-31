@@ -842,8 +842,9 @@ export function PuzzleView({
           />
         </main>
       ) : (
-        <main ref={trainingRef} className="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+        <main ref={trainingRef} className="puzzle-layout flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Tahta */}
+        <div className="puzzle-board min-w-0">
         <BoardStage
           compact
           statusBar={
@@ -912,6 +913,7 @@ export function PuzzleView({
             ) : undefined
           }
         />
+        </div>
 
         {/* Sağ kolon: Mod, istatistikler, kontroller */}
         <div className="training-panel space-y-3">

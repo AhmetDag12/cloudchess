@@ -603,7 +603,7 @@ export function OpeningCoursesPanel({
   if (cinema && activeCourse) return <Cinema course={activeCourse} close={() => setCinema(false)} />;
 
   return (
-    <main className="studio-layout">
+    <main className="studio-layout studio-list-first">
       {/* Left column: interactive board & controls */}
       <div className="studio-board space-y-2.5">
         <BoardStage

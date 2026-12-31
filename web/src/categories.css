@@ -19,7 +19,9 @@
   display:flex; align-items:stretch; gap:4px; padding:4px; border-radius:15px;
   background:var(--yuzey); border:1px solid var(--cizgi); color:var(--metin-soluk);
 }
-.hub-nav { flex-wrap: wrap; }
+.hub-nav { flex-wrap: nowrap; }
+.hub-nav-4 button { font-size: 13px; padding-inline: 4px; }
+.hub-screen { min-height: 100%; }
 .shell-page .choice-bar button {
   flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:6px;
   border:0; border-radius:11px; min-width:0; min-height:44px; font-size:14px; font-weight:650; line-height:1.25;
@@ -57,6 +59,8 @@
 .ranking-list button:hover { background:var(--yuzey-2) }
 .ranking-list button:nth-child(-n+3) > span:first-child { color:var(--ink-gold) }
 @media(max-width:639px){
+  .hub-nav-wrap { padding-top: 8px; }
+  .hub-nav-4 button { font-size: 12px; min-height: 42px; }
   .category-intro { padding:17px; min-height:114px }
   .category-intro > div { width:100% }
   .category-intro :is(h1,h2,div > span) { max-width:70% }
@@ -220,4 +224,55 @@
   .bot-choice .bot-profile > img { max-width:32% }
   .bot-choice > *:not(:last-child) { margin-bottom:12px }
   .shell-page .bot-setup button.btn-tok { min-height:46px }
+}
+
+/* Hub interiors: primary tabs and CTAs stay on the first screen. */
+.bot-choice { display:flex; flex-direction:column; gap:16px }
+.lesson-switch { margin-bottom:12px }
+.vision-modes { max-width:42rem; width:calc(100% - 16px) }
+@media(max-width:1023px) and (min-height:561px), (max-width:1023px) and (orientation:portrait){
+  .opening-studio .studio-layout { display:flex; flex-direction:column }
+  .opening-studio .studio-layout > :last-child { display:contents }
+  .opening-studio .studio-tabs { order:-1; width:100% }
+  .opening-studio .studio-list-first .studio-board { order:2 }
+  .puzzle-layout { display:flex; flex-direction:column }
+  .puzzle-layout .training-panel { display:contents }
+  .puzzle-layout .puzzle-modes { order:-1 }
+  .puzzle-layout .puzzle-board { order:0 }
+  .shell-page[data-page=puzzles] .board-stage,
+  .shell-page[data-page=coordinates] .board-stage,
+  .shell-page[data-page=analysis] .board-stage {
+    --stage-board: min(calc(100vw - 24px), calc(var(--viewport-height) - 352px), 420px);
+  }
+  .shell-page[data-page=analysis] .board-stage-eval {
+    --stage-board: min(calc(100vw - 56px), calc(var(--viewport-height) - 352px), 400px);
+  }
+  .shell-page[data-page=tv] .board-stage {
+    --stage-board: min(calc(100vw - 24px), calc(var(--viewport-height) - 430px), 340px);
+  }
+  .shell-page[data-page=tv] .board-stage-eval {
+    --stage-board: min(calc(100vw - 56px), calc(var(--viewport-height) - 430px), 320px);
+  }
+}
+@media(max-width:1023px){
+  .bot-choice .bot-setup { order:3 }
+  .bot-choice .opponent-picker { order:4 }
+  .bot-choice .bot-info { order:5 }
+  .shell-page .lesson-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .shell-page .lesson-switch button { min-width:0; white-space:normal; line-height:1.25; padding:8px 6px }
+  .ranking-filters .choice-bar { width:100%; max-width:none }
+  .ranking-filters .choice-bar button { white-space:nowrap }
+  .room-empty { padding: 8px 12px; }
+  .room-empty .art-rooms { width: 108px; }
+  .vision-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(100% - 16px) }
+  .vision-modes button { white-space:normal; line-height:1.25; padding:8px 6px }
+  .analysis-header { padding-block:8px }
+  .analysis-tools { gap:4px }
+}
+@media(max-width:420px){
+  .shell-page[data-page=tv] header { flex-wrap:wrap; gap:8px }
+  .shell-page[data-page=tv] header > div:first-child { min-width:0; flex:1 1 12rem }
+}
+@media(min-width:1024px){
+  .bot-choice { display:grid }
 }

@@ -228,7 +228,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
           : `${selectedBot.name} ile oyna`;
 
   return (
-    <section className="bot-choice kart p-3 sm:p-5 space-y-4">
+    <section className="bot-choice kart p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PageHeader title={en ? 'Choose your opponent' : 'Rakibini seç'} />
         <div className="inline-flex rounded-xl border border-cizgi bg-zemin p-0.5 text-[11px] font-semibold">
