@@ -337,10 +337,10 @@ export function AppShell({
             onClick={onCycleTema}
             title={temaLabel}
             aria-label={temaLabel}
-            className="w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
+            className="rail-theme w-full flex items-center justify-center xl:justify-start gap-2.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-medium text-metin-soluk hover:text-metin hover:bg-yuzey-2 transition-colors"
           >
             <NavGlyph name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
-            <span className="hidden xl:inline truncate">{temaLabel}</span>
+            <span className="hidden xl:inline whitespace-nowrap">{temaLabel}</span>
           </button>
 
           <button
@@ -360,7 +360,7 @@ export function AppShell({
       <div
         data-page={activeNav}
         className={`shell-page flex-1 min-w-0 flex flex-col ${
-          showMobileBar ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0' : ''
+          showMobileBar ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0' : ''
         } ${isStandalone ? 'pt-[env(safe-area-inset-top)] md:pt-0' : ''}`}
       >
         {bannerSlot}
@@ -407,7 +407,7 @@ export function AppShell({
             {navGroups.map(group => (
               <section data-group={group.key} key={group.key} className="space-y-1.5">
                 <h2 className="ust-etiket px-1">{group.title}</h2>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className={group.items.length > 1 ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1 gap-1.5'}>
               {group.items.map((item) => {
                 const active = itemActive(item.id);
                 return (
@@ -490,10 +490,12 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onCycleTema}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
+                title={temaLabel}
+                aria-label={temaLabel}
+                className="rail-theme flex items-center gap-2 p-2.5 rounded-xl bg-zemin border border-cizgi font-medium text-metin touch-manipulation"
               >
                 <NavGlyph name={temaIconName} className="w-[17px] h-[17px] text-metin shrink-0" />
-                <span className="truncate">{temaLabel}</span>
+                <span className="min-w-0 whitespace-nowrap">{temaLabel}</span>
               </button>
 
               <button
@@ -544,14 +546,14 @@ export function AppShell({
       {showMobileBar && (
         <nav
           aria-label={uiText("Mobil Gezinme", "Mobile navigation")}
-          className="app-dock md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey backdrop-blur border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
+          className="app-dock md:hidden fixed bottom-0 inset-x-0 z-30 bg-yuzey backdrop-blur-md border-t border-cizgi pb-[env(safe-area-inset-bottom)] select-none"
         >
-          <div className="grid grid-cols-5 h-14 mobile-bottom-bar">
+          <div className="grid grid-cols-5 mobile-bottom-bar px-1 pt-1">
             <button
               type="button"
               aria-current={isPlayGroupMobileActive ? 'page' : undefined}
               onClick={() => onNavigate('play')}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors touch-manipulation ${
                 isPlayGroupMobileActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
@@ -562,7 +564,7 @@ export function AppShell({
               type="button"
               aria-current={isPuzzlesActive ? 'page' : undefined}
               onClick={() => onNavigate('puzzles')}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors touch-manipulation ${
                 isPuzzlesActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
@@ -573,7 +575,7 @@ export function AppShell({
               type="button"
               aria-current={isStudyActive ? 'page' : undefined}
               onClick={() => onNavigate('openings')}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors touch-manipulation ${
                 isStudyActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
@@ -584,7 +586,7 @@ export function AppShell({
               type="button"
               aria-current={isReviewActive ? 'page' : undefined}
               onClick={() => onNavigate('analysis')}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+              className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors touch-manipulation ${
                 isReviewActive ? 'text-ana' : 'text-metin-soluk hover:text-metin'
               }`}
             >
@@ -598,7 +600,7 @@ export function AppShell({
               aria-current={isDrawerNavActive ? 'page' : undefined}
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-expanded={mobileMenuOpen}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors touch-manipulation ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors touch-manipulation ${
                 mobileMenuOpen || isDrawerNavActive
                   ? 'text-ana'
                   : 'text-metin-soluk hover:text-metin'
