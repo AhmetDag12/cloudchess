@@ -117,8 +117,8 @@
 .shell-page .studio-sources button[aria-pressed=true] { color:var(--ink-green); border-color:currentColor; font-weight:700 }
 .shell-page .puzzle-actions button { min-height:46px; font-weight:600; font-size:13px; padding-inline:3px }
 .puzzle-actions svg { flex-shrink:0 }
-.puzzle-stats { border:1px solid var(--cizgi); border-radius:14px; padding:12px 0; gap:0; background:var(--yuzey) }
-.puzzle-stats > div { border:none; border-radius:0; padding:0 3px; min-width:0 }
+.puzzle-stats { border:1px solid var(--cizgi); border-radius:14px; padding:4px 0; gap:0; background:var(--yuzey) }
+.puzzle-stats > div { border:none; border-radius:0; padding:8px 3px; min-width:0 }
 .puzzle-stats > div + div { border-left:1px solid var(--cizgi) }
 .puzzle-stats .font-mono { font-size:14px; overflow-wrap:anywhere }
 @media(max-width:480px){

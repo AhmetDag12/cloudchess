@@ -81,13 +81,18 @@ export function Visualization({ mode }: { mode: number }) {
     }
   }
   const colors = en ? ['Dark', 'Light'] : ['Koyu', 'Açık'];
+  const idleCopy = mode === 1
+    ? (en ? 'A square name appears. Choose its color without looking at the board.' : 'Bir kare adı belirir. Tahtaya bakmadan rengini seç.')
+    : mode === 2
+      ? (en ? 'Move the knight from the start square to the target in as few jumps as possible.' : 'Atı başlangıç karesinden hedefe en az sıçrayışla götür.')
+      : (en ? 'Study the position, hide the board, then name where the piece landed.' : 'Konumu incele, tahtayı gizle, sonra taşın nereye gittiğini söyle.');
   return (
-    <main className="max-w-lg w-full mx-auto space-y-3 p-3 text-center">
-      <div className="flex flex-wrap gap-2 justify-center items-center">
+    <main className="vision-drill max-w-lg w-full mx-auto space-y-3 p-3 text-center">
+      <div className="vision-drill-bar flex flex-wrap gap-2 justify-center items-center">
         {!running ? (
           <>
             <select
-              className="p-2 bg-yuzey"
+              className="min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi text-metin"
               value={duration}
               aria-label={en ? 'Time' : 'Süre'}
               onChange={(e) => time(+e.target.value)}
@@ -99,7 +104,7 @@ export function Visualization({ mode }: { mode: number }) {
             {mode === 3 && (
               <select
                 aria-label={en ? 'Level' : 'Seviye'}
-                className="p-2 bg-yuzey"
+                className="min-h-11 px-3 rounded-xl bg-yuzey border border-cizgi text-metin"
                 value={level}
                 onChange={(e) => choose(+e.target.value)}
               >
@@ -111,7 +116,7 @@ export function Visualization({ mode }: { mode: number }) {
               </select>
             )}
             <button
-              className="btn btn-ana"
+              className="btn btn-ana min-h-11 px-5"
               onClick={() => {
                 say('');
                 next();
@@ -124,8 +129,10 @@ export function Visualization({ mode }: { mode: number }) {
           </>
         ) : (
           <>
-            {duration > 0 && <b>{left} s</b>}
-            <button className="btn btn-ikincil" onClick={() => run(false)}>
+            {duration > 0 && (
+              <b className={`font-mono tabular ${left <= 5 ? 'text-tehlike' : 'text-ana'}`}>{left} s</b>
+            )}
+            <button className="btn btn-ikincil min-h-11" onClick={() => run(false)}>
               {en ? 'Finish' : 'Bitir'}
             </button>
           </>
@@ -140,16 +147,28 @@ export function Visualization({ mode }: { mode: number }) {
             (stats.ms / stats.count / 1000).toFixed(1) +
             ' s'}
       </p>
-      <p aria-live="polite">{feedback}</p>
+      <p aria-live="polite" className="min-h-6 text-sm font-semibold text-metin">{feedback}</p>
+      {!running && (
+        <div className="kart p-5 space-y-3 text-left">
+          <p className="ust-etiket">{mode === 1 ? (en ? 'Square color' : 'Kare rengi') : mode === 2 ? (en ? 'Knight path' : 'At yolu') : (en ? 'Blind calculation' : 'Kör hesap')}</p>
+          <p className="text-sm text-metin-soluk leading-relaxed">{idleCopy}</p>
+        </div>
+      )}
       {running && (
         <>
           {mode === 1 ? (
-            <div className="kart p-6 space-y-6">
-              <h2 className="baslik-bolum">{squareName(start)}</h2>
-              <div className="flex gap-3 justify-center">
+            <div className="kart p-6 space-y-5">
+              <p className="ust-etiket">{en ? 'Square color' : 'Kare rengi'}</p>
+              <h2 className="font-mono text-5xl font-extrabold tracking-tight text-ana">{squareName(start)}</h2>
+              <div className="grid grid-cols-2 gap-3">
                 {colors.map((c, i) => (
                   <button
-                    className="btn btn-ikincil"
+                    className={`min-h-12 rounded-xl border font-semibold ${
+                      i === 0
+                        ? 'bg-tahta-koyu border-cizgi-guclu'
+                        : 'bg-tahta-acik border-cizgi'
+                    }`}
+                    style={{ color: i === 0 ? 'var(--tahta-acik)' : 'var(--ana-ustu)' }}
                     key={c}
                     onClick={() =>
                       answer(
@@ -167,13 +186,15 @@ export function Visualization({ mode }: { mode: number }) {
             <>
               {stage === 0 ? (
                 <>
-                  <p>{en ? 'Memorize this position.' : 'Konumu aklında tut.'}</p>
-                  <Board fen={drill.fen} orientation="white" viewOnly blindfold="off" />
+                  <p className="text-sm text-metin-soluk">{en ? 'Memorize this position.' : 'Konumu aklında tut.'}</p>
+                  <div className="vision-board mx-auto">
+                    <Board fen={drill.fen} orientation="white" viewOnly blindfold="off" />
+                  </div>
                 </>
               ) : (
                 <p className="kart p-6 text-lg font-mono">{drill.moves.join(' · ')}</p>
               )}
-              <button className="btn btn-ana" onClick={() => step(stage + 1)}>
+              <button className="btn btn-ana min-h-11 w-full" onClick={() => step(stage + 1)}>
                 {stage === 0
                   ? en
                     ? 'Hide board and visualize'
@@ -186,29 +207,31 @@ export function Visualization({ mode }: { mode: number }) {
           ) : (
             <>
               {mode === 2 ? (
-                <p>
+                <p className="font-mono text-sm font-semibold text-metin">
                   {squareName(at)} → {squareName(end)} · {distance[at]}{' '}
                   {en ? 'knight moves' : 'at hamlesi'}
                 </p>
               ) : (
-                <p>
+                <p className="text-sm text-metin">
                   {en
                     ? `Where did the piece from ${drill.origin} land?`
                     : `${drill.origin} karesindeki taş nereye gitti?`}
                 </p>
               )}
-              <div className="grid grid-cols-8 overflow-hidden rounded-xl">
+              <div className="vision-board board-shell grid grid-cols-8 overflow-hidden rounded-[10px] mx-auto">
                 {squares.map((n) => (
                   <button
                     key={n}
-                    className="aspect-square text-sm font-bold"
+                    type="button"
+                    aria-label={squareName(n)}
+                    className="aspect-square text-[10px] sm:text-xs font-bold"
                     style={{
                       background: isLight(n) ? 'var(--tahta-acik)' : 'var(--tahta-koyu)',
-                      color: 'var(--ana-ustu)',
+                      color: isLight(n) ? 'var(--ana-ustu)' : 'var(--tahta-acik)',
                       boxShadow:
                         mode === 2 &&
                         (n === end || (hint && knightStep(n, at) && distance[n] === distance[at] - 1))
-                          ? 'inset 0 0 0 4px var(--ana-ustu)'
+                          ? 'inset 0 0 0 3px var(--safran)'
                           : undefined,
                     }}
                     onClick={() => press(n)}
@@ -218,7 +241,7 @@ export function Visualization({ mode }: { mode: number }) {
                 ))}
               </div>
               {mode === 2 && (
-                <button className="btn btn-ikincil" onClick={() => show(true)}>
+                <button className="btn btn-ikincil min-h-11" onClick={() => show(true)}>
                   {en ? 'Show shortest steps' : 'En kısa adımları göster'}
                 </button>
               )}

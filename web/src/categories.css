@@ -229,7 +229,12 @@
 /* Hub interiors: primary tabs and CTAs stay on the first screen. */
 .bot-choice { display:flex; flex-direction:column; gap:16px }
 .lesson-switch { margin-bottom:12px }
-.vision-modes { max-width:42rem; width:calc(100% - 16px) }
+.vision-modes { max-width:42rem; width:calc(100% - 16px); margin:8px auto 0 }
+.vision-drill { padding-bottom:12px }
+.vision-board { width:min(100%, var(--stage-board)); }
+.vision-drill-bar select { min-width:5.5rem }
+.puzzle-status { min-height:40px }
+.storm-play { width:100% }
 @media(max-width:1023px) and (min-height:561px), (max-width:1023px) and (orientation:portrait){
   .opening-studio .studio-layout { display:flex; flex-direction:column }
   .opening-studio .studio-layout > :last-child { display:contents }
@@ -266,6 +271,12 @@
   .room-empty .art-rooms { width: 108px; }
   .vision-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(100% - 16px) }
   .vision-modes button { white-space:normal; line-height:1.25; padding:8px 6px }
+  .shell-page[data-page=puzzles] .storm-play .board-stage {
+    --stage-board: min(calc(100vw - 24px), calc(var(--viewport-height) - 544px), 312px);
+  }
+  .shell-page[data-page=coordinates] .vision-board {
+    width: min(100%, calc(100vw - 24px), calc(var(--viewport-height) - 540px), 320px);
+  }
   .analysis-header { padding-block:8px }
   .analysis-tools { gap:4px }
 }
