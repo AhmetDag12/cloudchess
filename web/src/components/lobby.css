@@ -139,3 +139,116 @@
   .play-switch button { gap:4px; font-size:12px }
   .side-chip { display:none }
 }
+
+/* Finished Play surfaces: stronger CTAs, compact extras, reachable actions. */
+.play-switch {
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--metin) 5%, transparent);
+}
+.play-intro .play-cta,
+.play-cta {
+  min-height: 50px;
+  min-width: min(100%, 220px);
+  padding-inline: 22px;
+  font-size: 16px;
+}
+.play-summary {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--yuzey-2) 80%, transparent);
+  border: 1px solid var(--cizgi);
+}
+.play-signin {
+  display: inline-flex;
+  align-items: center;
+}
+.join-panel input,
+.join-strip input {
+  min-height: 46px;
+}
+.lobby-puzzle {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 10px 10px;
+  width: 100%;
+}
+.lobby-puzzle-art {
+  width: 112px;
+  height: 84px;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 10px;
+  background: var(--yuzey-ic);
+}
+.bot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bot-engines {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--cizgi);
+  background: var(--zemin);
+  min-width: min(100%, 280px);
+}
+.bot-engines button {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--metin-soluk);
+  background: transparent;
+}
+.bot-engines button:hover { color: var(--metin); }
+.bot-choice .bot-engines[role='group'] button[aria-pressed='true'],
+.bot-engines button.is-active {
+  background: var(--ana);
+  color: var(--ana-ustu);
+  border-color: transparent;
+}
+.bot-start {
+  min-height: 48px;
+  font-size: 15px;
+}
+.room-row {
+  min-height: 56px;
+}
+@media (max-width: 660px) {
+  .play-intro .play-cta,
+  .play-intro .btn-tok.play-cta {
+    width: 100%;
+    max-width: none;
+    min-height: 48px;
+    font-size: 15px;
+    position: relative;
+    z-index: 1;
+  }
+  .play-intro .play-signin,
+  .play-intro [role='status'] {
+    position: relative;
+    z-index: 1;
+    max-width: 100%;
+  }
+  .bot-head { align-items: stretch; }
+  .bot-engines { width: 100%; min-width: 0; }
+  .bot-engines button { min-height: 44px; font-size: 13px; }
+  .lobby-puzzle { grid-template-columns: 88px minmax(0, 1fr) auto; padding-right: 10px; }
+  .lobby-puzzle-art { width: 88px; height: 72px; }
+}
+@media (max-width: 390px) {
+  .play-intro { padding-bottom: 12px; }
+  .join-strip .btn-tok,
+  .room-directory .btn-tok {
+    min-height: 46px;
+  }
+}
