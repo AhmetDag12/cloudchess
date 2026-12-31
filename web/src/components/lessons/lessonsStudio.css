@@ -1,0 +1,26 @@
+.lessons-studio {
+  overflow-x: clip;
+}
+.lessons-studio .lesson-jump {
+  flex-shrink: 0;
+  max-width: 42%;
+}
+.lessons-studio .lesson-heading {
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  .lessons-studio .lesson-launch-card .lesson-launch-copy span {
+    display: none;
+  }
+  .lessons-studio .lesson-launch-card {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .lessons-studio .lesson-workshop {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .lessons-studio .lesson-workshop .aciklama {
+    display: none;
+  }
+}

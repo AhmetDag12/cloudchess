@@ -182,7 +182,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
               <strong>{sideName} {percent(Math.round(scoreFor(m,side)*100))}</strong>
             </span>
             <span className="flex rounded overflow-hidden text-[10px] text-center font-mono" role="img" aria-label={detail}>
-              {widths.map((w,i) => <span key={i} style={{width:w+'%'}} className={['bg-[#eef3ec] text-[#16201a]','bg-[#68776e] text-white','bg-[#1e2822] text-white'][i]+' h-4 leading-4'}>{w >= 21 ? percent(w) : ''}</span>)}
+              {widths.map((w,i) => <span key={i} style={{width:w+'%'}} className={['bg-ana text-ana-ustu','bg-yuzey-2 text-metin','bg-tehlike text-tehlike-ustu'][i]+' h-4 leading-4'}>{w >= 21 ? percent(w) : ''}</span>)}
             </span>
             <span className="block text-[10px] text-metin-soluk">{detail}</span>
           </span>}
