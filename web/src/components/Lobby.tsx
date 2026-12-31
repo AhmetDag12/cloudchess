@@ -1,3 +1,4 @@
+import appPackage from '../../../package.json';
 import { SectionHeader } from './ui/SectionHeader';
 import { PageHeader } from './ui/PageHeader';
 import { parseRoomInvite } from '../utils/roomInvite';
@@ -16,14 +17,11 @@ import {
   Eye,
   Globe,
   Plus,
-  Puzzle,
   Rocket,
   Timer,
   Scale,
-  Settings,
   Shield,
   TrendingUp,
-  Tv,
   Zap,
 } from 'lucide-react';
 
@@ -78,7 +76,6 @@ import {
   loadPuzzleStats,
   todayIsoDate,
 } from '../storage/training';
-import { formatTimeControl } from '../utils/timeControl';
 import { NavGlyph } from './NavGlyph';
 import { TitleBadge } from './TitleBadge';
 
@@ -525,6 +522,14 @@ export function Lobby({
     daysPerMove !== null ? `${daysPerMove}${lang === 'en' ? 'd' : 'g'}` : selectedTime.key;
   const waitingRoomsCount = openRooms.filter((r) => r.status === 'waiting').length;
   const totalQueued = Object.values(queueCounts ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const openRoomsLabel =
+    lang === 'en'
+      ? `${waitingRoomsCount} ${waitingRoomsCount === 1 ? 'open room' : 'open rooms'}`
+      : `${waitingRoomsCount} ${t('lobby.openRooms')}`;
+  const queueLabel =
+    lang === 'en'
+      ? `${totalQueued} in queue`
+      : `${totalQueued} ${t('lobby.inQueue')}`;
   const isAdmin = profile?.role === 'admin';
   const siteName = siteConfig?.siteName || 'CloudChess';
   const heroTitle = siteConfig?.heroTitle || uiText('Sıra sende', 'Your move');
@@ -698,8 +703,8 @@ export function Lobby({
                     onRefreshOpenRooms();
                   }}>
                     <Globe size={14} />
-                    {waitingRoomsCount} {t('lobby.openRooms')}
-                    {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
+                    {openRoomsLabel}
+                    {queueCounts && <span>· {queueLabel}</span>}
                     <span aria-hidden="true">→</span>
                   </button>
                   {activeTournamentsCount > 0 && (
@@ -728,7 +733,7 @@ export function Lobby({
                   type="button"
                   disabled={!activeQueueKey && roomOnly && loading}
                   onClick={handleQuickQueue}
-                  className={`btn-tok ${
+                  className={`play-cta btn-tok ${
                     activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
                   } max-w-full inline-flex items-center justify-center gap-2 text-sm touch-manipulation`}
                 >
@@ -1320,7 +1325,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={handleCreateRoom}
-                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} flex items-center justify-center gap-2 text-sm shrink-0 touch-manipulation`}
+                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} min-h-11 flex items-center justify-center gap-2 text-sm shrink-0 touch-manipulation`}
                   >
                     <Plus className="w-4 h-4" />
                     {loading ? '...' : `${t('lobby.createRoom')} (${selectedTimeLabel})`}
@@ -1348,7 +1353,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={() => handleJoinCode(false)}
-                    className="btn-tok btn-tok-ana text-xs whitespace-nowrap px-2 touch-manipulation"
+                    className="btn-tok btn-tok-ana min-h-11 text-xs whitespace-nowrap px-2 touch-manipulation"
                   >
                     {t('lobby.joinPlayer')}
                   </button>
@@ -1356,7 +1361,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={() => handleJoinCode(true)}
-                    className="btn-tok btn-ikincil flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-2 touch-manipulation"
+                    className="btn-tok btn-ikincil min-h-11 flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-2 touch-manipulation"
                   >
                     <Eye className="w-3.5 h-3.5 shrink-0" /> {t('lobby.spectate')}
                   </button>
@@ -1426,7 +1431,7 @@ export function Lobby({
       >
         <div className="max-w-[1024px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
-            {siteName} v5 • {t('lobby.footerLicense')}
+            {siteName} v{appPackage.version} • {t('lobby.footerLicense')}
           </span>
           <button
             type="button"

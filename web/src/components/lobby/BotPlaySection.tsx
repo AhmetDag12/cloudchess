@@ -229,9 +229,9 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
 
   return (
     <section className="bot-choice kart p-3 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="bot-head">
         <PageHeader title={en ? 'Choose your opponent' : 'Rakibini seç'} />
-        <div className="inline-flex rounded-xl border border-cizgi bg-zemin p-0.5 text-[11px] font-semibold">
+        <div className="bot-engines" role="group" aria-label={en ? 'Opponent type' : 'Rakip türü'}>
           {(
             [
               ['maia_preset', en ? 'Maia Bots' : 'Maia Botlar'],
@@ -244,11 +244,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
               type="button"
               aria-pressed={engineKind === k}
               onClick={() => setEngineKind(k)}
-              className={`px-2.5 py-1 rounded-lg transition-colors ${
-                engineKind === k
-                  ? 'bg-ana text-ana-ustu'
-                  : 'text-metin-soluk hover:text-metin'
-              }`}
+              className={engineKind === k ? 'is-active' : undefined}
             >
               {label}
             </button>
@@ -379,12 +375,12 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       )}
 
       {/* Mod seçimi: Normal Maç vs Koçlu Antrenman */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="bot-modes grid grid-cols-2 gap-2">
         <button
           type="button"
           aria-pressed={playMode === 'match'}
           onClick={() => setPlayMode('match')}
-          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+          className={`flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors touch-manipulation ${
             playMode === 'match'
               ? 'bg-safran/15 border-safran text-safran'
               : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -397,7 +393,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
           type="button"
           aria-pressed={playMode === 'coach'}
           onClick={() => setPlayMode('coach')}
-          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+          className={`flex min-h-11 items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors touch-manipulation ${
             playMode === 'coach'
               ? 'bg-ana/15 border-ana text-ana'
               : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -411,10 +407,8 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
       <div className="bot-setup space-y-3">
         <details className="rounded-xl border border-cizgi bg-zemin">
           <summary className="cursor-pointer p-3 text-xs font-semibold text-metin">
-            {en
-              ? 'Clock, starting position, handicap & blindfold'
-              : 'Saat, başlangıç konumu, handikap ve körleme'}
-            {clockPresetId !== 'unlimited' && <span className="text-ana"> · {activeClockPreset.labelEn}</span>}
+            {en ? 'Match settings' : 'Maç ayarları'}
+            {clockPresetId !== 'unlimited' && <span className="text-ana"> · {en ? activeClockPreset.labelEn : activeClockPreset.labelTr}</span>}
             {startKind !== 'standard' && (
               <span className="text-safran">
                 {' '}·{' '}
@@ -753,7 +747,7 @@ export function BotPlaySection({ onStartBot }: BotPlaySectionProps) {
                 ...(activeClockPreset.tc ? { timeControl: activeClockPreset.tc } : {}),
               });
             }}
-            className="btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm disabled:opacity-45 touch-manipulation"
+            className="bot-start btn-tok btn-tok-ana w-full sm:w-auto inline-flex items-center justify-center gap-2 text-sm disabled:opacity-45 touch-manipulation"
           >
             <StudioMenuIcon name="bot" active className="w-4 h-4 shrink-0" /> {ctaLabel}
           </button>
