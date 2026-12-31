@@ -208,19 +208,20 @@ export function LeaderboardView({
               <button
                 type="button"
                 aria-pressed={activeOnly}
+                title={uiText("En az 1 maç oynamış oyuncular", "Players with at least 1 game")}
                 onClick={() => { setActiveOnly(true); setOffset(0); }}
                 className={`px-3 py-1.5 rounded-lg transition-colors ${
                   activeOnly ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
                 }`}
               >
-                {uiText("Aktif (1+ Maç)", "Active (1+ games)")}
+                {uiText("Aktif", "Active")}
               </button>
             </div>
             <button
               type="button"
               aria-pressed={onlineOnly}
               onClick={() => { setOnlineOnly((v) => !v); setOffset(0); }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`ranking-online inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                 onlineOnly
                   ? 'bg-ana/15 border-ana text-ana'
                   : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
@@ -378,8 +379,13 @@ export function LeaderboardView({
             {uiText("Lider tablosu yükleniyor...", "Loading leaderboard…")}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="kart p-8 text-center text-xs text-metin-soluk">
-            {uiText("Eşleşen oyuncu bulunamadı.", "No matching players.")}
+          <div className="kart p-8 text-center space-y-3">
+            <Award className="empty-scene" aria-hidden="true" />
+            <div className="text-xs text-metin-soluk">
+              {search.trim() || activeOnly || onlineOnly
+                ? uiText("Eşleşen oyuncu bulunamadı.", "No matching players.")
+                : uiText("Henüz sıralamalı oyuncu yok. Puanlı maç oynanınca liste burada dolar.", "No ranked players yet. The list fills after rated games.")}
+            </div>
             {search && (
               <button
                 className="block mx-auto min-h-11 font-bold text-ana"

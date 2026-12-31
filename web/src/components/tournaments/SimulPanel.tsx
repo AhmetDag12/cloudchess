@@ -402,7 +402,8 @@ export function SimulPanel({
           </div>
         </div>
       ) : simuls.length === 0 ? (
-        <div className="kart p-8 text-center text-xs text-metin-soluk space-y-2">
+        <div className="kart p-8 text-center text-xs text-metin-soluk space-y-3">
+          <Swords className="empty-scene" aria-hidden="true" />
           <div className="font-semibold text-metin">
             {uiText('Aktif simultane gösteri yok', 'No active simultaneous exhibitions')}
           </div>
@@ -412,6 +413,19 @@ export function SimulPanel({
               'Host the first simul to play multiple friends or club members at once.'
             )}
           </p>
+          <button
+            type="button"
+            onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
+            className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {uiText('Simultane Aç', 'Host simul')}
+          </button>
+          {!profile && (
+            <p className="guest-gate">
+              {uiText('Simultane açmak için giriş gerekir.', 'Sign in to host a simul.')}
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

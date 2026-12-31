@@ -1151,7 +1151,7 @@ export function ClubsView({
           )
         ) : (
           <div className="space-y-4">
-            <CategoryIntro scene="team" label={t('clubs.title')}
+            <CategoryIntro scene="team" label={t('nav.clubs')}
               heading={uiText('Takımını bul', 'Find your team')}>
               {clubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -1222,6 +1222,11 @@ export function ClubsView({
                 >
                   <Plus className="w-3.5 h-3.5" /> {t('clubs.create')}
                 </button>
+                {!profile && (
+                  <p className="guest-gate">
+                    {uiText('Kulüp kurmak için giriş gerekir.', 'Sign in to create a club.')}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="club-directory grid grid-cols-1 md:grid-cols-2 gap-3">
