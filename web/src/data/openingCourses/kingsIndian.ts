@@ -71,6 +71,12 @@ export const KINGS_INDIAN_COURSE: OpeningCourse = {
             { orig: 'e7', dest: 'e5', brush: 'blue' },
             { orig: 'c7', dest: 'c5', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'd5',
+            whyBadTr: '4...d5? Grünfeld’e sapar. g7 fili henüz yokken merkezi erken açmak Beyazın taş üstünlüğüne yarar.',
+            whyBadEn: '4...d5? heads toward a Grünfeld. Opening the centre before the g7 bishop is ready helps White’s piece activity.',
+            arrows: [{ orig: 'd7', dest: 'd5', brush: 'red' }],
+          },
           opponentThreats: [
             {
               san: 'Nf3',
@@ -199,6 +205,15 @@ export const KINGS_INDIAN_COURSE: OpeningCourse = {
             { orig: 'c5', dest: 'd4', brush: 'green' },
             { orig: 'g7', dest: 'b2', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'e5',
+            whyBadTr: '6...e5? Sämisch’te acele. Beyaz d5 ile merkezi kilitler; f3 piyonu e4’ü tuttuğu için klasik ...f5 saldırısı gecikir.',
+            whyBadEn: '6...e5? is premature against the Sämisch. White locks the centre with d5, and because f3 already supports e4 the usual ...f5 attack is delayed.',
+            arrows: [
+              { orig: 'e7', dest: 'e5', brush: 'red' },
+              { orig: 'd4', dest: 'd5', brush: 'red' },
+            ],
+          },
         },
         { san: 'Nge2', whyTr: 'Beyaz gerilimi koruyup d4’ü destekler.', whyEn: 'White backs up d4.', arrows: [{ orig: 'd4', dest: 'd5', brush: 'red' }] },
         {

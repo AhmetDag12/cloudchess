@@ -78,6 +78,15 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
             { orig: 'c4', dest: 'd5', brush: 'green' },
             { orig: 'e2', dest: 'e4', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'e3',
+            whyBadTr: '2.e3? c1 filini kendi piyonunun arkasına hapseder. d5’e baskı kurulmaz ve Vezir Gambiti’nin fikri kaybolur.',
+            whyBadEn: '2.e3? shuts the c1 bishop behind its own pawn. There is no pressure on d5, and the Queen’s Gambit idea disappears.',
+            arrows: [
+              { orig: 'e2', dest: 'e3', brush: 'red' },
+              { orig: 'c1', dest: 'e3', brush: 'yellow' },
+            ],
+          },
           opponentThreats: [
             {
               san: 'e6',
@@ -172,6 +181,15 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
             { orig: 'g5', dest: 'f6', brush: 'green' },
             { orig: 'c3', dest: 'd5', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'e3',
+            whyBadTr: '5.e3? c1 filini içeride bırakır. Siyah ...Bf5 ile kötü filini değiştirir ve Karlsbad baskısı zayıflar.',
+            whyBadEn: '5.e3? leaves the c1 bishop at home. Black trades the bad bishop with ...Bf5 and the Carlsbad squeeze loses its bite.',
+            arrows: [
+              { orig: 'e2', dest: 'e3', brush: 'red' },
+              { orig: 'c8', dest: 'f5', brush: 'red' },
+            ],
+          },
         },
         {
           san: 'c6',

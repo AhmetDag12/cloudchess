@@ -2976,10 +2976,34 @@ test('80 technique drills have distinct positions with legal defense and follow-
   assert.equal(cards.length,80);
   assert.equal(new Set(ENDGAME_LESSONS.map(l=>l.fen)).size,110);
   assert.equal(cards.filter(l=>l.playerColor==='b').length,40);
+  assert.equal(new Set(cards.map(l=>l.hintTr)).size,80);
+  assert.equal(new Set(cards.map(l=>l.hintEn)).size,80);
   for (const item of cards) {
+    assert.ok(item.hintTr && item.hintEn && item.hintTr !== item.hintEn);
     assert.deepEqual(endgameRoots[item.fen].hold,[item.line[0]]);
     const board = new Chess(item.fen);
     for (const uci of item.line) assert.equal(board.move(uci).lan,uci);
+  }
+});
+
+test('core endgame walkthroughs stay legal and include the six new teaching lines', async () => {
+  const { walkthroughs } = await import('../web/src/data/endgameWalkthroughs.ts');
+  const { endgameRoots } = await import('../web/src/data/endgameRoots.ts');
+  const expected = ['rook_lucena','rook_philidor','pawn_opposition','pawn_rule_of_square','mate_kq','mate_kr','pawn_key_squares','rook_cutoff','prac_wrong_bishop','prac_underpromotion'];
+  assert.deepEqual(Object.keys(walkthroughs).sort(), expected.slice().sort());
+  for (const id of expected) {
+    const lesson = ENDGAME_LESSONS.find((l) => l.id === id);
+    const tour = walkthroughs[id];
+    assert.ok(lesson && tour.length >= 3, id);
+    const board = new Chess(lesson.fen);
+    for (const [san, tr, en] of tour) {
+      assert.ok(tr && en && tr !== en, `${id} ${san}`);
+      const move = board.move(san, { strict: true });
+      assert.equal(move.san, san, `${id} ${san}`);
+    }
+    const first = new Chess(lesson.fen);
+    const played = first.move(tour[0][0], { strict: true });
+    assert.ok(endgameRoots[lesson.fen].hold.includes(played.lan), `${id} first move ${played.lan}`);
   }
 });
 
@@ -6491,7 +6515,7 @@ test('5.8.0 Wave 3: eval_only mistakes, session-aware tilt, sample guards, coach
   assert.equal(updatePuzzleQueue(q2, qItem, true).length, 0);
 });
 
-test('5.9.0: openingArrows, 44 traps, 30 Lichess-style tactics lessons, annotated endgames & 32 positional studies, concept arrows, and dossier first-move splits', async () => {
+test('5.9.0: openingArrows, 44 traps, 30 Lichess-style tactics lessons, annotated endgames & 40 positional studies, concept arrows, and dossier first-move splits', async () => {
   const { Chess } = await import('chess.js');
   const {
     getCuratedOpeningArrowCount,
@@ -6566,13 +6590,15 @@ test('5.9.0: openingArrows, 44 traps, 30 Lichess-style tactics lessons, annotate
   assert.equal(byCat.opening_principles, 6);
   assert.ok(BACKUP_ALLOWED_LS_KEYS.includes('cloudchess_tactics_lessons_v1'));
 
-  // 4. All 30 core endgame lessons annotated (total 110) & all 32 positional studies annotated
+  // 4. All 30 core endgame lessons annotated (total 110) & all 40 positional studies annotated
   assert.equal(ENDGAME_LESSONS.length, 110);
   const coreEndgames = ENDGAME_LESSONS.filter((l) => !l.line);
   assert.equal(coreEndgames.length, 30);
   assert.ok(coreEndgames.every((l) => (l.annotations?.length ?? 0) >= 2));
-  assert.equal(POSITIONAL_STUDIES.length, 32);
+  assert.equal(POSITIONAL_STUDIES.length, 40);
   assert.ok(POSITIONAL_STUDIES.every((s) => (s.annotations?.length ?? 0) >= 2));
+  assert.equal(POSITIONAL_STUDIES.filter((s) => s.category === 'endgame').length, 8);
+  assert.equal(POSITIONAL_STUDIES.filter((s) => s.category === 'attack').length, 11);
 
   // 5. getConceptArrows emits visual shapes for Carlsbad / IQP / open files
   const carlsbadFen = 'r1bqrnk1/pp2bppp/2p2n2/3p2B1/3P4/2NBPN2/PPQ2PPP/R4RK1 w - - 8 11';
@@ -6671,6 +6697,11 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
   }
   assert.ok(seenChapterIds.size >= 71, `expected >= 71 chapters, got ${seenChapterIds.size}`);
   assert.ok(totalSteps >= 650);
+  for (const id of ['course_english_catalan','course_french','course_italian','course_kings_indian','course_queens_gambit']) {
+    const course = OPENING_COURSES.find((c) => c.id === id);
+    const pitfalls = course.chapters.flatMap((ch) => ch.steps.filter((s) => s.pitfall));
+    assert.ok(pitfalls.length >= 1 && pitfalls.length <= 2, `${id} pitfalls ${pitfalls.length}`);
+  }
   assert.equal(findCourseForOpeningName('Sicilian Defense: Najdorf')?.id, 'course_sicilian_najdorf');
 
   // 2. All 110 endgame lessons covered by practical takeaways & all 16 pocket rules link to valid lessons
@@ -6902,7 +6933,7 @@ test('guided library replays all bilingual lines and preserves the endgame goal'
   const { replayLine } = await import('../web/src/utils/openingStudy.ts');
   const en = library(true);
   const tr = library(false);
-  assert.equal(new Set(en.map(l => l.id)).size, 291);
+  assert.equal(new Set(en.map(l => l.id)).size, 299);
   assert.equal(en.filter(l => l.kind === 'endgame').length, 118);
   assert.equal(en.filter(l => l.id.startsWith('example:')).length, 12);
   for (const [i, lesson] of en.entries()) {

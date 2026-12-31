@@ -19,7 +19,7 @@ CloudChess is a chess app for playing, reviewing games and practicing positions 
 | Play a bot | [Choose a Maia bot, custom Elo (600–2600) or Stockfish 1–8](https://cloudchess.online/bot), switch between Match and **Coach mode**, add a clock, pick a starting opening/repertoire/endgame/FEN or optional piece odds. |
 | Improve a move | [Open Analysis Studio](https://cloudchess.online/analysis), paste a PGN or FEN, draw persistent arrows (`[%cal]`/`[%csl]`), run live MultiPV (1/3/5), inspect Masters/Lichess/My Games & Syzygy, scrub the Eval Graph or build interactive studies. |
 | Practice an opening | In [Openings](https://cloudchess.online/openings), browse your visual **Repertoire Tree**, drill branches or Cram mode, detect transposition gaps, train multi-move **Opening Traps** and compare against **My Games**. |
-| Train | [Solve puzzles](https://cloudchess.online/puzzles/training), [try Storm](https://cloudchess.online/puzzles/storm), drill coordinates or [study 110 endgames, 30 interactive tactics/mate lessons & 32 positional studies](https://cloudchess.online/lessons). |
+| Train | [Solve puzzles](https://cloudchess.online/puzzles/training), [try Storm](https://cloudchess.online/puzzles/storm), drill coordinates or [study 110 endgames, 30 interactive tactics/mate lessons & 40 positional studies](https://cloudchess.online/lessons). |
 | Plan a week | [Insights](https://cloudchess.online/insights) scores 6 Aimchess-style skill pillars, breaks down openings & time/phase stats, and schedules personal mistakes in a unified **FSRS Mistake Coach**. |
 | Join a community | [Browse clubs](https://cloudchess.online/clubs), [enter tournaments](https://cloudchess.online/tournaments) or [watch live games](https://cloudchess.online/tv). |
 
@@ -31,7 +31,7 @@ The 592 guided lessons include 301 comparative studies. In puzzles and lessons, 
 
 ## Guided practice
 
-Open **Lessons → Guided lessons & FSRS review** to study five examples at a time or open a single lesson from its original board. The 291 base lessons combine 118 endgame entries, 32 tactics, 34 positional lessons, 36 pawn tasks and 71 opening chapters. Your own analyzed games appear separately. Use **Study these decisions** in the Stockfish coach to replay up to three critical moments.
+Open **Lessons → Guided lessons & FSRS review** to study five examples at a time or open a single lesson from its original board. The 299 base lessons combine 118 endgame entries, 32 tactics, 42 positional lessons, 36 pawn tasks and 71 opening chapters. Your own analyzed games appear separately. Use **Study these decisions** in the Stockfish coach to replay up to three critical moments.
 
 Review sessions start without arrows. A missed move or a revealed answer receives **Again**, a hint receives **Hard**, and an independent solve receives **Good**. Early successful practice preserves the next review time. The local backup includes lesson memory. Game decisions reuse the mistake trainer's existing memory. A first-move rehearsal does not complete a full open-ended endgame.
 

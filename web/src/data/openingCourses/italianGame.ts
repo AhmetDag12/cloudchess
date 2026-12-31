@@ -98,6 +98,15 @@ export const ITALIAN_GAME_COURSE: OpeningCourse = {
             { orig: 'f7', brush: 'yellow' },
             { orig: 'e1', dest: 'g1', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'd4',
+            whyBadTr: '3.d4? İskoç’a sapar. 3...exd4 4.Nxd4 Nf6 sonrası f7 baskısı kurulmaz ve İtalyan filinin fikri kaybolur.',
+            whyBadEn: '3.d4? transposes to a Scotch. After 3...exd4 4.Nxd4 Nf6 the pressure on f7 never appears and the Italian bishop idea is gone.',
+            arrows: [
+              { orig: 'd2', dest: 'd4', brush: 'red' },
+              { orig: 'e5', dest: 'd4', brush: 'red' },
+            ],
+          },
           opponentThreats: [
             {
               san: 'Bc5',
@@ -163,6 +172,15 @@ export const ITALIAN_GAME_COURSE: OpeningCourse = {
             { orig: 'c3', dest: 'd4', brush: 'green' },
             { orig: 'c4', dest: 'b3', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'Nc3',
+            whyBadTr: '4.Nc3? d4 sürüşünü hazırlamaz. Siyah ...Nf6 ve ...d6 ile rahat gelişir; c4 fili ...Na5 tehdidine karşı a2 sığınağı olmadan kalır.',
+            whyBadEn: '4.Nc3? never prepares d4. Black develops comfortably with ...Nf6 and ...d6, and the c4 bishop has no a2 shelter against ...Na5.',
+            arrows: [
+              { orig: 'b1', dest: 'c3', brush: 'red' },
+              { orig: 'c6', dest: 'a5', brush: 'red' },
+            ],
+          },
         },
         {
           san: 'Nf6',

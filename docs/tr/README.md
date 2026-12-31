@@ -12,7 +12,7 @@ Cloudflare Workers, Durable Objects, React, Chessground, Stockfish WASM ve Maia-
 
 ## Adım adım çalışma
 
-**Dersler → Adım adım dersler ve FSRS tekrarı** altındaki 291 temel derste 118 oyunsonu, 32 taktik, 34 konumsal çalışma, 36 piyon görevi ve 71 açılış bölümü bulunur. Tek ders seçebilir veya beşli bir çalışma başlatabilirsin. Stockfish koçundaki **Bu kararları çalış** düğmesiyle maçının en kritik üç kararına kadar aynı akışta çalışabilirsin.
+**Dersler → Adım adım dersler ve FSRS tekrarı** altındaki 299 temel derste 118 oyunsonu, 32 taktik, 42 konumsal çalışma, 36 piyon görevi ve 71 açılış bölümü bulunur. Tek ders seçebilir veya beşli bir çalışma başlatabilirsin. Stockfish koçundaki **Bu kararları çalış** düğmesiyle maçının en kritik üç kararına kadar aynı akışta çalışabilirsin.
 
 Önce oklarla örneği incele. Sonra **Kendim deneyeyim** ile hamleleri tahtada oyna. Tekrar zamanı geldiğinde oklar gizlenir. Yanlış hamle veya çözümü açmak daha erken tekrara yol açar. İpucu kullanımı ile yardımsız çözüm ayrı değerlendirilir. Erken yapılan başarılı tekrar bir sonraki tarihi ileri atmaz. Ders hafızası cihazda kalır ve yerel yedeğe girer. Maç konumları hata antrenörüyle aynı kayıtları kullanır.
 
@@ -40,7 +40,7 @@ Serbest oyunsonlarında ilk kararı pekiştirdikten sonra tam konumu bitirmek i�
 ## 5.9.0
 
 - **Açılış Ok Motoru, 16 Hazır Paket, 44 Tuzak & 202 Not:** Açılış Kaşifi, Rehberli Varyant Çalışması ve Tuzak Savunması için transpozisyon duyarlı **"Oklarla anlat"** motoru (`openingArrows.ts`), `[%cal]`/`[%csl]` oklarıyla zenginleştirilmiş **16 başlangıç repertuvar paketi** (8 Beyaz + 8 Siyah) ve tek tık **"Oklarla incele"** turu, **202 küratörlü açılış notu** ve **44 açılış tuzağı** eklendi.
-- **30 İnteraktif Taktik & Mat Kalıbı Dersi + Ok Destekli Çalışmalar:** Dersler ekranına Lichess Practice tarzı **Taktik & Mat Kalıpları** sekmesi eklendi (12 Mat Kalıbı, 12 Taktik Motif, 6 Açılış İlkesi — görsel oklar, 3 aşamalı ipucu, klavye girişi, `yardımsız`/`yardımlı` ustalık ve yedekleme desteği). Tüm **30 çekirdek oyunsonu dersi** oklarla zenginleştirildi ve konumsal çalışmalar **32 ok destekli plana** çıkarıldı.
+- **30 İnteraktif Taktik & Mat Kalıbı Dersi + Ok Destekli Çalışmalar:** Dersler ekranına Lichess Practice tarzı **Taktik & Mat Kalıpları** sekmesi eklendi (12 Mat Kalıbı, 12 Taktik Motif, 6 Açılış İlkesi — görsel oklar, 3 aşamalı ipucu, klavye girişi, `yardımsız`/`yardımlı` ustalık ve yedekleme desteği). Tüm **30 çekirdek oyunsonu dersi** oklarla zenginleştirildi ve konumsal çalışmalar **40 ok destekli plana** çıkarıldı.
 - **Daha Derin Analiz, Oyuncu Dosyası & Yerel Veritabanı:** Analiz Stüdyosu'na canlı **Kavram Okları** (`getConceptArrows`), Oyuncu Dosyasına **ilk hamle dağılımları** (`1. Beyaz`, `1.e4'e`, `1.d4'e`) ve Yerel Maç Veritabanına tek tık **Akıllı Filtre Şablonları** (`IQP`, `Carlsbad`, `Kale Sonu`, `Minyatür`, `Galibiyet`, `Mağlubiyet`) ile toplu skor & ortalama doğruluk şeridi eklendi.
 
 ## 5.8.0

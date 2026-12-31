@@ -109,6 +109,15 @@ export const ENGLISH_CATALAN_COURSE: OpeningCourse = {
             { orig: 'g2', dest: 'd5', brush: 'green' },
             { orig: 'g2', dest: 'b7', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'Nxd5',
+            whyBadTr: '5.Nxd5? atları değişir ve tempo kaybedersin: 5...Qxd5 sonrası g2 fili henüz yok, d5 veziri merkeze yerleşir.',
+            whyBadEn: '5.Nxd5? trades knights and loses the tempo: after 5...Qxd5 the g2 bishop is still missing and Black’s queen lands in the centre.',
+            arrows: [
+              { orig: 'c3', dest: 'd5', brush: 'red' },
+              { orig: 'd8', dest: 'd5', brush: 'red' },
+            ],
+          },
         },
         { san: 'Nb6', whyTr: 'Siyah atı b6’ya kaçar.', whyEn: 'Black retreats the knight.', arrows: [{ orig: 'b6', dest: 'c4', brush: 'red' }] },
         { san: 'Nf3', whyTr: 'Tempo ile e5’e saldırı ve kısa rok hazırlığı!', whyEn: 'Attacks e5 with tempo and prepares O-O!', arrows: [{ orig: 'f3', dest: 'e5', brush: 'green' }] },
@@ -290,6 +299,15 @@ export const ENGLISH_CATALAN_COURSE: OpeningCourse = {
             { orig: 'a2', dest: 'a4', brush: 'blue' },
             { orig: 'g2', dest: 'b7', brush: 'green' },
           ],
+          pitfall: {
+            badSan: 'b3',
+            whyBadTr: '7.b3? piyonu yavaşça geri almaya çalışır ama g2 filinin çaprazını açmaz; Siyah ...a6–b5 ile c4’ü tutar ve gelişimini tamamlar.',
+            whyBadEn: '7.b3? tries to regain the pawn slowly without opening the g2 diagonal; Black holds c4 with ...a6–b5 and finishes development.',
+            arrows: [
+              { orig: 'b2', dest: 'b3', brush: 'red' },
+              { orig: 'c4', brush: 'yellow' },
+            ],
+          },
         },
       ],
       takeawaysTr: [
