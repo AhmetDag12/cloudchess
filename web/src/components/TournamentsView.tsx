@@ -592,7 +592,7 @@ export function TournamentsView({
                   : 'bg-yuzey border-cizgi text-metin-soluk hover:text-metin'
               }`}
             >
-              {uiText('Turnuvalar', 'Tournaments')}
+              {uiText('Arena / İsviçre', 'Arena / Swiss')}
             </button>
             <button
               type="button"
@@ -1044,13 +1044,20 @@ export function TournamentsView({
                     : uiText("Tamamlanmış turnuva kaydı bulunmuyor.", "No completed tournaments.")}
                 </div>
                 {filter === 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
-                    className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> {uiText("İlk Turnuvayı Oluştur", "Create the first tournament")}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => (profile ? setCreateOpen(true) : onOpenAccount())}
+                      className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs py-2 px-4"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {uiText("İlk Turnuvayı Oluştur", "Create the first tournament")}
+                    </button>
+                    {!profile && (
+                      <p className="guest-gate">
+                        {uiText('Turnuva kurmak için giriş gerekir.', 'Sign in to create a tournament.')}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             ) : (

@@ -20,17 +20,22 @@
   background:var(--yuzey); border:1px solid var(--cizgi); color:var(--metin-soluk);
 }
 .hub-nav { flex-wrap: nowrap; }
-.hub-nav-4 button { font-size: 13px; padding-inline: 4px; }
 .hub-screen { min-height: 100%; }
 .shell-page .choice-bar button {
   flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:6px;
   border:0; border-radius:11px; min-width:0; min-height:44px; font-size:14px; font-weight:650; line-height:1.25;
+}
+.shell-page .hub-nav-4 button {
+  font-size: 13px; padding-inline: 3px; white-space: nowrap; letter-spacing: -0.01em;
 }
 .choice-bar button:not([aria-pressed=true]):hover { background:var(--yuzey-2); color:var(--metin) }
 .choice-bar button[aria-pressed=true] { background:var(--ana); color:var(--ana-ustu); font-weight:800 }
 .category-intro .choice-bar { max-width:390px }
 .category-intro .choice-bar button[aria-pressed=true], .puzzle-modes button[aria-pressed=true] { background:var(--safran); color:var(--safran-ustu) }
 .shell-page .community-head + main { max-width:1040px }
+.shell-page[data-page=tournaments] .category-intro,
+.shell-page[data-page=clubs] .category-intro { min-height:128px; padding:18px 22px }
+.guest-gate { font-size:12px; color:var(--metin-soluk); text-align:center }
 .shell-page svg.empty-scene {
   width:56px; height:56px; padding:14px; color:var(--ink-green); background:var(--yuzey-2); margin:0 auto 12px;
 }
@@ -45,8 +50,10 @@
 .room-empty p { font-size:16px; font-weight:650; color:var(--metin) }
 .room-empty .art-rooms { width:170px }
 .event-directory > *, .club-directory > * { min-width:0; padding:18px }
-.ranking-filters .choice-bar { flex:1; max-width:380px }
+.ranking-filters .choice-bar { flex:1; max-width:440px }
+.ranking-filters .choice-bar button { white-space:nowrap }
 .ranking-filters input { min-height:48px; font-size:14px }
+.ranking-online { min-height:44px }
 .podium button { min-width:0; position:relative; overflow:hidden; padding:20px }
 .podium button:first-child {
   background:linear-gradient(120deg,color-mix(in srgb,var(--safran) 17%,var(--yuzey)),var(--yuzey));
@@ -59,8 +66,9 @@
 .ranking-list button:hover { background:var(--yuzey-2) }
 .ranking-list button:nth-child(-n+3) > span:first-child { color:var(--ink-gold) }
 @media(max-width:639px){
-  .hub-nav-wrap { padding-top: 8px; }
-  .hub-nav-4 button { font-size: 12px; min-height: 42px; }
+  .hub-nav-wrap { padding-top: 8px; padding-inline: 6px; }
+  .shell-page[data-page=tournaments] .category-intro,
+  .shell-page[data-page=clubs] .category-intro { min-height:108px; padding:14px 16px }
   .category-intro { padding:17px; min-height:114px }
   .category-intro > div { width:100% }
   .category-intro :is(h1,h2,div > span) { max-width:70% }
@@ -69,6 +77,7 @@
   .category-intro p { max-width:70% }
   .category-intro > img { height:82px }
   .shell-page .choice-bar button { font-size:13px; gap:4px; padding:5px 3px }
+  .shell-page .hub-nav-4 button { font-size: 11.5px; min-height: 42px; padding-inline: 2px; letter-spacing: -0.02em; }
   .shell-page .join-strip { padding:14px }
   .join-strip input { flex:1 }
   .ranking-filters > div,.ranking-filters .choice-bar { max-width:none; flex-basis:100% }
@@ -181,11 +190,28 @@
 .record-bars > div { display:grid; grid-template-columns:78px 1fr auto; align-items:center; gap:12px; padding-block:8px; font-size:14px }
 .record-bars progress { accent-color:var(--ana-kenar); width:100%; min-width:0; height:12px }
 .channel-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
-.channel-grid button { min-height:48px; font-size:14px; padding-inline:2px }
+.channel-grid button { min-height:48px; font-size:14px; padding-inline:6px }
 .channel-grid button:first-child { grid-column:1/-1; font-weight:800 }
 .channel-grid button[aria-pressed=true] { box-shadow:inset 0 -3px var(--safran-kenar) }
+.channel-grid .channel-preview { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; overflow-wrap:anywhere; line-height:1.25 }
 .tv-layout p { font-size:14px }
 .tv-layout.waiting { grid-template-columns:1fr; align-content:start; max-width:840px; margin-top:12px }
+.tv-channel-strip {
+  display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch;
+  grid-column:1 / -1;
+}
+@media(min-width:1024px){
+  .tv-channel-strip { display:none }
+}
+.tv-channel-strip button {
+  flex:0 0 auto; min-height:40px; padding:8px 12px; border-radius:999px;
+  border:1px solid var(--cizgi); background:var(--yuzey); color:var(--metin);
+  font-size:13px; font-weight:650; white-space:nowrap;
+}
+.tv-channel-strip button[aria-pressed=true] {
+  background:var(--safran); color:var(--safran-ustu); border-color:var(--safran); font-weight:800;
+}
+.tv-head h1 { white-space:nowrap }
 @media(min-width:1024px){
   .coordinate-lab .board-stage,.shell-page[data-page=puzzles] .board-stage { position:sticky; top:18px }
 }
@@ -253,10 +279,10 @@
     --stage-board: min(calc(100vw - 56px), calc(var(--viewport-height) - 352px), 400px);
   }
   .shell-page[data-page=tv] .board-stage {
-    --stage-board: min(calc(100vw - 24px), calc(var(--viewport-height) - 430px), 340px);
+    --stage-board: min(calc(100vw - 24px), calc(var(--viewport-height) - 478px), 320px);
   }
   .shell-page[data-page=tv] .board-stage-eval {
-    --stage-board: min(calc(100vw - 56px), calc(var(--viewport-height) - 430px), 320px);
+    --stage-board: min(calc(100vw - 56px), calc(var(--viewport-height) - 478px), 300px);
   }
 }
 @media(max-width:1023px){
@@ -281,8 +307,9 @@
   .analysis-tools { gap:4px }
 }
 @media(max-width:420px){
-  .shell-page[data-page=tv] header { flex-wrap:wrap; gap:8px }
-  .shell-page[data-page=tv] header > div:first-child { min-width:0; flex:1 1 12rem }
+  .shell-page[data-page=tv] header { flex-wrap:nowrap; gap:6px }
+  .shell-page[data-page=tv] header > div:first-child { min-width:0; flex:1 1 auto }
+  .shell-page[data-page=tv] .tv-head h1 { font-size:1.05rem }
 }
 @media(min-width:1024px){
   .bot-choice { display:grid }
