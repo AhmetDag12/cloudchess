@@ -337,13 +337,13 @@ export function InsightsView({
   }, [insights.accuracyTrend]);
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
-      <header className="sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2.5 flex items-center justify-between gap-2">
+    <div className="insights-view min-h-full bg-zemin text-metin flex flex-col">
+      <header className="insights-header sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             aria-label={t('bot.backToLobby')}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -354,7 +354,7 @@ export function InsightsView({
               <span className="hidden sm:block truncate">{t('insights.title')}</span>
               <span className="sm:hidden truncate">{t('nav.insights')}</span>
             </>}
-            description={<span className="hidden sm:block truncate">{t('insights.subtitle')}</span>}
+            description={<span className="hidden sm:block line-clamp-2">{t('insights.subtitle')}</span>}
           />
         </div>
 
@@ -362,7 +362,7 @@ export function InsightsView({
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
+            className="insights-import inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
             <span className="hidden sm:block">{t('insights.importScanCta')}</span>
@@ -371,7 +371,7 @@ export function InsightsView({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
+            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
             aria-label={t('nav.settings')}
           >
             <Settings className="w-4 h-4" />
@@ -394,7 +394,7 @@ export function InsightsView({
             <button
               type="button"
               onClick={onOpenImport}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
+              className="insights-import-cta inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ana text-ana-ustu text-xs font-semibold hover:bg-ana-hover transition-colors"
             >
               <Upload className="w-3.5 h-3.5" /> {t('insights.importScanCta')}
             </button>
@@ -406,16 +406,6 @@ export function InsightsView({
           </div>
         ) : (
           <>
-            {departures && <CoachCard report={insights} games={gameById} period={filter.dateRange} departures={departures} motif={motifTitle} />}
-            {!!departures?.length && <details className="kart p-3">
-              <summary className="cursor-pointer font-bold">{uiText('İlk kurs sapmaları', 'First course deviations')} · {departures.length}</summary>
-              <div className="space-y-2 max-h-96 overflow-auto">
-                {departures.map(d => <div key={d.gameId}>
-                  <p className="ust-etiket mt-2">{d.date} · {gameById.get(d.gameId)?.whiteName} – {gameById.get(d.gameId)?.blackName}</p>
-                  <CourseDeparture item={d} open={onOpenOpeningCourse} />
-                </div>)}
-              </div>
-            </details>}
             <div className="choice-bar report-nav" role="group" aria-label={t('nav.insights')}>
               {([
                 ['overview', uiText('Genel', 'Overview')],
@@ -427,12 +417,12 @@ export function InsightsView({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="insights-filters flex flex-wrap items-center gap-1.5 text-xs">
               <select
                 aria-label={lang === 'en' ? 'Date range' : 'Tarih aralığı'}
                 value={filter.dateRange}
                 onChange={(e) => setFilter((f) => ({ ...f, dateRange: e.target.value as InsightDateRange }))}
-                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+                className="min-h-10 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
               >
                 <option value="all">{lang === 'en' ? 'All time' : 'Tüm zamanlar'}</option>
                 <option value="7d">{lang === 'en' ? 'Last 7 days' : 'Son 7 gün'}</option>
@@ -443,7 +433,7 @@ export function InsightsView({
                 aria-label={lang === 'en' ? 'Source' : 'Kaynak'}
                 value={filter.source}
                 onChange={(e) => setFilter((f) => ({ ...f, source: e.target.value as InsightFilterState['source'] }))}
-                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+                className="min-h-10 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
               >
                 <option value="all">{lang === 'en' ? 'All sources' : 'Tüm kaynaklar'}</option>
                 <option value="cloudchess">CloudChess</option>
@@ -456,7 +446,7 @@ export function InsightsView({
                 aria-label={lang === 'en' ? 'Color' : 'Renk'}
                 value={filter.color}
                 onChange={(e) => setFilter((f) => ({ ...f, color: e.target.value as InsightFilterState['color'] }))}
-                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+                className="min-h-10 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
               >
                 <option value="all">{lang === 'en' ? 'Both colors' : 'Her iki renk'}</option>
                 <option value="w">{t('lobby.white')}</option>
@@ -466,7 +456,7 @@ export function InsightsView({
                 aria-label={lang === 'en' ? 'Time control' : 'Tempo'}
                 value={filter.speed}
                 onChange={(e) => setFilter((f) => ({ ...f, speed: e.target.value as InsightSpeedFilter }))}
-                className="px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
+                className="min-h-10 px-2.5 py-1.5 rounded-lg bg-yuzey border border-cizgi text-metin text-xs"
               >
                 <option value="all">{lang === 'en' ? 'All speeds' : 'Tüm tempolar'}</option>
                 <option value="bullet">Bullet</option>
@@ -484,6 +474,17 @@ export function InsightsView({
                 </button>
               )}
             </div>
+
+            {departures && <CoachCard report={insights} games={gameById} period={filter.dateRange} departures={departures} motif={motifTitle} />}
+            {!!departures?.length && <details className="kart p-3">
+              <summary className="cursor-pointer font-bold">{uiText('İlk kurs sapmaları', 'First course deviations')} · {departures.length}</summary>
+              <div className="space-y-2 max-h-96 overflow-auto">
+                {departures.map(d => <div key={d.gameId}>
+                  <p className="ust-etiket mt-2">{d.date} · {gameById.get(d.gameId)?.whiteName} – {gameById.get(d.gameId)?.blackName}</p>
+                  <CourseDeparture item={d} open={onOpenOpeningCourse} />
+                </div>)}
+              </div>
+            </details>}
 
             <section hidden={report !== 'overview'} className="space-y-4">
             {insights.deepAnalyzedGames > 0 && (
