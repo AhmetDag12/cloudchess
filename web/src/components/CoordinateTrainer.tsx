@@ -372,22 +372,22 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
-        <div className="flex items-center gap-2">
+      <header className="vision-bar flex items-center justify-between gap-2 px-3 py-2 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors"
-            aria-label={uiText("Lobiye dön", "Back to lobby")}
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin transition-colors shrink-0"
+            aria-label={uiText("Bulmacaya dön", "Back to puzzles")}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <Crosshair className="w-4 h-4 text-ana" />
-          <PageHeader title={uiText("Koordinat antrenörü", "Coordinate trainer")} />
+          <Crosshair className="w-4 h-4 text-ana shrink-0" />
+          <PageHeader className="truncate" title={uiText("Tahta görüşü", "Board vision")} />
         </div>
 
         <button
           onClick={onOpenSettings}
-          className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors"
+          className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin-soluk hover:text-metin transition-colors shrink-0"
           aria-label={uiText("Ayarlar", "Settings")}
           title={uiText("Ayarlar", "Settings")}
         >
@@ -395,9 +395,9 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
         </button>
       </header>
 
-      <div className="choice-bar vision-modes mx-auto p-2">
+      <div className="choice-bar vision-modes mx-auto" role="group" aria-label={uiText('Görüş alıştırması', 'Vision drill')}>
         {[uiText('Koordinatlar','Coordinates'), uiText('Kare rengi','Square color'), uiText('En kısa at yolu','Shortest knight path'), uiText('Kör hesap','Blind calculation')].map((v,i) =>
-          <button key={v} disabled={running} aria-pressed={exercise===i} onClick={()=>setExercise(i)}>{v}</button>)}
+          <button key={v} type="button" disabled={running} aria-pressed={exercise===i} onClick={()=>setExercise(i)}>{v}</button>)}
       </div>
       {exercise ? <Visualization key={exercise} mode={exercise} /> : <main className="coordinate-lab flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         {/* Sol kolon: Etkileşimli Koordinat Tahtası */}
@@ -494,14 +494,14 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
 
             {/* Başlangıç / Bitiş katmanı */}
             {!running && (
-              <div className="absolute inset-0 bg-zemin/70 backdrop-blur-[2px] flex items-center justify-center p-4">
-                <div className="w-full max-w-xs bg-yuzey border border-cizgi rounded-2xl p-5 text-center space-y-3 shadow-2xl">
+              <div className="absolute inset-0 bg-zemin/75 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+                <div className="vision-start w-full max-w-xs bg-yuzey border border-cizgi rounded-2xl p-4 sm:p-5 text-center space-y-3 shadow-2xl">
                   {finished ? (
                     <>
                       <div className="ust-etiket">
                         {wasNonRecordRun === 'untimed' ? uiText("Alıştırma Tamamlandı", "Practice finished") : uiText("Süre Doldu", "Time’s up")}
                       </div>
-                      <div className="font-mono text-4xl font-extrabold text-ana">
+                      <div className="font-mono text-4xl font-extrabold text-ana tabular">
                         {hits} <span className="text-base font-normal text-metin-soluk">{uiText("kare", "squares")}</span>
                       </div>
                       {isNewRecord && !assistedRun && !wasNonRecordRun && (
@@ -526,25 +526,25 @@ export function CoordinateTrainer({ onBack, onOpenSettings }: CoordinateTrainerP
                       </div>
                       <button
                         onClick={startRound}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
+                        className="w-full min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-ana hover:bg-ana-hover text-ana-ustu font-semibold text-sm"
                       >
                         <RotateCcw className="w-4 h-4" /> {uiText("Tekrar Dene", "Try again")}
                       </button>
                     </>
                   ) : (
                     <>
-                      <Crosshair className="w-8 h-8 text-ana mx-auto" />
-                      <h2 className="baslik-bolum">{uiText("Tahta görüşü testi", "Board vision test")}</h2>
+                      <Crosshair className="w-7 h-7 text-ana mx-auto" />
+                      <h2 className="baslik-bolum">{uiText("Koordinat turu", "Coordinate round")}</h2>
                       <p className="text-xs text-metin-soluk leading-relaxed">
                         {durationMode === 'untimed'
-                          ? uiText("Süre baskısı olmadan tahtadaki kareleri sakin tempoda bul ve notasyonu refleks haline getir.", "Practice finding squares at your own pace with no countdown.")
+                          ? uiText("Süre baskısı olmadan tahtadaki kareleri sakin tempoda bul.", "Find the named squares at your own pace.")
                           : durationMode === '60'
-                            ? uiText("60 saniye içinde olabildiğince çok kare bul ve dayanıklılığını test et.", "Find as many squares as you can in 60 seconds to build stamina.")
-                            : uiText("30 saniye içinde ekranda beliren kareleri olabildiğince hızlı bul. Notasyonu refleks haline getir!", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
+                            ? uiText("60 saniye içinde olabildiğince çok kare bul.", "Find as many squares as you can in 60 seconds.")
+                            : uiText("30 saniye içinde beliren kareleri bul. Önce isabet, sonra hız.", "Find as many squares as you can in 30 seconds. Aim for accuracy first, then speed.")}
                       </p>
                       <button
                         onClick={startRound}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
+                        className="w-full min-h-11 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu font-semibold text-sm"
                       >
                         <Play className="w-4 h-4" />{' '}
                         {durationMode === 'untimed'

@@ -157,7 +157,7 @@ function ReviewDrawer({ queue, now, onReplay, onRemove }: {
             <span className="flex items-center gap-2">
               <span className="font-mono font-bold shrink-0">Elo {card.rating}</span>
               <span className="truncate">{card.themes.slice(0, 2).map(themeLabelTr).join(' · ')}</span>
-              {(card.missCount ?? 1) > 1 && <span className="font-bold text-[var(--ink-red)]">×{card.missCount}</span>}
+              {(card.missCount ?? 1) > 1 && <span className="font-bold text-tehlike">×{card.missCount}</span>}
             </span>
             <span className="flex gap-2 items-center text-metin-soluk">
               <span className="truncate font-mono">#{card.id}</span>
@@ -166,7 +166,7 @@ function ReviewDrawer({ queue, now, onReplay, onRemove }: {
             </span>
           </button>
           <button type="button" onClick={() => onRemove(card)}
-            className="text-metin-soluk hover:text-[var(--ink-red)] shrink-0 w-10 h-10"
+            className="text-metin-soluk hover:text-tehlike shrink-0 w-10 h-10"
             aria-label={uiText('Listeden kaldır', 'Remove from queue') + ' · ' + card.id}>
             ✕
           </button>
@@ -753,7 +753,7 @@ export function PuzzleView({
 
   const queueNotice = (
     <>
-      {saveFailed && <p role="alert" className="text-xs text-[var(--ink-red)]">
+      {saveFailed && <p role="alert" className="text-xs text-tehlike">
         {uiText('Tekrar değişiklikleri bu cihaza kaydedilemedi.', 'Review changes could not be saved on this device.')}
       </p>}
       {replacement ? (
@@ -794,11 +794,11 @@ export function PuzzleView({
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
       {/* Üst çubuk */}
-      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
+      <header className="puzzle-bar flex items-center justify-between gap-2 px-3 py-2 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
-            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
+            className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin shrink-0"
             aria-label={uiText("Lobiye dön", "Back to lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -806,11 +806,17 @@ export function PuzzleView({
           <Puzzle className="w-4 h-4 text-ana shrink-0" />
           <PageHeader
             className="truncate"
-            title={mode === 'storm' ? uiText("Bulmaca fırtınası", "Puzzle storm") : uiText("Taktik bulmacaları", "Tactical puzzles")}
+            title={
+              mode === 'storm'
+                ? uiText("Bulmaca fırtınası", "Puzzle storm")
+                : mode === 'daily'
+                  ? uiText("Günlük bulmaca", "Daily puzzle")
+                  : uiText("Taktik antrenmanı", "Tactics training")
+            }
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-zemin border border-cizgi text-xs tabular">
             <span className="inline-flex items-center gap-1 font-mono font-bold text-ana">
               <Trophy className="w-3.5 h-3.5" /> {stats.rating}
@@ -848,26 +854,26 @@ export function PuzzleView({
         <BoardStage
           compact
           statusBar={
-            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs gap-2">
+            <div className="puzzle-status w-full flex items-center justify-between px-3 py-2 rounded-xl bg-yuzey border border-cizgi text-xs gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   aria-hidden="true"
                   className={`w-3.5 h-3.5 rounded-sm border shrink-0 ${
                     playerColor === 'w'
-                      ? 'bg-[#f1efe9] border-cizgi'
-                      : 'bg-[#262421] border-metin-soluk'
+                      ? 'bg-tahta-acik border-cizgi'
+                      : 'bg-tahta-koyu border-cizgi-guclu'
                   }`}
                 />
-                <span role="status" aria-live="polite" className="font-semibold text-metin truncate">
+                <span role="status" aria-live="polite" className="font-semibold text-metin">
                   {status === 'loading'
-                    ? uiText("Bulmaca yükleniyor...", "Loading puzzle…")
+                    ? uiText("Yükleniyor…", "Loading…")
                     : status === 'solved'
-                      ? uiText("Harika! Bulmacayı çözdün", "Well played! Puzzle solved")
+                      ? uiText("Çözüldü", "Solved")
                       : status === 'revealed'
                         ? uiText("Çözüm gösterildi", "Solution shown")
                         : playerColor === 'w'
-                          ? uiText("Beyaz oynar — En iyi hamleyi bul", "White to move — find the best move")
-                          : uiText("Siyah oynar — En iyi hamleyi bul", "Black to move — find the best move")}
+                          ? uiText("Beyaz oynar", "White to move")
+                          : uiText("Siyah oynar", "Black to move")}
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -983,7 +989,7 @@ export function PuzzleView({
           ) : status === 'wrong' ? (
             <div className="p-3 rounded-xl bg-tehlike/15 border border-tehlike/40 space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-[var(--ink-red)] font-medium">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-tehlike font-medium">
                   <XCircle className="w-4 h-4 text-tehlike shrink-0" />
                   {wrongAttempt
                     ? en
@@ -1097,7 +1103,7 @@ export function PuzzleView({
               className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-yuzey border border-cizgi hover:bg-yuzey-2 disabled:opacity-40 font-medium"
             >
               <Lightbulb className="w-3.5 h-3.5 text-ana" />
-              {hintLevel === 0 ? uiText("İpucu", "Hint") : hintLevel === 1 ? uiText("Hedefi Göster", "Show target") : uiText("İpucu Açık", "Hint active")}
+              {hintLevel === 0 ? uiText("İpucu", "Hint") : hintLevel === 1 ? uiText("Hedef", "Target") : uiText("Açık", "On")}
             </button>
             <button
               disabled={!isInteractive}
@@ -1259,13 +1265,13 @@ export function PuzzleView({
                 </p>
                 {historyError && <p className="text-tehlike">{en ? 'Results could not be saved.' : 'Sonuçlar kaydedilemedi.'}</p>}
               </div>}
-              <div className="flex flex-wrap gap-1 rounded-xl bg-zemin p-1" role="group" aria-label={uiText("Tema grubu", "Theme group")}>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-zemin p-1" role="group" aria-label={uiText("Tema grubu", "Theme group")}>
                 {themeGroups.map((item) => (
                   <button
                     key={item.label}
                     aria-pressed={group === item}
                     onClick={() => { if (item !== group) setTheme(item.themes[0]); }}
-                    className={`min-h-10 px-1.5 flex-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    className={`min-h-10 px-1.5 rounded-lg text-[11px] font-semibold leading-tight transition-colors ${
                       item === group ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:bg-yuzey-2'
                     }`}
                   >
@@ -1321,8 +1327,8 @@ export function PuzzleView({
           )}
 
           {/* İstatistik kartı */}
-          <div className="puzzle-stats grid grid-cols-4 gap-2">
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+          <div className="puzzle-stats grid grid-cols-4">
+            <div className="px-2 py-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Puan", "Rating")}</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5 flex flex-wrap items-center justify-center gap-1">
                 {stats.rating}
@@ -1337,20 +1343,20 @@ export function PuzzleView({
                 )}
               </div>
             </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+            <div className="px-2 py-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("İsabet", "Accuracy")}</div>
               <div className="font-mono text-base font-bold text-safran mt-0.5">
                 {stats.attempted ? percent(Math.round(stats.solved * 100 / stats.attempted)) : '—'}
               </div>
             </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+            <div className="px-2 py-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Seri / Rekor", "Streak / Record")}</div>
               <div className="font-mono text-base font-bold text-ana mt-0.5">
                 {stats.streak}{' '}
                 <span className="text-xs text-metin-soluk font-normal">/ {stats.bestStreak}</span>
               </div>
             </div>
-            <div className="bg-yuzey border border-cizgi rounded-xl p-2.5 text-center">
+            <div className="px-2 py-2.5 text-center">
               <div className="text-[10px] text-metin-soluk">{uiText("Çözülen", "Solved")}</div>
               <div className="font-mono text-base font-bold text-metin mt-0.5">
                 {stats.solved}
