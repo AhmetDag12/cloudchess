@@ -762,7 +762,7 @@ export function SettingsModal({
             <div className="flex items-center justify-between">
               <span className="font-medium text-metin">{uiText("Stockfish Analiz Derinliği", "Stockfish analysis depth")}</span>
               <span className="text-xs text-ana font-mono">
-                Depth {settings.analysisDepth}
+                {uiText('Derinlik', 'Depth')} {settings.analysisDepth}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">

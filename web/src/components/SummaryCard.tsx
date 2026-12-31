@@ -5,6 +5,7 @@ import { Chess } from 'chess.js';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Download, ImageDown, Plus, Sparkles } from 'lucide-react';
 import { MOVE_CLASSES, type AnalyzedMove, type GameAnalysis, type MoveClass } from '../engine/analyzer';
 import type { OpeningInfo } from '../hooks/useOpening';
+import { localizeOpeningName } from '../utils/openingStudy.ts';
 import { useI18n } from '../i18n';
 import { getAllRepertoire, putRepertoireEntry } from '../storage/idb';
 import { buildAnnotatedPgn, downloadTextFile } from '../utils/annotatedPgn';
@@ -235,7 +236,7 @@ export function SummaryCard({
         </span>
         {opening && (
           <span className="text-[11px] px-2 py-0.5 rounded-lg bg-ana/15 border border-ana/40 text-ana truncate max-w-full">
-            {opening.eco} • {opening.name}
+            {opening.eco} • {localizeOpeningName(opening.name, isEnglish())}
           </span>
         )}
       </div>

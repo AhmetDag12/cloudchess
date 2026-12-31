@@ -471,7 +471,6 @@ export function OpponentDossierPanel({
         <span className="flex-1">
           {en ? 'Player Dossier & Opponent Prep' : 'Oyuncu Dosyası ve Rakip Hazırlığı'}
         </span>
-        <span className="text-[10px] font-mono text-metin-soluk">ChessBase</span>
       </summary>
       <div className="mt-3">{body}</div>
     </details>

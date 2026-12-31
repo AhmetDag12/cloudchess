@@ -2,6 +2,7 @@ import { BookOpen, Database, Play, Trophy } from 'lucide-react';
 import type { PromotionPiece } from '../../../../shared/protocol';
 import { uiText } from '../../i18n/language.ts';
 import type { ExplorerMoveItem } from '../../utils/openingExplorer';
+import { localizeOpeningLabel } from '../../utils/openingStudy.ts';
 
 export interface TablebaseMoveRow {
   uci: string;
@@ -21,7 +22,7 @@ export interface ExplorerTopGame {
   winner?: 'white' | 'black' | null;
 }
 
-export type SandboxExplorerTab = 'masters' | 'lichess' | 'my_games';
+export type SandboxExplorerTab = 'sample' | 'masters' | 'lichess' | 'my_games';
 
 interface SandboxExplorerCardProps {
   en: boolean;
@@ -79,6 +80,7 @@ export function SandboxExplorerCard({
   onPreviewUci,
 }: SandboxExplorerCardProps) {
   const isOfflineEco = explorerMoves.length > 0 && explorerMoves.every((m) => m.source === 'offline_eco');
+  const isSample = explorerTab === 'sample' || (explorerMoves.length > 0 && explorerMoves.every((m) => m.source === 'sample'));
 
   if (!tablebaseText && tablebaseMoves.length === 0 && isEndgame7) {
     return null;
@@ -137,7 +139,11 @@ export function SandboxExplorerCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold text-metin-soluk">
               <BookOpen className="w-3.5 h-3.5 text-ana" />
-              {isOfflineEco
+              {isSample && !isOfflineEco
+                ? en
+                  ? 'Rating tree'
+                  : 'Elo ağacı'
+                : isOfflineEco
                 ? en
                   ? 'Opening book (ECO)'
                   : 'Açılış Kitabı (ECO)'
@@ -155,6 +161,7 @@ export function SandboxExplorerCard({
               <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-zemin border border-cizgi text-[10px]">
                 {(
                   [
+                    ['sample', en ? 'Rating tree' : 'Elo ağacı'],
                     ['masters', en ? 'Masters' : 'Ustalar'],
                     ['lichess', 'Lichess'],
                     ['my_games', en ? 'Mine' : 'Oyunlarım'],
@@ -207,11 +214,11 @@ export function SandboxExplorerCard({
             </div>
           )}
 
-          {explorerAuthRequired && (
+          {explorerAuthRequired && explorerTab !== 'sample' && (
             <p className="text-[10px] text-safran bg-safran/10 border border-safran/30 rounded-lg px-2 py-1">
               {en
-                ? 'Connect Lichess or add an Explorer token for live DB; showing offline ECO fallback.'
-                : 'Canlı kaşif için Lichess bağlayın; çevrimdışı ECO verisi gösteriliyor.'}
+                ? 'Live databases need a Lichess connection. Showing the local rating tree.'
+                : 'Canlı veritabanı için Lichess bağlantısı gerekir. Yerel Elo ağacı gösteriliyor.'}
             </p>
           )}
 
@@ -252,14 +259,14 @@ export function SandboxExplorerCard({
                         ? 'grid-cols-[54px_1fr]'
                         : 'grid-cols-[52px_50px_1fr]'
                     } items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-yuzey-2 text-left text-[11px] transition-colors`}
-                    title={em.openingName}
+                    title={em.openingName ? localizeOpeningLabel(em.openingName, en) : undefined}
                   >
                     <span className="font-mono font-bold text-metin flex items-center gap-1">
                       <Play className="w-2.5 h-2.5 text-ana shrink-0" /> {em.san}
                     </span>
                     {em.source === 'offline_eco' ? (
                       <span className="text-metin-soluk text-[10px] truncate">
-                        {em.openingName || (en ? 'ECO continuation' : 'ECO devam hamlesi')}
+                        {em.openingName ? localizeOpeningLabel(em.openingName, en) : (en ? 'ECO continuation' : 'ECO devam hamlesi')}
                       </span>
                     ) : (
                       <>

@@ -62,7 +62,7 @@ export function LeaderboardView({
   onBack,
   onOpenSettings,
 }: LeaderboardViewProps) {
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [activeOnly, setActiveOnly] = useState(true);
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
