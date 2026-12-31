@@ -1,3 +1,4 @@
+import appPackage from '../../../package.json';
 import { SectionHeader } from './ui/SectionHeader';
 import { PageHeader } from './ui/PageHeader';
 import { parseRoomInvite } from '../utils/roomInvite';
@@ -1430,7 +1431,7 @@ export function Lobby({
       >
         <div className="max-w-[1024px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
-            {siteName} v6.0 • {t('lobby.footerLicense')}
+            {siteName} v{appPackage.version} • {t('lobby.footerLicense')}
           </span>
           <button
             type="button"
