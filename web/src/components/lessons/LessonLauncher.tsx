@@ -33,13 +33,13 @@ export function LessonLauncher(props: Launch) {
       ) : (
         <button
           type="button"
-          className="kart flex items-center gap-3 w-full p-3 mb-3 text-left hover:border-ana"
+          className="lesson-launch-card kart flex items-center gap-3 w-full p-3 mb-3 text-left hover:border-ana"
           onClick={() => set(true)}
         >
           <span className="rounded-xl bg-yuzey-2 p-2">
             <GraduationCap size={25} />
           </span>
-          <span className="flex-1">
+          <span className="lesson-launch-copy flex-1 min-w-0">
             <strong className="block">
               {en ? 'Guided lessons & FSRS review' : 'Adım adım dersler ve FSRS tekrarı'}
             </strong>

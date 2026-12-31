@@ -1048,6 +1048,15 @@ export function OpeningsRepertoireView({
       return added;
     }}/>;
 
+  const studioHeading =
+    tab === 'courses'
+      ? { title: t('openings.titleCourses'), subtitle: t('openings.subtitleCourses') }
+      : tab === 'repertoire'
+        ? { title: t('openings.titleRepertoire'), subtitle: t('openings.subtitleRepertoire') }
+        : tab === 'review'
+          ? { title: t('openings.titleReview'), subtitle: t('openings.subtitleReview') }
+          : { title: t('openings.title'), subtitle: t('openings.subtitle') };
+
   const studioTabBar = (
     <div className="studio-tabs grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-yuzey border border-cizgi text-xs font-semibold">
       <button
@@ -1063,7 +1072,7 @@ export function OpeningsRepertoireView({
           tab === 'explorer' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
         }`}
       >
-        <Compass size={15}/>{t('openings.tabExplorer')}
+        <Compass size={15}/><span>{t('openings.tabExplorer')}</span>
       </button>
       <button
         type="button"
@@ -1079,7 +1088,7 @@ export function OpeningsRepertoireView({
           tab === 'courses' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
         }`}
       >
-        <GraduationCap size={15}/>{en ? 'Courses' : 'Kurslar'}
+        <GraduationCap size={15}/><span>{en ? 'Courses' : 'Kurslar'}</span>
       </button>
       <button
         type="button"
@@ -1091,11 +1100,13 @@ export function OpeningsRepertoireView({
           setTab('repertoire');
         }}
         aria-pressed={tab === 'repertoire'}
+        aria-label={`${t('openings.tabRepertoire')} (${repertoire.length})`}
         className={`py-2 rounded-lg transition-colors ${
           tab === 'repertoire' ? 'bg-ana text-ana-ustu' : 'text-metin-soluk hover:text-metin'
         }`}
       >
-        <Library size={15}/>{t('openings.tabRepertoire')} ({repertoire.length})
+        <Library size={15}/><span>{t('openings.tabRepertoire')}</span>
+        <span className="tabular-nums opacity-80">({repertoire.length})</span>
       </button>
       <button
         type="button"
@@ -1108,11 +1119,13 @@ export function OpeningsRepertoireView({
           setTab('review');
         }}
         aria-pressed={tab === 'review'}
+        aria-label={`${t('openings.tabReview')} (${tab === 'review' && activeCard ? review.count : dueCards.length})`}
         className={`py-2 rounded-lg transition-colors ${
           tab === 'review' ? 'bg-safran text-safran-ustu' : 'text-metin-soluk hover:text-metin'
         }`}
       >
-        <CalendarCheck size={15}/>{t('openings.tabReview')} ({tab === 'review' && activeCard ? review.count : dueCards.length})
+        <CalendarCheck size={15}/><span>{t('openings.tabReview')}</span>
+        <span className="tabular-nums opacity-80">({tab === 'review' && activeCard ? review.count : dueCards.length})</span>
       </button>
     </div>
   );
@@ -1131,11 +1144,11 @@ export function OpeningsRepertoireView({
           </button>
           <PageHeader
             icon={<BookOpen className="w-4 h-4 text-safran shrink-0" />}
-            title={<span className="truncate">{t('openings.title')}</span>}
+            title={<span className="truncate">{tab === 'explorer' && currentOpeningInfo ? t('openings.title') : studioHeading.title}</span>}
             description={<span className="break-words line-clamp-2">
-              {currentOpeningInfo
+              {tab === 'explorer' && currentOpeningInfo
                 ? `${currentOpeningInfo.eco} · ${title}`
-                : t('openings.subtitle')}
+                : studioHeading.subtitle}
             </span>}
           />
         </div>
@@ -1178,7 +1191,7 @@ export function OpeningsRepertoireView({
           />
         </Suspense>
       ) : (
-      <main className={`studio-layout${tab === 'explorer' ? '' : ' studio-list-first'}`}>
+      <main className={`studio-layout${tab === 'explorer' ? '' : ' studio-list-first'}${tab === 'review' && !activeCard ? ' studio-idle' : ''}`}>
         <div className="studio-board space-y-2.5">
           {activeTrap && tab === 'explorer' && (
             <div className="kart p-3 space-y-1.5 text-xs border border-safran/50 bg-safran/10">
@@ -2451,12 +2464,12 @@ export function OpeningsRepertoireView({
                           className="py-1 px-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin text-[10px] font-semibold inline-flex items-center justify-center gap-1"
                         >
                           <Compass className="w-3 h-3 text-ana shrink-0" />
-                          <span className="truncate">{en ? 'Arrow tour' : 'Oklarla incele'}</span>
+                          <span>{en ? 'Arrow tour' : 'Oklarla incele'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleInstallStarterPack(pack.id)}
-                          className="py-1 px-1.5 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold truncate"
+                          className="py-1 px-1.5 rounded-lg bg-ana/15 border border-ana/40 hover:bg-ana/25 text-ana text-[10px] font-semibold"
                         >
                           + {en ? 'Add pack' : 'Paketi ekle'}
                         </button>
