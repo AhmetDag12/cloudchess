@@ -1853,7 +1853,7 @@ export function AnalysisSandboxView({
 
 
   return (
-    <div className="min-h-full bg-zemin text-metin flex flex-col">
+    <div className="analysis-page min-h-full bg-zemin text-metin flex flex-col">
       <header className="analysis-header flex items-center justify-between px-3 py-2.5 border-b border-cizgi bg-yuzey">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -2163,7 +2163,7 @@ export function AnalysisSandboxView({
         </div>
       )}
 
-      <main className="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+      <main className="analysis-main flex-1 w-full max-w-5xl mx-auto p-2 sm:p-4 space-y-3 sm:space-y-4">
         {showImport && (
           <div className="bg-yuzey border border-cizgi rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
@@ -2191,7 +2191,7 @@ export function AnalysisSandboxView({
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={handleImport}
-                className="px-3.5 py-1.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
+                className="min-h-11 px-3.5 py-1.5 rounded-xl bg-safran hover:opacity-95 text-safran-ustu text-xs font-semibold"
               >
                 {en ? 'Load on board' : 'Tahtaya Yükle'}
               </button>
@@ -2371,7 +2371,7 @@ export function AnalysisSandboxView({
                 }
               >
               {/* ChessBase Stüdyo Araç Şeridi (Destekli Analiz, Hesaplama, Tekrar Antrenmanı, Taktik Analiz) */}
-              <div className="flex flex-wrap items-center gap-1.5 bg-yuzey border border-cizgi rounded-xl p-2 text-[11px]">
+              <div className="analysis-mode-toggles flex flex-wrap items-center gap-1.5 bg-yuzey border border-cizgi rounded-xl p-2 text-[11px]">
                 <button
                   type="button"
                   aria-pressed={assistedAnalysis}
@@ -2635,7 +2635,7 @@ export function AnalysisSandboxView({
                       setShowImport(true);
                       requestAnimationFrame(() => importInput.current?.focus());
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-40 text-xs font-semibold text-ana-ustu shrink-0"
                   >
                     <StudioMenuIcon name="analysis" active className="w-3.5 h-3.5 shrink-0" /> {totalPlies ? uiText('Tam analiz', 'Full analysis') : uiText('PGN yükle', 'Load PGN')}
                   </button>

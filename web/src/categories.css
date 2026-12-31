@@ -287,3 +287,24 @@
 @media(min-width:1024px){
   .bot-choice { display:grid }
 }
+
+/* Review: keep the analysis board and report import usable above the mobile dock. */
+.insights-view .insights-header .insights-import { min-height:44px }
+.insights-filters select { min-height:40px }
+.analysis-mode-toggles button { min-height:36px }
+@media(max-width:639px){
+  .shell-page[data-page=insights] .insights-start { gap:12px; padding:12px }
+  .shell-page[data-page=insights] .category-intro { min-height:96px; padding:14px }
+  .shell-page[data-page=insights] .insights-steps { gap:8px }
+  .shell-page[data-page=insights] .insights-steps li { padding:10px 12px; font-size:13px }
+  .shell-page[data-page=insights] .insights-page { padding-bottom:12px }
+  .shell-page[data-page=insights] .insights-filters select { flex:1 1 calc(50% - 6px); min-width:0 }
+  .shell-page[data-page=analysis] .analysis-header { padding-block:6px }
+  .shell-page[data-page=analysis] .analysis-main { padding:8px }
+  .shell-page[data-page=analysis] .player-strip { min-height:36px }
+  .shell-page[data-page=analysis] .board-stage { gap:4px 8px }
+  .shell-page[data-page=analysis] .analysis-mode-toggles button { min-height:40px; padding-inline:10px }
+  .shell-page[data-page=analysis] .board-stage-eval {
+    --stage-board: min(calc(100vw - 52px), calc(var(--viewport-height) - 368px), 400px);
+  }
+}
