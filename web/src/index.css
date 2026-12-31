@@ -522,7 +522,7 @@ body {
 }
 
 @media (max-width: 767px) and (orientation: landscape) and (max-height: 500px) {
-  .mobile-bottom-bar { height: 44px; }
+  .mobile-bottom-bar { height: 48px; }
   .mobile-bottom-bar span:not(.mobile-badge) { display: none; }
 }
 
