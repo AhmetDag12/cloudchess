@@ -496,7 +496,7 @@ export function PuzzleStormView({
   if (phase === 'idle') {
     return (
       <div className="max-w-2xl mx-auto">
-        <div className="storm-start kart p-5 sm:p-6 space-y-5">
+        <div className="storm-start kart p-4 sm:p-6 space-y-4 sm:space-y-5">
           <div className="flex items-start justify-between gap-3">
             <img src="/art/modes/mode_storm.webp" alt="" width="155" height="100" />
             <div className="space-y-1">
@@ -537,7 +537,7 @@ export function PuzzleStormView({
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
               <div className="text-[11px] text-metin-soluk flex items-center justify-center gap-1">
-                <Trophy className="w-3.5 h-3.5 text-safran" /> {uiText("Rekor (3 dk)", "High score (3m)")}
+                <Trophy className="w-3.5 h-3.5 text-safran" /> {uiText("Rekor", "Record")}
               </div>
               <div className="font-mono text-xl font-extrabold text-ana mt-1 tabular">
                 {stats.bestScore}
@@ -605,7 +605,7 @@ export function PuzzleStormView({
               <div className="font-mono text-2xl font-extrabold text-ana tabular">{score}</div>
             </div>
             <div className="rounded-xl bg-zemin border border-cizgi p-3 text-center">
-              <div className="text-[11px] text-metin-soluk">{uiText("Rekor (3 dk)", "Record (3m)")}</div>
+              <div className="text-[11px] text-metin-soluk">{uiText("Rekor", "Record")}</div>
               <div className="font-mono text-2xl font-extrabold text-safran tabular">
                 {stats.bestScore}
               </div>
@@ -823,7 +823,7 @@ export function PuzzleStormView({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
+    <div className="storm-play grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
       <BoardStage
         compact
         statusBar={
@@ -841,8 +841,8 @@ export function PuzzleStormView({
                 aria-hidden="true"
                 className={`w-3.5 h-3.5 rounded-sm border ${
                   playerColor === 'w'
-                    ? 'bg-[#f1efe9] border-cizgi'
-                    : 'bg-[#262421] border-metin-soluk'
+                    ? 'bg-tahta-acik border-cizgi'
+                    : 'bg-tahta-koyu border-cizgi-guclu'
                 }`}
               />
               <span role="status" aria-live="polite" className="font-semibold text-metin">
