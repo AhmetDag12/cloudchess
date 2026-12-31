@@ -14,10 +14,10 @@ export const FRENCH_DEFENSE_COURSE: OpeningCourse = {
     'Fransız Savunması (1.e4 e6 2.d4 d5) hem sağlam bir piyon kalesi hem de acımasız bir karşı saldırı makinesidir. Caro-Kann’ın aksine Siyah bir tempo kazanarak hemen ...c5! ile Beyazın merkez zincirinin tabanına (d4) vurur — rakip şah kanadından saldırırken sen merkezi ve vezir kanadını paramparça edersin.',
   whyPlayEn:
     'The French Defense (1.e4 e6 2.d4 d5) blends fortress-like solidity with razor-sharp counterattacks. Unlike the Caro-Kann, Black saves a full tempo to hit White’s d4 pawn chain immediately with ...c5!—demolishing the center while White attacks on the flank.',
-  structureTr: 'd4–e5 kilitli piyon zinciri · Zincir tabanına ...c5! ve ...f6! çifte darbesi.',
-  structureEn: 'Locked d4–e5 pawn chain · twin counter-breaks ...c5! (base) and ...f6! (tip).',
-  idealSquaresTr: 'Vezir: b6 (d4 ve b2 baskısı!) · Atlar: c6 ve e7→f5 (d4’e 3. taş!) · Kırışlar: ...c5! ve ...f6!.',
-  idealSquaresEn: 'Queen: b6 (hitting d4 & b2!) · Knights: c6 and e7→f5 (piling on d4!) · Breaks: ...c5! and ...f6!.',
+  structureTr: 'd4–e5 kilitli piyon zinciri · Zincir tabanına ...c5! ve ...f6! çifte darbesi. e5 Beyazın alanını büyütür; Siyah tabanı ...c5 ile, ucu ...f6 ile vurarak zinciri çözer.',
+  structureEn: 'Locked d4–e5 pawn chain · twin counter-breaks ...c5! (base) and ...f6! (tip). White’s e5 gains space, so Black hits the base with ...c5 and the tip with ...f6 to loosen the chain.',
+  idealSquaresTr: 'Vezir: b6 (d4 ve b2 baskısı!) · Atlar: c6 ve e7→f5 (d4’e 3. taş!) · Kırışlar: ...c5! ve ...f6!. Vezir b6’dan d4 ve b2’ye bakar; f5 atı d4’e üçüncü taşı ekler.',
+  idealSquaresEn: 'Queen: b6 (hitting d4 & b2!) · Knights: c6 and e7→f5 (piling on d4!) · Breaks: ...c5! and ...f6!. The queen on b6 eyes d4 and b2, and the f5 knight adds a third attacker to d4.',
   watchOutTr: 'c8 "Fransız Filini" sonsuza dek pasif bırakma (...Bd7–b5 ile Beyazın iyi filiyle değiş!) ve d4’e yüklenirken h7 karesindeki Bxh7+ Yunan Hediyesi fedasını gözden kaçırma!',
   watchOutEn: 'Don’t leave the c8 "French Bishop" buried forever (trade it via ...Bd7–b5!), and always watch for Bxh7+ Greek Gift sacrifices when castled kingside.',
   goldenRules: [
@@ -242,7 +242,7 @@ export const FRENCH_DEFENSE_COURSE: OpeningCourse = {
           arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }],
         },
         { san: 'a3', whyTr: 'Beyaz fil çiftini istiyor.', whyEn: 'White demands the bishop pair.', arrows: [{ orig: 'a3', dest: 'b4', brush: 'red' }] },
-        { san: 'Bxc3+', whyTr: 'Beyazın c dikeyinde duble piyon yarat!', whyEn: 'Doubles White’s c-pawns permanently!', arrows: [{ orig: 'c3', brush: 'yellow' }] },
+        { san: 'Bxc3+', whyTr: 'Fil c3’teki atı alır. Beyazın c piyonları duble olur ve c4 karesi uzun süre zayıf kalır.', whyEn: 'The bishop takes the knight on c3. White’s c-pawns become doubled, and the c4 square stays weak for a long time.', arrows: [{ orig: 'c3', brush: 'yellow' }] },
         { san: 'bxc3', whyTr: 'Beyaz fil çiftini aldı ama c3–c4 kareleri zayıf kaldı.', whyEn: 'White gets the bishop pair at the cost of a damaged queenside.', arrows: [{ orig: 'd1', dest: 'g4', brush: 'red' }] },
         { san: 'Ne7', whyTr: 'At f5’e (veya c6’ya) yönelir ve 7.Qg4’e karşı g7’yi korumaya/karşı saldırıya hazır bekler!', whyEn: 'Heads for f5 or c6 while staying flexible against 7.Qg4!', arrows: [{ orig: 'e7', dest: 'f5', brush: 'green' }] },
         { san: 'Nf3', whyTr: 'Beyaz sağlam gelişimi seçer.', whyEn: 'White chooses solid development.', arrows: [{ orig: 'f1', dest: 'd3', brush: 'yellow' }] },
@@ -296,7 +296,7 @@ export const FRENCH_DEFENSE_COURSE: OpeningCourse = {
           ],
         },
         { san: 'Ngf3', whyTr: 'Beyaz gelişip Bc4 hazırlıyor.', whyEn: 'White develops and prepares Bc4.', arrows: [{ orig: 'f1', dest: 'c4', brush: 'red' }] },
-        { san: 'cxd4', whyTr: 'Önce d4 piyonunu temizle!', whyEn: 'Snap off the d4 pawn first!', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
+        { san: 'cxd4', whyTr: 'Önce d4 piyonu alınır. Merkez gerilimi çözülmeden vezir d6’ya geçemez ve gelişim yavaşlar.', whyEn: 'The d4 pawn is taken first. Until that central tension is resolved, the queen cannot swing to d6 and development stays slow.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
         { san: 'Bc4', whyTr: 'Beyaz veziri kovup gelişir.', whyEn: 'White develops with tempo on the queen.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'red' }] },
         {
           san: 'Qd6',

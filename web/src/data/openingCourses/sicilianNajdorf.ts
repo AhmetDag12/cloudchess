@@ -14,10 +14,10 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
     'Sicilya Najdorf, Siyahla beraberliğe razı olmadan kazanmak için oynanan en keskin ve en saygın silahtır. Bobby Fischer ve Garry Kasparov’un dünya şampiyonluğu silahı olan bu yapı, Siyahın kanat piyonunu (c5) Beyazın merkez piyonuyla (d4) değişerek yarı açık c dikeyi ve 2’ye 1 merkez piyon üstünlüğü elde etmesine dayanır.',
   whyPlayEn:
     'The Sicilian Najdorf is Black’s sharpest and most respected weapon for playing for a win against 1.e4. Championed by Bobby Fischer and Garry Kasparov, it trades a flank pawn (c5) for White’s central d4 pawn, giving Black a semi-open c-file and a 2-to-1 central pawn majority.',
-  structureTr: 'Yarı açık c dikeyi · d6–e5 veya d6–e6 (Scheveningen) piyon yapıları · b5 vezir kanadı genişlemesi.',
-  structureEn: 'Semi-open c-file · d6–e5 (Boleslavsky) or d6–e6 (Scheveningen) structures · queenside ...b5 expansion.',
-  idealSquaresTr: 'Atlar: f6 ve d7 (b6–c4 rotası) · Filler: e6/b7 ve e7 · Vezir: c7 · Kale: c8.',
-  idealSquaresEn: 'Knights: f6 and d7 (routing to b6–c4) · Bishops: e6/b7 and e7 · Queen: c7 · Rook: c8.',
+  structureTr: 'Yarı açık c dikeyi · d6–e5 veya d6–e6 (Scheveningen) piyon yapıları · b5 vezir kanadı genişlemesi. ...cxd4 sonrası c hattı Siyah kaleye açılır; ...e5 veya ...e6 merkezdeki piyon çoğunluğunu belirler.',
+  structureEn: 'Semi-open c-file · d6–e5 (Boleslavsky) or d6–e6 (Scheveningen) structures · queenside ...b5 expansion. After ...cxd4 the c-file opens for Black’s rook, and ...e5 or ...e6 decides how the central majority is used.',
+  idealSquaresTr: 'Atlar: f6 ve d7 (b6–c4 rotası) · Filler: e6/b7 ve e7 · Vezir: c7 · Kale: c8. c7 veziri ve c8 kalesi yarı açık c hattını kullanır; d7 atı b6 üzerinden c4’e yönelir.',
+  idealSquaresEn: 'Knights: f6 and d7 (routing to b6–c4) · Bishops: e6/b7 and e7 · Queen: c7 · Rook: c8. The queen on c7 and rook on c8 use the semi-open c-file, and the d7 knight heads for c4 via b6.',
   watchOutTr: 'd5 boşluğunu Beyaz taşlara bedava bırakma ve şahın merkezdeyken e4–e5 veya f4–f5 kırışlarını gözden kaçırma.',
   watchOutEn: 'Never surrender the d5 outpost for free, and always watch for e4–e5 or f4–f5 breaks while your king is still uncastled.',
   goldenRules: [
@@ -313,8 +313,8 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'c5',
-          whyTr: 'd4 karesi için asimetrik mücadele.',
-          whyEn: 'Asymmetric battle for d4.',
+          whyTr: 'c5, d4 karesi için asimetrik mücadele başlatır. Kanat piyonu merkez piyonuyla değişmeye hazırlanır.',
+          whyEn: 'c5 starts an asymmetric fight for d4. The flank pawn prepares to trade itself for White’s central pawn.',
           arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }],
         },
         {
@@ -325,8 +325,8 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'd6',
-          whyTr: 'e5 kontrolü ve Najdorf hamle sırası.',
-          whyEn: 'Controlling e5 in Najdorf move order.',
+          whyTr: 'd6, e5 karesini tutar ve Najdorf hamle sırasını korur. ...a6 gelmeden merkez erken açılmaz.',
+          whyEn: 'd6 holds the e5 square and keeps the Najdorf move order. The centre is not opened early, before ...a6.',
           arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }],
         },
         {
@@ -336,8 +336,8 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'cxd4',
-          whyTr: 'Yarı açık c dikeyini açıyoruz.',
-          whyEn: 'Opening the semi-open c-file.',
+          whyTr: 'c piyonu d4’ü alır. Yarı açık c hattı Siyah kaleye açılır ve merkezde piyon çoğunluğu doğar.',
+          whyEn: 'The c-pawn takes on d4. The semi-open c-file opens for Black’s rook, and a central pawn majority appears.',
           arrows: [{ orig: 'c8', dest: 'c1', brush: 'green' }],
         },
         {
@@ -347,8 +347,8 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'Nf6',
-          whyTr: 'e4’e tempo saldırısı.',
-          whyEn: 'Tempo attack on e4.',
+          whyTr: 'At f6’ya çıkar. e4 piyonuna tempo ile saldırır ve Beyazı merkezi savunmaya zorlar.',
+          whyEn: 'The knight comes to f6. It attacks the e4 pawn with tempo and forces White to defend the centre.',
           arrows: [{ orig: 'f6', dest: 'e4', brush: 'green' }],
         },
         {
@@ -358,8 +358,8 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         },
         {
           san: 'a6',
-          whyTr: 'Najdorf tabiyası: b5 kilitli.',
-          whyEn: 'Najdorf tabiya: b5 locked.',
+          whyTr: 'a6, b5 karesini hazırlar ve Bb5+ fikrini keser. Najdorf tabiyası bu yüzden kurulur.',
+          whyEn: 'a6 prepares the b5 square and stops the Bb5+ idea. That is why the Najdorf tabiya is built this way.',
           arrows: [{ orig: 'a6', dest: 'b5', brush: 'green' }],
         },
         {
@@ -500,7 +500,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
       tabiyaPly: 18,
       steps: [
         { san: 'e4', whyTr: 'Merkez hakimiyeti: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'Central claim: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
-        { san: 'c5', whyTr: 'Sicilya karşı oyunu.', whyEn: 'Sicilian counterplay.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
+        { san: 'c5', whyTr: 'c5, Sicilya karşı oyununu başlatır. Kanat piyonu d4’e vurarak Beyazın merkezini hemen sorgular.', whyEn: 'c5 starts the Sicilian counterplay. The flank pawn hits d4 and questions White’s centre at once.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
         { san: 'Nf3', whyTr: 'Gelişim + d4 hazırlığı.', whyEn: 'Development + preparing d4.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'red' }] },
         { san: 'd6', whyTr: 'Najdorf düzeni: e5 karesini destekler ve c8 filine çapraz bırakır.', whyEn: 'Najdorf move order: supports e5 and leaves a diagonal for the c8 bishop.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
         { san: 'd4', whyTr: 'Merkezi açar: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Opens the center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'c5', brush: 'red' }] },
@@ -891,7 +891,7 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
         { san: 'e4', whyTr: 'Beyaz merkezde: d5 ve f5 karelerini tutar, f1 fili ile d1 vezirinin yolunu açar.', whyEn: 'White takes the center: controls d5 and f5 and opens lines for the f1 bishop and d1 queen.', arrows: [{ orig: 'e4', dest: 'd5', brush: 'blue' }] },
         { san: 'c5', whyTr: 'Sicilya Savunması: d4 piyonuna kanattan saldırır ve vezir kanadında alan arar.', whyEn: 'Sicilian Defense: strikes at d4 from the flank and seeks queenside space.', arrows: [{ orig: 'c5', dest: 'd4', brush: 'green' }] },
         { san: 'Nf3', whyTr: 'Gelişim: f3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from f3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f3', dest: 'd4', brush: 'yellow' }] },
-        { san: 'd6', whyTr: 'Najdorf hamle sırası.', whyEn: 'Najdorf move order.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
+        { san: 'd6', whyTr: 'd6, Najdorf hamle sırasını korur. e5 karesi tutulur ve ...a6 için tempo kazanılır.', whyEn: 'd6 keeps the Najdorf move order. The e5 square is held, and a tempo is kept for ...a6.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'green' }] },
         {
           san: 'Bb5+',
           whyTr: 'Moskova Varyantı! Beyaz Najdorf teorisine girmek istemiyor; konumu sadeleştirip c4 ile alan üstünlüğü arıyor.',

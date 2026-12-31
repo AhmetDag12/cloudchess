@@ -14,10 +14,10 @@ export const VIENNA_GAME_COURSE: OpeningCourse = {
     'Viyana Açılışı (1.e4 e5 2.Nc3) kulüp maçlarından ustalar seviyesine kadar Siyahı kendi ezberlediği Petroff, İtalyan ve İspanyol hazırlıklarından anında çıkarır. c3 piyonu yerine atını e4’e destek vererek geliştirir ve tek bir hamleyle hem güvenli bir g3–Bg2 yapısına hem de f4 ile fırtına gibi bir şah kanadı saldırısına dönüşebilir!',
   whyPlayEn:
     'The Vienna Game (1.e4 e5 2.Nc3) instantly pulls Black out of memorized Petrov, Italian, and Ruy Lopez theory. It defends e4 with a natural developing move and keeps the threat of a ferocious f2–f4 kingside break—while offering a rock-solid g3–Bg2 alternative whenever you prefer positional play.',
-  structureTr: 'Sağlam e4 merkezi + yarı açık f dikeyi (f4 gambiti) veya g3–Bg2 uzun çapraz baskısı.',
-  structureEn: 'Solid e4 anchor with a semi-open f-file (3.f4 gambit) or long-diagonal g3–Bg2 squeeze.',
-  idealSquaresTr: 'Atlar: c3 ve f3/e2 · Filler: c4 (f7’ye bakan!) veya g2 · Piyon kırışı: f4! · Kale: f1.',
-  idealSquaresEn: 'Knights: c3 and f3/e2 · Bishops: c4 (aiming at f7!) or g2 · Pawn break: f4! · Rook: f1.',
+  structureTr: 'Sağlam e4 merkezi + yarı açık f dikeyi (f4 gambiti) veya g3–Bg2 uzun çapraz baskısı. c3 atı e4’ü tutar; f4 şah kanadını açar, g3–Bg2 ise uzun çaprazdan baskı kurar.',
+  structureEn: 'Solid e4 anchor with a semi-open f-file (3.f4 gambit) or long-diagonal g3–Bg2 squeeze. The c3 knight holds e4; f4 opens the kingside, while g3–Bg2 presses along the long diagonal.',
+  idealSquaresTr: 'Atlar: c3 ve f3/e2 · Filler: c4 (f7’ye bakan!) veya g2 · Piyon kırışı: f4! · Kale: f1. c3 atı e4’ü destekler; f4 sonrası f1 kalesi yarı açık f hattını kullanır.',
+  idealSquaresEn: 'Knights: c3 and f3/e2 · Bishops: c4 (aiming at f7!) or g2 · Pawn break: f4! · Rook: f1. The c3 knight supports e4, and after f4 the f1 rook uses the semi-open f-file.',
   watchOutTr: 'Viyana Gambiti’nde (2...Nf6 3.f4) Siyah 3...d5! merkez karşı darbesiyle gelirse panik yapma — 4.fxe5 Nxe4 5.Nf3! veya 5.Qf3! ile rahat üstünlük alırsın. Ayrıca 3.Bc4 oynarsan 3...Nxe4! çatal numarasını unutma!',
   watchOutEn: 'Never panic when Black counters 3.f4 with 3...d5!—answer smoothly with 4.fxe5 Nxe4 5.Nf3!. And after 3.Bc4, remember 3...Nxe4! 4.Bxf7+ Kxf7 5.Nxe4 (or 4.Qh5!).',
   goldenRules: [
@@ -293,7 +293,7 @@ export const VIENNA_GAME_COURSE: OpeningCourse = {
         { san: 'Bc5', whyTr: 'Siyah aktif gelişir.', whyEn: 'Black develops the bishop.', arrows: [{ orig: 'c5', dest: 'f2', brush: 'red' }] },
         { san: 'Bg2', whyTr: 'Fil e4’ü destekler ve d5 karesini ateşler.', whyEn: 'Rules the h1–a8 diagonal and eyes d5.', arrows: [{ orig: 'g2', dest: 'd5', brush: 'green' }] },
         { san: 'Nf6', whyTr: 'Siyah normal gelişim yapar.', whyEn: 'Natural knight move.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
-        { san: 'd3', whyTr: 'e4 kilitlendi, c1 fili özgür.', whyEn: 'Secures e4 and opens the c1 bishop.', arrows: [{ orig: 'd3', dest: 'e4', brush: 'green' }] },
+        { san: 'd3', whyTr: 'd3, e4 piyonunu kilitler ve c1 filinin çaprazını açar. Merkez sağlam kalınca gelişim tamamlanır.', whyEn: 'd3 locks the e4 pawn and opens a diagonal for the c1 bishop. Development can finish once the centre is secure.', arrows: [{ orig: 'd3', dest: 'e4', brush: 'green' }] },
         { san: 'd6', whyTr: 'Siyah e5’i korur: e5 karesini destekler ve c8 filine çapraz bırakır.', whyEn: 'Black guards e5: supports e5 and leaves a diagonal for the c8 bishop.', arrows: [{ orig: 'd6', dest: 'e5', brush: 'blue' }] },
         {
           san: 'Nge2',

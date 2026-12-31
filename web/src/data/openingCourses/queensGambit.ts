@@ -14,10 +14,10 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
     'Vezir Gambiti (1.d4 d5 2.c4) satranç tarihinin en sağlam ve en tehlikeli Beyaz açılışlarından biridir. Kanat piyonunu (c4) Siyahın merkez piyonuyla (d5) takas ederek e2–e4 ile tam merkez kurmayı veya Karlsbad yapısında durdurulamaz b4–b5 azınlık hücumu başlatmayı hedefler.',
   whyPlayEn:
     'The Queen’s Gambit (1.d4 d5 2.c4) is one of chess’s most enduring and dangerous White weapons. By offering a flank pawn (c4) for Black’s central d5 pawn, White fights for a sweeping e4 center or launches the classic Carlsbad b4–b5 minority attack.',
-  structureTr: 'Karlsbad yapısı (azınlık hücumu b4–b5) veya 2 merkez piyonu üstünlüğü (d4+e4).',
-  structureEn: 'Carlsbad pawn structure (b4–b5 minority attack) or broad d4+e4 central majority.',
-  idealSquaresTr: 'Filler: g5 (f6 açmazı) ve d3 (h7’ye bakan) · Kaleler: b1 ve c1 · Vezir: c2 · Atlar: c3 ve f3.',
-  idealSquaresEn: 'Bishops: g5 (pinning f6) and d3 (aiming at h7) · Rooks: b1 and c1 · Queen: c2 · Knights: c3 and f3.',
+  structureTr: 'Karlsbad yapısı (azınlık hücumu b4–b5) veya 2 merkez piyonu üstünlüğü (d4+e4). Karlsbad’da b4–b5 Siyahın c6 piyonunu zayıflatır; d4+e4 ise merkezde alan üstünlüğü verir.',
+  structureEn: 'Carlsbad pawn structure (b4–b5 minority attack) or broad d4+e4 central majority. In the Carlsbad, b4–b5 weakens Black’s c6 pawn; the d4+e4 centre instead gives White a space advantage.',
+  idealSquaresTr: 'Filler: g5 (f6 açmazı) ve d3 (h7’ye bakan) · Kaleler: b1 ve c1 · Vezir: c2 · Atlar: c3 ve f3. g5 fili f6’yı bağlar; c2 veziri ve c1 kalesi c hattını hazırlar.',
+  idealSquaresEn: 'Bishops: g5 (pinning f6) and d3 (aiming at h7) · Rooks: b1 and c1 · Queen: c2 · Knights: c3 and f3. The g5 bishop pins f6, while the queen on c2 and the c1 rook prepare the c-file.',
   watchOutTr: 'QGA’da (2...dxc4) 3.e3 sonrası c4 piyonunu ...b5 ile koruma tuzağına düşme (a4! ile parçala!) ve QGD’de c1 filini e3’le içeri kilitleme.',
   watchOutEn: 'In the QGA, punish ...b5 greed with a4!, and in the QGD try to develop the c1 bishop actively (Bg5/Bf4) before locking it in with e3.',
   goldenRules: [
@@ -156,7 +156,7 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
         { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
         { san: 'c4', whyTr: 'Vezir Gambiti: d5 piyonuna kanattan baskı kurar.', whyEn: 'Queen’s Gambit: puts flank pressure on the d5 pawn.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
         { san: 'e6', whyTr: 'QGD: d5 karesini destekler ve f8 filinin yolunu açar.', whyEn: 'QGD: supports d5 and frees a path for the f8 bishop.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
-        { san: 'Nc3', whyTr: 'd5’e baskıyı artırır.', whyEn: 'Adds pressure to d5.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
+        { san: 'Nc3', whyTr: 'At c3’e çıkar. d5 piyonuna ikinci kez baskı kurar ve e4 sürüşünü hazırlar.', whyEn: 'The knight comes to c3. It adds a second hit on the d5 pawn and prepares the e4 push.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
         { san: 'Nf6', whyTr: 'd5’i destekler: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Supports d5: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }] },
         {
           san: 'cxd5',
@@ -464,8 +464,8 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
         },
         {
           san: 'Bg2',
-          whyTr: 'd5 üzerindeki baskı büyüyor.',
-          whyEn: 'Pressure on d5 intensifies.',
+          whyTr: 'Fil g2’ye yerleşir. Uzun çaprazdan d5 piyonuna baskı büyür ve izole piyon hedef haline gelir.',
+          whyEn: 'The bishop settles on g2. Pressure on the d5 pawn grows along the long diagonal, and the isolated pawn becomes a target.',
           arrows: [{ orig: 'g2', dest: 'd5', brush: 'green' }],
         },
         {

@@ -14,10 +14,10 @@ export const SCOTCH_GAME_COURSE: OpeningCourse = {
     'İskoç Açılışı (1.e4 e5 2.Nf3 Nc6 3.d4) Garry Kasparov’un dünya şampiyonluğu maçlarında dirilttiği son derece enerjik ve pratik bir silahtır. İspanyol’un 20 hamlelik manevra savaşı yerine hemen 3. hamlede merkezi açar, alan avantajı kazanır ve taşlarına pırıl pırıl gelişim hatları sağlar.',
   whyPlayEn:
     'Revived by Garry Kasparov in World Championship matches, the Scotch Game (1.e4 e5 2.Nf3 Nc6 3.d4) cuts straight to the point. Instead of slow Ruy Lopez maneuvering, you smash open the center on move 3, seize immediate space, and unleash effortless piece activity.',
-  structureTr: 'Açık d dikeyi · d4’te güçlü e4 piyonu + alan üstünlüğü · Siyahın c6 duble piyonu (Mieses).',
-  structureEn: 'Open d-file · broad space with e4/e5 · often doubled c-pawns for Black (Mieses 5.Nxc6).',
-  idealSquaresTr: 'At: d4 (merkez canavarı!) · Fil: e3/c4 · Vezir: d2/e2 · Kale: d1 · Piyonlar: c3 ve e4→e5.',
-  idealSquaresEn: 'Knight: d4 · Bishops: e3/c4 · Queen: d2/e2 · Rook: d1 · Pawns: c3 and e4→e5.',
+  structureTr: 'Açık d dikeyi · d4’te güçlü e4 piyonu + alan üstünlüğü · Siyahın c6 duble piyonu (Mieses). 3.d4 merkezi açar; d1 kalesi açık d hattını kullanır ve e4 piyonu alan verir.',
+  structureEn: 'Open d-file · broad space with e4/e5 · often doubled c-pawns for Black (Mieses 5.Nxc6). The 3.d4 break opens the centre; the d1 rook uses the open d-file and the e4 pawn gains space.',
+  idealSquaresTr: 'At: d4 (merkez canavarı!) · Fil: e3/c4 · Vezir: d2/e2 · Kale: d1 · Piyonlar: c3 ve e4→e5. d4 atı merkezi tutar; d1 kalesi ve d2 veziri açık d hattını paylaşır.',
+  idealSquaresEn: 'Knight: d4 · Bishops: e3/c4 · Queen: d2/e2 · Rook: d1 · Pawns: c3 and e4→e5. The d4 knight holds the centre, while the d1 rook and d2 queen share the open d-file.',
   watchOutTr: '4...Bc5 karşısında 5.Nxc6? oynama (5...Qf6! ile f2 mat tehdidi gelir!); her zaman 5.Be3! ile c5 filini kovala ve 6.c3 ile sağlam tut.',
   watchOutEn: 'Never play 5.Nxc6? against 4...Bc5 (5...Qf6! hits f2 and c6 together!). Answer 4...Bc5 cleanly with 5.Be3!.',
   goldenRules: [

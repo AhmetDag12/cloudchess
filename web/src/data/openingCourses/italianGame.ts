@@ -14,10 +14,10 @@ export const ITALIAN_GAME_COURSE: OpeningCourse = {
     'İtalyan Açılışı satrancın en öğretici ve aynı zamanda dünya şampiyonlarının bile (Carlsen, Caruana, Firouzja) en çok güvendiği 1.e4 silahıdır. Hızlı gelişim, erken rok, doğrudan f7 baskısı ve rakibin seçimine göre hem sakin konumsal baskı (Giuoco Pianissimo) hem de keskin taktik hücum (Evans Gambiti / d4 kırışı) sunar.',
   whyPlayEn:
     'The Italian Game is both the clearest teaching opening and a top grandmaster weapon (Carlsen, Caruana, Firouzja). It delivers rapid development, early castling, direct pressure on f7, and seamless flexibility between positional squeezes (Giuoco Pianissimo) and sharp attacks (d4 break / Evans Gambit).',
-  structureTr: 'c3–d3–e4 merkez piramidi (Pianissimo) veya c3–d4 açık merkez kırışı.',
-  structureEn: 'c3–d3–e4 solid central chain (Pianissimo) or immediate c3–d4 central break.',
-  idealSquaresTr: 'Fil: c4→b3/a2 · Atlar: f3 ve b1–d2–f1–g3 (f5 hedefi!) · Kale: e1 · Vezir: e2/d2.',
-  idealSquaresEn: 'Bishop: c4→b3/a2 · Knights: f3 and b1–d2–f1–g3 (eyeing f5!) · Rook: e1 · Queen: e2/d2.',
+  structureTr: 'c3–d3–e4 merkez piramidi (Pianissimo) veya c3–d4 açık merkez kırışı. c3 d4’ü hazırlar; d3 sakin yapıda e4’ü tutar, d4 ise merkezi hemen açar.',
+  structureEn: 'c3–d3–e4 solid central chain (Pianissimo) or immediate c3–d4 central break. The c3 pawn prepares d4; d3 holds e4 in the quiet setup, while d4 opens the centre at once.',
+  idealSquaresTr: 'Fil: c4→b3/a2 · Atlar: f3 ve b1–d2–f1–g3 (f5 hedefi!) · Kale: e1 · Vezir: e2/d2. c4 fili f7’ye bakar; g3 atı f5 karesine yönelir ve e1 kalesi merkezi destekler.',
+  idealSquaresEn: 'Bishop: c4→b3/a2 · Knights: f3 and b1–d2–f1–g3 (eyeing f5!) · Rook: e1 · Queen: e2/d2. The c4 bishop eyes f7, the g3 knight heads for f5, and the e1 rook supports the centre.',
   watchOutTr: 'c4 filini ...Na5 ile bedava takas ettirme (a4 ile a2 kaçışı aç!) ve ...d5 karşı darbesini gözden kaçırma.',
   watchOutEn: 'Do not let Black trade off your prized c4 bishop with ...Na5 (prepare a2 via a4!) and always keep an eye on Black’s ...d5 counter-break.',
   goldenRules: [
@@ -286,7 +286,7 @@ export const ITALIAN_GAME_COURSE: OpeningCourse = {
         { san: 'Nc6', whyTr: 'Savunma: c6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Defense: from c6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c6', dest: 'e5', brush: 'blue' }] },
         { san: 'Bc4', whyTr: 'f7 baskısı: c4 çaprazından merkez veya şah kanadı planına yardım eder.', whyEn: 'Pressure on f7: from c4 its diagonal supports the centre or kingside plan.', arrows: [{ orig: 'c4', dest: 'f7', brush: 'green' }] },
         { san: 'Bc5', whyTr: 'Giuoco Piano: c5 çaprazından merkez veya şah kanadı planına yardım eder.', whyEn: 'Giuoco Piano: from c5 its diagonal supports the centre or kingside plan.', arrows: [{ orig: 'c5', dest: 'f2', brush: 'red' }] },
-        { san: 'c3', whyTr: 'd4 sürüşünü destekler.', whyEn: 'Prepares d4.', arrows: [{ orig: 'c3', dest: 'd4', brush: 'green' }] },
+        { san: 'c3', whyTr: 'c3, d4 sürüşünü destekler. Merkez açılınca c4 fili ve f3 atı daha rahat çalışır.', whyEn: 'c3 supports the d4 push. Once the centre opens, the c4 bishop and f3 knight work more freely.', arrows: [{ orig: 'c3', dest: 'd4', brush: 'green' }] },
         { san: 'Nf6', whyTr: 'e4’e karşı saldırı: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Counterattacking e4: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'e4', brush: 'red' }] },
         {
           san: 'd4',

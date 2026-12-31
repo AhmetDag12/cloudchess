@@ -14,10 +14,10 @@ export const CARO_KANN_COURSE: OpeningCourse = {
     'Caro-Kann Savunması (1.e4 c6 2.d4 d5) Karpov’dan Firouzja’ya kadar dünya devlerinin 1.e4’e karşı en güvenilir silahıdır. Fransız Savunması’ndan en büyük farkı, e6 sürmeden önce c8 filini dışarı (f5 veya g4) çıkarmasıdır — böylece zayıf karesiz, oyunsonunda üstün ve karşı saldırıya hazır bir yapı kazanırsın.',
   whyPlayEn:
     'Trusted from Karpov to Firouzja, the Caro-Kann (1.e4 c6 2.d4 d5) is Black’s most reliable defense to 1.e4. Unlike the French, Black develops the c8 bishop OUTSIDE the pawn chain before playing ...e6—yielding a rock-solid structure with great endgame prospects.',
-  structureTr: 'Sağlam c6–e6 piyon yapısı · d4 zincir tabanına ...c5 darbesi · Aktif c8 fili (f5/g6).',
-  structureEn: 'Rock-solid e6/c6 structure · ...c5 break against White’s d4 chain · active c8 bishop on f5/g6.',
-  idealSquaresTr: 'Filler: f5→g6 (veya c5) ve e7 · Atlar: d7 ve e7→f5 (veya f6) · Vezir: b6/c7 · Kırış: ...c5!',
-  idealSquaresEn: 'Bishops: f5→g6 and e7 · Knights: d7 and e7→f5 (or f6) · Queen: b6/c7 · Key break: ...c5!',
+  structureTr: 'Sağlam c6–e6 piyon yapısı · d4 zincir tabanına ...c5 darbesi · Aktif c8 fili (f5/g6). c6 d5’i tutar, e6 merkezi kapatır ve ...c5 Beyazın d4 tabanına vurur.',
+  structureEn: 'Rock-solid e6/c6 structure · ...c5 break against White’s d4 chain · active c8 bishop on f5/g6. The c6 pawn holds d5, e6 keeps the centre firm, and ...c5 hits the base of White’s chain.',
+  idealSquaresTr: 'Filler: f5→g6 (veya c5) ve e7 · Atlar: d7 ve e7→f5 (veya f6) · Vezir: b6/c7 · Kırış: ...c5! Fil f5’te e4’e bakar; atlar d7 ve f6’dan merkezi destekler.',
+  idealSquaresEn: 'Bishops: f5→g6 and e7 · Knights: d7 and e7→f5 (or f6) · Queen: b6/c7 · Key break: ...c5! The f5 bishop eyes e4, while the knights on d7 and f6 support the centre.',
   watchOutTr: 'İlerleme Varyantı’nda (3.e5) f5 filini Tal saldırısında (4.h4!) sıkıştırma (4...h5! ile kaçış aç!) ve Klasik’te 4...Nd7 sonrası 5.Qe2 Ngf6?? (6.Nd6# boğmaca matı!) tuzağına ASLA düşme!',
   watchOutEn: 'In the Advance Variation, meet 4.h4! with 4...h5! so your f5 bishop never gets trapped, and watch out for the famous Nd6# smothered mate trap!',
   goldenRules: [
@@ -305,7 +305,7 @@ export const CARO_KANN_COURSE: OpeningCourse = {
         { san: 'exd5', whyTr: 'Değişim Varyantı: d5 karesini tutarak sonraki gelişime yer açar.', whyEn: 'Exchange Variation: occupies d5 and frees a path for the next developing move.', arrows: [{ orig: 'd5', brush: 'yellow' }] },
         { san: 'cxd5', whyTr: 'Simetrik olmayan Karlsbad yapısı: c6 karesi artık atın için serbest!', whyEn: 'Opens c6 for your b8 knight!', arrows: [{ orig: 'b8', dest: 'c6', brush: 'green' }] },
         { san: 'c4', whyTr: 'Panov Saldırısı! Beyaz izole d4 piyonu pahasına hızlı taş hücumu istiyor.', whyEn: 'The Panov Attack! White accepts an isolated d4 pawn for fast piece play.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'red' }] },
-        { san: 'Nf6', whyTr: 'd5’i destekler ve aktif gelişir.', whyEn: 'Backs up d5 and develops cleanly.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'At f6’ya çıkar: d5 piyonunu destekler ve e4 karesine bakarak gelişimi hızlandırır.', whyEn: 'The knight comes to f6: it supports the d5 pawn and speeds development by eyeing e4.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'green' }] },
         { san: 'Nc3', whyTr: 'd5’e baskı artar: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Pressures d5: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'red' }] },
         {
           san: 'Nc6',

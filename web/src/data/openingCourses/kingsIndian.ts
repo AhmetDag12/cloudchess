@@ -14,10 +14,10 @@ export const KINGS_INDIAN_COURSE: OpeningCourse = {
     'Şah Hint Savunması, Bobby Fischer ve Garry Kasparov’un 1.d4’e karşı en ölümcül kazanma silahıdır. Beyazın dev bir piyon merkezi kurmasına bilerek izin verir, sonra merkezi d5 ile kilitleyip ...f5–f4–g5–g4 ile doğrudan Beyaz şaha mat saldırısı başlatır!',
   whyPlayEn:
     'The King’s Indian Defense was Fischer and Kasparov’s deadliest winning weapon against 1.d4. You deliberately invite White to build a broad center, lock it with ...e5 / d5, and unleash an unstoppable ...f5–f4–g5–g4 kingside mating storm!',
-  structureTr: 'd5–e4 / d6–e5 kapalı piyon zinciri · Ters kanat yarışı (Beyaz c5 vs Siyah ...f5!).',
-  structureEn: 'Locked d5–e4 / d6–e5 pawn chain · opposite-wing race (White’s c5 vs Black’s ...f5!).',
-  idealSquaresTr: 'Fil: g7 (ejderha fili!) ve c8→h3 feda! · Atlar: f6→e8/h5 ve c6→e7 · Kırışlar: ...f5! ve ...c5!.',
-  idealSquaresEn: 'Bishops: g7 and c8 (sacrificing on h3!) · Knights: f6→e8/h5 and c6→e7 · Breaks: ...f5! and ...c5!.',
+  structureTr: 'd5–e4 / d6–e5 kapalı piyon zinciri · Ters kanat yarışı (Beyaz c5 vs Siyah ...f5!). Merkez kilitlenince Beyaz vezir kanadından, Siyah ...f5 ile şah kanadından yarışır.',
+  structureEn: 'Locked d5–e4 / d6–e5 pawn chain · opposite-wing race (White’s c5 vs Black’s ...f5!). Once the centre locks, White races on the queenside and Black races on the kingside with ...f5.',
+  idealSquaresTr: 'Fil: g7 (ejderha fili!) ve c8→h3 feda! · Atlar: f6→e8/h5 ve c6→e7 · Kırışlar: ...f5! ve ...c5!. g7 fili uzun çaprazı tutar; e8 atı ...f5 kırışına yol açar.',
+  idealSquaresEn: 'Bishops: g7 and c8 (sacrificing on h3!) · Knights: f6→e8/h5 and c6→e7 · Breaks: ...f5! and ...c5!. The g7 bishop holds the long diagonal, and the e8 knight clears the way for ...f5.',
   watchOutTr: 'Beyaz merkezi d5 ile kilitlemeden şah kanadını açma; eğer Beyaz d5 sürmezse ...exd4 veya ...c5 ile merkeze vur. Kapalı yapıda ise c5’ten korkma — senin matın daha hızlı!',
   watchOutEn: 'Don’t weaken your kingside before White locks the center with d5; once d5 is played, ignore White’s queenside pawn grabbing and race straight for mate with ...f5–f4–g5!',
   goldenRules: [
@@ -296,7 +296,7 @@ export const KINGS_INDIAN_COURSE: OpeningCourse = {
         { san: 'g3', whyTr: 'Fianchetto Sistemi: Beyaz e4 sürmeden g2 filiyle Siyahın şah kanadı saldırısını önceden zırhlıyor.', whyEn: 'The Fianchetto System: armors White’s kingside against Black’s usual attack.', arrows: [{ orig: 'f1', dest: 'g2', brush: 'red' }] },
         { san: 'O-O', whyTr: 'Kısa rok: şah güvenliğe geçer ve kale merkeze yaklaşır.', whyEn: 'Castles: the king reaches safety and the rook steps toward the centre.', arrows: [{ orig: 'd7', dest: 'd6', brush: 'green' }] },
         { san: 'Bg2', whyTr: 'Beyaz uzun çapraza yerleşti.', whyEn: 'White completes the fianchetto.', arrows: [{ orig: 'g2', dest: 'd5', brush: 'red' }] },
-        { san: 'd6', whyTr: 'e5 kırışını hazırlar.', whyEn: 'Prepares ...e5.', arrows: [{ orig: 'e7', dest: 'e5', brush: 'green' }] },
+        { san: 'd6', whyTr: 'd6, e5 kırışını hazırlar. Merkez kilitlenmeden şah kanadı saldırısı için zemin oluşmaz.', whyEn: 'd6 prepares the ...e5 break. Without locking the centre first, the kingside attack has no firm base.', arrows: [{ orig: 'e7', dest: 'e5', brush: 'green' }] },
         { san: 'O-O', whyTr: 'Beyaz rok atar: şah güvenliğe geçer ve kale merkeze yaklaşır.', whyEn: 'White castles: the king reaches safety and the rook steps toward the centre.', arrows: [{ orig: 'b1', dest: 'c3', brush: 'yellow' }] },
         { san: 'Nbd7', whyTr: 'Panno / Klasik Fianchetto düzeni! ...e5’i destekler ve c6 piyonunu esnek bırakır.', whyEn: 'Supports ...e5 cleanly while keeping ...c6 and ...a5 flexible.', arrows: [{ orig: 'e7', dest: 'e5', brush: 'green' }] },
         { san: 'Nc3', whyTr: 'Beyaz e4’ü hazırlıyor.', whyEn: 'White prepares e4.', arrows: [{ orig: 'e2', dest: 'e4', brush: 'red' }] },

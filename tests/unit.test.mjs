@@ -6667,6 +6667,8 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
     assert.ok(!seenCourseIds.has(course.id), `duplicate course id ${course.id}`);
     seenCourseIds.add(course.id);
     assert.ok(course.whyPlayTr.length > 40 && course.whyPlayEn.length > 40);
+    assert.ok(course.structureTr.length >= 110 && course.structureEn.length >= 110, `${course.id} structure`);
+    assert.ok(course.idealSquaresTr.length >= 110 && course.idealSquaresEn.length >= 110, `${course.id} ideal squares`);
     assert.ok(course.goldenRules.length >= 4);
     assert.ok(course.chapters.length >= 5);
 
@@ -6679,6 +6681,9 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
       totalSteps += replayed.length;
       for (const s of replayed) {
         assert.ok(s.whyTr.trim().length >= 20 && s.whyEn.trim().length > 0);
+        if (s.mover === course.side && s.arrows.length === 1) {
+          assert.ok(s.whyTr.trim().length >= 40, `${course.id} ${ch.id} ${s.san} thin learner note`);
+        }
         for (const a of s.arrows) {
           assert.match(a.orig, sqRe);
           if (a.dest) assert.match(a.dest, sqRe);
@@ -6727,6 +6732,10 @@ test('5.10.0: 10 opening masterclass courses (51 chapters), endgame practical ta
     assert.ok(tk.practicalRuleTr.length > 20 && tk.practicalRuleEn.length > 20);
     assert.ok(tk.commonMistakeTr.length > 15 && tk.commonMistakeEn.length > 15);
   }
+  const drillTakeaways = ENDGAME_LESSONS.filter((l) => l.line).map((l) => getEndgameTakeaway(l));
+  assert.equal(new Set(drillTakeaways.map((tk) => tk.practicalRuleTr)).size, 80);
+  assert.equal(new Set(drillTakeaways.map((tk) => tk.practicalRuleEn)).size, 80);
+  assert.equal(new Set(drillTakeaways.map((tk) => tk.mottoTr)).size, 80);
   assert.equal(PRACTICAL_ENDGAME_RULES.length, 16);
   for (const rule of PRACTICAL_ENDGAME_RULES) {
     assert.ok(lessonIds.has(rule.lessonId), `broken practical rule lessonId ${rule.lessonId}`);

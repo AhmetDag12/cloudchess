@@ -14,10 +14,10 @@ export const RUY_LOPEZ_COURSE: OpeningCourse = {
     'İspanyol Açılışı 500 yıldır büyükustaların "satranç işkencesi" dediği en derin 1.e4 silahıdır. 3.Bb5 hemen piyon kazanmaz ama e5’i savunan c6 atına kalıcı baskı kurar, hızlı rok sağlar ve c3–d4 ile rakibi uzun süre nefes alamayacağı stratejik bir mengene içine alır.',
   whyPlayEn:
     'Known for centuries as the "Spanish Torture," the Ruy Lopez is 1.e4’s deepest strategic weapon. 3.Bb5 does not win a pawn right away, but it pressures the defender of e5, allows rapid castling, and builds a relentless c3–d4 central squeeze.',
-  structureTr: 'c3–d4–e4 klasik merkez baskısı · İspanyol filinin a2–g8 çaprazı hakimiyeti.',
-  structureEn: 'Classical c3–d4–e4 central dominance · Spanish bishop controlling the a2–g8 diagonal.',
-  idealSquaresTr: 'Fil: b5→a4→b3→c2 · At: b1–d2–f1–g3/e3 · Kale: e1 · Piyonlar: c3, d4, h3.',
-  idealSquaresEn: 'Bishop: b5→a4→b3→c2 · Knight: b1–d2–f1–g3/e3 · Rook: e1 · Pawns: c3, d4, h3.',
+  structureTr: 'c3–d4–e4 klasik merkez baskısı · İspanyol filinin a2–g8 çaprazı hakimiyeti. c3 d4’ü hazırlar; b5 fili e5’i savunan c6 atına baskı kurarak merkezi dolaylı tutar.',
+  structureEn: 'Classical c3–d4–e4 central dominance · Spanish bishop controlling the a2–g8 diagonal. The c3 pawn prepares d4, and the b5 bishop pressures the c6 knight that defends e5.',
+  idealSquaresTr: 'Fil: b5→a4→b3→c2 · At: b1–d2–f1–g3/e3 · Kale: e1 · Piyonlar: c3, d4, h3. Fil a4–b3 üzerinden a2’ye çekilir; d2 atı f1–g3 rotasıyla f5’e yönelir.',
+  idealSquaresEn: 'Bishop: b5→a4→b3→c2 · Knight: b1–d2–f1–g3/e3 · Rook: e1 · Pawns: c3, d4, h3. The bishop retreats via a4–b3 toward a2, and the d2 knight reroutes through f1–g3 toward f5.',
   watchOutTr: '4.Bxc6 dxc6 5.Nxe5? erken piyon avına çıkma (5...Qd4! çatalıyla e4 düşer) ve Marshall Gambiti’ne (8...d5!) hazırlıksız girme.',
   watchOutEn: 'Don’t grab e5 on move 5 after Bxc6 dxc6 (5...Qd4! forks knight and e4), and beware Black’s sharp Marshall Gambit (8...d5!).',
   goldenRules: [
