@@ -66,7 +66,7 @@ export function OpenRoomsSection({
       <button
         type="button"
         onClick={() => setSection('play')}
-        className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs"
+        className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs touch-manipulation"
       >
         <Plus className="w-3.5 h-3.5" />
         {t('lobby.createRoom')}
@@ -74,7 +74,7 @@ export function OpenRoomsSection({
       <button
         type="button"
         onClick={onRefreshOpenRooms}
-        className="inline-flex items-center gap-1 text-xs px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium"
+        className="inline-flex min-h-11 items-center gap-1 text-xs px-3 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin font-medium touch-manipulation"
       >
         <RefreshCw className="w-3.5 h-3.5" /> {uiText("Yenile", "Refresh")}
       </button>
@@ -100,7 +100,7 @@ export function OpenRoomsSection({
         type="button"
         disabled={loading}
         onClick={() => handleJoinCode(false)}
-        className="btn-tok btn-tok-ana text-xs whitespace-nowrap px-3"
+        className="btn-tok btn-tok-ana text-xs whitespace-nowrap px-3 touch-manipulation"
       >
         {t('lobby.joinPlayer')}
       </button>
@@ -108,7 +108,7 @@ export function OpenRoomsSection({
         type="button"
         disabled={loading}
         onClick={() => handleJoinCode(true)}
-        className="btn-tok btn-ikincil flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-3"
+        className="btn-tok btn-ikincil flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-3 touch-manipulation"
       >
         <Eye className="w-3.5 h-3.5 shrink-0" /> {t('lobby.spectate')}
       </button>
@@ -142,7 +142,7 @@ export function OpenRoomsSection({
               type="button"
               aria-pressed={speedFilter === id}
               onClick={() => setSpeedFilter(id)}
-              className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+              className={`min-h-11 px-2.5 py-1 rounded-lg border font-semibold transition-colors touch-manipulation ${
                 speedFilter === id
                   ? 'bg-ana/15 border-ana text-ana'
                   : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -155,7 +155,7 @@ export function OpenRoomsSection({
             type="button"
             aria-pressed={ratedOnly}
             onClick={() => setRatedOnly((v) => !v)}
-            className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+            className={`min-h-11 px-2.5 py-1 rounded-lg border font-semibold transition-colors touch-manipulation ${
               ratedOnly
                 ? 'bg-safran/15 border-safran text-safran'
                 : 'bg-zemin border-cizgi text-metin-soluk hover:text-metin'
@@ -173,7 +173,7 @@ export function OpenRoomsSection({
         <button
           type="button"
           onClick={() => setSection('play')}
-          className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs"
+          className="btn-tok btn-tok-ana inline-flex items-center gap-1.5 text-xs touch-manipulation"
         >
           <Plus className="w-3.5 h-3.5" />
           {t('lobby.createOpenRoomCta')}
@@ -206,7 +206,7 @@ export function OpenRoomsSection({
           return (
           <div
             key={r.roomCode}
-            className="py-2.5 flex items-center justify-between gap-3 text-xs"
+            className="room-row py-2.5 flex items-center justify-between gap-3 text-xs"
           >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -270,7 +270,7 @@ export function OpenRoomsSection({
                 type="button"
                 disabled={loading}
                 onClick={() => handleJoinCode(false, r.roomCode)}
-                className="px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-45 text-ana-ustu font-semibold shrink-0"
+                className="min-h-11 px-3 py-1.5 rounded-xl bg-ana hover:bg-ana-hover disabled:opacity-45 text-ana-ustu font-semibold shrink-0 touch-manipulation"
               >
                 {t('lobby.join')}
               </button>
@@ -279,7 +279,7 @@ export function OpenRoomsSection({
                 type="button"
                 disabled={loading}
                 onClick={() => handleJoinCode(true, r.roomCode)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-45 text-metin font-medium shrink-0"
+                className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 disabled:opacity-45 text-metin font-medium shrink-0 touch-manipulation"
               >
                 <Eye className="w-3.5 h-3.5" /> {t('lobby.spectate')} ({r.spectatorCount})
               </button>
