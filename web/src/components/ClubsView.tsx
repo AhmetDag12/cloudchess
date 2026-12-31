@@ -1151,7 +1151,7 @@ export function ClubsView({
           )
         ) : (
           <div className="space-y-4">
-            <CategoryIntro scene="team" label={t('clubs.title')}
+            <CategoryIntro scene="team" label={t('nav.clubs')}
               heading={uiText('Takımını bul', 'Find your team')}>
               {clubs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -1180,7 +1180,7 @@ export function ClubsView({
               className="join-strip kart p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between"
             >
               <SectionHeader title={t('clubs.joinByCodeTitle')} description={t('clubs.joinByCodeDesc')} />
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
                 <input
                   type="text"
                   value={inviteCodeInput}
@@ -1188,12 +1188,12 @@ export function ClubsView({
                   maxLength={10}
                   aria-label={t('clubs.joinByCodeTitle')}
                   placeholder={uiText('Davet kodu', 'Invite code')}
-                  className="w-32 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-center text-metin focus:outline-none focus:border-ana"
+                  className="min-w-0 flex-1 sm:flex-none sm:w-32 px-3 py-2 rounded-xl bg-zemin border border-cizgi font-mono text-xs uppercase text-center text-metin focus:outline-none focus:border-ana"
                 />
                 <button
                   type="submit"
                   disabled={busy || !inviteCodeInput.trim()}
-                  className="px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin disabled:opacity-45"
+                  className="min-h-11 px-3.5 py-2 rounded-xl bg-yuzey-2 border border-cizgi hover:border-ana/50 text-xs font-semibold text-metin disabled:opacity-45"
                 >
                   {t('clubs.join')}
                 </button>
@@ -1222,6 +1222,11 @@ export function ClubsView({
                 >
                   <Plus className="w-3.5 h-3.5" /> {t('clubs.create')}
                 </button>
+                {!profile && (
+                  <p className="guest-gate">
+                    {uiText('Kulüp kurmak için giriş gerekir.', 'Sign in to create a club.')}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="club-directory grid grid-cols-1 md:grid-cols-2 gap-3">

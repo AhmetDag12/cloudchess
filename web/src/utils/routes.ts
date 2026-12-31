@@ -102,8 +102,8 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
   {
     path: '/coordinates',
     screenKind: 'coordinates',
-    titleTr: 'Satranç Koordinat Hızı Antrenmanı — CloudChess',
-    titleEn: 'Chess Coordinate Vision Trainer — CloudChess',
+    titleTr: 'Satranç Tahta Görüşü Antrenmanı — CloudChess',
+    titleEn: 'Chess Board Vision Trainer — CloudChess',
     descTr: 'Tahta karelerini refleks hızında bularak tahta görüşünü ve körleme yeteneğini geliştir.',
     descEn: 'Improve board vision and blindfold speed by finding chess coordinates under 30 seconds.',
   },
@@ -166,10 +166,10 @@ export const PUBLIC_ROUTES: RouteMeta[] = [
   {
     path: '/lessons',
     screenKind: 'lessons',
-    titleTr: 'İnteraktif Oyunsonu Dersleri (102 Ders) — CloudChess',
-    titleEn: 'Interactive Endgame Lessons (102 Drills) — CloudChess',
-    descTr: 'Temel matlar, Lucena/Philidor kale oyunsonları, muhalefet ve pratik oyunsonlarını Syzygy tablebase eşliğinde pratik yap.',
-    descEn: 'Practice basic mates, Lucena & Philidor rook endgames, opposition, and practical endings with Syzygy tablebase feedback.',
+    titleTr: 'İnteraktif Satranç Dersleri — CloudChess',
+    titleEn: 'Interactive Chess Lessons — CloudChess',
+    descTr: 'Oyunsonu teknikleri, taktik kalıpları, konumsal planlar ve piyon atlasını tahtada çalış.',
+    descEn: 'Practice endgame technique, tactical patterns, positional plans, and the pawn atlas on the board.',
   },
 ];
 

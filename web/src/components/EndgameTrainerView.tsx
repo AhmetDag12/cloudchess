@@ -3,6 +3,7 @@ import { completedPractice } from '../utils/lessonMemory';
 import { LessonLauncher } from './lessons/LessonLauncher';
 import { PawnAtlas } from './PawnAtlas';
 import { PageHeader } from './ui/PageHeader';
+import './lessons/lessonsStudio.css';
 import { StudyArt } from './StudyArt';
 import { drillAnswers, drillStepCount, loadLesson, saveLesson, nextLesson, losesGoal, repeats } from '../utils/lessonSession';
 import { endgameRoots } from '../data/endgameRoots';
@@ -797,7 +798,7 @@ export function EndgameTrainerView({
   };
 
   return (
-    <div className="min-h-screen bg-zemin text-metin flex flex-col">
+    <div className="lessons-studio min-h-screen bg-zemin text-metin flex flex-col">
       <header className="sticky top-0 z-10 bg-yuzey/95 backdrop-blur border-b border-cizgi px-3 py-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -812,7 +813,12 @@ export function EndgameTrainerView({
             icon={<GraduationCap className="hidden sm:block w-4 h-4 text-safran shrink-0" />}
             title={<>
               <span className="hidden sm:inline truncate">{t('lessons.title')}</span>
-              <span className="sm:hidden truncate">{studyTab === 'atlas' ? uiText('Piyon atlası', 'Pawn atlas') : uiText('Oyunsonu', 'Endgames')}</span>
+              <span className="sm:hidden truncate">{
+                studyTab === 'atlas' ? uiText('Piyon atlası', 'Pawn atlas')
+                  : studyTab === 'tactics' ? uiText('Taktik', 'Tactics')
+                    : studyTab === 'positional' ? uiText('Konumsal', 'Plans')
+                      : uiText('Oyunsonu', 'Endgames')
+              }</span>
             </>}
             description={<span className="hidden sm:block truncate">{t('lessons.subtitle')}</span>}
           />
@@ -848,18 +854,6 @@ export function EndgameTrainerView({
       </header>
 
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3">
-        <LessonLauncher />
-        {studyTab === 'endgame' && (
-          <div className="kart flex flex-wrap items-center justify-between gap-2 p-3 mb-3">
-            <div className="flex-1 min-w-44">
-              <h2 className="baslik-bolum">{en ? 'Endgame workshop' : 'Oyun sonu atölyesi'}</h2>
-              <p className="aciklama">{en
-                ? 'Compare two plans on the same board. Try the technique, then practise the replies.'
-                : 'Aynı konumda iki planı karşılaştır. Tekniği uygula, sonra rakibin yanıtlarını çalış.'}</p>
-            </div>
-            <LessonLauncher group="methods" />
-          </div>
-        )}
         <div className="choice-bar lesson-switch" role="group" aria-label={en ? 'Study mode' : 'Çalışma türü'}>
           <button
             type="button"
@@ -899,6 +893,18 @@ export function EndgameTrainerView({
           </button>
           <button aria-pressed={studyTab === 'atlas'} onClick={() => setStudyTab('atlas')}>{en ? 'Pawn atlas' : 'Piyon atlası'}</button>
         </div>
+        <LessonLauncher />
+        {studyTab === 'endgame' && (
+          <div className="lesson-workshop kart flex flex-wrap items-center justify-between gap-2 p-3 mb-3">
+            <div className="flex-1 min-w-44">
+              <h2 className="baslik-bolum">{en ? 'Endgame workshop' : 'Oyun sonu atölyesi'}</h2>
+              <p className="aciklama">{en
+                ? 'Compare two plans on the same board. Try the technique, then practise the replies.'
+                : 'Aynı konumda iki planı karşılaştır. Tekniği uygula, sonra rakibin yanıtlarını çalış.'}</p>
+            </div>
+            <LessonLauncher group="methods" />
+          </div>
+        )}
       </div>
 
       {studyTab === 'atlas' ? <PawnAtlas initial={atlasId} open={openCourse} /> : studyTab === 'tactics' ? (
@@ -928,12 +934,12 @@ export function EndgameTrainerView({
       ) : (
       <main className="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
         <div ref={boardRef} className="min-w-0 space-y-2 scroll-mt-20 lg:sticky lg:top-20">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="lesson-heading min-w-0">
               <div className="text-sm font-semibold text-ana">{color} · {lesson.goal === 'win' ? t('lessons.goalWin') : t('lessons.goalDraw')}</div>
-              <h2 className="baslik-bolum">{title}</h2>
+              <h2 className="baslik-bolum truncate">{title}</h2>
             </div>
-            <button type="button" className="text-xs font-bold text-ana shrink-0 px-2 min-h-10 rounded-xl border border-ana/40"
+            <button type="button" className="lesson-jump text-xs font-bold text-ana px-2 min-h-10 rounded-xl border border-ana/40"
               onClick={() => listRef.current?.scrollIntoView({block:'start'})}>{en ? 'Lessons' : 'Dersler'} ↓</button>
           </div>
           <LessonLauncher initial={'endgame:' + lesson.id} />

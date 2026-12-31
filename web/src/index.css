@@ -522,7 +522,7 @@ body {
 }
 
 @media (max-width: 767px) and (orientation: landscape) and (max-height: 500px) {
-  .mobile-bottom-bar { height: 44px; }
+  .mobile-bottom-bar { height: 48px; }
   .mobile-bottom-bar span:not(.mobile-badge) { display: none; }
 }
 
@@ -595,6 +595,11 @@ body {
   flex-shrink: 0;
 }
 .community-head > div:last-child { flex-shrink: 0; }
+.tv-head .tv-mark { flex-shrink: 0; }
+@media (max-width: 639px) {
+  .community-head h1 > svg,
+  .tv-head .tv-mark { display: none; }
+}
 @media (max-width: 380px) {
   .community-head { padding-inline: 8px; gap: 4px; }
   .community-head > div { gap: 4px; }

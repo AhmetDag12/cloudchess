@@ -1,3 +1,4 @@
+import appPackage from '../../../package.json';
 import { SectionHeader } from './ui/SectionHeader';
 import { PageHeader } from './ui/PageHeader';
 import { parseRoomInvite } from '../utils/roomInvite';
@@ -16,14 +17,11 @@ import {
   Eye,
   Globe,
   Plus,
-  Puzzle,
   Rocket,
   Timer,
   Scale,
-  Settings,
   Shield,
   TrendingUp,
-  Tv,
   Zap,
 } from 'lucide-react';
 
@@ -75,12 +73,9 @@ import {
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { useI18n } from '../i18n';
 import {
-  loadCoordBest,
   loadPuzzleStats,
-  loadStormStats,
   todayIsoDate,
 } from '../storage/training';
-import { formatTimeControl } from '../utils/timeControl';
 import { NavGlyph } from './NavGlyph';
 import { TitleBadge } from './TitleBadge';
 
@@ -107,16 +102,11 @@ interface LobbyProps {
   onEnterRoom: (opts: { roomCode: string; name: string; spectate: boolean }) => void;
   onStartBot: (opts: import('./BotGameView').BotConfig) => void;
   onOpenPuzzles: (mode?: 'daily' | 'training' | 'storm') => void;
-  onOpenLeaderboard: () => void;
   onOpenTournaments: () => void;
-  onOpenClubs?: () => void;
   onOpenProfile?: () => void;
   activeTournamentsCount?: number;
-  onOpenCoordinates: () => void;
-  onOpenTv: () => void;
   onOpenLichess?: () => void;
   onOpenAnalysis: () => void;
-  onOpenInsights?: () => void;
   onOpenOpenings?: () => void;
   onOpenLessons?: () => void;
   libraryVersion?: number;
@@ -193,16 +183,11 @@ export function Lobby({
   onEnterRoom,
   onStartBot,
   onOpenPuzzles,
-  onOpenLeaderboard,
   onOpenTournaments,
-  onOpenClubs,
   onOpenProfile,
   activeTournamentsCount = 0,
-  onOpenCoordinates,
-  onOpenTv,
   onOpenLichess,
   onOpenAnalysis,
-  onOpenInsights,
   onOpenOpenings,
   onOpenLessons,
   libraryVersion = 0,
@@ -313,9 +298,6 @@ export function Lobby({
   const [dailyRating, setDailyRating] = useState<number | null>(null);
   const [puzzleDbCount, setPuzzleDbCount] = useState<number>(18000);
   const puzzleStats = useMemo(() => loadPuzzleStats(), []);
-  const stormStats = useMemo(() => loadStormStats(), []);
-  const coordBest = useMemo(() => loadCoordBest(), []);
-  const bestCoordOverall = Math.max(coordBest.white, coordBest.black, coordBest.random);
   const dailyDoneToday = puzzleStats.dailySolvedDate === todayIsoDate();
 
   useEffect(() => {
@@ -540,6 +522,14 @@ export function Lobby({
     daysPerMove !== null ? `${daysPerMove}${lang === 'en' ? 'd' : 'g'}` : selectedTime.key;
   const waitingRoomsCount = openRooms.filter((r) => r.status === 'waiting').length;
   const totalQueued = Object.values(queueCounts ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const openRoomsLabel =
+    lang === 'en'
+      ? `${waitingRoomsCount} ${waitingRoomsCount === 1 ? 'open room' : 'open rooms'}`
+      : `${waitingRoomsCount} ${t('lobby.openRooms')}`;
+  const queueLabel =
+    lang === 'en'
+      ? `${totalQueued} in queue`
+      : `${totalQueued} ${t('lobby.inQueue')}`;
   const isAdmin = profile?.role === 'admin';
   const siteName = siteConfig?.siteName || 'CloudChess';
   const heroTitle = siteConfig?.heroTitle || uiText('Sıra sende', 'Your move');
@@ -637,15 +627,15 @@ export function Lobby({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
+      <main className="md:flex-1 w-full max-w-[1024px] mx-auto px-3.5 py-4 sm:py-5 space-y-4">
         {err && (
           <div role="alert" className="fixed top-16 inset-x-3 mx-auto z-50 max-w-md p-3 flex items-center justify-between gap-3 rounded-xl bg-yuzey shadow-xl border border-tehlike text-sm text-metin">
             <span>{err}</span>
             <button type="button" className="text-ana p-2 font-semibold" onClick={() => setErr(null)}>{uiText('Kapat', 'Close')}</button>
           </div>
         )}
-        {/* Mobil Oyun Modu Seçici — masaüstünde gizli (sol yan panel tek gezinme kaynağı) */}
-        <div className="play-switch md:hidden grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
+        {/* Oyun modu seçici — Odalar ve Maia Bot kenar menüden kalktığı için masaüstünde de görünür */}
+        <div className="play-switch grid grid-cols-3 [&>button]:min-h-11 gap-1.5 p-1 rounded-2xl bg-yuzey border border-cizgi text-xs font-semibold">
           <button
             aria-pressed={section === 'play'}
             type="button"
@@ -713,8 +703,8 @@ export function Lobby({
                     onRefreshOpenRooms();
                   }}>
                     <Globe size={14} />
-                    {waitingRoomsCount} {t('lobby.openRooms')}
-                    {queueCounts && <span>· {totalQueued} {t('lobby.inQueue')}</span>}
+                    {openRoomsLabel}
+                    {queueCounts && <span>· {queueLabel}</span>}
                     <span aria-hidden="true">→</span>
                   </button>
                   {activeTournamentsCount > 0 && (
@@ -743,7 +733,7 @@ export function Lobby({
                   type="button"
                   disabled={!activeQueueKey && roomOnly && loading}
                   onClick={handleQuickQueue}
-                  className={`btn-tok ${
+                  className={`play-cta btn-tok ${
                     activeQueueKey ? 'btn-tehlike' : 'btn-tok-ana'
                   } max-w-full inline-flex items-center justify-center gap-2 text-sm touch-manipulation`}
                 >
@@ -837,11 +827,7 @@ export function Lobby({
               <nav className="play-links">
                 <a href="/analysis" onClick={(e) => followLink(e, onOpenAnalysis)} className="inline-flex items-center justify-center gap-2 text-sm">
                   <NavGlyph name="analysis" className="hidden min-[390px]:inline-block w-4 h-4 shrink-0" />
-                  {lang === 'en' ? 'Review a game' : 'Maçımı analiz et'}
-                </a>
-                <a href="/insights" onClick={(e) => followLink(e, onOpenInsights)} className="inline-flex items-center justify-center gap-2 text-sm">
-                  <NavGlyph name="insights" className="w-4 h-4 shrink-0" />
-                  {t('nav.insights')}
+                  {t('nav.review')}
                 </a>
                 {onOpenLichess && (
                   <button
@@ -1339,7 +1325,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={handleCreateRoom}
-                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} flex items-center justify-center gap-2 text-sm shrink-0 touch-manipulation`}
+                    className={`btn-tok ${roomOnly ? 'btn-tok-ana' : 'btn-ikincil'} min-h-11 flex items-center justify-center gap-2 text-sm shrink-0 touch-manipulation`}
                   >
                     <Plus className="w-4 h-4" />
                     {loading ? '...' : `${t('lobby.createRoom')} (${selectedTimeLabel})`}
@@ -1367,7 +1353,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={() => handleJoinCode(false)}
-                    className="btn-tok btn-tok-ana text-xs whitespace-nowrap px-2 touch-manipulation"
+                    className="btn-tok btn-tok-ana min-h-11 text-xs whitespace-nowrap px-2 touch-manipulation"
                   >
                     {t('lobby.joinPlayer')}
                   </button>
@@ -1375,7 +1361,7 @@ export function Lobby({
                     type="button"
                     disabled={loading}
                     onClick={() => handleJoinCode(true)}
-                    className="btn-tok btn-ikincil flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-2 touch-manipulation"
+                    className="btn-tok btn-ikincil min-h-11 flex items-center justify-center gap-1.5 text-xs whitespace-nowrap px-2 touch-manipulation"
                   >
                     <Eye className="w-3.5 h-3.5 shrink-0" /> {t('lobby.spectate')}
                   </button>
@@ -1406,20 +1392,12 @@ export function Lobby({
               onOpenOpenings={onOpenOpenings}
               onOpenLessons={onOpenLessons}
               onOpenPuzzles={onOpenPuzzles}
-              onOpenCoordinates={onOpenCoordinates}
-              onOpenAnalysis={onOpenAnalysis}
-              onOpenTv={onOpenTv}
-              onOpenLichess={onOpenLichess}
               onOpenTournaments={onOpenTournaments}
-              onOpenClubs={onOpenClubs}
-              onOpenLeaderboard={onOpenLeaderboard}
               activeTournamentsCount={activeTournamentsCount}
-              stormStats={stormStats}
               puzzleStats={puzzleStats}
               dailyDoneToday={dailyDoneToday}
               dailyRating={dailyRating}
               puzzleDbCount={puzzleDbCount}
-              bestCoordOverall={bestCoordOverall}
             />
           </>
         )}
@@ -1449,11 +1427,11 @@ export function Lobby({
       </main>
 
       <footer
-        className={`border-t border-cizgi py-3 px-4 ${isStandalone ? 'hidden md:block' : ''}`}
+        className={`border-t border-cizgi py-3 px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-3 ${isStandalone ? 'hidden md:block' : ''}`}
       >
         <div className="max-w-[1024px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-metin-soluk">
           <span>
-            {siteName} v5 • {t('lobby.footerLicense')}
+            {siteName} v{appPackage.version} • {t('lobby.footerLicense')}
           </span>
           <button
             type="button"

@@ -302,8 +302,8 @@ export function LichessTvView({
 
   return (
     <div className="min-h-full bg-zemin text-metin flex flex-col">
-      <header className="flex items-center justify-between px-3 py-2 border-b border-cizgi bg-yuzey">
-        <div className="flex items-center gap-2">
+      <header className="community-head tv-head flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-cizgi bg-yuzey">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-yuzey-2 border border-cizgi hover:border-ana/50 text-metin"
@@ -311,10 +311,13 @@ export function LichessTvView({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <Tv className="w-4 h-4 text-ana" />
-          <PageHeader title={uiText("Lichess canlı TV", "Lichess TV")} />
+          <Tv className="tv-mark w-4 h-4 text-ana" />
+          <PageHeader
+            title={uiText("Canlı TV", "Live TV")}
+            description={<span className="hidden sm:block truncate">{uiText("Lichess usta yayınları", "Lichess master broadcasts")}</span>}
+          />
           {status === 'live' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tehlike/15 border border-tehlike/40 text-tehlike text-[10px] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tehlike/15 border border-tehlike/40 text-tehlike text-[10px] font-semibold shrink-0">
               <Radio className="w-3 h-3 animate-pulse" /> {uiText("CANLI", "LIVE")}
             </span>
           )}
@@ -356,6 +359,18 @@ export function LichessTvView({
       </header>
 
       <main className={`tv-layout ${game ? '' : 'waiting'} flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start`}>
+        <div className="tv-channel-strip" role="group" aria-label={uiText("Yayın kanalları", "Channels")}>
+          {CHANNELS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={channel === c.id}
+              onClick={() => setChannel(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
         {/* Sol kolon: Canlı Tahta */}
         {game ? <BoardStage
           compact
@@ -450,8 +465,8 @@ export function LichessTvView({
         )}
 
         {/* Sağ kolon: Kanallar ve aksiyonlar */}
-        <div className="space-y-3">
-          <div className="bg-yuzey border border-cizgi rounded-xl p-4 space-y-3">
+        <div className="tv-side space-y-3">
+          <div className="hidden lg:block bg-yuzey border border-cizgi rounded-xl p-4 space-y-3">
             <div>
               <h2 className="baslik-bolum">{uiText("Yayın kanalları", "Channels")}</h2>
               <p className="text-[11px] text-metin-soluk mt-0.5">
@@ -479,7 +494,7 @@ export function LichessTvView({
                     <div className="text-xs font-bold">{c.label}</div>
                     {previewLabel && (
                       <div
-                        className={`text-[10px] truncate mt-0.5 ${
+                        className={`channel-preview text-[10px] mt-0.5 ${
                           channel === c.id ? 'text-safran-ustu/85' : 'text-metin-soluk'
                         }`}
                       >
