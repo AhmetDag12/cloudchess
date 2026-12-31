@@ -2980,11 +2980,17 @@ test('80 technique drills have distinct positions with legal defense and follow-
   assert.equal(new Set(cards.map(l=>l.hintEn)).size,80);
   assert.equal(new Set(cards.map(l=>l.titleTr)).size,80);
   assert.equal(new Set(cards.map(l=>l.titleEn)).size,80);
+  assert.equal(new Set(cards.map(l=>l.objectiveTr)).size,80);
+  assert.equal(new Set(cards.map(l=>l.objectiveEn)).size,80);
   for (const item of cards) {
     assert.ok(item.hintTr && item.hintEn && item.hintTr !== item.hintEn);
     assert.ok(item.titleTr && item.titleEn && item.titleTr !== item.titleEn);
+    assert.ok(item.objectiveTr && item.objectiveEn && item.objectiveTr !== item.objectiveEn);
+    assert.ok((item.annotations?.length ?? 0) >= 2);
     assert.doesNotMatch(item.titleTr, / · \d+$/);
     assert.doesNotMatch(item.titleEn, / · \d+$/);
+    assert.doesNotMatch(item.objectiveTr, /Üç hamle boyunca kazancı koru/);
+    assert.doesNotMatch(item.objectiveEn, /Keep the win for three turns or deliver checkmate sooner/);
     assert.deepEqual(endgameRoots[item.fen].hold,[item.line[0]]);
     const board = new Chess(item.fen);
     for (const uci of item.line) assert.equal(board.move(uci).lan,uci);
@@ -3005,6 +3011,7 @@ test('core endgame walkthroughs stay legal and cover every core lesson', async (
     const board = new Chess(lesson.fen);
     for (const [san, tr, en] of tour) {
       assert.ok(tr && en && tr !== en, `${id} ${san}`);
+      assert.ok(tr.length >= 40, `${id} ${san} short note`);
       const move = board.move(san, { strict: true });
       assert.equal(move.san, san, `${id} ${san}`);
     }

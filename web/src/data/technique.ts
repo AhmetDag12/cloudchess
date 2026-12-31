@@ -119,6 +119,34 @@ const drillTitle = (fen: string, lang: 'tr' | 'en') => {
   return `${bits.join(', ')}; kings on ${kings.join(' and ')}`;
 };
 
+const drillObjective = (fen: string, move: string, draw: boolean, lang: 'tr' | 'en') => {
+  const title = drillTitle(fen, lang);
+  const from = move.slice(0, 2);
+  const to = move.slice(2, 4);
+  if (lang === 'tr') {
+    return draw
+      ? `${title}. ${from}–${to} ile başlayıp üç hamle boyunca beraberliği koru.`
+      : `${title}. ${from}–${to} ile başlayıp üç hamle boyunca kazancı koru.`;
+  }
+  return draw
+    ? `${title}. Start with ${from}–${to} and hold the draw for three turns.`
+    : `${title}. Start with ${from}–${to} and keep the win for three turns.`;
+};
+
+const drillAnnotations = (fen: string, move: string) => {
+  const from = move.slice(0, 2);
+  const to = move.slice(2, 4);
+  const pieces = pieceSquares(fen);
+  const enemyKing = pieces.find((p) => p[0] === (fen.split(' ')[1] === 'w' ? 'k' : 'K'));
+  const other = pieces.find((p) => p[0].toLowerCase() !== 'k' && p.slice(1) !== from);
+  const marks: NonNullable<EndgameLesson['annotations']> = [
+    { orig: from, dest: to, brush: 'green' },
+  ];
+  if (other) marks.push({ orig: other.slice(1), brush: 'yellow' });
+  else if (enemyKing) marks.push({ orig: enemyKing.slice(1), brush: 'red' });
+  return marks;
+};
+
 export const drills: EndgameLesson[] = positions.map(([fen, move, reply, follow], i) => {
   const group = Math.floor(i / 8);
   const [hintTr, hintEn] = drillHints[i];
@@ -128,7 +156,8 @@ export const drills: EndgameLesson[] = positions.map(([fen, move, reply, follow]
     id: 'tech_' + i, fen, playerColor, goal: draw ? 'draw' : 'win',
     category: group < 4 ? 'pawn_endgames' : [4,5,9].includes(group) ? 'rook_endgames' : 'practical',
     titleTr: drillTitle(fen, 'tr'), titleEn: drillTitle(fen, 'en'), hintTr, hintEn, line: [move, reply, follow],
-    objectiveTr: draw ? 'Rakibin cevaplarına karşı üç hamle boyunca beraberliği koru. Oyun biterse çalışma da biter.' : 'Üç hamle boyunca kazancı koru. Daha erken mat edebilirsen dersi tamamlarsın.',
-    objectiveEn: draw ? 'Hold the draw for three turns or until the game ends.' : 'Keep the win for three turns or deliver checkmate sooner.',
+    objectiveTr: drillObjective(fen, move, draw, 'tr'),
+    objectiveEn: drillObjective(fen, move, draw, 'en'),
+    annotations: drillAnnotations(fen, move),
   };
 });
