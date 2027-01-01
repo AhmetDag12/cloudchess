@@ -23,6 +23,7 @@ import { soundEngine } from '../audio/sounds';
 import { analyzePgn, type GameAnalysis } from '../engine/analyzer';
 import { getWorkerApiUrl, useChessRoom } from '../hooks/useChessRoom';
 import { useOpening } from '../hooks/useOpening';
+import { localizeOpeningName } from '../utils/openingStudy.ts';
 import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import { BLINDFOLD_MODES, type BlindfoldMode, type UserSettings } from '../storage/settings';
@@ -833,7 +834,7 @@ export function RoomView({
                       <BookOpen className="w-3.5 h-3.5 text-ana shrink-0" />
                       <span className="truncate text-metin">
                         {state?.status === 'finished' && opening
-                          ? `${opening.eco} — ${opening.name}`
+                          ? `${opening.eco} — ${localizeOpeningName(opening.name, isEnglish())}`
                           : state?.status === 'waiting'
                             ? uiText("Rakip bekleniyor — Davet bağlantısını paylaş", "Waiting for opponent — share the invite link")
                             : state?.status === 'playing' && (state?.ply ?? 0) < 2

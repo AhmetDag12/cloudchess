@@ -1,3 +1,4 @@
+import appPackage from '../../../package.json';
 import { uiText } from '../i18n/language.ts';
 import { ExternalLink, Scale, X } from 'lucide-react';
 import { ModalShell } from './ModalShell';
@@ -152,7 +153,7 @@ export function AboutLicensesModal({ open, onClose }: AboutLicensesModalProps) {
                   height={32}
                   className="w-8 h-8 rounded-lg object-cover object-center shrink-0 shadow-xs"
                 />
-                <span className="font-bold text-metin">CloudChess v5</span>
+                <span className="font-bold text-metin">CloudChess v{appPackage.version}</span>
               </div>
               <span className="px-2 py-0.5 rounded bg-safran/20 text-ana font-mono font-bold text-[11px]">
                 GNU GPL-3.0

@@ -6,10 +6,10 @@ export const SICILIAN_NAJDORF_COURSE: OpeningCourse = {
   side: 'b',
   difficulty: 'sharp',
   ecoFamilies: ['Sicilian Defense'],
-  titleTr: 'Sicilya Savunması: Najdorf Ustalık Kursu',
-  titleEn: 'Sicilian Defense: Najdorf Masterclass',
-  taglineTr: '1...c5 asimetrisinden 5...a6! felsefesine ve Beyazın tüm 6. hamle silahlarına karşı tam rehber.',
-  taglineEn: 'From the 1...c5 asymmetry and 5...a6! philosophy to concrete antidotes against every White 6th move.',
+  titleTr: 'Sicilya Savunması: Najdorf Kursu',
+  titleEn: 'Sicilian Defense: Najdorf Course',
+  taglineTr: '1...c5, 5...a6! ve Beyazın 6. hamlelerine karşı cevaplar.',
+  taglineEn: '1...c5, 5...a6!, and replies to White’s 6th-move options.',
   whyPlayTr:
     'Sicilya Najdorf, Siyahla beraberliğe razı olmadan kazanmak için oynanan en keskin ve en saygın silahtır. Bobby Fischer ve Garry Kasparov’un dünya şampiyonluğu silahı olan bu yapı, Siyahın kanat piyonunu (c5) Beyazın merkez piyonuyla (d4) değişerek yarı açık c dikeyi ve 2’ye 1 merkez piyon üstünlüğü elde etmesine dayanır.',
   whyPlayEn:

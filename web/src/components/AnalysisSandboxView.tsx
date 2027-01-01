@@ -40,6 +40,8 @@ import { StockfishClient, type EngineEval } from '../engine/stockfish';
 import { getWorkerApiUrl } from '../hooks/useChessRoom';
 import { cloudAnalysisEnabled, formatEvalScore, setCloudAnalysisEnabled, fetchLichessCloudEval } from '../utils/cloudEval';
 import { useOpening } from '../hooks/useOpening';
+import { localizeOpeningName } from '../utils/openingStudy.ts';
+import { queryPracticalSample } from '../utils/practicalBookClient';
 import { useI18n } from '../i18n';
 import { updateGameAccuracy, type SavedGame } from '../storage/history';
 import {
@@ -293,7 +295,7 @@ export function AnalysisSandboxView({
   const [targetDepth, setTargetDepth] = useState<number>(baseLiveDepth);
   const [cloudEnabled, setCloudEnabled] = useState(cloudAnalysisEnabled);
   const [forceLocal, setForceLocal] = useState(false);
-  const [explorerTab, setExplorerTab] = useState<SandboxExplorerTab>('masters');
+  const [explorerTab, setExplorerTab] = useState<SandboxExplorerTab>('sample');
   const [lichessRating, setLichessRating] = useState<number | undefined>(undefined);
   const [lichessSpeed, setLichessSpeed] = useState<string | undefined>(undefined);
   const [explorerMoves, setExplorerMoves] = useState<ExplorerMoveItem[]>([]);
@@ -765,12 +767,27 @@ export function AnalysisSandboxView({
       return () => controller.abort();
     }
 
-    if (!cloudEnabled || !cloudAnalysisEnabled()) {
-      queryOfflineEcoMoves(currentFen)
-        .then((res) => {
-          if (!controller.signal.aborted) setExplorerMoves(res.moves.slice(0, 8));
-        })
-        .catch(() => {});
+    const loadLocalExplorer = async () => {
+      try {
+        const sample = await queryPracticalSample(
+          currentFen,
+          { rating: 0, speed: '' },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        if (sample.moves.length > 0) {
+          setExplorerMoves(sample.moves.slice(0, 8));
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      const ecoRes = await queryOfflineEcoMoves(currentFen);
+      if (!controller.signal.aborted) setExplorerMoves(ecoRes.moves.slice(0, 8));
+    };
+
+    if (explorerTab === 'sample' || !cloudEnabled || !cloudAnalysisEnabled()) {
+      void loadLocalExplorer();
       return () => controller.abort();
     }
 
@@ -797,10 +814,7 @@ export function AnalysisSandboxView({
           setExplorerMoves(res.moves.slice(0, 8));
           return;
         }
-        const ecoRes = await queryOfflineEcoMoves(currentFen);
-        if (!controller.signal.aborted) {
-          setExplorerMoves(ecoRes.moves.slice(0, 8));
-        }
+        await loadLocalExplorer();
       })
       .catch(() => {});
 
@@ -1868,7 +1882,7 @@ export function AnalysisSandboxView({
               <span className="sm:hidden">{t('nav.analysis')}</span>
               <span className="hidden sm:block truncate">{review.result ? `${en ? "Game analysis" : "Maç analizi"} (${review.result})` : (en ? 'Analysis board and FEN / PGN' : 'Analiz tahtası ve FEN / PGN')}</span>
             </>}
-            description={<span className="break-words line-clamp-2">{opening ? `${opening.eco} — ${opening.name}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest analiz')}</span>}
+            description={<span className="break-words line-clamp-2">{opening ? `${opening.eco} — ${localizeOpeningName(opening.name, en)}` : review.openingLabel || (en ? 'Free analysis' : 'Serbest analiz')}</span>}
           />
         </div>
 

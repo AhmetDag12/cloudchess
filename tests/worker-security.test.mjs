@@ -597,7 +597,7 @@ test('5. ChessRoom enforces X-Room-Token, first-message auth, guest labeling, an
     wsB.ws.send(JSON.stringify({ type: 'auth', name: 'Admin#1234', spectate: false }));
     const welcomeB = await wsB.waitFor((m) => m.type === 'welcome');
     assert.equal(welcomeB.role, 'b');
-    assert.equal(welcomeB.state.players.b.name, 'Misafir');
+    assert.equal(welcomeB.state.players.b.name, 'Misafir-B');
     assert.equal(welcomeB.state.players.b.isGuest, true);
     assert.equal(welcomeB.state.status, 'playing');
 

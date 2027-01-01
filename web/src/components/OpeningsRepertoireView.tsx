@@ -93,7 +93,7 @@ import {
 } from '../utils/openingReview';
 import type { RepertoireGap } from '../utils/repertoireGaps';
 import { OpeningCatalog, OpeningPlan, ExplorerMoveList } from './OpeningCatalog';
-import { familyOf, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
+import { familyOf, localizeOpeningName, openingIndex, replayLine, notation, continuations } from '../utils/openingStudy';
 import { copyToClipboard, isLegalPromotion } from '../utils/chessHelpers';
 import { Coverage, PracticalTree, RatingFilters } from './PracticalTree';
 import type { BookFilters, BranchStep } from '../utils/practicalBook';
@@ -321,8 +321,7 @@ export function OpeningsRepertoireView({
   }, [explorerOpening, steps, ecoDict, currentFen]);
 
   const family = familyOf(currentOpeningInfo?.name);
-  const title = currentOpeningInfo && (en || !family ? currentOpeningInfo.name
-    : currentOpeningInfo.name.replace(family[0], family[1]));
+  const title = currentOpeningInfo ? localizeOpeningName(currentOpeningInfo.name, en) : undefined;
   const focusBoard = () => {
     if (window.innerWidth < 1024) window.scrollTo({top:0, behavior:'instant'});
   };

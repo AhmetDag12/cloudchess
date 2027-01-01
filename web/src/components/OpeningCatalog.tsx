@@ -8,6 +8,8 @@ import {
   isHiddenGem,
   notation,
   openingIndex,
+  localizeOpeningLabel,
+  localizeOpeningName,
   openingStructureOf,
   resultWidths,
   scoreFor,
@@ -54,7 +56,7 @@ export function OpeningCatalog({ index, onSelect, showQuick }: { showQuick: bool
           onClick={() => {onSelect(row.line); setQuery('');}}
           className="text-left flex items-center gap-2 w-full py-2 text-xs hover:bg-yuzey-2">
           <span className="font-mono text-ana">{row.eco}</span>
-          <span className="min-w-0 flex-1"><strong className="block">{row.name}</strong>
+          <span className="min-w-0 flex-1"><strong className="block">{localizeOpeningName(row.name, en)}</strong>
             <span className="block font-mono text-metin-soluk truncate">{notation(row.line.split(' '))}</span></span>
           <ArrowRight size={14} className="shrink-0"/>
         </button>)}
@@ -83,7 +85,7 @@ export function OpeningPlan({
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <div className="flex items-baseline gap-2 min-w-0">
         <span className="font-mono font-bold text-ana">{eco}</span>
-        <strong>{!en && family ? name.replace(family[0], family[1]) : name}</strong>
+        <strong>{localizeOpeningName(name, en)}</strong>
       </div>
       {structure && (
         <span className="px-1.5 py-0.5 rounded bg-zemin border border-cizgi text-[10px] font-medium text-metin-soluk">
@@ -161,7 +163,7 @@ export function ExplorerMoveList({ moves, side, saved, idPrefix, play, save, pre
           className="min-w-0 flex-1 flex items-center gap-2 text-left text-xs min-h-11 py-2">
           <strong className="min-w-11 font-mono text-sm text-ana">{m.san}</strong>
           {eco ? <>
-            <span className="flex-1 min-w-0 leading-snug">{m.openingName || (en ? 'Book continuation' : 'Kitap devamı')}</span>
+            <span className="flex-1 min-w-0 leading-snug">{m.openingName ? localizeOpeningLabel(m.openingName, en) : (en ? 'Book continuation' : 'Kitap devamı')}</span>
             {!!m.lineCount && <i aria-hidden="true" style={{width:(100*m.lineCount/maxCount)+"%"}}/>}
             <span className="font-mono tabular text-metin-soluk">{m.lineCount ? number.format(m.lineCount) : '—'}</span>
           </> : <span className="flex-1 min-w-0 space-y-1" title={detail}>

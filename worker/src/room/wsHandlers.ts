@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/protocol.ts';
 import {
   getHubStub,
+  distinguishGuestName,
   sanitizeGuestName,
   sanitizeRegisteredUsername,
   type Env,
@@ -330,9 +331,13 @@ export async function handleRoomWebSocketMessage(
           if (openColor) {
             assignedToken = crypto.randomUUID();
             assignedRole = openColor;
+            const otherName = room.tokens[openColor === 'w' ? 'b' : 'w']?.name;
+            const seatName = verifiedUser
+              ? displayName
+              : distinguishGuestName(displayName, openColor, otherName);
             room.tokens[openColor] = {
               token: assignedToken,
-              name: displayName,
+              name: seatName,
               userId: verifiedUser?.userId,
               handle: verifiedUser?.handle,
               title: verifiedUser?.title,
@@ -372,7 +377,10 @@ export async function handleRoomWebSocketMessage(
       connectedAt: meta?.connectedAt || msgNow,
       token: assignedToken,
       role: assignedRole,
-      name: displayName,
+      name:
+        (assignedRole === 'w' || assignedRole === 'b') && room.tokens[assignedRole]?.name
+          ? room.tokens[assignedRole]!.name
+          : displayName,
       userId: verifiedUser?.userId,
       handle: verifiedUser?.handle,
       title: verifiedUser?.title,

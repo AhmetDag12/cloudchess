@@ -18,6 +18,7 @@ import type {
 } from '../../shared/protocol';
 import {
   getHubStub,
+  distinguishGuestName,
   sanitizeGuestName,
   sanitizeRegisteredUsername,
   sanitizeText,
@@ -192,7 +193,7 @@ export class ChessRoom extends DurableObject<Env> {
       ? sanitizeRegisteredUsername(opts.hostName || 'Oyuncu', {
           allowReserved: opts.hostTitle === 'GM',
         })
-      : sanitizeGuestName(opts.hostName || 'Misafir');
+      : distinguishGuestName(sanitizeGuestName(opts.hostName || 'Misafir'), hostColor);
 
     const startClocks = opts.clockOdds
       ? { w: opts.clockOdds.w, b: opts.clockOdds.b }

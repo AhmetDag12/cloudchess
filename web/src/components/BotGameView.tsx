@@ -34,6 +34,7 @@ import {
 } from '../engine/maia';
 import { StockfishClient, type BotDifficulty, type EngineEval } from '../engine/stockfish';
 import { loadOpeningsDict, normFen, useOpening } from '../hooks/useOpening';
+import { localizeOpeningName } from '../utils/openingStudy.ts';
 import { useI18n } from '../i18n';
 import { saveGame, updateGameAccuracy } from '../storage/history';
 import { getAllRepertoire, type RepertoireEntry } from '../storage/idb';
@@ -1157,7 +1158,7 @@ export function BotGameView({
                           : botThinking
                             ? `${isStockfish ? `Stockfish Lv.${sfLevel}` : botMeta.name} ${t('bot.thinking')}`
                             : status === 'finished' && opening
-                              ? `${opening.eco} — ${opening.name}`
+                              ? `${opening.eco} — ${localizeOpeningName(opening.name, en)}`
                               : isStockfish
                                 ? (en ? `Stockfish Level ${sfLevel} (~${effectiveBotElo})` : `Stockfish Seviye ${sfLevel} (~${effectiveBotElo})`)
                                 : `${(lang === 'en' ? botMeta.styleEn : botMeta.styleLabel)}${usingFallback ? t('bot.fallbackEngine') : t('bot.maiaStyle')}`}

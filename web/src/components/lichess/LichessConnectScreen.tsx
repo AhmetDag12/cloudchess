@@ -77,7 +77,7 @@ export function LichessConnectScreen({
         )}
 
         <section className="kart connect-card">
-          <CategoryIntro scene="knight" label="Lichess Board API" heading={t('lichess.connectIntroTitle')}/>
+          <CategoryIntro scene="knight" label={t('lichess.connectEyebrow')} heading={t('lichess.connectIntroTitle')}/>
           {import.meta.env.MODE === 'android' ?
             <p>{lang === 'en' ? 'Use a personal Lichess token to connect on Android.' : 'Android’de bağlanmak için kişisel Lichess anahtarını kullan.'}</p>
             : <><p>{t('lichess.connectIntroDesc')}</p>

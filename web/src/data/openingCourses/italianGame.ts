@@ -6,8 +6,8 @@ export const ITALIAN_GAME_COURSE: OpeningCourse = {
   side: 'w',
   difficulty: 'core',
   ecoFamilies: ['Italian Game'],
-  titleTr: 'İtalyan Açılışı: Klasik & Modern Ustalık Kursu',
-  titleEn: 'Italian Game: Classical & Modern Masterclass',
+  titleTr: 'İtalyan Açılışı: Klasik ve Modern Kurs',
+  titleEn: 'Italian Game: Classical and Modern Course',
   taglineTr: 'c4 filinin f7 baskısı, Giuoco Pianissimo (c3–d3–a4–Re1), İki At Savunması ve Evans Gambiti.',
   taglineEn: 'The c4 bishop’s pressure on f7, Giuoco Pianissimo (c3–d3–a4–Re1), Two Knights Defense, and Evans Gambit.',
   whyPlayTr:

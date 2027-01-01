@@ -757,7 +757,7 @@ export function OpeningCoursesPanel({
               <div>
                 <h2 className="baslik-bolum inline-flex items-center gap-1.5">
                   <GraduationCap className="w-4 h-4 text-ana" />
-                  {en ? 'Opening masterclass courses' : 'Açılış ustalık kursları'}
+                  {en ? 'Opening courses' : 'Açılış kursları'}
                 </h2>
                 <p className="text-[11px] text-metin-soluk mt-0.5">
                   {en

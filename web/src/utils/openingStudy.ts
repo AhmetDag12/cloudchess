@@ -39,6 +39,77 @@ export function familyOf(name = '') {
   return families.find(([family]) => name === family || name.startsWith(family + ' ') || name.startsWith(family + ':'));
 }
 
+const extraOpeningNames: Record<string, string> = {
+  "King's Pawn Opening": 'Şah Piyonu Açılışı',
+  "Queen's Pawn Opening": 'Vezir Piyonu Açılışı',
+  'Zukertort Opening': 'Zukertort Açılışı',
+  "King's Knight Opening": 'Şah Atı Açılışı',
+  "Bird's Opening": 'Bird Açılışı',
+  'Bird Opening': 'Bird Açılışı',
+  'Nimzo-Larsen Attack': 'Nimzo-Larsen Saldırısı',
+  'Larsen Opening': 'Larsen Açılışı',
+  'Polish Opening': 'Polonya Açılışı',
+  'Hungarian Opening': 'Macar Açılışı',
+  'Van Geet Opening': 'Van Geet Açılışı',
+  'Grob Opening': 'Grob Açılışı',
+  'Englund Gambit': 'Englund Gambiti',
+  'Budapest Gambit': 'Budapeşte Gambiti',
+  'Benko Gambit': 'Benko Gambiti',
+  'Old Indian Defense': 'Eski Hint Savunması',
+  'Trompowsky Attack': 'Trompowsky Saldırısı',
+  'Torre Attack': 'Torre Saldırısı',
+  'Colle System': 'Colle Sistemi',
+  'Blackmar-Diemer Gambit': 'Blackmar-Diemer Gambiti',
+  'Albin Countergambit': 'Albin Karşı Gambiti',
+  'Chigorin Defense': 'Chigorin Savunması',
+  'Tarrasch Defense': 'Tarrasch Savunması',
+  'Center Game': 'Merkez Açılışı',
+  "Bishop's Opening": 'Fil Açılışı',
+  'Ponziani Opening': 'Ponziani Açılışı',
+  'Three Knights Opening': 'Üç At Açılışı',
+  'Three Knights Game': 'Üç At Açılışı',
+  'Two Knights Defense': 'İki At Savunması',
+  'Hungarian Defense': 'Macar Savunması',
+  'Owen Defense': 'Owen Savunması',
+  'Nimzowitsch Defense': 'Nimzowitsch Savunması',
+  'Latvian Gambit': 'Letonya Gambiti',
+  'Elephant Gambit': 'Fil Gambiti',
+  'Danish Gambit': 'Danimarka Gambiti',
+  'Scotch Gambit': 'İskoç Gambiti',
+  'Evans Gambit': 'Evans Gambiti',
+  'King\'s Gambit Accepted': 'Şah Gambiti Kabul',
+  'King\'s Gambit Declined': 'Şah Gambiti Reddedilen',
+};
+
+function replaceOpeningPrefix(name: string, english: string, turkish: string): string | null {
+  if (name === english) return turkish;
+  if (name.startsWith(english + ' ') || name.startsWith(english + ':')) {
+    return turkish + name.slice(english.length);
+  }
+  return null;
+}
+
+/** Turkish UI label for a common ECO name. Unmapped names stay in English. */
+export function localizeOpeningName(name = '', en = false): string {
+  if (!name || en) return name;
+  const family = familyOf(name);
+  if (family) return name.replace(family[0], family[1]);
+  const exact = extraOpeningNames[name];
+  if (exact) return exact;
+  for (const [english, turkish] of Object.entries(extraOpeningNames)) {
+    const replaced = replaceOpeningPrefix(name, english, turkish);
+    if (replaced) return replaced;
+  }
+  return name;
+}
+
+export function localizeOpeningLabel(label = '', en = false): string {
+  if (!label || en) return label;
+  const match = label.match(/^([A-E]\d{2})\s+(.+)$/);
+  if (match) return `${match[1]} ${localizeOpeningName(match[2], false)}`;
+  return localizeOpeningName(label, false);
+}
+
 export function openingStructureOf(name = '', en = false): string | null {
   const family = familyOf(name);
   if (!family) return null;

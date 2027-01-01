@@ -244,3 +244,15 @@ export function sanitizeGuestName(raw: string): string {
   if (isReservedName(raw) || isReservedName(cleaned) || lower === 'oyuncu') return 'Misafir';
   return cleaned;
 }
+
+/** Keep default guest labels distinct when two guests share a room. */
+export function distinguishGuestName(
+  name: string,
+  color: 'w' | 'b',
+  otherName?: string
+): string {
+  const suffix = color === 'w' ? 'W' : 'B';
+  if (name.endsWith('-W') || name.endsWith('-B')) return name;
+  if (name !== 'Misafir' && name !== otherName) return name;
+  return `${name}-${suffix}`.slice(0, 16);
+}

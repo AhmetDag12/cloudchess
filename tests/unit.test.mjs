@@ -7,6 +7,7 @@ import {
   isAdminAccountCode,
   isReservedName,
   resolveRoomLocationHint,
+  distinguishGuestName,
   sanitizeGuestName,
   sanitizeRegisteredUsername,
   timingSafeEqualStr,
@@ -180,6 +181,11 @@ test('sanitizeGuestName and sanitizeRegisteredUsername strip # and block reserve
   assert.equal(sanitizeGuestName('GM Ahmet'), 'Misafir');
   assert.equal(sanitizeGuestName('Oyuncu'), 'Misafir');
   assert.equal(sanitizeGuestName('Deniz'), 'Deniz');
+  assert.equal(distinguishGuestName('Misafir', 'w'), 'Misafir-W');
+  assert.equal(distinguishGuestName('Misafir', 'b'), 'Misafir-B');
+  assert.equal(distinguishGuestName('Deniz', 'w', 'Ali'), 'Deniz');
+  assert.equal(distinguishGuestName('Ali', 'b', 'Ali'), 'Ali-B');
+  assert.equal(distinguishGuestName('Misafir-W', 'w'), 'Misafir-W');
 
   assert.equal(sanitizeRegisteredUsername('Ahmet#1234'), 'Ahmet1234');
   assert.equal(sanitizeRegisteredUsername('Admin#1234'), 'Oyuncu');
@@ -2613,6 +2619,16 @@ test('Background notifications use the selected language and preserve player and
   send('Maç Daveti','Çağla seni satranç maçına davet etti!');
   await result;
   assert.deepEqual(result,['Maç Daveti','Çağla seni satranç maçına davet etti!']);
+});
+
+test('Common ECO opening names localize for the Turkish UI', async () => {
+  const { localizeOpeningName, localizeOpeningLabel } = await import('../web/src/utils/openingStudy.ts');
+  assert.equal(localizeOpeningName("King's Pawn Game", false), 'Şah Piyonu Açılışı');
+  assert.equal(localizeOpeningName("Queen's Pawn Game", false), 'Vezir Piyonu Açılışı');
+  assert.equal(localizeOpeningName('Zukertort Opening', false), 'Zukertort Açılışı');
+  assert.equal(localizeOpeningName('Sicilian Defense: Najdorf Variation', false), 'Sicilya Savunması: Najdorf Variation');
+  assert.equal(localizeOpeningName("King's Pawn Game", true), "King's Pawn Game");
+  assert.equal(localizeOpeningLabel("B00 King's Pawn Game", false), 'B00 Şah Piyonu Açılışı');
 });
 
 test('Opening search ranks families, matches Turkish aliases and preserves move order', async () => {
