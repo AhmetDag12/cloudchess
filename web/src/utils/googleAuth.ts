@@ -3,6 +3,8 @@ export type AuthMode = 'login' | 'register' | 'link';
 export type AuthForm = {
   mode: AuthMode;
   loginName?: string;
+  email?: string;
+  username?: string;
   password?: string;
   googleCode?: string;
   googleCredential?: string;

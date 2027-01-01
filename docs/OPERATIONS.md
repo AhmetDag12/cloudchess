@@ -2,9 +2,15 @@
 
 ## Accounts
 
-CloudChess supports username and password accounts, legacy account migration and Google sign-in on the web. The Android build offers password sign-in and recovery. WebView cannot complete Google's browser sign-in flow. The browser and app keep separate sessions.
+CloudChess supports email and password accounts, legacy username migration, leftover account-code migration, and Google sign-in on the web. The Android build offers email/password sign-in and reset. WebView cannot complete Google's browser sign-in flow. The browser and app keep separate sessions.
 
-To preserve a legacy profile, choose **Add sign-in method** when signed in or **Migrate my old account** with the old code. Linking a method retires the code and preserves identity, rating, games and friends. Creating a new account leaves the old profile separate. The Google identity is matched by stable subject ID. Save the private recovery code shown when creating a password account. Resetting a password rotates recovery credentials and invalidates sessions. Titles are assigned by administrators.
+New accounts register with email, password, and an optional display name. A verification message is sent after registration. Play is allowed before verification. Password-reset mail is sent only to a verified address. Forgot-password always returns the same generic message. Reset links use a URL hash, expire after one hour, work once, and revoke sessions.
+
+Existing username/password accounts are not deleted. On the next sign-in they add and verify an email. Google-only accounts keep Google. To preserve a leftover account-code profile, choose **Add sign-in method** when signed in or **Migrate my old account** with the old code, then attach email or Google. Linking a method retires the code and preserves identity, rating, games and friends. Creating a new account leaves the old profile separate. The Google identity is matched by stable subject ID. New email accounts do not receive a recovery code. Admin sign-in still uses the `ADMIN_ACCOUNT_CODES` secret. Titles are assigned by administrators.
+
+### Email sending
+
+Public verification and reset mail is sent with [Resend](https://resend.com). Add `cloudchess.online` in the Resend dashboard and copy the exact DNS records from the domain’s Records tab into Cloudflare DNS. Typical records are an SPF MX/TXT or CNAME set on `send`, a DKIM TXT at `resend._domainkey`, and a DMARC TXT at `_dmarc` after verification. Keep those records DNS-only in Cloudflare. See [Resend on Cloudflare](https://resend.com/docs/dashboard/domains/cloudflare) and [add a domain](https://resend.com/docs/add-a-domain). Store the API key with `npx wrangler secret put RESEND_API_KEY`; never commit it. Keep `EMAIL_FROM` on the verified domain. Local development logs mail when the key is absent or `EMAIL_DEV_LOG=1`. Do not set `EMAIL_DEV_LOG` in production.
 
 ### Web authentication
 

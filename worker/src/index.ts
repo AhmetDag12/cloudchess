@@ -1,6 +1,7 @@
 import { vault } from './env';
 export { RecoveryVault } from './RecoveryVault';
 import { googleIdentity, passwordDigest, type AccountRequest, type Credentials } from './account';
+import { displayNameFromEmail, normalizeEmail, publicOrigin, sendAccountEmail, type OutboundMail } from './mail';
 import { generateChess960Position } from '../../shared/chess960';
 import {
   normalizeTimeControl,
@@ -85,6 +86,24 @@ function lichessFailure(request: Request, env: Env, status: number) {
   return jsonResponse(request, env, { ok: false, applied: false, error: 'Lichess verisi şu an alınamadı.' }, 502);
 }
 
+async function deliverMail(request: Request, env: Env, mail?: OutboundMail) {
+  if (!mail) return;
+  const hub = getHubStub(env);
+  try {
+    await sendAccountEmail(env, mail, publicOrigin(env, request.headers.get('Origin')));
+    await hub.recordDevMail(mail);
+  } catch (error) {
+    console.error('Account email could not be sent', error);
+  }
+}
+
+function publicAuthResult(result: Record<string, unknown> | object) {
+  const copy = { ...(result as Record<string, unknown>) };
+  delete copy.verifyMail;
+  delete copy.resetMail;
+  return copy;
+}
+
 async function accountRequest(request: Request, env: Env, register: boolean) {
   const parsed = await readJson<AccountRequest>(request);
   if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
@@ -108,6 +127,7 @@ async function accountRequest(request: Request, env: Env, register: boolean) {
 
   let credentials: Credentials;
   let username: string;
+  let email: string | undefined;
   if (input?.googleCode || input?.googleCredential) {
     const clientId = env.GOOGLE_CLIENT_ID || (await hub.getPublicSiteConfig()).googleClientId;
     const google = await googleIdentity({ ...env, GOOGLE_CLIENT_ID: clientId }, request.headers.get('Origin') || '', input).catch(() => null);
@@ -115,19 +135,48 @@ async function accountRequest(request: Request, env: Env, register: boolean) {
     credentials = { method: 'google', key: google.key };
     username = google.username;
   } else {
-    if (typeof input?.loginName !== 'string' || !/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/.test(input.loginName))
-      return fail('Kullanıcı adı 3–20 harf, rakam veya alt çizgi içermeli.');
     if (typeof input.password !== 'string' || input.password.length < 10 || input.password.length > 128)
       return fail('Şifre 10–128 karakter olmalı.');
-    username = typeof input.username === 'string' ? input.username : input.loginName;
-    const key = 'password:' + input.loginName.replace(/İ/g, 'i').toLowerCase();
+    const emailValue = normalizeEmail(input.email) || normalizeEmail(input.loginName);
+    const legacyName =
+      typeof input.loginName === 'string' && /^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/.test(input.loginName)
+        ? input.loginName
+        : undefined;
+    const allowLegacyRegister = env.ALLOW_LEGACY_USERNAME_REGISTER === '1';
+    if (register || link) {
+      if (!emailValue && !(allowLegacyRegister && legacyName))
+        return fail('Geçerli bir e-posta adresi gir.');
+      email = emailValue || undefined;
+      username =
+        typeof input.username === 'string'
+          ? input.username
+          : emailValue
+            ? displayNameFromEmail(emailValue)
+            : legacyName || 'Oyuncu';
+    } else {
+      if (!emailValue && !legacyName) return fail('Geçerli bir e-posta veya kullanıcı adı gir.');
+      email = emailValue || undefined;
+      username = legacyName || (emailValue ? displayNameFromEmail(emailValue) : 'Oyuncu');
+    }
+    const identifier = emailValue || legacyName || '';
+    const key = emailValue && (register || link)
+      ? 'email:' + emailValue
+      : await hub.passwordIdentityKey(identifier);
     const blocked = await limit(key);
     if (blocked) return blocked;
-    const salt = (!register && !link && await hub.passwordSalt(key)) || crypto.randomUUID();
+    const salt = (!register && !link && (await hub.passwordSalt(key))) || crypto.randomUUID();
     credentials = { method: 'password', key, salt, digest: await passwordDigest(input.password, salt) };
   }
-  const result = await hub.authenticateAccount(credentials, username, register, token || undefined, input.supportsRecovery === true);
-  return jsonResponse(request, env, result, result.status);
+  const result = await hub.authenticateAccount(
+    credentials,
+    username,
+    register,
+    token || undefined,
+    input.supportsRecovery === true,
+    email
+  );
+  if (result.ok && 'verifyMail' in result) await deliverMail(request, env, result.verifyMail);
+  return jsonResponse(request, env, publicAuthResult(result), result.status);
 }
 
 // Local to this isolate. No network or durable storage writes on the request path.
@@ -242,6 +291,72 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           );
         }
         return await accountRequest(request, env, true);
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/auth/dev-mailbox') {
+        const result = await getHubStub(env).listDevMails();
+        return jsonResponse(request, env, result, result.status, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/email') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        const parsed = await readJson<{ email?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const attachLimit = await getRateLimitStub(env, 'email:' + ip).checkPersistentRateLimit('email:' + ip, 8, 15 * 60_000);
+        if (!attachLimit.allowed) return rateLimitResponse(request, env, 'Biraz sonra tekrar dene.', attachLimit.retryAfterSec);
+        const result = await getHubStub(env).attachEmail(authToken, parsed.data.email || '');
+        if (result.ok && 'verifyMail' in result) await deliverMail(request, env, result.verifyMail);
+        return jsonResponse(request, env, publicAuthResult(result), result.status, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/email/resend') {
+        const authToken = extractAuthToken(request);
+        if (!authToken) return jsonResponse(request, env, { ok: false, error: 'Yetkilendirme eksik.' }, 401);
+        const result = await getHubStub(env).resendVerification(authToken);
+        if (result.ok && 'verifyMail' in result) await deliverMail(request, env, result.verifyMail);
+        return jsonResponse(request, env, publicAuthResult(result), result.status, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/email/verify') {
+        const parsed = await readJson<{ token?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).verifyEmailToken(String(parsed.data.token || ''));
+        return jsonResponse(request, env, result, result.status, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/forgot') {
+        if (!(await verifyTurnstile(env, request.headers.get('X-Turnstile-Token'), ip))) {
+          return jsonResponse(request, env, { ok: false, error: 'Doğrulama başarısız. Sayfayı yenileyip tekrar deneyin.' }, 403);
+        }
+        const key = 'forgot:' + ip;
+        const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 8, 15 * 60_000);
+        if (!limit.allowed) return rateLimitResponse(request, env, 'Biraz sonra tekrar dene.', limit.retryAfterSec);
+        const parsed = await readJson<{ email?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        const result = await getHubStub(env).requestPasswordReset(parsed.data.email || '');
+        if (result.resetMail) await deliverMail(request, env, result.resetMail);
+        return jsonResponse(
+          request,
+          env,
+          { ok: true, message: 'Bu adrese ait doğrulanmış bir hesap varsa sıfırlama bağlantısı gönderildi.' },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/auth/reset') {
+        const key = 'reset:' + ip;
+        const limit = await getRateLimitStub(env, key).checkPersistentRateLimit(key, 8, 15 * 60_000);
+        if (!limit.allowed) return rateLimitResponse(request, env, 'Biraz sonra tekrar dene.', limit.retryAfterSec);
+        const parsed = await readJson<{ token?: string; password?: string }>(request);
+        if (!parsed.ok) return jsonResponse(request, env, { ok: false, error: parsed.error }, parsed.status);
+        if (typeof parsed.data.password !== 'string' || parsed.data.password.length < 10 || parsed.data.password.length > 128)
+          return jsonResponse(request, env, { ok: false, error: 'Şifre 10–128 karakter olmalı.' }, 400);
+        const salt = crypto.randomUUID();
+        const digest = await passwordDigest(parsed.data.password, salt);
+        const result = await getHubStub(env).resetPasswordWithToken(String(parsed.data.token || ''), salt, digest);
+        return jsonResponse(request, env, result, result.status, { 'Cache-Control': 'no-store' });
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/recovery') {

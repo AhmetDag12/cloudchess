@@ -108,6 +108,9 @@ export function useAuthAndSocial() {
     if (recovery && recovery.token !== authToken) setRecovery(undefined);
   }, [recovery, authToken]);
   const [loginMethod, setLoginMethod] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [needsEmail, setNeedsEmail] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestItem[]>([]);
@@ -251,6 +254,9 @@ export function useAuthAndSocial() {
           rotatedToken?: string;
           activeSessions?: number;
           loginMethod?: string;
+          email?: string;
+          emailVerified?: boolean;
+          needsEmail?: boolean;
           profile?: UserProfile;
           friends?: FriendSummary[];
           incomingRequests?: FriendRequestItem[];
@@ -277,6 +283,9 @@ export function useAuthAndSocial() {
             setAuthToken(activeToken);
             setActiveSessions(data.activeSessions ?? 1);
             setLoginMethod(data.loginMethod || 'legacy');
+            setEmail(data.email || '');
+            setEmailVerified(Boolean(data.emailVerified));
+            setNeedsEmail(Boolean(data.needsEmail));
             localStorage.removeItem(ACCOUNT_CODE_KEY);
             setProfile(data.profile);
             setFriends(data.friends ?? []);
@@ -294,6 +303,9 @@ export function useAuthAndSocial() {
             clearLichessSession();
             setAuthToken('');
             setLoginMethod('');
+            setEmail('');
+            setEmailVerified(false);
+            setNeedsEmail(false);
             setProfile(null);
             setFriends([]);
             setIncomingRequests([]);
@@ -445,6 +457,9 @@ export function useAuthAndSocial() {
               clearLichessSession();
               setAuthToken('');
               setLoginMethod('');
+              setEmail('');
+              setEmailVerified(false);
+              setNeedsEmail(false);
               setProfile(null);
               setFriends([]);
               setIncomingRequests([]);
@@ -529,13 +544,14 @@ export function useAuthAndSocial() {
           ...(link ? { Authorization: 'Bearer ' + authToken } : {}),
         },
         signal: timeoutSignal(30_000),
-        body: JSON.stringify({ ...form, link, supportsRecovery: true }),
+        body: JSON.stringify({ ...form, link }),
       });
       if ([502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('application/json'))
         return { ok: false, error: uiText("Hesap hizmeti geçici olarak yanıt vermiyor. Biraz sonra tekrar dene.", "Account service unavailable. Try again shortly.") };
       const data = await res.json().then(localizeResult) as {
         ok: boolean; authToken?: string; loginMethod?: string; profile?: UserProfile;
         activeSessions?: number; error?: string; recoveryCode?: string;
+        email?: string; emailVerified?: boolean; needsEmail?: boolean;
       };
       if (!res.ok || !data.ok || !data.authToken || !data.profile)
         return { ok: false, error: data.error || uiText("Giriş yapılamadı.", "Sign-in failed.") };
@@ -546,6 +562,9 @@ export function useAuthAndSocial() {
       setBannedNotice(null);
       setAuthToken(data.authToken);
       setLoginMethod(data.loginMethod || 'legacy');
+      setEmail(data.email || '');
+      setEmailVerified(Boolean(data.emailVerified));
+      setNeedsEmail(Boolean(data.needsEmail));
       setRecovery(data.recoveryCode && form.loginName
         ? { token: data.authToken, loginName: form.loginName, code: data.recoveryCode } : undefined);
       setProfile(data.profile);
@@ -820,6 +839,9 @@ export function useAuthAndSocial() {
           clearLichessSession();
           setAuthToken('');
           setLoginMethod('');
+          setEmail('');
+          setEmailVerified(false);
+          setNeedsEmail(false);
           setProfile(null);
           setFriends([]);
           setIncomingRequests([]);
@@ -1273,6 +1295,14 @@ export function useAuthAndSocial() {
     recovery: recovery?.token === authToken ? recovery : undefined,
     dismissRecovery: () => setRecovery(undefined),
     loginMethod,
+    email,
+    emailVerified,
+    needsEmail,
+    setEmailState: (next: { email?: string; emailVerified?: boolean; needsEmail?: boolean }) => {
+      if (next.email !== undefined) setEmail(next.email || '');
+      if (next.emailVerified !== undefined) setEmailVerified(Boolean(next.emailVerified));
+      if (next.needsEmail !== undefined) setNeedsEmail(Boolean(next.needsEmail));
+    },
     profile,
     friends,
     incomingRequests,

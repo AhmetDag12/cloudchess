@@ -35,11 +35,19 @@ enabled = true
 invocation_logs = false
 head_sampling_rate = 1
 
+# Production mail uses Resend. Store the API key with:
+# npx wrangler secret put RESEND_API_KEY
+# Local/dev logs mail when RESEND_API_KEY is absent.
+
 [vars]
 # Public Google Identity Services ID. Can be overridden or disabled in Site Settings.
 DEFAULT_GOOGLE_CLIENT_ID = "998496808664-n3t6aciseqq1po4agg0dla82v5p0agpf.apps.googleusercontent.com"
 ALLOWED_ORIGINS = "https://cloudchess.online,https://www.cloudchess.online,https://cloudchess-pages.pages.dev,https://cloudchess-web.dagahmett1221.workers.dev,http://localhost:5173,http://127.0.0.1:5173"
+APP_PUBLIC_ORIGIN = "https://cloudchess.online"
+EMAIL_FROM = "noreply@cloudchess.online"
+EMAIL_FROM_NAME = "CloudChess"
 # ADMIN_ACCOUNT_CODES gizli anahtar olarak tanımlanır: npx wrangler secret put ADMIN_ACCOUNT_CODES
+# RESEND_API_KEY gizli anahtar olarak tanımlanır: npx wrangler secret put RESEND_API_KEY
 
 [triggers]
 crons = ["0 3 * * *"]

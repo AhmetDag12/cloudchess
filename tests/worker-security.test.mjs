@@ -36,6 +36,17 @@ async function apiFetch(pathname, init = {}) {
   return fetch(`${BASE_HTTP}${pathname}`, { ...init, headers });
 }
 
+function testEmail(prefix = 'u') {
+  return `${prefix}${crypto.randomUUID().slice(0, 8)}@example.invalid`.toLowerCase();
+}
+
+async function latestDevMail(kind, to) {
+  const res = await apiFetch('/api/auth/dev-mailbox');
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  return [...(data.mails || [])].reverse().find((mail) => mail.kind === kind && (!to || mail.to === to));
+}
+
 function rawHttpUpgradeStatus(pathname) {
   return new Promise((resolve, reject) => {
     const req = http.request({
@@ -212,6 +223,10 @@ before(async () => {
       `ADMIN_ACCOUNT_CODES:${TEST_ADMIN_CODE}`,
       '--var',
       `LICHESS_API_BASE:http://127.0.0.1:${mockLichessPort}`,
+      '--var',
+      'EMAIL_DEV_LOG:1',
+      '--var',
+      'ALLOW_LEGACY_USERNAME_REGISTER:1',
     ],
     {
       cwd: path.resolve('worker'),
@@ -300,7 +315,7 @@ test('2. Blocks crawler UAs on registration and sanitizes # and reserved names',
   const hashRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'KaleUstasi', password: 'OnlyInTests_123', username: 'Ahmet#1234' }),
+    body: JSON.stringify({ email: 'kaleustasi@example.invalid', password: 'OnlyInTests_123', username: 'Ahmet#1234' }),
   });
   assert.equal(hashRes.status, 200);
   const hashData = await hashRes.json();
@@ -309,7 +324,7 @@ test('2. Blocks crawler UAs on registration and sanitizes # and reserved names',
   const reservedRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'GM Admin' }),
+    body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'GM Admin' }),
   });
   assert.equal(reservedRes.status, 200);
   const reservedData = await reservedRes.json();
@@ -339,7 +354,7 @@ test('3. Rejects legacy admin code (401/404) and accepts configured secret admin
   const targetRes = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'BannedTarget' }),
+    body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'BannedTarget' }),
   });
   assert.equal(targetRes.status, 200);
   const targetData = await targetRes.json();
@@ -466,12 +481,12 @@ test('4. Hub WS requires auth first and ignores client timeKey spoofing', async 
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'QueueOne' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'QueueOne' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'QueueTwo' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'QueueTwo' }),
     }).then((r) => r.json()),
   ]);
 
@@ -668,7 +683,7 @@ test('6. Super Admin controls: site config, maintenance gates, user CRUD, room a
 
   const migrated = await apiFetch('/api/auth/login', {
     method: 'POST', headers: userHeaders,
-    body: JSON.stringify({ link: true, loginName: 'MyNewName', password: crypto.randomUUID() }),
+    body: JSON.stringify({ link: true, email: testEmail('migrate'), password: crypto.randomUUID(), username: 'MyNewName' }),
   });
   assert.equal(migrated.status, 200);
   const linked = await migrated.json();
@@ -977,12 +992,12 @@ test('7. Leaderboard, public ratingHistory, and Arena tournament pairing/scoring
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'ArenaHost' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'ArenaHost' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'ArenaGuest' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'ArenaGuest' }),
     }).then((r) => r.json()),
   ]);
   assert.equal(pA.ok, true);
@@ -1311,12 +1326,12 @@ test('8. Wave 3-4 endpoints: SVG board share, Push VAPID, Chess960/correspondenc
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'Wave4Host' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'Wave4Host' }),
     }).then((r) => r.json()),
     apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'Wave4Guest' }),
+      body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'Wave4Guest' }),
     }).then((r) => r.json()),
   ]);
   assert.equal(u1.ok, true);
@@ -1450,7 +1465,7 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   const regA = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'LiSyncA' }),
+    body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'LiSyncA' }),
   });
   assert.equal(regA.status, 200);
   const uA = await regA.json();
@@ -1458,7 +1473,7 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
   const regB = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'u' + crypto.randomUUID().slice(0,8), password: crypto.randomUUID(), username: 'LiSyncB' }),
+    body: JSON.stringify({ email: testEmail(), password: crypto.randomUUID(), username: 'LiSyncB' }),
   });
   assert.equal(regB.status, 200);
   const uB = await regB.json();
@@ -1732,7 +1747,7 @@ test('9. Lichess account linking, CloudChess session guard, ELO update, anti-far
 test('Password login preserves identity, rejects wrong password and does not expose legacy codes', async () => {
   const login = password => apiFetch('/api/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName: 'kaleustasi', password }),
+    body: JSON.stringify({ email: 'kaleustasi@example.invalid', password }),
   });
   assert.equal((await login('IncorrectPassword')).status, 401);
   const response = await login('OnlyInTests_123');
@@ -1745,59 +1760,128 @@ test('Password login preserves identity, rejects wrong password and does not exp
   assert.equal((await me.json()).accountCode, undefined);
 });
 
-test('Recovery rotates codes and revokes existing sessions', async () => {
-  const loginName = 'R' + crypto.randomUUID().slice(0,8);
+test('Email registration verifies mail, hides recovery codes, and allows play before verify', async () => {
+  const email = testEmail('verify');
   const password = crypto.randomUUID();
-  const post = (path, values, token) => apiFetch('/api/auth/' + path, {
-    method: 'POST', headers: { 'CF-Connecting-IP': '192.0.2.20', 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: JSON.stringify({ loginName, password, ...values }),
+  const register = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.20', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, username: 'VerifyMe' }),
   });
-  const {authToken, profile} = await (await post('register')).json();
-  assert.ok(authToken);
-  assert.equal((await post('recovery', {}, authToken + 'bad')).status, 401);
-  assert.equal((await post('recovery', {password: crypto.randomUUID()}, authToken)).status, 401);
-  const issue = async () => (await (await post('recovery', {}, authToken)).json()).code;
-  const previous = await issue();
-  const code = await issue();
-  assert.match(code, /^[a-f0-9]{64}$/);
-  const reset = {code, password: crypto.randomUUID()};
-  assert.equal((await post('recovery', {...reset, code: previous})).status, 401);
-  assert.equal((await post('recovery', reset)).status, 200);
-  assert.equal((await post('recovery', reset)).status, 401);
-  assert.equal((await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+authToken}})).status,401);
-  assert.equal((await post('login')).status,401);
-  assert.equal((await (await post('login',{password:reset.password})).json()).profile.userId,profile.userId);
+  assert.equal(register.status, 200);
+  const created = await register.json();
+  assert.ok(created.authToken);
+  assert.equal(created.recoveryCode, undefined);
+  assert.equal(created.email, email);
+  assert.equal(created.emailVerified, false);
+  const mail = await latestDevMail('verify', email);
+  assert.match(mail.token, /^[a-f0-9]{64}$/);
+  const forgotUnverified = await apiFetch('/api/auth/forgot', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.20', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  assert.equal(forgotUnverified.status, 200);
+  assert.equal((await latestDevMail('reset', email)), undefined);
+  const verified = await apiFetch('/api/auth/email/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: mail.token }),
+  });
+  assert.equal(verified.status, 200);
+  const me = await apiFetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + created.authToken } });
+  const meData = await me.json();
+  assert.equal(meData.emailVerified, true);
+  assert.equal(meData.needsEmail, false);
 });
 
-test('Password registration issues one private code and replaces it only after reset', async () => {
-  const loginName = 'K' + crypto.randomUUID().slice(0,8);
+test('Password reset mail is generic, single-use, and revokes sessions', async () => {
+  const email = testEmail('reset');
   const password = crypto.randomUUID();
-  const post = (path, values = {}) => apiFetch('/api/auth/' + path, {
-    method: 'POST', headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName, password, supportsRecovery: true, ...values }),
+  const register = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, username: 'ResetMe' }),
   });
-  const response = await post('register');
-  assert.match(response.headers.get('cache-control'), /no-store/);
-  const { recoveryCode, authToken, profile } = await response.json();
-  assert.match(recoveryCode, /^[a-f0-9]{64}$/);
-  assert.equal(profile.recoveryCode, undefined);
-  const me = await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+authToken}});
-  assert.equal((await me.text()).includes(recoveryCode), false);
-  const second = await (await post('login')).json();
-  assert.ok(second.authToken);
-  assert.equal(second.recoveryCode, undefined);
-  const replacement = crypto.randomUUID();
-  const values = { code: recoveryCode.toUpperCase().match(/.{8}/g).join(' - '), password: replacement };
-  const responses = await Promise.all([post('recovery', values), post('recovery', values)]);
-  assert.deepEqual(responses.map(r => r.status).sort(), [200,401]);
-  for (const token of [authToken,second.authToken])
-    assert.equal((await apiFetch('/api/auth/me', {headers:{Authorization:'Bearer '+token}})).status,401);
-  assert.equal((await post('login')).status,401);
-  const next = await (await post('login',{password:replacement})).json();
-  assert.equal(next.profile.userId,profile.userId);
-  assert.match(next.recoveryCode, /^[a-f0-9]{64}$/);
-  assert.notEqual(next.recoveryCode, recoveryCode);
-  assert.equal((await post('recovery',values)).status,401);
+  const created = await register.json();
+  const verifyMail = await latestDevMail('verify', email);
+  assert.equal((await apiFetch('/api/auth/email/verify', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: verifyMail.token }),
+  })).status, 200);
+  const unknown = await apiFetch('/api/auth/forgot', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: testEmail('missing') }),
+  });
+  assert.equal(unknown.status, 200);
+  assert.equal((await unknown.json()).ok, true);
+  const forgot = await apiFetch('/api/auth/forgot', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  assert.equal(forgot.status, 200);
+  const resetMail = await latestDevMail('reset', email);
+  assert.match(resetMail.token, /^[a-f0-9]{64}$/);
+  const nextPassword = crypto.randomUUID();
+  const reset = await apiFetch('/api/auth/reset', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: resetMail.token, password: nextPassword }),
+  });
+  assert.equal(reset.status, 200);
+  assert.equal((await apiFetch('/api/auth/reset', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.24', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: resetMail.token, password: crypto.randomUUID() }),
+  })).status, 401);
+  assert.equal((await apiFetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + created.authToken } })).status, 401);
+  const login = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.25', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: nextPassword }),
+  });
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).profile.userId, created.profile.userId);
+});
+
+test('Legacy username accounts can still sign in and then attach email', async () => {
+  const loginName = 'L' + crypto.randomUUID().slice(0, 8);
+  const password = crypto.randomUUID();
+  const register = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.26', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName, password, username: 'LegacyUser' }),
+  });
+  assert.equal(register.status, 200);
+  const created = await register.json();
+  assert.equal(created.needsEmail, true);
+  const login = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.26', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName, password }),
+  });
+  assert.equal(login.status, 200);
+  const email = testEmail('legacy');
+  const attached = await apiFetch('/api/auth/email', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + created.authToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  assert.equal(attached.status, 200);
+  const mail = await latestDevMail('verify', email);
+  assert.equal((await apiFetch('/api/auth/email/verify', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: mail.token }),
+  })).status, 200);
+  const emailLogin = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'CF-Connecting-IP': '192.0.2.26', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(emailLogin.status, 200);
+  assert.equal((await emailLogin.json()).profile.userId, created.profile.userId);
 });
 
 test('13. Registered password accounts: friendship, live rated room match, accuracy update, and Swiss tournament pairing', async () => {
@@ -1807,7 +1891,7 @@ test('13. Registered password accounts: friendship, live rated room match, accur
     const res = await apiFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginName, password, supportsRecovery: true }),
+      body: JSON.stringify({ email: `${loginName.toLowerCase()}@example.invalid`, password, username: loginName }),
     });
     assert.equal(res.status, 200);
     return res.json();
@@ -1988,7 +2072,7 @@ async function registerE2eUser(prefix, ip) {
   const res = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ loginName, password, supportsRecovery: true }),
+    body: JSON.stringify({ email: `${loginName.toLowerCase()}@example.invalid`, password, username: loginName }),
   });
   assert.equal(res.status, 200);
   const data = await res.json();

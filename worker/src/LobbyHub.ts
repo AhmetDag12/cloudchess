@@ -1052,8 +1052,40 @@ export class LobbyHub extends DurableObject<Env> {
     return authHub.passwordSalt(this.authHost(), key);
   }
 
-  authenticateAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string, supportsRecovery = false) {
-    return authHub.authenticateAccount(this.authHost(), credentials, username, register, linkToken, supportsRecovery);
+  authenticateAccount(credentials: Credentials, username: string, register: boolean, linkToken?: string, supportsRecovery = false, email?: string) {
+    return authHub.authenticateAccount(this.authHost(), credentials, username, register, linkToken, supportsRecovery, email);
+  }
+
+  passwordIdentityKey(identifier: string) {
+    return authHub.passwordIdentityKey(this.authHost(), identifier);
+  }
+
+  attachEmail(authToken: string, email: string) {
+    return authHub.attachEmail(this.authHost(), authToken, email);
+  }
+
+  resendVerification(authToken: string) {
+    return authHub.resendVerification(this.authHost(), authToken);
+  }
+
+  verifyEmailToken(token: string) {
+    return authHub.verifyEmailToken(this.authHost(), token);
+  }
+
+  requestPasswordReset(email: string) {
+    return authHub.requestPasswordReset(this.authHost(), email);
+  }
+
+  resetPasswordWithToken(token: string, salt: string, digest: string) {
+    return authHub.resetPasswordWithToken(this.authHost(), token, salt, digest);
+  }
+
+  recordDevMail(mail: { kind: 'verify' | 'reset'; to: string; token: string }) {
+    return authHub.recordDevMail(this.authHost(), mail);
+  }
+
+  listDevMails() {
+    return authHub.listDevMails(this.authHost());
   }
 
   loginWithCode(codeRaw: string) {

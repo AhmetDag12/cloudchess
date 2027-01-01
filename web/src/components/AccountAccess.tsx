@@ -19,7 +19,6 @@ export function AccountAccess({ userId, onAuthenticate }: {
   const [visible, setVisible] = useState(false);
   const [google, setGoogle] = useState<{ clientId: string; redirect?: boolean }>();
   useEffect(() => {
-    // Google Identity does not permit embedded Android user agents.
     if (import.meta.env.MODE === 'android') return;
     const controller = new AbortController();
     fetch(getWorkerApiUrl() + '/api/auth/google', { signal: controller.signal })
@@ -41,7 +40,7 @@ export function AccountAccess({ userId, onAuthenticate }: {
         <SectionHeader
           level={3}
           title={uiText("Hesabını kalıcı hâle getir", "Secure your account")}
-          description={uiText("Puanın, unvanın ve geçmişin korunur. Bir giriş yöntemi seçtiğinde eski kodun devre dışı kalır.", "Keep your rating, title and history. Choosing a sign-in method disables your old code.")}
+          description={uiText("Puanın, unvanın ve geçmişin korunur. E-posta veya Google seçtiğinde eski kodun devre dışı kalır.", "Keep your rating, title and history. Choosing email or Google disables your old code.")}
         />
       ) : (
         <div className="flex rounded-xl p-1 bg-zemin">
@@ -69,16 +68,30 @@ export function AccountAccess({ userId, onAuthenticate }: {
         <div className="flex items-center gap-3 text-xs text-metin-soluk"><hr className="flex-1 border-cizgi"/>{uiText("veya", "or")}<hr className="flex-1 border-cizgi"/></div>
       </>}
       {mode === 'login' && resetDone && <p className="text-sm text-ana" role="status">
-        {uiText("Şifren değişti. Yeni şifrenle giriş yaptığında yeni kurtarma kodunu kaydet.", "Password updated. Save your new recovery code when you sign in.")}
+        {uiText("Şifren değişti. Yeni şifrenle giriş yapabilirsin.", "Password updated. You can sign in with your new password.")}
       </p>}
       <form ref={loginForm} key={mode} className="space-y-4 text-sm" onSubmit={e => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
-        void submit({ mode, loginName: String(data.get('loginName')).trim(), password: String(data.get('password')) });
+        const identifier = String(data.get('email') || '').trim();
+        const password = String(data.get('password'));
+        const username = String(data.get('username') || '').trim();
+        if (mode === 'login') {
+          void submit(identifier.includes('@')
+            ? { mode, email: identifier, password }
+            : { mode, loginName: identifier, password });
+          return;
+        }
+        void submit({ mode, email: identifier, password, username: username || undefined });
       }}>
-        <label className="block">{uiText("Kullanıcı adı", "Username")}
-          <input name="loginName" autoComplete="username" autoCapitalize="none" required minLength={3} maxLength={20} className={field} placeholder={uiText("Örn. KaleUstası", "e.g. RookMaster")} />
+        <label className="block">{mode === 'login' ? uiText("E-posta veya eski kullanıcı adı", "Email or old username") : uiText("E-posta", "Email")}
+          <input name="email" type={mode === 'login' ? 'text' : 'email'} autoComplete={mode === 'login' ? 'username' : 'email'} autoCapitalize="none" required className={field} placeholder={mode === 'login' ? uiText("E-posta veya kullanıcı adı", "Email or username") : "name@example.com"} />
         </label>
+        {mode !== 'login' && (
+          <label className="block">{uiText("Görünen ad", "Display name")}
+            <input name="username" autoComplete="nickname" maxLength={20} className={field} placeholder={uiText("İsteğe bağlı", "Optional")} />
+          </label>
+        )}
         <div className="relative">
           <label className="block">{uiText("Şifre", "Password")}
             <input name="password" type={visible ? 'text' : 'password'} required minLength={10} maxLength={128}
@@ -88,22 +101,15 @@ export function AccountAccess({ userId, onAuthenticate }: {
             {visible ? <EyeOff size={20}/> : <Eye size={20}/>}
           </button>
         </div>
-        {mode !== 'login' && <p className="text-xs text-metin-soluk">{uiText("Giriş adını ve şifreni kaydet. Görünen adını daha sonra değiştirebilirsin. Bir sonraki adımda gösterilen kurtarma kodunu güvenli bir yerde sakla.", "Save your username and password. You can change your display name later. Keep the recovery code shown next in a safe place.")}</p>}
+        {mode !== 'login' && <p className="text-xs text-metin-soluk">{uiText("E-postanı doğrulaman istenecek. Doğrulamadan da oynayabilirsin. Şifre sıfırlama yalnızca doğrulanmış adrese gider.", "You will be asked to verify your email. You can play before verifying. Password reset mail is sent only to a verified address.")}</p>}
         <button disabled={busy} className="btn-tok btn-tok-ana w-full flex justify-center items-center gap-2">
-          {busy ? uiText("Bekle…", "Please wait…") : userId ? uiText("Şifreyle girişe geç", "Switch to password sign-in") : mode === 'login' ? uiText("Giriş yap", "Sign in") : uiText("Hesabımı oluştur", "Create my account")} <ArrowRight size={16}/>
+          {busy ? uiText("Bekle…", "Please wait…") : userId ? uiText("E-posta ile girişe geç", "Switch to email sign-in") : mode === 'login' ? uiText("Giriş yap", "Sign in") : uiText("Hesabımı oluştur", "Create my account")} <ArrowRight size={16}/>
         </button>
       </form>
-      {mode === 'login' && <Recovery onReset={name => {
+      {mode === 'login' && <Recovery onReset={() => {
         setError('');
         setVisible(false);
         setResetDone(true);
-        const form = loginForm.current;
-        if (!form) return;
-        const login = form.elements.namedItem('loginName') as HTMLInputElement;
-        const password = form.elements.namedItem('password') as HTMLInputElement;
-        login.value = name;
-        password.value = '';
-        password.focus();
       }} />}
       {!userId && <details className="text-xs text-metin-soluk">
         <summary className="cursor-pointer py-2">{uiText("Eski hesabımı taşı", "Migrate an old account")}</summary>
