@@ -12,6 +12,8 @@ export interface Env {
   CHESS_ROOM: DurableObjectNamespace<ChessRoom>;
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
+  /** Cloudflare Email Sending binding. Absent in local/dev; mail is logged instead. */
+  EMAIL?: SendEmail;
   ALLOWED_ORIGINS?: string;
   DEFAULT_GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -25,6 +27,14 @@ export interface Env {
   VAPID_SUBJECT?: string;
   /** Yalnızca yerel/E2E testlerde Lichess API uç noktasını geçersiz kılmak için (--var) */
   LICHESS_API_BASE?: string;
+  /** Public site origin used in verification and reset links. */
+  APP_PUBLIC_ORIGIN?: string;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
+  /** When "1", log mail instead of sending. Never enable in production. */
+  EMAIL_DEV_LOG?: string;
+  /** Test-only: allow username registration so legacy migration can be exercised. */
+  ALLOW_LEGACY_USERNAME_REGISTER?: string;
 }
 
 /** Turnstile token'ını Cloudflare siteverify ile doğrular. Secret yoksa true döner (devre dışı). */

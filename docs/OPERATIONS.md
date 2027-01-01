@@ -2,9 +2,15 @@
 
 ## Accounts
 
-CloudChess supports username and password accounts, legacy account migration and Google sign-in on the web. The Android build offers password sign-in and recovery. WebView cannot complete Google's browser sign-in flow. The browser and app keep separate sessions.
+CloudChess supports email and password accounts, legacy username migration, leftover account-code migration, and Google sign-in on the web. The Android build offers email/password sign-in and reset. WebView cannot complete Google's browser sign-in flow. The browser and app keep separate sessions.
 
-To preserve a legacy profile, choose **Add sign-in method** when signed in or **Migrate my old account** with the old code. Linking a method retires the code and preserves identity, rating, games and friends. Creating a new account leaves the old profile separate. The Google identity is matched by stable subject ID. Save the private recovery code shown when creating a password account. Resetting a password rotates recovery credentials and invalidates sessions. Titles are assigned by administrators.
+New accounts register with email, password, and an optional display name. A verification message is sent after registration. Play is allowed before verification. Password-reset mail is sent only to a verified address. Forgot-password always returns the same generic message. Reset links use a URL hash, expire after one hour, work once, and revoke sessions.
+
+Existing username/password accounts are not deleted. On the next sign-in they add and verify an email. Google-only accounts keep Google. To preserve a leftover account-code profile, choose **Add sign-in method** when signed in or **Migrate my old account** with the old code, then attach email or Google. Linking a method retires the code and preserves identity, rating, games and friends. Creating a new account leaves the old profile separate. The Google identity is matched by stable subject ID. New email accounts do not receive a recovery code. Admin sign-in still uses the `ADMIN_ACCOUNT_CODES` secret. Titles are assigned by administrators.
+
+### Email sending
+
+Public verification and reset mail needs the **Workers Paid** plan, Cloudflare DNS on `cloudchess.online`, and an onboarded Email Sending domain. On the Workers Free plan, Cloudflare Email Sending can deliver only to verified destination addresses, which is not enough for public signup. Enable the `EMAIL` `send_email` binding after onboarding. Keep `EMAIL_FROM` on that domain. Local development logs mail when the binding is absent or `EMAIL_DEV_LOG=1`. Do not set `EMAIL_DEV_LOG` in production. See [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) and [limits](https://developers.cloudflare.com/email-service/platform/limits/).
 
 ### Web authentication
 

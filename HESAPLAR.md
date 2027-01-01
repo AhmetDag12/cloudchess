@@ -1,5 +1,24 @@
 # CloudChess hesapları
 
+## E-posta ve şifre
+
+Yeni hesaplar e-posta ve şifre ile açılır. Görünen ad ayrıdır ve sonra değiştirilebilir. Kayıttan sonra doğrulama bağlantısı gönderilir. Doğrulama bitmeden oynanabilir. Şifre sıfırlama postası yalnızca doğrulanmış adrese gider.
+
+Şifremi unuttum formu her zaman aynı genel yanıtı verir. Bağlantı adres çubuğunda sorgu parametresi taşımaz; `#password-reset=` parçası kullanılır. Bağlantı bir saat geçerlidir ve bir kez kullanılır. Sıfırlama tüm oturumları kapatır.
+
+Yerel geliştirmede Worker `EMAIL` bağı yoksa veya `EMAIL_DEV_LOG=1` ise posta gönderilmez, günlüğe yazılır.
+
+## Cloudflare Email Sending
+
+Herkese açık kayıt için **Workers Paid** planı ve Cloudflare DNS üzerindeki `cloudchess.online` gerekir. Ücretsiz Workers planında yalnızca hesapta doğrulanmış hedef adreslere posta gider; bu, genel kayıt için yeterli değildir.
+
+1. Cloudflare panosunda Compute → Email Service → Email Sending ile `cloudchess.online` alan adını onboard et. SPF, DKIM ve DMARC kayıtları eklenir.
+2. `worker/wrangler.toml` içindeki `[[send_email]]` / `name = "EMAIL"` bağını aç.
+3. `EMAIL_FROM` adresinin onboard edilmiş alan adında olduğundan emin ol. Varsayılan: `noreply@cloudchess.online`.
+4. `EMAIL_DEV_LOG` üretimde kapalı kalsın.
+
+Ayrıntı: [Send emails](https://developers.cloudflare.com/email-service/get-started/send-emails/) ve [Limits](https://developers.cloudflare.com/email-service/platform/limits/).
+
 ## Google ile giriş
 
 Google Identity Services için bir web istemci kimliği yeterlidir. [Google Cloud Console](https://console.cloud.google.com/auth/clients) içinde web uygulaması oluştur. İzin verilen JavaScript kaynaklarına `https://cloudchess.online` ve `https://www.cloudchess.online` ekle. Uygulamanın hedef kitlesini ayarla. Test modunda yalnızca izin verilen hesaplar giriş yapabilir.
@@ -21,12 +40,12 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 ```
 
 4. Worker içindeki `ALLOWED_ORIGINS` listesinde site adresi son eğik çizgi olmadan bulunmalı. Google düğmesi iki ayar da tanımlanınca görünür. Google hesabını kayıt sekmesinden oluştur, çıkış yap ve giriş sekmesinden tekrar gir. Aynı oyuncu kimliğini ve reytingi doğrula. Gerçek kullanıcı erişimi için Google uygulamasını test modundan çıkar.
-5. Web ve API sürümlerini birlikte yayınla. Önceki web sürümünün anonim kayıt isteği yeni API tarafından reddedilir. Cloudflare CPU limitlerini şifreli kayıt ve giriş yüküyle ölç.
+5. Web ve API sürümlerini birlikte yayınla. Önceki web sürümünün kullanıcı adı kaydı yeni API tarafından reddedilir. Cloudflare CPU limitlerini şifreli kayıt ve giriş yüküyle ölç.
 
 ## Geçiş
 
-Giriş yapmış eski kullanıcılar lobiden **Giriş yöntemi ekle** seçeneğini açabilir. Diğerleri **Eski hesabımı taşı** ile kodunu girer. Yeni yöntemi seçince mevcut kullanıcı kimliği, unvanı, maçları ve arkadaşları korunur. Kod o anda devre dışı kalır. Yeni bir hesap açmak eski hesabı birleştirmez.
+Mevcut kullanıcı adı + şifre hesapları silinmez. Sonraki girişte e-posta ekleyip doğrulamaları istenir. Google hesapları Google ile kalır. Eski hesap kodu olanlar **Eski hesabımı taşı** ile kodunu girer, sonra e-posta veya Google bağlar. Yeni yöntemi seçince mevcut kullanıcı kimliği, unvanı, maçları ve arkadaşları korunur. Kod o anda devre dışı kalır. Yeni bir hesap açmak eski hesabı birleştirmez.
 
-Her hesaba tek yöntem bağlanır. Google bağlantısı Google'ın sabit kullanıcı kimliğine dayanır. E-posta adresleriyle otomatik birleşme yapılmaz. Google profilinden ilk kayıt için ad alınır. Google erişim anahtarı saklanmaz. Şifreli üyelikte giriş adı sabittir, görünen ad değişebilir. Şifre sıfırlama ve yöntem değiştirme henüz desteklenmiyor.
+Her hesaba tek yöntem bağlanır. Google bağlantısı Google'ın sabit kullanıcı kimliğine dayanır. E-posta adresleriyle otomatik birleşme yapılmaz. Google profilinden ilk kayıt için ad alınır. Google erişim anahtarı saklanmaz. Yeni e-posta hesaplarında kurtarma kodu gösterilmez. Yönetici girişi `ADMIN_ACCOUNT_CODES` gizli anahtarıyla kalır.
 
 Unvanlar yönetim panelinden atanır. Renk ve simge unvan türünü gösterir. Otomatik FIDE doğrulaması yapılmaz.

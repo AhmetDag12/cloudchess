@@ -1,7 +1,8 @@
 import { uiText, isEnglish } from '../i18n/language.ts';
-import { Recovery } from './Recovery';
 import type { AuthForm } from '../utils/googleAuth';
 import { AccountAccess } from './AccountAccess';
+import { EmailAccountPanel } from './EmailAccountPanel';
+import { Recovery } from './Recovery';
 import { useState } from 'react';
 import {
   Ban,
@@ -35,6 +36,12 @@ interface AccountFriendsDrawerProps {
   authToken: string;
   profile: UserProfile | null;
   loginMethod: string;
+  email?: string;
+  emailVerified?: boolean;
+  needsEmail?: boolean;
+  resetToken?: string;
+  onEmailUpdated?: (next: { email?: string; emailVerified?: boolean; needsEmail?: boolean }) => void;
+  onPasswordReset?: () => void;
   hubConnected: boolean;
   friends: FriendSummary[];
   incomingRequests: FriendRequestItem[];
@@ -65,6 +72,12 @@ export function AccountFriendsDrawer({
   authToken,
   profile,
   loginMethod,
+  email,
+  emailVerified,
+  needsEmail,
+  resetToken,
+  onEmailUpdated,
+  onPasswordReset,
   hubConnected,
   friends,
   incomingRequests,
@@ -82,7 +95,7 @@ export function AccountFriendsDrawer({
   onSpectateRoom,
   onOpenUserProfile,
 }: AccountFriendsDrawerProps) {
-  const [tab, setTab] = useState<'friends' | 'account'>(profile && loginMethod !== 'legacy' ? 'friends' : 'account');
+  const [tab, setTab] = useState<'friends' | 'account'>(profile && loginMethod !== 'legacy' && !needsEmail && !resetToken ? 'friends' : 'account');
   const [friendInput, setFriendInput] = useState('');
   const [friendMsg, setFriendMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [nameInput, setNameInput] = useState('');
@@ -412,16 +425,26 @@ export function AccountFriendsDrawer({
               </>
           ) : (
             <div className="space-y-4">
-              {(!profile || loginMethod === 'legacy') ? (
+              {resetToken ? (
+                <Recovery resetToken={resetToken} onReset={onPasswordReset} />
+              ) : (!profile || loginMethod === 'legacy') ? (
                 <AccountAccess key={profile?.userId || 'guest'} userId={profile?.userId} onAuthenticate={onAuthenticate} />
               ) : (
                 <div className="rounded-xl border border-ana/30 bg-ana/10 p-3 text-xs text-ana">
-                  {loginMethod === 'google' ? uiText("Google hesabın bağlı", "Google account linked") : uiText("Kullanıcı adı ve şifreyle giriş etkin", "Username and password sign-in enabled")}
+                  {loginMethod === 'google' ? uiText("Google hesabın bağlı", "Google account linked") : uiText("E-posta ve şifreyle giriş etkin", "Email and password sign-in enabled")}
                 </div>
+              )}
+              {profile && loginMethod === 'password' && profile.role !== 'admin' && onEmailUpdated && (
+                <EmailAccountPanel
+                  authToken={authToken}
+                  email={email}
+                  emailVerified={emailVerified}
+                  needsEmail={needsEmail}
+                  onUpdated={onEmailUpdated}
+                />
               )}
               {profile && (
                 <>
-                  {loginMethod === 'password' && profile.role !== 'admin' && <Recovery token={authToken} />}
                   {/* İsim değiştir */}
                   <form
                     onSubmit={handleSaveName}

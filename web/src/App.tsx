@@ -224,6 +224,8 @@ export default function App() {
   const [lobbyNotice, setLobbyNotice] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [mailNotice, setMailNotice] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
@@ -251,6 +253,38 @@ export default function App() {
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [tema, setTema] = useState<Tema>(() => temayiOku());
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    const verify = hash.match(/^#email-verify=([a-f0-9]{64})$/i);
+    const reset = hash.match(/^#password-reset=([a-f0-9]{64})$/i);
+    if (!verify && !reset) return;
+    window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    if (reset) {
+      setResetToken(reset[1].toLowerCase());
+      setFriendsOpen(true);
+      return;
+    }
+    void fetch(getWorkerApiUrl() + '/api/auth/email/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verify![1].toLowerCase() }),
+    }).then(async (res) => {
+      const data = await res.json().then(localizeResult).catch(() => ({} as { ok?: boolean; error?: string }));
+      if (res.ok && data.ok) {
+        social.setEmailState({ emailVerified: true, needsEmail: false });
+        setMailNotice(uiText("E-posta doğrulandı.", "Email verified."));
+      } else {
+        setMailNotice(data.error || uiText("Doğrulama bağlantısı geçersiz veya süresi doldu.", "Verification link is invalid or expired."));
+      }
+    }).catch(() => {
+      setMailNotice(uiText("Sunucuya ulaşılamadı.", "Could not reach the server."));
+    });
+  }, [social.setEmailState]);
+
+  useEffect(() => {
+    if (social.needsEmail) setFriendsOpen(true);
+  }, [social.needsEmail]);
 
   useEffect(() => {
     let timerId: number | undefined;
@@ -715,6 +749,11 @@ export default function App() {
   return (
     <SettingsContext.Provider value={settings}>
       {social.recovery && <RecoveryDialog code={social.recovery.code} loginName={social.recovery.loginName} onDismiss={social.dismissRecovery} />}
+      {mailNotice && (
+        <div className="bg-ana/15 border-b border-ana/40 px-4 py-2 text-center text-xs text-ana">
+          {mailNotice}
+        </div>
+      )}
       {social.bannedNotice && (
         <div className="bg-tehlike/15 border-b border-tehlike/40 px-4 py-2 text-center text-xs text-tehlike flex flex-wrap items-center justify-center gap-3">
           <span>{social.bannedNotice}</span>
@@ -1275,6 +1314,15 @@ export default function App() {
             open={friendsOpen}
             profile={social.profile}
             loginMethod={social.loginMethod}
+            email={social.email}
+            emailVerified={social.emailVerified}
+            needsEmail={social.needsEmail}
+            resetToken={resetToken}
+            onEmailUpdated={social.setEmailState}
+            onPasswordReset={() => {
+              setResetToken('');
+              setMailNotice(uiText("Şifren değişti. Yeni şifrenle giriş yapabilirsin.", "Password updated. You can sign in with your new password."));
+            }}
             hubConnected={social.hubConnected}
             friends={social.friends}
             incomingRequests={social.incomingRequests}

@@ -31,6 +31,7 @@ import {
   timingSafeEqualStr,
   type Env,
 } from '../env';
+import { loginMethodFromStored } from './auth.ts';
 import { DEFAULT_RATING, normalizeRating } from '../glicko2';
 import type { HubSqlIndex } from '../hubIndex';
 import {
@@ -442,7 +443,7 @@ export async function adminGetUserDetail(host: AdminHost,
       friendsCount: target.friendIds.length,
       blockedCount: target.blockedUserIds.length,
       activeSessions: validSessions,
-      loginMethod: (await host.storage.get<string>('method:' + target.userId))?.split(':')[0] || 'legacy',
+      loginMethod: loginMethodFromStored(await host.storage.get<string>('method:' + target.userId)),
       recentGames: recentGames.slice(0, 20),
       reportsAgainst: reportsAgainst.slice(0, 25),
     },
