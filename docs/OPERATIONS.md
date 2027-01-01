@@ -10,7 +10,7 @@ Existing username/password accounts are not deleted. On the next sign-in they ad
 
 ### Email sending
 
-Public verification and reset mail needs the **Workers Paid** plan, Cloudflare DNS on `cloudchess.online`, and an onboarded Email Sending domain. On the Workers Free plan, Cloudflare Email Sending can deliver only to verified destination addresses, which is not enough for public signup. Enable the `EMAIL` `send_email` binding after onboarding. Keep `EMAIL_FROM` on that domain. Local development logs mail when the binding is absent or `EMAIL_DEV_LOG=1`. Do not set `EMAIL_DEV_LOG` in production. See [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) and [limits](https://developers.cloudflare.com/email-service/platform/limits/).
+Public verification and reset mail is sent with [Resend](https://resend.com). Add `cloudchess.online` in the Resend dashboard and copy the exact DNS records from the domain’s Records tab into Cloudflare DNS. Typical records are an SPF MX/TXT or CNAME set on `send`, a DKIM TXT at `resend._domainkey`, and a DMARC TXT at `_dmarc` after verification. Keep those records DNS-only in Cloudflare. See [Resend on Cloudflare](https://resend.com/docs/dashboard/domains/cloudflare) and [add a domain](https://resend.com/docs/add-a-domain). Store the API key with `npx wrangler secret put RESEND_API_KEY`; never commit it. Keep `EMAIL_FROM` on the verified domain. Local development logs mail when the key is absent or `EMAIL_DEV_LOG=1`. Do not set `EMAIL_DEV_LOG` in production.
 
 ### Web authentication
 

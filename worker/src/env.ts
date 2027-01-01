@@ -12,8 +12,6 @@ export interface Env {
   CHESS_ROOM: DurableObjectNamespace<ChessRoom>;
   LOBBY_HUB: DurableObjectNamespace<LobbyHub>;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
-  /** Cloudflare Email Sending binding. Absent in local/dev; mail is logged instead. */
-  EMAIL?: SendEmail;
   ALLOWED_ORIGINS?: string;
   DEFAULT_GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -21,6 +19,8 @@ export interface Env {
   ADMIN_ACCOUNT_CODES?: string;
   /** Cloudflare Turnstile gizli anahtarı (wrangler secret). Tanımsızsa doğrulama atlanır. */
   TURNSTILE_SECRET?: string;
+  /** Resend API key (wrangler secret). Absent in local/dev; mail is logged instead. */
+  RESEND_API_KEY?: string;
   /** Web Push VAPID anahtarları (opsiyonel). Tanımsızsa Web Push devre dışı kalır. */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;

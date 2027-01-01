@@ -35,10 +35,9 @@ enabled = true
 invocation_logs = false
 head_sampling_rate = 1
 
-# Production mail uses Cloudflare Email Sending. Add the binding in the dashboard
-# or uncomment after the domain is onboarded. Local/dev logs mail when EMAIL is absent.
-# [[send_email]]
-# name = "EMAIL"
+# Production mail uses Resend. Store the API key with:
+# npx wrangler secret put RESEND_API_KEY
+# Local/dev logs mail when RESEND_API_KEY is absent.
 
 [vars]
 # Public Google Identity Services ID. Can be overridden or disabled in Site Settings.
@@ -48,6 +47,7 @@ APP_PUBLIC_ORIGIN = "https://cloudchess.online"
 EMAIL_FROM = "noreply@cloudchess.online"
 EMAIL_FROM_NAME = "CloudChess"
 # ADMIN_ACCOUNT_CODES gizli anahtar olarak tanımlanır: npx wrangler secret put ADMIN_ACCOUNT_CODES
+# RESEND_API_KEY gizli anahtar olarak tanımlanır: npx wrangler secret put RESEND_API_KEY
 
 [triggers]
 crons = ["0 3 * * *"]

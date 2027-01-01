@@ -83,7 +83,8 @@ export async function sendAccountEmail(
   const copy = mailCopy(mail.kind, link);
   const fromEmail = env.EMAIL_FROM?.trim() || 'noreply@cloudchess.online';
   const fromName = env.EMAIL_FROM_NAME?.trim() || 'CloudChess';
-  const devLog = env.EMAIL_DEV_LOG === '1' || !env.EMAIL;
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const devLog = env.EMAIL_DEV_LOG === '1' || !apiKey;
 
   if (devLog) {
     console.log(
@@ -98,11 +99,22 @@ export async function sendAccountEmail(
     return;
   }
 
-  await env.EMAIL!.send({
-    from: { email: fromEmail, name: fromName },
-    to: mail.to,
-    subject: copy.subject,
-    text: copy.text,
-    html: copy.html,
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: `${fromName} <${fromEmail}>`,
+      to: [mail.to],
+      subject: copy.subject,
+      text: copy.text,
+      html: copy.html,
+    }),
   });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('Resend send failed');
+  }
 }

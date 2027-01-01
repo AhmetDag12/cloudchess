@@ -6,18 +6,27 @@ Yeni hesaplar e-posta ve şifre ile açılır. Görünen ad ayrıdır ve sonra d
 
 Şifremi unuttum formu her zaman aynı genel yanıtı verir. Bağlantı adres çubuğunda sorgu parametresi taşımaz; `#password-reset=` parçası kullanılır. Bağlantı bir saat geçerlidir ve bir kez kullanılır. Sıfırlama tüm oturumları kapatır.
 
-Yerel geliştirmede Worker `EMAIL` bağı yoksa veya `EMAIL_DEV_LOG=1` ise posta gönderilmez, günlüğe yazılır.
+Yerel geliştirmede `RESEND_API_KEY` yoksa veya `EMAIL_DEV_LOG=1` ise posta gönderilmez, günlüğe yazılır.
 
-## Cloudflare Email Sending
+## Resend
 
-Herkese açık kayıt için **Workers Paid** planı ve Cloudflare DNS üzerindeki `cloudchess.online` gerekir. Ücretsiz Workers planında yalnızca hesapta doğrulanmış hedef adreslere posta gider; bu, genel kayıt için yeterli değildir.
+Doğrulama ve şifre sıfırlama postası [Resend](https://resend.com) ile gider. Ücretsiz katman hobi sitesi için yeterlidir. API anahtarını depoya, tarayıcıya veya sohbete koyma.
 
-1. Cloudflare panosunda Compute → Email Service → Email Sending ile `cloudchess.online` alan adını onboard et. SPF, DKIM ve DMARC kayıtları eklenir.
-2. `worker/wrangler.toml` içindeki `[[send_email]]` / `name = "EMAIL"` bağını aç.
-3. `EMAIL_FROM` adresinin onboard edilmiş alan adında olduğundan emin ol. Varsayılan: `noreply@cloudchess.online`.
-4. `EMAIL_DEV_LOG` üretimde kapalı kalsın.
+1. [Resend](https://resend.com/domains) içinde `cloudchess.online` alan adını ekle. Kayıtlar sekmesindeki değerleri kullan; örnek değerleri kopyalama.
+2. Cloudflare DNS’te Resend’in gösterdiği kayıtları ekle. Cloudflare için [Resend DNS rehberi](https://resend.com/docs/dashboard/domains/cloudflare):
+   - SPF için `send` adlı MX ve TXT, veya panelde görünen CNAME kayıtları
+   - DKIM için `resend._domainkey` TXT kaydı
+   - Doğrulama bittikten sonra `_dmarc` TXT kaydı
+   Cloudflare’de bu kayıtlar **DNS only** (gri bulut) olmalı. Turuncu proxy doğrulamayı bozar.
+3. Resend’de **Verify DNS Records** ile alan adının doğrulanmasını bekle.
+4. API anahtarını oluştur ve Worker sırrı olarak kaydet:
 
-Ayrıntı: [Send emails](https://developers.cloudflare.com/email-service/get-started/send-emails/) ve [Limits](https://developers.cloudflare.com/email-service/platform/limits/).
+```sh
+cd worker
+npx wrangler secret put RESEND_API_KEY
+```
+
+Yerel deneme için aynı adı `worker/.dev.vars` içine yaz. `EMAIL_FROM` doğrulanmış alan adında olmalı. Varsayılan: `noreply@cloudchess.online`. `EMAIL_DEV_LOG` üretimde kapalı kalsın.
 
 ## Google ile giriş
 
