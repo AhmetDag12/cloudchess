@@ -201,8 +201,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şimdi Ba6# ile çapraz makas matını tamamla!",
-        "tipEn": "Deliver Ba6# for classic Boden’s Mate!"
+        "tipTr": "Ba6# ile çapraz makas matını tamamla: iki fil kaçış karelerini keser.",
+        "tipEn": "Deliver Ba6# for Boden’s Mate: the two bishops cut off the flight squares."
       }
     ],
     "closingTr": "Muhteşem vezir fedası! Uzun rok atan şahlara karşı çapraz fil makasını her zaman ara.",
@@ -328,8 +328,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "blue"
           }
         ],
-        "tipTr": "Şimdi Rd8# ile Kanca Matını tamamla!",
-        "tipEn": "Deliver Rd8# to complete the Hook Mate!"
+        "tipTr": "Rd8# ile Kanca Matını tamamla: kale son yatayda, at kaçışı keser.",
+        "tipEn": "Deliver Rd8# to finish the Hook Mate: the rook lands on the back rank while the knight seals escape."
       }
     ],
     "closingTr": "Harika! Kale, at ve piyonun bu sıkı kanca düzeni oyunsonunda sıkça karşımıza çıkar.",
@@ -455,8 +455,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "blue"
           }
         ],
-        "tipTr": "Şimdi Qh5# ile Greco Matını indir!",
-        "tipEn": "Deliver Qh5# — classic Greco’s Mate!"
+        "tipTr": "Qh5# ile Greco Matını indir: vezir şahın korumasında h-hattını kapatır.",
+        "tipEn": "Deliver Qh5# for Greco’s Mate: the queen closes the h-file under the king’s protection."
       }
     ],
     "closingTr": "Harika! İtalyan fili (c4) ve açık h-hattı birleştiğinde şah kanadı savunmasız kalır.",
@@ -513,8 +513,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "blue"
           }
         ],
-        "tipTr": "Son hamle: Qg7# ile Lolli Matını tamamla!",
-        "tipEn": "Finish with Qg7# — classic Lolli’s Mate!"
+        "tipTr": "Qg7# ile Lolli Matını tamamla: vezir g7’de şahın desteğiyle mat eder.",
+        "tipEn": "Finish with Qg7# for Lolli’s Mate: the queen mates on g7 with the king’s support."
       }
     ],
     "closingTr": "Harika! ...g6 sürülünce zayıflayan h6–g7 koyu kareleri, f6 piyonuyla birleşince öldürücüdür.",
@@ -678,8 +678,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "blue"
           }
         ],
-        "tipTr": "Şimdi Qh7# ile efsanevi Damiano Matını tamamla!",
-        "tipEn": "Finish with Qh7# — iconic Damiano’s Mate!"
+        "tipTr": "Qh7# ile Damiano Matını tamamla: vezir h7’de şahın korumasında mat eder.",
+        "tipEn": "Finish with Qh7# for Damiano’s Mate: the queen mates on h7 beside its king."
       }
     ],
     "closingTr": "Müthiş kombinezon! g6/g3 piyon kancası + açık h-hattı olduğunda Rh8+ fedasını mutlaka hesapla.",
@@ -785,8 +785,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "blue"
           }
         ],
-        "tipTr": "e5 veziri e8 şahına bağlı! Rxe5+ ile veziri kazan!",
-        "tipEn": "Black’s queen is pinned to the e8 king! Capture Rxe5+!"
+        "tipTr": "e5 veziri e8 şahına bağlı. Rxe5+ ile veziri kazan, çünkü şah veziri bırakamaz.",
+        "tipEn": "The queen on e5 is pinned to the king on e8. Take it with Rxe5+, because the king cannot let the queen go."
       },
       {
         "shapes": [
@@ -801,8 +801,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şimdi Qd8# ile son yatayda oyunu bitir!",
-        "tipEn": "Finish immediately with Qd8#!"
+        "tipTr": "Qd8# ile son yatayda oyunu bitir: vezir şahın kaçışını keser.",
+        "tipEn": "Finish with Qd8# on the back rank: the queen cuts off the king’s escape."
       }
     ],
     "closingTr": "Harika! Açık e-hattında şah ve vezir aynı hizadayken açmaz her zaman belirleyicidir.",
@@ -917,8 +917,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şimdi Nxd7 ile siyah veziri bedava kazan!",
-        "tipEn": "Capture the queen cleanly with Nxd7!"
+        "tipTr": "Nxd7 ile siyah veziri al: çatal hem şahı hem veziri tehdit etmişti.",
+        "tipEn": "Take the queen with Nxd7: the fork hit both the king and the queen."
       }
     ],
     "closingTr": "Harika çatal! Rakip şah ile veziri aynı renkteki karelerdeyken at çatalı karelerini hemen ara.",
@@ -1038,8 +1038,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şah kaçtı — şimdi Nxa8 ile kaleyi bedava kazan!",
-        "tipEn": "The king fled — now scoop up the rook with Nxa8!"
+        "tipTr": "Şah kaçtı. Nxa8 ile kaleyi al, çünkü çifte şah sonrası kale savunmasız kaldı.",
+        "tipEn": "The king fled. Take the rook with Nxa8, because the double check left it undefended."
       }
     ],
     "closingTr": "Çifte şah satrancın en güçlü taktik silahıdır: rakibe sadece şah hamlesi hakkı tanır.",
@@ -1100,8 +1100,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şimdi savunmasız kalan e5 filini Rxe5 ile topla!",
-        "tipEn": "Now capture the undefended bishop on e5 with Rxe5!"
+        "tipTr": "Savunmasız kalan e5 filini Rxe5 ile al: fil artık hiçbir taş tarafından korunmuyor.",
+        "tipEn": "Take the bishop on e5 with Rxe5: no piece defends it any more."
       }
     ],
     "closingTr": "Temiz taktik! Rakibin aynı anda iki şeyi koruyan taşlarını tespit ettiğinde ilk iş onu oyundan düşürmektir.",
@@ -1218,8 +1218,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şimdi Rxd8# ile son yatay matını tamamla!",
-        "tipEn": "Recapture Rxd8# for back-rank checkmate!"
+        "tipTr": "Rxd8# ile son yatay matını tamamla: kale geri aldıktan sonra şahın kaçışı yoktur.",
+        "tipEn": "Recapture with Rxd8# for back-rank mate: after the recapture the king has no flight square."
       }
     ],
     "closingTr": "Harika röntgen taktiği! Aynı hat üzerindeki uzun menzilli taşların arkasındaki kareleri de kontrol ettiğini unutma.",
@@ -1427,8 +1427,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Qh5! ile h7’de durdurulamaz mat tehdidi kur!",
-        "tipEn": "Play Qh5! threatening unstoppable checkmate on h7!"
+        "tipTr": "Qh5! ile h7’de mat tehdidi kur: vezir ve fil aynı köşeye bakar.",
+        "tipEn": "Play Qh5! and threaten mate on h7: queen and bishop aim at the same corner."
       }
     ],
     "closingTr": "Efsanevi Yunan Hediyesi! e5 piyonu + d3 fili + f3 atı + d1 veziri hazır ve f6 boşsa Bxh7+! her zaman masadadır.",
@@ -1485,8 +1485,8 @@ export const TACTICS_LESSONS: TacticsLesson[] = [
             "brush": "red"
           }
         ],
-        "tipTr": "Şah kaçtı — şimdi Nxd6 ile siyah veziri topla!",
-        "tipEn": "Now capture the queen with Nxd6!"
+        "tipTr": "Şah kaçtı. Nxd6 ile veziri al: terfi atı hem şahı hem veziri vurmuştu.",
+        "tipEn": "The king fled. Take the queen with Nxd6: the promoted knight hit both king and queen."
       }
     ],
     "closingTr": "Müthiş at terfisi! Terfi karesinde vezir çıkmadan önce atla şah çatalı olup olmadığını mutlaka kontrol et.",

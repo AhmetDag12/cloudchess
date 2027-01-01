@@ -8,20 +8,20 @@
       {
         "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 w - - 0 1",
         "move": "b2b4",
-        "tr": "Azınlık saldırısına iki karelik sürüşle başla",
-        "en": "Launch the minority attack with a double push"
+        "tr": "Azınlık saldırısına iki karelik sürüşle başla. b4 sürüşü azınlık hücumunun ilk adımıdır.",
+        "en": "Launch the minority attack with a double push. The b4 push is the first step of the minority attack."
       },
       {
         "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 w - - 0 1",
         "move": "e3e4",
-        "tr": "Merkezden d5’e saldır",
-        "en": "Challenge d5 from the centre"
+        "tr": "Merkezden d5’e saldır. e4, d5 piyonuna merkezden saldırır.",
+        "en": "Challenge d5 from the centre. e4 challenges the d5 pawn from the centre."
       },
       {
         "fen": "6k1/pp3ppp/2p2n2/3p4/3P4/4PN2/PP3PPP/6K1 b - - 0 1",
         "move": "f6e4",
-        "tr": "Atı merkez karakoluna getir",
-        "en": "Occupy the central outpost with a knight"
+        "tr": "Atı merkez karakoluna getir. e4 atı merkezde sağlam bir karakol kurar.",
+        "en": "Occupy the central outpost with a knight. The knight on e4 occupies a firm central post."
       }
     ]
   },
@@ -34,20 +34,20 @@
       {
         "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 w - - 0 1",
         "move": "d4d5",
-        "tr": "İzole piyonu sür",
-        "en": "Advance the isolated pawn"
+        "tr": "İzole piyonu sür. d5, e6 piyonuna saldırır.",
+        "en": "Advance the isolated pawn. d5 attacks the e6 pawn."
       },
       {
         "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 w - - 0 1",
         "move": "f3e5",
-        "tr": "Atı izole piyonun koruduğu ileri kareye koy",
-        "en": "Use the advanced knight post guarded by the isolani"
+        "tr": "Atı izole piyonun koruduğu ileri kareye koy. e5 atı izole piyonun koruduğu ileri kareyi tutar.",
+        "en": "Use the advanced knight post guarded by the isolani. The knight on e5 uses the advanced square guarded by the isolani."
       },
       {
         "fen": "6k1/pp3ppp/4pn2/8/3P4/5N2/PP3PPP/6K1 b - - 0 1",
         "move": "f6d5",
-        "tr": "Piyonu atla bloke et",
-        "en": "Blockade the pawn with the knight"
+        "tr": "Piyonu atla bloke et. d5 atı izole piyonun önünü keser.",
+        "en": "Blockade the pawn with the knight. The knight on d5 blockades the isolani."
       }
     ]
   },
@@ -60,20 +60,20 @@
       {
         "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 w - - 0 1",
         "move": "c3d5",
-        "tr": "Atla merkezi işgal et",
-        "en": "Occupy the centre with a knight"
+        "tr": "Atla merkezi işgal et. d5 atı Maroczy yapısında merkezi işgal eder.",
+        "en": "Occupy the centre with a knight. The knight occupies the hole on d5."
       },
       {
         "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 b - - 0 1",
         "move": "b7b5",
-        "tr": "Kanattan c4’e saldır",
-        "en": "Attack c4 from the flank"
+        "tr": "Kanattan c4’e saldır. b5, c4 piyonuna kanattan saldırır.",
+        "en": "Attack c4 from the flank. b5 attacks the c4 pawn from the flank."
       },
       {
         "fen": "6k1/1p2pppp/p2p4/8/2P1P3/2N5/PP3PPP/6K1 b - - 0 1",
         "move": "d6d5",
-        "tr": "İki merkez piyonuna saldır",
-        "en": "Attack both central pawns"
+        "tr": "İki merkez piyonuna saldır. d5 kırışı iki merkez piyonuna birden yüklenir.",
+        "en": "Attack both central pawns. The d5 break hits both central pawns."
       }
     ]
   },
@@ -86,20 +86,20 @@
       {
         "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 w - - 0 1",
         "move": "c3d5",
-        "tr": "Atla zayıf kareyi tut",
-        "en": "Occupy the hole with the knight"
+        "tr": "Atla zayıf kareyi tut. d5 atı Boleslavsky yapısındaki zayıf kareyi tutar.",
+        "en": "Occupy the hole with the knight. The knight on d5 occupies the hole in the Boleslavsky structure."
       },
       {
         "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 b - - 0 1",
         "move": "c8e6",
-        "tr": "Fili d5’i denetleyecek şekilde geliştir",
-        "en": "Develop the bishop to cover d5"
+        "tr": "Fili d5’i denetleyecek şekilde geliştir. e6 fili d5 karesini denetler.",
+        "en": "Develop the bishop to cover d5. The bishop on e6 covers d5."
       },
       {
         "fen": "2b3k1/1p3ppp/p2p4/4p3/4P3/2N5/PPP2PPP/6K1 b - - 0 1",
         "move": "d6d5",
-        "tr": "Geri piyonu özgürleştir",
-        "en": "Free the backward pawn"
+        "tr": "Geri piyonu özgürleştir. d5, geri piyonu özgürleştirir.",
+        "en": "Free the backward pawn. d5 frees the backward pawn."
       }
     ]
   },
@@ -112,20 +112,20 @@
       {
         "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 w - - 0 1",
         "move": "f3e5",
-        "tr": "İki piyonun koruduğu kareye atı yerleştir",
-        "en": "Post the knight on the square defended twice by pawns"
+        "tr": "İki piyonun koruduğu kareye atı yerleştir. e5 atı iki piyonun koruduğu kareye yerleşir.",
+        "en": "Post the knight on the square defended twice by pawns. The knight settles on the square defended twice by pawns."
       },
       {
         "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 w - - 0 1",
         "move": "g2g4",
-        "tr": "Şah kanadında iki kare ilerle",
-        "en": "Advance two squares on the kingside"
+        "tr": "Şah kanadında iki kare ilerle. g4 şah kanadında alan açar.",
+        "en": "Advance two squares on the kingside. g4 gains kingside space."
       },
       {
         "fen": "6k1/ppp2ppp/4pn2/3p4/3P1P2/2P1PN2/PP4PP/6K1 b - - 0 1",
         "move": "c7c5",
-        "tr": "d4 merkezine saldır",
-        "en": "Attack the d4 centre"
+        "tr": "d4 merkezine saldır. c5 zincirin tabanına saldırır.",
+        "en": "Attack the d4 centre. c5 strikes at the d4 centre."
       }
     ]
   },
@@ -138,20 +138,20 @@
       {
         "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 w - - 0 1",
         "move": "e4e5",
-        "tr": "d6 tabanını merkezden zorla",
-        "en": "Challenge the d6 base from the centre"
+        "tr": "d6 tabanını merkezden zorla. e5, d6 tabanını merkezden zorlar.",
+        "en": "Challenge the d6 base from the centre. e5 challenges the d6 base from the centre."
       },
       {
         "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 b - - 0 1",
         "move": "b7b5",
-        "tr": "Vezir kanadında c4’e saldır",
-        "en": "Strike at c4 on the queenside"
+        "tr": "Vezir kanadında c4’e saldır. b5 vezir kanadında c4 piyonuna saldırır.",
+        "en": "Strike at c4 on the queenside. b5 attacks the c4 pawn on the queenside."
       },
       {
         "fen": "6k1/1p3p1p/p2p2p1/2pP4/2P1P3/8/PP3PPP/6K1 w - - 0 1",
         "move": "a2a4",
-        "tr": "b5’i kenardan frenle",
-        "en": "Restrain b5 from the edge"
+        "tr": "b5’i kenardan frenle. a4, b5 sürüşünü kenardan frenler.",
+        "en": "Restrain b5 from the edge. a4 restrains the b5 push from the edge."
       }
     ]
   },
@@ -164,20 +164,20 @@
       {
         "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 b - - 0 1",
         "move": "c7c5",
-        "tr": "Zincirin tabanına saldır",
-        "en": "Attack the chain base"
+        "tr": "Zincirin tabanına saldır. c5 zincirin tabanına saldırır.",
+        "en": "Attack the chain base. c5 attacks the base of the pawn chain."
       },
       {
         "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 b - - 0 1",
         "move": "f7f6",
-        "tr": "Zincirin ucuna saldır",
-        "en": "Challenge the chain head"
+        "tr": "Zincirin ucuna saldır. f6 zincirin ucuna saldırır.",
+        "en": "Challenge the chain head. f6 challenges the head of the pawn chain."
       },
       {
         "fen": "6k1/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/6K1 w - - 0 1",
         "move": "f2f4",
-        "tr": "Zincirin ucunu destekle",
-        "en": "Support the chain head"
+        "tr": "Zincirin ucunu destekle. f4, e5 karesini denetler.",
+        "en": "Support the chain head. f4 controls the e5 square."
       }
     ]
   },
@@ -190,20 +190,20 @@
       {
         "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 w - - 0 1",
         "move": "c4c5",
-        "tr": "d6’ya saldır",
-        "en": "Attack d6"
+        "tr": "d6’ya saldır. c5, d6 karesini denetler.",
+        "en": "Attack d6. c5 controls the d6 square."
       },
       {
         "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 b - - 0 1",
         "move": "f7f5",
-        "tr": "e4’e saldır",
-        "en": "Attack e4"
+        "tr": "e4’e saldır. f5, e4 piyonuna saldırır.",
+        "en": "Attack e4. f5 attacks the e4 pawn."
       },
       {
         "fen": "6k1/ppp2p1p/3p2p1/3Pp3/2P1P3/8/PP3PPP/6K1 w - - 0 1",
         "move": "b2b4",
-        "tr": "c5 sürüşünü destekle",
-        "en": "Support the c5 push"
+        "tr": "c5 sürüşünü destekle. b4, c5 sürüşünü destekler.",
+        "en": "Support the c5 push. b4 supports the c5 push."
       }
     ]
   },
@@ -216,20 +216,20 @@
       {
         "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 w - - 0 1",
         "move": "d4d5",
-        "tr": "e6’ya saldır",
-        "en": "Attack e6"
+        "tr": "e6’ya saldır. d5, e6 piyonuna saldırır.",
+        "en": "Attack e6. d5 attacks the e6 pawn."
       },
       {
         "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 w - - 0 1",
         "move": "c4c5",
-        "tr": "d6’yı denetle",
-        "en": "Control d6"
+        "tr": "d6’yı denetle. c5, d6 karesini denetler.",
+        "en": "Control d6. c5 controls the d6 square."
       },
       {
         "fen": "6k1/pp3ppp/4pn2/8/2PP4/8/P4PPP/6K1 b - - 0 1",
         "move": "f6d5",
-        "tr": "d piyonunu bloke et",
-        "en": "Blockade the d-pawn"
+        "tr": "d piyonunu bloke et. d5 atı d piyonunun önünü keser.",
+        "en": "Blockade the d-pawn. The knight on d5 blockades the d-pawn."
       }
     ]
   },
@@ -242,20 +242,20 @@
       {
         "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 b - - 0 1",
         "move": "b6b5",
-        "tr": "Kanattan alan aç",
-        "en": "Gain space on the flank"
+        "tr": "Kanattan alan aç. b5 kanattan alan açar.",
+        "en": "Gain space on the flank. b5 gains space on the flank."
       },
       {
         "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 b - - 0 1",
         "move": "d6d5",
-        "tr": "Merkezde alan aç",
-        "en": "Gain space in the centre"
+        "tr": "Merkezde alan aç. d5 merkezde alan açar.",
+        "en": "Gain space in the centre. d5 gains space in the centre."
       },
       {
         "fen": "6k1/5ppp/pp1pp3/8/2P1P3/8/PP3PPP/6K1 w - - 0 1",
         "move": "f2f4",
-        "tr": "e5’i denetle",
-        "en": "Control e5"
+        "tr": "e5’i denetle. f4, e5 karesini denetler.",
+        "en": "Control e5. f4 controls the e5 square."
       }
     ]
   },
@@ -268,20 +268,20 @@
       {
         "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 b - - 0 1",
         "move": "c8f5",
-        "tr": "Fili e4’ü tutacak şekilde çıkar",
-        "en": "Develop the bishop to cover e4"
+        "tr": "Fili e4’ü tutacak şekilde çıkar. f5 fili e4 karesini tutar.",
+        "en": "Develop the bishop to cover e4. The bishop on f5 covers e4."
       },
       {
         "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 b - - 0 1",
         "move": "c6c5",
-        "tr": "d4’e karşı kırış yap",
-        "en": "Break against d4"
+        "tr": "d4’e karşı kırış yap. c5, d4 piyonuna karşı kırış yapar.",
+        "en": "Break against d4. c5 breaks against the d4 pawn."
       },
       {
         "fen": "2b3k1/pp2pppp/2p5/3p4/2PP4/8/PP3PPP/6K1 w - - 0 1",
         "move": "c4d5",
-        "tr": "Merkezde değiş",
-        "en": "Exchange in the centre"
+        "tr": "Merkezde değiş. cxd5 merkezde değişimi başlatır.",
+        "en": "Exchange in the centre. cxd5 starts the central exchange."
       }
     ]
   },
@@ -294,20 +294,20 @@
       {
         "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 w - - 0 1",
         "move": "a1d1",
-        "tr": "Kaleyi açık hatta koy",
-        "en": "Occupy the open file"
+        "tr": "Kaleyi açık hatta koy. Kd1 kaleyi açık hatta koyar.",
+        "en": "Occupy the open file. Rd1 places the rook on the open file."
       },
       {
         "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 b - - 0 1",
         "move": "a8d8",
-        "tr": "Açık hatta karşı koy",
-        "en": "Contest the open file"
+        "tr": "Açık hatta karşı koy. ...Kd8 açık hatta karşı koyar.",
+        "en": "Contest the open file. ...Rd8 contests the open file."
       },
       {
         "fen": "r5k1/pp3ppp/4p3/2p5/2P5/4P3/PP3PPP/R5K1 w - - 0 1",
         "move": "b2b4",
-        "tr": "c5’e kanattan saldır",
-        "en": "Attack c5 from the flank"
+        "tr": "c5’e kanattan saldır. b4, c5 piyonuna kanattan saldırır.",
+        "en": "Attack c5 from the flank. b4 attacks the c5 pawn from the flank."
       }
     ]
   }

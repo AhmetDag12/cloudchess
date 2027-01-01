@@ -1707,4 +1707,404 @@ export const POSITIONAL_STUDIES: PositionalStudy[] = [
       }
     ]
   },
+  {
+    id: 'pos_endgame_opposite_bishops',
+    category: 'endgame',
+    difficulty: 'intermediate',
+    themeTr: 'Ters renkli filler',
+    themeEn: 'Opposite-colored bishops',
+    titleTr: 'Ters Renkli Fillerde Geçer Piyon',
+    titleEn: 'Passed Pawns With Opposite-Colored Bishops',
+    playerColor: 'w',
+    fen: '8/5pk1/4p1p1/3pP2p/3P3P/4B1P1/5PK1/2b5 w - - 0 30',
+    situationTr:
+      'Beyazın bir piyonu fazla ama filler ters renkli. Siyahın c1 fili koyu karelerde serbest; beyazın e3 fili ise e5 piyonunu koruyor.',
+    situationEn:
+      'White is a pawn up, yet the bishops run on opposite colors. Black’s bishop on c1 is free on the dark squares, while White’s bishop on e3 guards e5.',
+    questionTr:
+      'Fili d2’ye çekip koyu kareleri mi tartışırsın, yoksa önce şahı f3 ile merkeze mi yürütürsün?',
+    questionEn:
+      'Challenge the dark squares with Bd2, or centralize the king first with Kf3?',
+    avoidNoteTr:
+      'Ters renkli fillerde şahı geride bırakıp yalnızca piyon sürmek, rakip filin blokaj kurmasına yeter.',
+    avoidNoteEn:
+      'Leaving the king idle and only pushing pawns lets the opposing bishop build a blockade.',
+    annotations: [
+      { orig: 'e5', brush: 'green' },
+      { orig: 'c1', brush: 'red' },
+      { orig: 'e3', dest: 'd2', brush: 'blue' },
+    ],
+    plans: [
+      {
+        uci: 'e3d2',
+        labelTr: 'Bd2 ile koyu karelerde fili sorgula',
+        labelEn: 'Bd2 to challenge the dark-squared bishop',
+        explanationTr:
+          'c1 filini değişime veya geri çekilmeye zorlar; ardından şah f3–e3 üzerinden piyonlara yaklaşır.',
+        explanationEn:
+          'Forces the c1 bishop to trade or retreat, then the king walks toward the pawns via f3–e3.',
+        followUp: ['c1b2', 'g2f3', 'g7f8', 'f3e3'],
+      },
+      {
+        uci: 'g2f3',
+        labelTr: 'Kf3 ile şahı önce merkeze çıkar',
+        labelEn: 'Kf3 to centralize the king first',
+        explanationTr:
+          'Şahı e2–d3 rotasına hazırlar; fil henüz yerinde kalsa da siyahın koyu kare bloğu şah olmadan işlemez.',
+        explanationEn:
+          'Prepares the king march via e2–d3; even if the bishop stays put, Black’s dark-square bind needs the king.',
+        followUp: ['c1b2', 'f3e2', 'g7f8', 'e3f4'],
+      },
+    ],
+  },
+  {
+    id: 'pos_endgame_rook_open_file',
+    category: 'endgame',
+    difficulty: 'core',
+    themeTr: 'Kale etkinliği',
+    themeEn: 'Rook activity',
+    titleTr: 'Açık c-Hattında Kale Değişimi mi, Şah mı?',
+    titleEn: 'Trade on the c-File or Activate the King?',
+    playerColor: 'w',
+    fen: '2r3k1/5ppp/p3p3/1p6/1P6/P3P3/5PPP/2R3K1 w - - 0 24',
+    situationTr:
+      'Eşit kale oyunsonunda tek açık hat c. İki kale de hatta; değişim piyon yapısını, şah yürüyüşü ise etkinliği değiştirir.',
+    situationEn:
+      'An equal rook endgame with only the c-file open. Both rooks already occupy it; a trade changes the pawns, while a king march changes activity.',
+    questionTr:
+      'Rc5 ile değişime mi zorlarsın, yoksa Kf1 ile şahı oyuna mı sokarsın?',
+    questionEn:
+      'Force a trade with Rc5, or bring the king into play with Kf1?',
+    avoidNoteTr:
+      'Açık hattı bırakıp kaleyi pasif sıraya çekmek, rakibe yedinci sırayı hediye eder.',
+    avoidNoteEn:
+      'Abandoning the open file and dropping the rook to a passive rank gifts the seventh rank away.',
+    annotations: [
+      { orig: 'c1', dest: 'c5', brush: 'green' },
+      { orig: 'c8', brush: 'red' },
+      { orig: 'g1', dest: 'f1', brush: 'blue' },
+    ],
+    plans: [
+      {
+        uci: 'c1c5',
+        labelTr: 'Rc5 ile c-hattında değişime zorla',
+        labelEn: 'Rc5 to force a trade on the c-file',
+        explanationTr:
+          'Kaleler değişince bxc5 geçer piyon üretir; şahın ardından f1–e2 ile merkeze yürür.',
+        explanationEn:
+          'After the trade, bxc5 creates a passer, and the king then walks toward the centre via f1–e2.',
+        followUp: ['c8c5', 'b4c5', 'g8f8', 'g1f1'],
+      },
+      {
+        uci: 'g1f1',
+        labelTr: 'Kf1 ile şahı oyunsonuna sok',
+        labelEn: 'Kf1 to activate the king first',
+        explanationTr:
+          'Hattı hemen bırakmaz; siyah değişirse şah e2–d3 üzerinden aktif kalır ve c2 şahını karşılar.',
+        explanationEn:
+          'Keeps the file contested; if Black trades, the king stays active via e2–d3 and meets a rook on c2.',
+        followUp: ['c8c1', 'f1e2', 'c1c2', 'e2d3'],
+      },
+    ],
+  },
+  {
+    id: 'pos_endgame_queen_central',
+    category: 'endgame',
+    difficulty: 'intermediate',
+    themeTr: 'Vezir oyunsonu',
+    themeEn: 'Queen endgame',
+    titleTr: 'Vezir Oyunsonunda Merkez ve Şah Yolu',
+    titleEn: 'Central Queen Play and King March',
+    playerColor: 'w',
+    fen: '6k1/5ppp/4p3/3pP3/3P4/4Q3/5PPP/6K1 w - - 0 28',
+    situationTr:
+      'Vezirler tahtada ve piyon yapısı kilitli. Beyaz vezir e3’te; siyah şah g8’de. Açık hat yok, tempo ve şah güvenliği belirleyici.',
+    situationEn:
+      'Queens remain and the pawn skeleton is locked. White’s queen sits on e3 and Black’s king is on g8. With no open file, tempi and king safety decide.',
+    questionTr:
+      'Qc3 ile veziri c hattına mı kaydırırsın, yoksa Kf1 ile şahı mı çıkarırsın?',
+    questionEn:
+      'Shift the queen to the c-file with Qc3, or bring the king out with Kf1?',
+    avoidNoteTr:
+      'Veziri kenarda tutup şahı birinci sırada bırakmak, siyahın ...Qb8–b1 fikirlerine kapı açar.',
+    avoidNoteEn:
+      'Keeping the queen idle and the king on the back rank invites ...Qb8–b1 ideas.',
+    annotations: [
+      { orig: 'e3', dest: 'c3', brush: 'green' },
+      { orig: 'g1', dest: 'f1', brush: 'blue' },
+      { orig: 'g8', brush: 'red' },
+    ],
+    plans: [
+      {
+        uci: 'e3c3',
+        labelTr: 'Qc3 ile c-hattından sızmaya hazırlan',
+        labelEn: 'Qc3 to prepare infiltration on the c-file',
+        explanationTr:
+          'Vezir c8 ve c7 üzerinden yedinci sıraya bakabilir; siyah şah f8–e7 ile merkeze kaçmak zorunda kalır.',
+        explanationEn:
+          'The queen can swing to c8 and c7 toward the seventh rank, forcing Black’s king toward f8–e7.',
+        followUp: ['g8f8', 'c3c8', 'f8e7', 'c8c7'],
+      },
+      {
+        uci: 'g1f1',
+        labelTr: 'Kf1 ile şahı vezir oyunsonuna sok',
+        labelEn: 'Kf1 to bring the king into the queen endgame',
+        explanationTr:
+          'Şah e2 üzerinden merkeze yürür; vezir sonra c3’e geçerek hem şahı korur hem c hattını yoklar.',
+        explanationEn:
+          'The king walks toward the centre via e2; the queen can later swing to c3, guarding the king and probing the c-file.',
+        followUp: ['g8f8', 'f1e2', 'f8e7', 'e3c3'],
+      },
+    ],
+  },
+  {
+    id: 'pos_endgame_knight_vs_bishop',
+    category: 'endgame',
+    difficulty: 'advanced',
+    themeTr: 'At file karşı',
+    themeEn: 'Knight versus bishop',
+    titleTr: 'Atın d5 Karesi mi, Şahın Merkezi mi?',
+    titleEn: 'Knight on d5 or King in the Centre?',
+    playerColor: 'w',
+    fen: '8/5pk1/4p1p1/3p3p/3P1N1P/4P1P1/5PK1/2b5 w - - 0 28',
+    situationTr:
+      'Beyazın atı f4’te, siyahın fili c1’de. d5 piyonu atın doğal hedefi; şah ise henüz g2’de bekliyor.',
+    situationEn:
+      'White’s knight is on f4 and Black’s bishop on c1. The d5 pawn is the knight’s natural target, while the king still waits on g2.',
+    questionTr:
+      'Nxd5 ile piyonu hemen mi alırsın, yoksa Kf3 ile şahı mı aktifleştirirsin?',
+    questionEn:
+      'Grab the pawn at once with Nxd5, or activate the king first with Kf3?',
+    avoidNoteTr:
+      'Atı kenarda tutup filin a3–b4 çaprazında serbest kalmasına izin vermek üstünlüğü azaltır.',
+    avoidNoteEn:
+      'Leaving the knight idle and allowing the bishop free play on a3–b4 wastes the positional trumps.',
+    annotations: [
+      { orig: 'f4', dest: 'd5', brush: 'green' },
+      { orig: 'd5', brush: 'red' },
+      { orig: 'g2', dest: 'f3', brush: 'blue' },
+    ],
+    plans: [
+      {
+        uci: 'f4d5',
+        labelTr: 'Nxd5 ile merkez piyonunu al',
+        labelEn: 'Nxd5 to take the central pawn',
+        explanationTr:
+          'At d5’te hem e3’ü korur hem c3’e dönebilir; siyah fil a3’e çıksa da şah f3 ile oyuna girer.',
+        explanationEn:
+          'The knight on d5 guards e3 and can reroute to c3; even if the bishop reaches a3, the king joins via f3.',
+        followUp: ['c1a3', 'd5c3', 'g7f6', 'g2f3'],
+      },
+      {
+        uci: 'g2f3',
+        labelTr: 'Kf3 ile şahı merkeze yaklaştır',
+        labelEn: 'Kf3 to bring the king toward the centre',
+        explanationTr:
+          'Piyonu hemen almadan şahı e2’ye hazırlar; at d3 karesinden hem d5’i hem c5’i gözetler.',
+        explanationEn:
+          'Prepares Ke2 without grabbing at once; the knight on d3 then eyes both d5 and c5.',
+        followUp: ['c1a3', 'f3e2', 'a3b4', 'f4d3'],
+      },
+    ],
+  },
+  {
+    id: 'pos_attack_iqp_kingside',
+    category: 'attack',
+    difficulty: 'intermediate',
+    themeTr: 'İzole piyon saldırısı',
+    themeEn: 'Isolated-pawn attack',
+    titleTr: 'İzole d-Piyonuyla Şah Kanadı Baskısı',
+    titleEn: 'Kingside Pressure With an Isolated Queen Pawn',
+    playerColor: 'w',
+    fen: 'r1bqr1k1/pp2bppp/2n2n2/3p2B1/3P4/2NB1N2/PP3PPP/R2Q1RK1 w - - 1 11',
+    situationTr:
+      'Klasik IQP konumu. Beyazın d3 fili ve g5 fili şah kanadına bakıyor; siyah ...Re8 ile e hattını tuttu.',
+    situationEn:
+      'A classical IQP position. White’s bishops on d3 and g5 point toward the kingside, while Black has claimed the e-file with ...Re8.',
+    questionTr:
+      'Re1 ile e hattını mı tartışırsın, yoksa Qc2 ile h7’ye pil mi kurarsın?',
+    questionEn:
+      'Contest the e-file with Re1, or build a battery toward h7 with Qc2?',
+    avoidNoteTr:
+      'İzole piyonu olan taraf taşları değiştirip saldırıyı bırakırsa d4 piyonu oyunsonunda zayıf kalır.',
+    avoidNoteEn:
+      'Trading pieces and dropping the attack leaves the isolated d4 pawn weak in the endgame.',
+    annotations: [
+      { orig: 'd3', dest: 'h7', brush: 'green' },
+      { orig: 'g5', dest: 'f6', brush: 'blue' },
+      { orig: 'd4', brush: 'yellow' },
+    ],
+    plans: [
+      {
+        uci: 'f1e1',
+        labelTr: 'Re1 ile e-hattını dengele ve veziri c2’ye al',
+        labelEn: 'Re1 to contest the e-file and swing the queen to c2',
+        explanationTr:
+          'Kaleyi e hattına koyar, ardından Qc2 ile h7’ye ikinci bakış ekler; at e2 üzerinden f4’e gidebilir.',
+        explanationEn:
+          'Places a rook on the e-file, then Qc2 adds a second glance at h7; the knight can later hop via e2 toward f4.',
+        followUp: ['c8g4', 'd1c2', 'g7g6', 'c3e2'],
+      },
+      {
+        uci: 'd1c2',
+        labelTr: 'Qc2 ile h7 pilini hemen kur',
+        labelEn: 'Qc2 to build the h7 battery at once',
+        explanationTr:
+          'd3 filiyle h7’ye pil kurar; Rad1 ve Ne5 fikirleriyle merkezi ve şah kanadını birlikte tutar.',
+        explanationEn:
+          'Forms a battery with the d3 bishop against h7, then Rad1 and Ne5 keep both the centre and kingside in view.',
+        followUp: ['g7g6', 'a1d1', 'c8e6', 'f3e5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_attack_opposite_castling',
+    category: 'attack',
+    difficulty: 'advanced',
+    themeTr: 'Karşıt rok saldırısı',
+    themeEn: 'Opposite-side castling attack',
+    titleTr: 'Sicilya’da Karşıt Rok Yarışı',
+    titleEn: 'Opposite-Side Castling Race in the Sicilian',
+    playerColor: 'w',
+    fen: 'r2q1rk1/3nbppp/p2pbn2/1p2p3/4P1P1/1NN1BP2/PPPQ2PP/2KR1B1R w - - 0 12',
+    situationTr:
+      'Beyaz uzun, siyah kısa rok yaptı. g4 sürülmüş; siyah ...b5 ile vezir kanadında karşı oyun arıyor.',
+    situationEn:
+      'White has castled long and Black short. The g4 pawn is already advanced, while Black seeks queenside counterplay with ...b5.',
+    questionTr:
+      'g5 ile f6 atını mı kovarsın, yoksa h4 ile piyon fırtınasını mı genişletirsin?',
+    questionEn:
+      'Chase the f6 knight with g5, or widen the pawn storm with h4?',
+    avoidNoteTr:
+      'Karşıt rokta yavaş gelişim, siyahın ...b4 ve ...Rc8 ile c hattından içeri girmesine izin verir.',
+    avoidNoteEn:
+      'Slow development with opposite castling lets Black break in with ...b4 and ...Rc8.',
+    annotations: [
+      { orig: 'g4', dest: 'g5', brush: 'green' },
+      { orig: 'b5', dest: 'b4', brush: 'red' },
+      { orig: 'c1', brush: 'yellow' },
+    ],
+    plans: [
+      {
+        uci: 'g4g5',
+        labelTr: 'g5 ile f6 atını şah kanadından uzaklaştır',
+        labelEn: 'g5 to drive the f6 knight from the kingside',
+        explanationTr:
+          'At h5’e çekilince Kb1 şahı güvenli tutar; Be2 ile f1 fili de saldırıya katılır.',
+        explanationEn:
+          'Once the knight drops to h5, Kb1 keeps the king safe and Be2 brings the f1 bishop into the attack.',
+        followUp: ['f6h5', 'c1b1', 'a8c8', 'f1e2'],
+      },
+      {
+        uci: 'h2h4',
+        labelTr: 'h4 ile piyon fırtınasını iki koldan büyüt',
+        labelEn: 'h4 to widen the pawn storm on both files',
+        explanationTr:
+          'h4–h5 fikrini hazırlar; siyah ...b4 sürerse Nd5 ile e6 filini ve merkezi aynı anda sorar.',
+        explanationEn:
+          'Prepares h4–h5; if Black plays ...b4, Nd5 questions both the e6 bishop and the centre.',
+        followUp: ['b5b4', 'c3d5', 'e6d5', 'e4d5'],
+      },
+    ],
+  },
+  {
+    id: 'pos_attack_french_opposite',
+    category: 'attack',
+    difficulty: 'intermediate',
+    themeTr: 'Uzun rok saldırısı',
+    themeEn: 'Queenside-castle attack',
+    titleTr: 'Fransız’da Uzun Rok Sonrası Şah Kanadı',
+    titleEn: 'Kingside Play After Castling Long in the French',
+    playerColor: 'w',
+    fen: 'r1b2rk1/pp1nqppp/2n1p3/3pP3/2pP1P2/2N2N2/PPPQ2PP/2KR1B1R w - - 0 11',
+    situationTr:
+      'Beyaz uzun rok yaptı ve e5–f4 zinciriyle alan aldı. Siyah ...c4 ile vezir kanadını kilitledi; şah kanadı piyonları henüz duruyor.',
+    situationEn:
+      'White has castled long and gained space with the e5–f4 chain. Black locked the queenside with ...c4, while the kingside pawns are still at home.',
+    questionTr:
+      'h4 ile şah kanadında alan mı alırsın, yoksa Bd3 ile fili saldırı çaprazına mı koyarsın?',
+    questionEn:
+      'Gain kingside space with h4, or place the bishop on the attacking diagonal with Bd3?',
+    avoidNoteTr:
+      'c4 piyonunu görmezden gelip şahı c1’de bırakmak, ...b5–b4 kırışına tempo verir.',
+    avoidNoteEn:
+      'Ignoring the c4 pawn and leaving the king on c1 gives ...b5–b4 a free tempo.',
+    annotations: [
+      { orig: 'h2', dest: 'h4', brush: 'green' },
+      { orig: 'f1', dest: 'd3', brush: 'blue' },
+      { orig: 'c4', brush: 'red' },
+    ],
+    plans: [
+      {
+        uci: 'h2h4',
+        labelTr: 'h4 ile şah kanadı piyonlarını harekete geçir',
+        labelEn: 'h4 to start the kingside pawns moving',
+        explanationTr:
+          'h5 fikrini hazırlar; Be2 fili geliştirir ve Kb1 şahı ...b4 öncesi güvenli kareye çeker.',
+        explanationEn:
+          'Prepares h5; Be2 develops the bishop and Kb1 tucks the king away before ...b4.',
+        followUp: ['b7b5', 'f1e2', 'a7a5', 'c1b1'],
+      },
+      {
+        uci: 'f1d3',
+        labelTr: 'Bd3 ile fili h7 çaprazına yerleştir',
+        labelEn: 'Bd3 to place the bishop on the h7 diagonal',
+        explanationTr:
+          'Fil en aktif çapraza çıkar; Ne2 atı c3’ten çekilerek hem d4’ü korur hem f4’e yol açar.',
+        explanationEn:
+          'The bishop reaches its most active diagonal; Ne2 leaves c3, guards d4, and frees the f-pawn.',
+        followUp: ['b7b5', 'c3e2', 'a7a5', 'c1b1'],
+      },
+    ],
+  },
+  {
+    id: 'pos_attack_kid_bayonet',
+    category: 'attack',
+    difficulty: 'intermediate',
+    themeTr: 'Kanat yarışı',
+    themeEn: 'Opposite-wing race',
+    titleTr: 'Şah Hint’te ...f5 Sonrası Beyazın Yanıtı',
+    titleEn: 'White’s Reply After ...f5 in the King’s Indian',
+    playerColor: 'w',
+    fen: 'r1bq1rk1/pppnn1bp/3p2p1/3Ppp2/2P1P3/2N2P2/PP2B1PP/R1BQNRK1 w - - 0 11',
+    situationTr:
+      'Klasik Şah Hint: merkez kilitli, siyah ...f5 ile şah kanadına vurdu. Beyazın e1 atı henüz d3’e çıkmadı.',
+    situationEn:
+      'A classical King’s Indian: the centre is locked and Black has struck with ...f5. White’s knight on e1 has not yet reached d3.',
+    questionTr:
+      'g4 ile ...f5’i yerinde mi karşılarsın, yoksa Nd3 ile atı vezir kanadı planına mı bağlarsın?',
+    questionEn:
+      'Meet ...f5 on the spot with g4, or tie the knight to the queenside plan with Nd3?',
+    avoidNoteTr:
+      'f5 piyonunu umursamadan yalnızca c5 kırmak, siyahın ...f4–g5 fırtınasını hızlandırır.',
+    avoidNoteEn:
+      'Ignoring the f5 pawn and only racing with c5 speeds up Black’s ...f4–g5 storm.',
+    annotations: [
+      { orig: 'f5', dest: 'f4', brush: 'red' },
+      { orig: 'g2', dest: 'g4', brush: 'green' },
+      { orig: 'e1', dest: 'd3', brush: 'blue' },
+    ],
+    plans: [
+      {
+        uci: 'g2g4',
+        labelTr: 'g4 ile f5 piyonunu yerinde sorgula',
+        labelEn: 'g4 to challenge the f5 pawn at once',
+        explanationTr:
+          '...f4 gelirse Ng2 atı f4’ü gözetler; Kh1 şahı g hattı açılmadan önce kenara çeker.',
+        explanationEn:
+          'If ...f4 comes, Ng2 watches f4, and Kh1 steps the king aside before the g-file can open.',
+        followUp: ['f5f4', 'e1g2', 'd7f6', 'g1h1'],
+      },
+      {
+        uci: 'e1d3',
+        labelTr: 'Nd3 ile atı c5 kırışına bağla',
+        labelEn: 'Nd3 to tie the knight to the c5 break',
+        explanationTr:
+          'At d3’te hem c5’i hem e5/f4 karelerini tutar; Bd2 fili gelişir ve a4 vezir kanadını sabitler.',
+        explanationEn:
+          'The knight on d3 covers c5 and the e5/f4 squares; Bd2 develops the bishop and a4 clamps the queenside.',
+        followUp: ['f5f4', 'c1d2', 'g6g5', 'a2a4'],
+      },
+    ],
+  },
 ];

@@ -360,7 +360,8 @@ export const TECHNIQUE_GROUP_TAKEAWAYS: EndgameTakeaway[] = [
 ];
 
 export function getEndgameTakeaway(
-  lesson: Pick<EndgameLesson, 'id' | 'category'>
+  lesson: Pick<EndgameLesson, 'id' | 'category'> &
+    Partial<Pick<EndgameLesson, 'hintTr' | 'hintEn' | 'titleTr' | 'titleEn' | 'goal' | 'line'>>
 ): EndgameTakeaway {
   const core = CORE_ENDGAME_TAKEAWAYS[lesson.id];
   if (core) return core;
@@ -368,9 +369,18 @@ export function getEndgameTakeaway(
   if (lesson.id.startsWith('tech_')) {
     const num = Number(lesson.id.slice(5));
     const group = Math.floor(num / 8);
-    if (Number.isFinite(group) && TECHNIQUE_GROUP_TAKEAWAYS[group]) {
-      return TECHNIQUE_GROUP_TAKEAWAYS[group];
+    const shared = Number.isFinite(group) ? TECHNIQUE_GROUP_TAKEAWAYS[group] : undefined;
+    if (shared && lesson.line && lesson.hintTr && lesson.hintEn && lesson.titleTr && lesson.titleEn) {
+      return {
+        mottoTr: lesson.titleTr,
+        mottoEn: lesson.titleEn,
+        practicalRuleTr: lesson.hintTr,
+        practicalRuleEn: lesson.hintEn,
+        commonMistakeTr: shared.commonMistakeTr,
+        commonMistakeEn: shared.commonMistakeEn,
+      };
     }
+    if (shared) return shared;
   }
 
   return CORE_ENDGAME_TAKEAWAYS.pawn_opposition;

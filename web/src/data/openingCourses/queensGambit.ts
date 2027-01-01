@@ -14,10 +14,10 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
     'Vezir Gambiti (1.d4 d5 2.c4) satranç tarihinin en sağlam ve en tehlikeli Beyaz açılışlarından biridir. Kanat piyonunu (c4) Siyahın merkez piyonuyla (d5) takas ederek e2–e4 ile tam merkez kurmayı veya Karlsbad yapısında durdurulamaz b4–b5 azınlık hücumu başlatmayı hedefler.',
   whyPlayEn:
     'The Queen’s Gambit (1.d4 d5 2.c4) is one of chess’s most enduring and dangerous White weapons. By offering a flank pawn (c4) for Black’s central d5 pawn, White fights for a sweeping e4 center or launches the classic Carlsbad b4–b5 minority attack.',
-  structureTr: 'Karlsbad yapısı (azınlık hücumu b4–b5) veya 2 merkez piyonu üstünlüğü (d4+e4).',
-  structureEn: 'Carlsbad pawn structure (b4–b5 minority attack) or broad d4+e4 central majority.',
-  idealSquaresTr: 'Filler: g5 (f6 açmazı) ve d3 (h7’ye bakan) · Kaleler: b1 ve c1 · Vezir: c2 · Atlar: c3 ve f3.',
-  idealSquaresEn: 'Bishops: g5 (pinning f6) and d3 (aiming at h7) · Rooks: b1 and c1 · Queen: c2 · Knights: c3 and f3.',
+  structureTr: 'Karlsbad yapısı (azınlık hücumu b4–b5) veya 2 merkez piyonu üstünlüğü (d4+e4). Karlsbad’da b4–b5 Siyahın c6 piyonunu zayıflatır; d4+e4 ise merkezde alan üstünlüğü verir.',
+  structureEn: 'Carlsbad pawn structure (b4–b5 minority attack) or broad d4+e4 central majority. In the Carlsbad, b4–b5 weakens Black’s c6 pawn; the d4+e4 centre instead gives White a space advantage.',
+  idealSquaresTr: 'Filler: g5 (f6 açmazı) ve d3 (h7’ye bakan) · Kaleler: b1 ve c1 · Vezir: c2 · Atlar: c3 ve f3. g5 fili f6’yı bağlar; c2 veziri ve c1 kalesi c hattını hazırlar.',
+  idealSquaresEn: 'Bishops: g5 (pinning f6) and d3 (aiming at h7) · Rooks: b1 and c1 · Queen: c2 · Knights: c3 and f3. The g5 bishop pins f6, while the queen on c2 and the c1 rook prepare the c-file.',
   watchOutTr: 'QGA’da (2...dxc4) 3.e3 sonrası c4 piyonunu ...b5 ile koruma tuzağına düşme (a4! ile parçala!) ve QGD’de c1 filini e3’le içeri kilitleme.',
   watchOutEn: 'In the QGA, punish ...b5 greed with a4!, and in the QGD try to develop the c1 bishop actively (Bg5/Bf4) before locking it in with e3.',
   goldenRules: [
@@ -78,6 +78,15 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
             { orig: 'c4', dest: 'd5', brush: 'green' },
             { orig: 'e2', dest: 'e4', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'e3',
+            whyBadTr: '2.e3? c1 filini kendi piyonunun arkasına hapseder. d5’e baskı kurulmaz ve Vezir Gambiti’nin fikri kaybolur.',
+            whyBadEn: '2.e3? shuts the c1 bishop behind its own pawn. There is no pressure on d5, and the Queen’s Gambit idea disappears.',
+            arrows: [
+              { orig: 'e2', dest: 'e3', brush: 'red' },
+              { orig: 'c1', dest: 'e3', brush: 'yellow' },
+            ],
+          },
           opponentThreats: [
             {
               san: 'e6',
@@ -143,12 +152,12 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
       summaryEn: 'A crystal-clear strategic plan: 4.cxd5 exd5 5.Bg5 followed by Rb1 and the b4–b5 minority attack.',
       tabiyaPly: 15,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'c4', whyTr: 'Vezir Gambiti.', whyEn: 'Queen’s Gambit.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
-        { san: 'e6', whyTr: 'QGD.', whyEn: 'QGD.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
-        { san: 'Nc3', whyTr: 'd5’e baskıyı artırır.', whyEn: 'Adds pressure to d5.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
-        { san: 'Nf6', whyTr: 'd5’i destekler.', whyEn: 'Supports d5.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'c4', whyTr: 'Vezir Gambiti: d5 piyonuna kanattan baskı kurar.', whyEn: 'Queen’s Gambit: puts flank pressure on the d5 pawn.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
+        { san: 'e6', whyTr: 'QGD: d5 karesini destekler ve f8 filinin yolunu açar.', whyEn: 'QGD: supports d5 and frees a path for the f8 bishop.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
+        { san: 'Nc3', whyTr: 'At c3’e çıkar. d5 piyonuna ikinci kez baskı kurar ve e4 sürüşünü hazırlar.', whyEn: 'The knight comes to c3. It adds a second hit on the d5 pawn and prepares the e4 push.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'd5’i destekler: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Supports d5: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }] },
         {
           san: 'cxd5',
           whyTr: 'DEĞİŞİM VARYANTI! Siyahı 4...exd5 almaya zorlayarak meşhur Karlsbad yapısını sabitlersin ve c8 fili içeride kalır.',
@@ -172,6 +181,15 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
             { orig: 'g5', dest: 'f6', brush: 'green' },
             { orig: 'c3', dest: 'd5', brush: 'blue' },
           ],
+          pitfall: {
+            badSan: 'e3',
+            whyBadTr: '5.e3? c1 filini içeride bırakır. Siyah ...Bf5 ile kötü filini değiştirir ve Karlsbad baskısı zayıflar.',
+            whyBadEn: '5.e3? leaves the c1 bishop at home. Black trades the bad bishop with ...Bf5 and the Carlsbad squeeze loses its bite.',
+            arrows: [
+              { orig: 'e2', dest: 'e3', brush: 'red' },
+              { orig: 'c8', dest: 'f5', brush: 'red' },
+            ],
+          },
         },
         {
           san: 'c6',
@@ -231,9 +249,9 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
       summaryEn: 'Regaining c4 smoothly with 3.Nf3 Nf6 4.e3! and punishing ...b5 greed with a4!.',
       tabiyaPly: 11,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'c4', whyTr: 'Vezir Gambiti.', whyEn: 'Queen’s Gambit.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'c4', whyTr: 'Vezir Gambiti: d5 piyonuna kanattan baskı kurar.', whyEn: 'Queen’s Gambit: puts flank pressure on the d5 pawn.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
         {
           san: 'dxc4',
           whyTr: 'Siyah piyonu alır ancak merkezi Beyaza bırakır.',
@@ -251,8 +269,7 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
         },
         {
           san: 'Nf6',
-          whyTr: 'Siyah gelişir.',
-          whyEn: 'Black develops naturally.',
+          whyTr: 'Siyah gelişir: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Black develops naturally: from f6 it watches the central pawns and clears a path for the other pieces.',
           arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }],
         },
         {
@@ -327,13 +344,13 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
       summaryEn: 'Stopping Black’s ...b5 defense with 5.a4! and building a strong e4 center against the Main Slav.',
       tabiyaPly: 13,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'c4', whyTr: 'Vezir Gambiti.', whyEn: 'Queen’s Gambit.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'c4', whyTr: 'Vezir Gambiti: d5 piyonuna kanattan baskı kurar.', whyEn: 'Queen’s Gambit: puts flank pressure on the d5 pawn.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
         { san: 'c6', whyTr: 'Slav Savunması: c8 fili özgür kalır.', whyEn: 'Slav Defense: keeps the c8 bishop free.', arrows: [{ orig: 'c8', dest: 'f5', brush: 'red' }] },
-        { san: 'Nf3', whyTr: 'Doğal gelişim.', whyEn: 'Natural development.', arrows: [{ orig: 'f3', dest: 'e5', brush: 'green' }] },
-        { san: 'Nf6', whyTr: 'Merkezi destekler.', whyEn: 'Controls e4/d5.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }] },
-        { san: 'Nc3', whyTr: 'd5’e baskı artar.', whyEn: 'Adds pressure to d5.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
+        { san: 'Nf3', whyTr: 'Doğal gelişim: f3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Natural development: from f3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f3', dest: 'e5', brush: 'green' }] },
+        { san: 'Nf6', whyTr: 'Merkezi destekler: f6 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Controls e4/d5: from f6 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'f6', dest: 'd5', brush: 'blue' }] },
+        { san: 'Nc3', whyTr: 'd5’e baskı artar: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Adds pressure to d5: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
         {
           san: 'dxc4',
           whyTr: 'Ana Slav! Siyah 5...b5 ile piyonu koruyup filini f5’e çıkarmak istiyor.',
@@ -395,11 +412,11 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
       summaryEn: 'Meeting Black’s active 3...c5 Tarrasch with the Rubinstein 6.g3! fianchetto to pressure the isolated d5 pawn.',
       tabiyaPly: 15,
       steps: [
-        { san: 'd4', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
-        { san: 'd5', whyTr: 'Merkez.', whyEn: 'Center.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
-        { san: 'c4', whyTr: 'Vezir Gambiti.', whyEn: 'Queen’s Gambit.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
-        { san: 'e6', whyTr: 'QGD.', whyEn: 'QGD.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
-        { san: 'Nc3', whyTr: 'Gelişim.', whyEn: 'Development.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
+        { san: 'd4', whyTr: 'Merkez: e5 karesini tutar ve c1 filinin çaprazını açar.', whyEn: 'Center: controls e5 and opens a diagonal for the c1 bishop.', arrows: [{ orig: 'd4', dest: 'e5', brush: 'green' }] },
+        { san: 'd5', whyTr: 'Merkez: e4 piyonuna karşı merkezde sağlam bir dayanak kurar.', whyEn: 'Center: builds a firm central foothold against the e4 pawn.', arrows: [{ orig: 'd5', dest: 'e4', brush: 'red' }] },
+        { san: 'c4', whyTr: 'Vezir Gambiti: d5 piyonuna kanattan baskı kurar.', whyEn: 'Queen’s Gambit: puts flank pressure on the d5 pawn.', arrows: [{ orig: 'c4', dest: 'd5', brush: 'green' }] },
+        { san: 'e6', whyTr: 'QGD: d5 karesini destekler ve f8 filinin yolunu açar.', whyEn: 'QGD: supports d5 and frees a path for the f8 bishop.', arrows: [{ orig: 'e6', dest: 'd5', brush: 'blue' }] },
+        { san: 'Nc3', whyTr: 'Gelişim: c3 karesinden merkez piyonlarını denetler ve diğer taşlara yol açar.', whyEn: 'Development: from c3 it watches the central pawns and clears a path for the other pieces.', arrows: [{ orig: 'c3', dest: 'd5', brush: 'green' }] },
         {
           san: 'c5',
           whyTr: 'Tarrasch Savunması! Siyah aktif taş oyunu karşılığında izole d5 piyonunu göze alır.',
@@ -447,8 +464,8 @@ export const QUEENS_GAMBIT_COURSE: OpeningCourse = {
         },
         {
           san: 'Bg2',
-          whyTr: 'd5 üzerindeki baskı büyüyor.',
-          whyEn: 'Pressure on d5 intensifies.',
+          whyTr: 'Fil g2’ye yerleşir. Uzun çaprazdan d5 piyonuna baskı büyür ve izole piyon hedef haline gelir.',
+          whyEn: 'The bishop settles on g2. Pressure on the d5 pawn grows along the long diagonal, and the isolated pawn becomes a target.',
           arrows: [{ orig: 'g2', dest: 'd5', brush: 'green' }],
         },
         {
